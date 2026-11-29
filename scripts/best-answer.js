@@ -1,10 +1,12 @@
 'use strict';
 
 // D177: after every main-agent answer, ask once whether it is the best answer — the
-// question the user kept typing by hand — yes/no checks (D184: ad hoc added; D186: a skipped skill), then (D181) a concise summary of the answer. The per-turn checklist (shared-context.js)
-// defines best, ad hoc and concise. A rule read before the answer is written has no draft to aim
-// at; this asks after the answer exists. Once per user prompt
-// (prompt_id); deferred while another Stop check blocks; Claude only.
+// question the user kept typing by hand — as a list of checks (D184: ad hoc added; D186: a skipped skill).
+// D189: no summary is asked for any more (D181 asked for one, so an answer with nothing to fix
+// was written a second time); what fails is fixed and named, an answer that passes gets one mark.
+// The per-turn checklist (shared-context.js) defines best and ad hoc. A rule read before the
+// answer is written has no draft to aim at; this asks after the answer exists. Once per user
+// prompt (prompt_id); deferred while another Stop check blocks; not asked of an empty answer; Claude only.
 
 const os = require('os');
 const path = require('path');
@@ -13,7 +15,16 @@ const stateFile = require('./core/state-file');
 const { SESSION_STATE_MAX_AGE_MS, STORAGE_ROOT } = require('./constants');
 const { withStateLock } = require('./core/state-lock');
 
-const QUESTION = 'Is your answer 1) not your best? 2) agree without checking? 3) cutting corners? 4) ad hoc, not thought through? 5) skipped a skill that covers it? If all are no, summarize the answer concisely; otherwise fix it, then summarize.';
+// The checks in the order asked; each number comes from its position, so an added item
+// (the language one) is numbered with the rest.
+const ITEMS = ['not your best', 'agreed without checking', 'cut corners', 'ad hoc, not thought through', 'skipped a skill that covers it'];
+const PASS_MARK = '✓';
+
+function questionOf(items) {
+  return `Check: ${items.map((item, index) => `${index + 1}) ${item}`).join(' ')}. Fix what fails and say what changed; if nothing does, reply only ${PASS_MARK}.`;
+}
+
+const QUESTION = questionOf(ITEMS);
 
 // bestAnswer.language (D188_T010): when set, the question also asks whether the answer is written
 // in that language. Off when unset; a longer value is cut to this many characters.
@@ -48,8 +59,7 @@ function settingsOf(projectDir) {
 // non-empty string (the user's reply language; off by default).
 function questionFor(settings = {}) {
   const language = typeof settings.language === 'string' ? settings.language.replace(/\s+/g, ' ').trim().slice(0, LANGUAGE_CHARS) : '';
-  if (!language) return QUESTION;
-  return QUESTION.replace(' If all are no,', ` 6) not written in ${language}? If all are no,`);
+  return language ? questionOf([...ITEMS, `not written in ${language}`]) : QUESTION;
 }
 
 // On unless bestAnswer.ask is false (user-wide or project config), or the run's entrypoint
@@ -101,6 +111,10 @@ function saveEntry(projectDir, payload, change) {
 
 const isMainStop = payload => Boolean(payload) && payload.hook_event_name === 'Stop';
 
+// The host sent the answer and it holds no text (D189): there is nothing to check. A payload
+// without the field is asked as before.
+const emptyAnswer = payload => typeof payload.last_assistant_message === 'string' && !payload.last_assistant_message.trim();
+
 // After the question continued the turn, stop_hook_active stays true even past tool calls
 // (measured, D177), which would switch every other Stop check off for the revised answer.
 // They run once more when the question was this prompt's only continuation so far.
@@ -116,7 +130,7 @@ function stopStep(payload, projectDir, othersBlocked) {
   if (!isMainStop(payload) || !enabled(projectDir)) return null;
   if (!payload.prompt_id) {
     // No prompt id (older host): the continuation flag alone keeps it to one question.
-    return othersBlocked || payload.stop_hook_active === true ? null : questionFor(settingsOf(projectDir));
+    return othersBlocked || payload.stop_hook_active === true || emptyAnswer(payload) ? null : questionFor(settingsOf(projectDir));
   }
   const entry = entryFor(readState(projectDir), payload);
   if (othersBlocked) {
@@ -125,6 +139,7 @@ function stopStep(payload, projectDir, othersBlocked) {
     return null;
   }
   if (entry.asked) return null;
+  if (emptyAnswer(payload)) return null; // not recorded as asked, so a later Stop with an answer asks
   try {
     saveEntry(projectDir, payload, { asked: true });
   } catch (error) {

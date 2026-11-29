@@ -35,11 +35,11 @@ Glob `.crabshell/investigation/I*.md`. Next ID = highest number + 1, zero-padded
 
 ### Step 3: Constraints and parameters
 
-1. Before asking for parameters, proactively present the constraints to the user. Read the `## Constraints` section of `.crabshell/project.md`. Infer task constraints from the topic, related D/P/I documents and the user's request. Show both:
+1. Before asking for parameters, proactively present the constraints to the user. Read `## Constraints` from `.crabshell/project.md`; if the file or section is missing, read the project's own rules in the host's project instruction file (`CLAUDE.md` or `AGENTS.md`), outside Crabshell's managed rules block; if neither has any, record `none declared`. Infer task constraints from the topic, related D/P/I documents and the user's request. Show both:
 
 ```
 Constraint Check:
-- [Project] {each constraint from project.md}
+- [Project] {each constraint from project.md or the project instruction file, or "none declared"}
 - [Inferred] {constraints derived from task context}
 Additional constraints? Silence = proceed.
 ```
@@ -55,7 +55,7 @@ Additional constraints? Silence = proceed.
 |-----------|---------------|-----------|
 | Worker count | 0 (parent-led) for narrow topics; 2–5 for broad or contested topics | Delegate by risk (rule 5) |
 | Specialist roles | _{distinct roles relevant to topic}_ | Each worker must have a unique expert view, e.g. "Forensic Auditor", "Systems Engineer" |
-| Model tier | See project.md `## Model Routing` | T1 for analysis and judgment, T2 for mechanical searches |
+| Model tier | Follow `## Model Routing` in `.crabshell/project.md` if present, else the host's default | T1 for analysis and judgment, T2 for mechanical searches |
 
    Then state: **"Silence = proceed with these parameters. Adjust any parameter before I continue."** If the user does not answer, proceed with them.
 
@@ -79,7 +79,7 @@ tags: []
 {what is being investigated and why}
 
 ## Constraints
-- [Project] {constraints from project.md}
+- [Project] {constraints from project.md or the project instruction file, or "none declared"}
 - [Inferred] {constraints from task context}
 - [User] {additional constraints from user, if any}
 

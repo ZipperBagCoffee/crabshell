@@ -1,5 +1,21 @@
 # Changelog
 
+## [21.188.0] - 2026-11-28
+
+### feat: each feature keeps its purpose with less noise; heavy-work cost in rules, briefs and reviews (D189)
+
+From SimzProject's feedback (investigation I009: a card import took 21 min 28 s because of repeated work, a program started per item and check-only steps on the normal path; plus six usability complaints). Each change keeps the reason its feature was built, recorded in `.crabshell/guard-record.json`.
+
+- **The question after every answer** (D177) keeps its items at Stop, where it was put because a checklist read before the answer did not stop the gaps. It no longer asks for a summary: "Check: 1) not your best 2) agreed without checking 3) cut corners 4) ad hoc, not thought through 5) skipped a skill that covers it. Fix what fails and say what changed; if nothing does, reply only ✓." (`bestAnswer.language` adds item 6). A tool-only end (empty last answer) is not asked. "Say nothing" was measured not to hold (the model re-wrote its answer), hence ✓. The Stop feedback line itself stays visible: the hooks reference offers no way to hide it.
+- **Skill check** (D186) skips prompts the user did not type. `core/prompt-origin.js` reads the transcript entries of the prompt: `promptSource` "typed" or `turnOrigin` "human" means typed; entries that carry the fields with neither (a scheduled heartbeat) mean not typed; no fields means typed (fail-open). Checked on real transcripts of this machine.
+- **Commit reminder** (D151) names the project's `tools.changed` when declared. When `--changed` would run most checks (the manifest's `wideSelectionShare` and `wideSelectionMinChecks`; first runs and runner changes count), it says "N of M checks are pending … ask the user before running it, or read … --explain first" instead of telling the model to run them; the rule already said to ask before a run that checks everything.
+- **Memory notices** (saves stay mandatory, v21.133.0): once the main agent has opened memory-delta or memory-rotate in the session, the notice says to follow the loaded steps without a new Skill call; compaction clears that record, so the next notice asks for the call again.
+- **After compaction** (D030) the document-skill flag is still cleared, and the notice now names the last document skill so it is opened before the next document write; the docs-guard message says compaction may have dropped it.
+- **Constraints**: discussing and investigating (Claude and Codex copies) read `## Constraints` from `.crabshell/project.md`, else the project's own rules in the host's instruction file (CLAUDE.md or AGENTS.md) outside Crabshell's block, else record "none declared"; setup-project now creates the section.
+- **Heavy-work cost**: a RULES line ("Heavy work (external processes, large I/O, GPU, hot loops): time each step; batch items in one process; reuse unchanged work; wait on events, not fixed sleeps; keep check-only steps off the normal path."), the worker contract and delegation reminder ask for step times, and the Design review line, the ticket template and the regressing reviewer look for check-only steps on the normal path, a process per item, repeated or discarded work, full recomputation when nothing changed and fixed sleeps.
+- Tests: `_test-best-answer.js`, `_test-skill-check.js` (real transcript fixture), `_test-declaration-guidance.js`, `_test-memory-notice.js`, `_test-memory-notice-timing.js`, `_test-session-isolation.js`, `_test-compaction-skills.js`, `_test-rule-wording.js` (W6 11,172 characters).
+- Not yet seen live: a scheduled heartbeat's hook `prompt_id` matching its transcript entry (typed prompts matched on real records; a mismatch falls back to today's behavior).
+
 ## [21.187.1] - 2026-11-28
 
 ### fix: a subagent's own check is no longer the parent's completion evidence (D188_T011)

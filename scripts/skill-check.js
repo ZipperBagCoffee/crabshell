@@ -8,9 +8,12 @@
 // opened when this prompt recorded a Skill call (PostToolUse, inner Code Mode calls
 // included), a typed /command (UserPromptExpansion), or the batch holds a Skill call.
 // Claude only; subagent payloads (agent_id) are neither recorded nor told.
+// D189: a prompt the user did not type (a scheduled heartbeat, a task notification, another
+// session's message; core/prompt-origin.js) is not told; one whose origin cannot be read is.
 
 const { readSessionState, sessionKey, writeSessionState } = require('./core/session-state');
 const { sessionId, turnId } = require('./core/turn-id');
+const { OTHER, promptOrigin } = require('./core/prompt-origin');
 
 const REMINDER = '[CRABSHELL] No skill opened for this prompt yet. If an installed skill covers this task, open it before the work; if none does, go on.';
 const STATE_NAME = 'skill-check';
@@ -68,7 +71,8 @@ function batchReminder(payload, projectDir) {
   if (entry.checked) return null;
   const inBatch = (Array.isArray(payload.tool_calls) ? payload.tool_calls : []).filter(isSkillCall).map(skillNameOf);
   saveEntry(projectDir, where, { ...entry, skills: [...new Set([...entry.skills, ...inBatch])], checked: true });
-  return entry.skills.length || inBatch.length ? null : REMINDER;
+  if (entry.skills.length || inBatch.length) return null;
+  return promptOrigin(payload, projectDir) === OTHER ? null : REMINDER;
 }
 
 module.exports = { REMINDER, STATE_NAME, batchReminder, noteExpansion, recordSkill, recordToolSkill };

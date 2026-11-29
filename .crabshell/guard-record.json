@@ -507,6 +507,10 @@
         {
           "case": "A commit after files changed since the checks passed gets one reminder; right after a check run or for a change no check reads, none.",
           "source": "_test-declaration-guidance.js: \"a commit after files changed since the checks passed gets one reminder; right after a check run, none; a change no check reads, no\""
+        },
+        {
+          "case": "When --changed would pick a wide selection (manifest wideSelectionShare/wideSelectionMinChecks), the reminder says how many of how many checks and to ask the user first or read --explain, instead of telling the model to run --changed; otherwise it names the manifest tools.changed command when declared.",
+          "source": "_test-declaration-guidance.js: \"a commit whose pending checks are a wide selection asks before --changed and names them with N of M\", \"D189: checks that never passed (a first run) past the share and floor also ask before --changed\""
         }
       ],
       "misses": [],
@@ -520,6 +524,11 @@
           "version": "v21.162.0",
           "change": "changed",
           "ref": "D155"
+        },
+        {
+          "version": "v21.188.0",
+          "change": "changed",
+          "ref": "D189_T002"
         }
       ]
     },
@@ -960,6 +969,11 @@
           "version": "I047",
           "change": "audit baseline: keep, deterministic; audit on the next model change",
           "ref": "I047 AG2"
+        },
+        {
+          "version": "v21.188.0",
+          "change": "changed",
+          "ref": "D189_T003"
         }
       ]
     },
@@ -1282,6 +1296,10 @@
         {
           "case": "Only the shared skill-flag module reads, writes or clears the flag.",
           "source": "_test-single-source.js: \"S6 only core/skill-flag.js reads, writes, or clears the skill flag\""
+        },
+        {
+          "case": "A Skill call of the main agent (not a subagent's) is recorded for the session, so a later memory notice says to follow the loaded steps without a new Skill call; compaction clears the record.",
+          "source": "_test-memory-notice.js (D189_T003 steps)"
         }
       ],
       "misses": [
@@ -1336,6 +1354,11 @@
           "version": "v21.125.0",
           "change": "changed",
           "ref": "4ff58ed"
+        },
+        {
+          "version": "v21.188.0",
+          "change": "changed",
+          "ref": "D189_T003"
         }
       ]
     },
@@ -1416,6 +1439,14 @@
         {
           "case": "With bestAnswer.language set (user-wide or project, project wins), the question adds \"6) not written in <language>?\"; unset or blank keeps the question as it was.",
           "source": "_test-best-answer.js: \"D188_T010: bestAnswer.language adds a language item; unset or blank keeps the question as it was\""
+        },
+        {
+          "case": "The question lists the same items (best, agreed unchecked, corners, ad hoc, skipped skill, and the language item when set) without asking for a summary; when nothing needs fixing the model replies only ✓.",
+          "source": "_test-best-answer.js (D189_T001 steps)"
+        },
+        {
+          "case": "A Stop whose last_assistant_message is present but empty (tool-only end) gets no question.",
+          "source": "_test-best-answer.js (D189_T001 steps)"
         }
       ],
       "misses": [],
@@ -1474,6 +1505,11 @@
           "version": "v21.187.0",
           "change": "changed",
           "ref": "D188_T010"
+        },
+        {
+          "version": "v21.188.0",
+          "change": "changed",
+          "ref": "D189_T001"
         }
       ]
     },
@@ -2038,6 +2074,10 @@
         {
           "case": "After the reminder the model opens the skill that covers the task, or says none applies, before doing the work.",
           "source": "D186: not measured yet (needs sessions after Update now)"
+        },
+        {
+          "case": "A prompt the user did not type (its transcript entries carry promptSource/turnOrigin and none is \"typed\"/\"human\", such as a scheduled heartbeat) gets no reminder; a prompt without those fields is treated as typed and still gets it.",
+          "source": "_test-skill-check.js (D189_T001 steps, real transcript fixture claude-transcript-prompt-origins.json)"
         }
       ],
       "misses": [
@@ -2052,6 +2092,11 @@
           "version": "v21.184.0",
           "change": "added",
           "ref": "D186"
+        },
+        {
+          "version": "v21.188.0",
+          "change": "changed",
+          "ref": "D189_T001"
         }
       ]
     },

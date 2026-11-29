@@ -5,6 +5,8 @@
 const fs = require('fs');
 const path = require('path');
 const h = require('./testlib/hook-harness');
+const { clearedSkillLine, getPostCompactWarning } = require('./core/first-turn-context');
+const { DOC_SKILLS } = require('./core/doc-types');
 
 const A = 'aaaaaaaa-1111-4111-8111-111111111111';
 const B = 'bbbbbbbb-2222-4222-8222-222222222222';
@@ -366,9 +368,22 @@ function ageSkillFlags(project, minutes) {
 {
   const { project, invDoc } = docProject('s15-compaction');
   activate(project, A, 'crabshell:investigating');
-  h.runHook(root, 'load-memory.js', [], { hook_event_name: 'SessionStart', session_id: A, source: 'compact', cwd: project }, project);
+  const compacted = h.runHook(root, 'load-memory.js', [], { hook_event_name: 'SessionStart', session_id: A, source: 'compact', cwd: project }, project);
   const result = docWrite(project, A, invDoc);
   report.check('S15 after compaction the session must invoke the skill again before writing documents', result.status === 2, `exit=${result.status}`);
+  // D189_T003: the flag is still cleared, and the warning says which skill to open again.
+  const context = modelContext(compacted);
+  report.check('S15 the post-compaction warning names the document skill compaction cleared',
+    context.includes(clearedSkillLine('investigating')), context.slice(0, 600));
+}
+{
+  // Control: only another session has a document skill; this session's warning names none.
+  const { project } = docProject('s15-compaction-other-session');
+  activate(project, B, 'crabshell:investigating');
+  const context = modelContext(h.runHook(root, 'load-memory.js', [], { hook_event_name: 'SessionStart', session_id: A, source: 'compact', cwd: project }, project));
+  const named = DOC_SKILLS.filter(skill => context.includes(clearedSkillLine(skill)));
+  report.check('S15 control: another session\'s document skill is not named in this session\'s warning',
+    context.includes(getPostCompactWarning(project).trim().split('\n')[0]) && named.length === 0, named.join(', ') || context.slice(0, 300));
 }
 
 report.finish();

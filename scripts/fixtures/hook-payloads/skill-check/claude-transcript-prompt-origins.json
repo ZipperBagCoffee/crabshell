@@ -1,0 +1,261 @@
+{
+  "_captured": {
+    "host": "Claude Code",
+    "version": "2.1.319",
+    "platform": "win32",
+    "date": "2026-11-08",
+    "source": "a session transcript of this repository (user entries only); the typed, queued, peer and tool-result shapes also appear unchanged in a Claude Code 2.1.332 transcript of 2026-11-28",
+    "note": "Transcript evidence, not hook stdin. Ids, session, cwd, message text, the text inside origin (sender, message id, message) and toolUseResult replaced with generic values; every other field and value kept as recorded. Only user entries carry promptId; the entry that starts a prompt carries promptSource and turnOrigin, the prompt's tool results and skill text do not."
+  },
+  "records": {
+    "peer": {
+      "parentUuid": "00000000-0000-4000-8000-000000000001",
+      "isSidechain": false,
+      "promptId": "00000000-0000-4000-8000-000000000900",
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "Another Claude session sent a message: generic"
+      },
+      "isMeta": true,
+      "uuid": "00000000-0000-4000-8000-000000000002",
+      "timestamp": "2026-11-08T06:12:15.283Z",
+      "permissionMode": "bypassPermissions",
+      "origin": {
+        "kind": "peer",
+        "from": "generic",
+        "msg_id": "generic",
+        "name": "generic",
+        "fromMode": "bypass",
+        "body": "generic"
+      },
+      "promptSource": "system",
+      "queueSkipSlashCommands": true,
+      "turnOrigin": "peer",
+      "turnPosition": {
+        "promptIndex": 0,
+        "turnIndex": 1
+      },
+      "queueSkipAttachments": true,
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.319",
+      "gitBranch": "master"
+    },
+    "toolResult": {
+      "parentUuid": "00000000-0000-4000-8000-000000000003",
+      "isSidechain": false,
+      "promptId": "00000000-0000-4000-8000-000000000900",
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "tool_use_id": "toolu_generic_1",
+            "type": "tool_result",
+            "content": "generic output",
+            "is_error": false
+          }
+        ]
+      },
+      "uuid": "00000000-0000-4000-8000-000000000004",
+      "timestamp": "2026-11-08T06:12:22.255Z",
+      "toolUseResult": {
+        "stdout": "generic output",
+        "stderr": "",
+        "interrupted": false,
+        "isImage": false,
+        "noOutputExpected": false
+      },
+      "sourceToolAssistantUUID": "00000000-0000-4000-8000-000000000005",
+      "permissionDecision": {
+        "decision": "accept",
+        "source": "config",
+        "reasonType": "mode"
+      },
+      "session_id": "00000000-1111-4222-8333-444444444444",
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.319",
+      "gitBranch": "master"
+    },
+    "metaText": {
+      "parentUuid": "00000000-0000-4000-8000-000000000006",
+      "isSidechain": false,
+      "promptId": "00000000-0000-4000-8000-000000000900",
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "generic skill text"
+          }
+        ]
+      },
+      "isMeta": true,
+      "turnCompanion": true,
+      "uuid": "00000000-0000-4000-8000-000000000007",
+      "timestamp": "2026-11-08T06:18:06.522Z",
+      "sourceToolUseID": "toolu_generic_1",
+      "session_id": "00000000-1111-4222-8333-444444444444",
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.319",
+      "gitBranch": "master"
+    },
+    "queued": {
+      "parentUuid": "00000000-0000-4000-8000-000000000008",
+      "isSidechain": false,
+      "promptId": "00000000-0000-4000-8000-000000000900",
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "a prompt the user typed while the previous turn was running"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000009",
+      "timestamp": "2026-11-08T06:24:52.896Z",
+      "permissionMode": "bypassPermissions",
+      "origin": {
+        "kind": "human"
+      },
+      "promptSource": "queued",
+      "turnOrigin": "human",
+      "turnPosition": {
+        "promptIndex": 1,
+        "turnIndex": 2
+      },
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.319",
+      "gitBranch": "master"
+    },
+    "taskNotification": {
+      "parentUuid": "00000000-0000-4000-8000-000000000010",
+      "isSidechain": false,
+      "promptId": "00000000-0000-4000-8000-000000000900",
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "<task-notification>\n<task-id>generic</task-id>\n</task-notification>"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000011",
+      "timestamp": "2026-11-08T06:26:58.669Z",
+      "permissionMode": "bypassPermissions",
+      "origin": {
+        "kind": "task-notification",
+        "producer": "session-task",
+        "runId": "generic"
+      },
+      "promptSource": "system",
+      "turnOrigin": "task_notification",
+      "turnPosition": {
+        "promptIndex": 1,
+        "turnIndex": 3
+      },
+      "queueSkipAttachments": true,
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.319",
+      "gitBranch": "master"
+    },
+    "typed": {
+      "parentUuid": "00000000-0000-4000-8000-000000000012",
+      "isSidechain": false,
+      "promptId": "00000000-0000-4000-8000-000000000900",
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "a prompt the user typed"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000013",
+      "timestamp": "2026-11-08T06:29:16.810Z",
+      "permissionMode": "bypassPermissions",
+      "origin": {
+        "kind": "human"
+      },
+      "promptSource": "typed",
+      "turnOrigin": "human",
+      "turnPosition": {
+        "promptIndex": 6,
+        "turnIndex": 8
+      },
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.319",
+      "gitBranch": "master"
+    },
+    "suggestionAccepted": {
+      "parentUuid": "00000000-0000-4000-8000-000000000014",
+      "isSidechain": false,
+      "promptId": "00000000-0000-4000-8000-000000000900",
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "a suggested prompt the user accepted"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000015",
+      "timestamp": "2026-11-08T06:31:46.226Z",
+      "permissionMode": "bypassPermissions",
+      "origin": {
+        "kind": "human"
+      },
+      "promptSource": "suggestion_accepted",
+      "turnOrigin": "human",
+      "turnPosition": {
+        "promptIndex": 14,
+        "turnIndex": 16
+      },
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.319",
+      "gitBranch": "master"
+    },
+    "scheduled": {
+      "parentUuid": "00000000-0000-4000-8000-000000000016",
+      "isSidechain": false,
+      "promptId": "00000000-0000-4000-8000-000000000900",
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "a scheduled heartbeat prompt"
+      },
+      "isMeta": true,
+      "uuid": "00000000-0000-4000-8000-000000000017",
+      "timestamp": "2026-11-08T06:57:41.197Z",
+      "permissionMode": "bypassPermissions",
+      "promptSource": "system",
+      "queueSkipSlashCommands": true,
+      "wakeupSource": "schedule_wakeup",
+      "scheduledTaskId": "0000aaaa",
+      "scheduledFireId": "00000000-0000-4000-8000-000000000018",
+      "turnOrigin": "scheduled",
+      "turnPosition": {
+        "promptIndex": 22,
+        "turnIndex": 27
+      },
+      "queuePriority": "later",
+      "queueSkipAttachments": true,
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.319",
+      "gitBranch": "master"
+    }
+  }
+}

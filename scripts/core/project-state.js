@@ -78,4 +78,6 @@ module.exports = {
   entryUpToDate: (projectDir, entryId, view) => ask(projectDir, module => module.entryUpToDate(projectDir, launcherDir(projectDir), entryId, view)),
   // The checks that have not passed on the current files, or null (also when unavailable).
   pendingChecks: (projectDir, view) => ask(projectDir, module => module.pendingChecks(projectDir, launcherDir(projectDir), view)),
+  // { pending, total, wide, most } for the commit reminder, or null (also when unavailable).
+  pendingSummary: (projectDir, view) => ask(projectDir, module => module.pendingSummary(projectDir, launcherDir(projectDir), view)),
 };

@@ -206,6 +206,68 @@ test('a commit names no always:true check that passed on the current files; afte
   assert.deepStrictEqual(remindedOf(run(root, 'git commit -m "input changed"').before.context), ['ALWAYS']);
 });
 
+// D189_T002: the reminder names the project's declared changed-files command (tools.changed),
+// else the runner's --changed. When the pending checks are a wide selection by the runner's
+// own rule (wideSelectionShare, wideSelectionMinChecks), it asks before that run instead.
+// A project whose SHARED checks read src/shared.txt and LONE reads src/lone.txt: all passed
+// once, then src/shared.txt changed, so the SHARED checks are pending.
+const SHARED = ['SHARED_A', 'SHARED_B', 'SHARED_C'];
+function sharedProject(name, extra) {
+  const root = path.join(base, name);
+  const checks = [...SHARED.map(id => [id, 'shared.txt']), ['LONE', 'lone.txt']];
+  write(root, 'src/shared.txt', 'shared\n');
+  write(root, 'src/lone.txt', 'lone\n');
+  for (const [id, file] of checks) write(root, `${id.toLowerCase()}.js`, `require('fs').readFileSync(require('path').join(__dirname, 'src', '${file}'));\n`);
+  write(root, '.crabshell/verification/manifest.json', JSON.stringify({ schemaVersion: 2, entries: checks.map(([id]) => (
+    { id, type: 'structural', command: { file: 'node', args: [`${id.toLowerCase()}.js`] }, contract: { exitCode: 0 } })), ...extra }, null, 2));
+  copyRunner(RUNNER, path.join(root, '.crabshell', 'verification'));
+  const full = runner(root, []);
+  assert.strictEqual(full.status, 0, full.stdout + full.stderr);
+  write(root, 'src/shared.txt', 'shared changed\n');
+  return { root, ids: checks.map(([id]) => id) };
+}
+// A command no Crabshell code names: the reminder must take it from the manifest.
+const DECLARED_CHANGED = 'python tools/changed_checks.py --since-last-pass';
+
+test('a commit in a project that declares tools.changed names that command, not the runner', () => {
+  const { root } = sharedProject('commit-declared', { tools: { changed: DECLARED_CHANGED } });
+  const context = run(root, 'git commit -m "shared changed"').before.context;
+  assert.deepStrictEqual(remindedOf(context), [...SHARED].sort(), context);
+  assert.ok(context.includes(`Run ${DECLARED_CHANGED} once now, before this commit.`) && !context.includes('run-verify.js'), context);
+});
+
+test('a commit whose pending checks are a wide selection asks before --changed and names them with N of M', () => {
+  const { root, ids } = sharedProject('commit-wide', { wideSelectionMinChecks: 2 });
+  const context = run(root, 'git commit -m "shared changed"').before.context;
+  const match = /\] (\d+) of (\d+) checks are pending: (.*?)\. --changed would run all of them/.exec(context);
+  assert.ok(match, context);
+  assert.deepStrictEqual([match[1], match[2], match[3].split(', ').sort()], [String(SHARED.length), String(ids.length), [...SHARED].sort()], context);
+  assert.ok(context.includes('ask the user before running it') && context.includes('node .crabshell/verification/run-verify.js --changed --explain'), context);
+  assert.ok(!/Run .* once now/.test(context), `told to run it: ${context}`);
+  // The command the line points to works and names the pending checks.
+  const explained = runner(root, ['--changed', '--explain']);
+  assert.ok(explained.status === 0 && SHARED.every(id => explained.stdout.includes(id)), explained.stdout + explained.stderr);
+});
+
+test('D189: checks that never passed (a first run) past the share and floor also ask before --changed', () => {
+  const root = path.join(base, 'commit-first-run');
+  const ids = ['FRESH_A', 'FRESH_B', 'FRESH_C'];
+  write(root, 'src/x.txt', 'x\n');
+  for (const id of ids) write(root, `${id.toLowerCase()}.js`, "require('fs').readFileSync(require('path').join(__dirname, 'src', 'x.txt'));\n");
+  write(root, '.crabshell/verification/manifest.json', JSON.stringify({ schemaVersion: 2, wideSelectionMinChecks: 2, entries: ids.map(id => (
+    { id, type: 'structural', command: { file: 'node', args: [`${id.toLowerCase()}.js`] }, contract: { exitCode: 0 } })) }, null, 2));
+  copyRunner(RUNNER, path.join(root, '.crabshell', 'verification'));
+  const context = run(root, 'git commit -m "first"').before.context;
+  assert.ok(/\] 3 of 3 checks are pending: /.test(context) && context.includes('ask the user before running it'), context);
+});
+
+test('the same pending checks under a wideSelectionShare they do not exceed get the run-it-now line', () => {
+  const { root } = sharedProject('commit-wide-share', { wideSelectionMinChecks: 2, wideSelectionShare: 0.9 });
+  const context = run(root, 'git commit -m "shared changed"').before.context;
+  assert.deepStrictEqual(remindedOf(context), [...SHARED].sort(), context);
+  assert.ok(context.includes('Run node .crabshell/verification/run-verify.js --changed once now, before this commit.') && !/ask the user/.test(context), context);
+});
+
 test('an undeclared long command run twice on the same files gets one hint; a file change or a short run gets none', () => {
   const root = project('repeat');
   assert.ok(!/declare/i.test(run(root, 'python long.py', { duration: 20000 }).after.context), 'hinted on the first run');
