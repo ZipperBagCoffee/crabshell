@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.187.0)
+# Crabshell Architecture (v21.187.1)
 
 ## Overview
 
@@ -576,6 +576,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.187.1 | `core/completion-control.js` `isExecutionAuthorized`: PreToolUse, PostToolUse and PostToolUseFailure payloads with `agent_id` (a subagent's own call) are not parent evidence; `TOOL_EVENTS` |
 | 21.187.0 | `best-answer.js` `questionFor(settings)`: the question plus a language item when `bestAnswer.language` is set; `stopStep` returns it. `core/regressing-reminder.js` removed (no caller since v21.107.0) |
 | 21.186.0 | `verification-sequence.js` `backgroundNotice` through `options.onNotice`, returned as context by the Claude PostToolUse adapter; `core/memory-context.js` `collectMemorySections` leaves out unreflected text on `clear` and for the current session's own L1 (kept after `compact`); `shared-context.js` `SUBAGENT_CHECKLIST` (lines not marked parent-only), used by `core/subagent-context.js`; `home-path-notice.js` (`homePathPattern`, `addedLines`, `homePathNotice`) as a Claude PostToolUse entry; RULES When criticized and Session restart lines. Tests `_test-home-path-notice.js` (new) |
 | 21.185.0 | Runner: `dropped-checks.js` (`collectRetired`, `removedChecks`, `weakenedCheck`, `contractItems`, `readApprovals`) and `checked-names.js` (`checkedNames`, `withCheckedPatterns`) (new); `store.js` `writeMap` keeps a removed passing check in `retired`; `main.js` appends `REMOVED:`/`WEAKENED:` failures and keeps the accepted baseline; `routine.js` `quarantineExpired` (`quarantineDays`, default 30). Memory: `core/cut.js` (`keepHead`, `keepTail`, `keepFirst`, `keepLast`, `marker`) used at the memory-path cuts the changelog lists; `core/memory-index-file.js` `withCarryoverNote`. State: `core/state-file.js` `readState` (ok, missing, corrupt, newer), `utils.js` `writeJson` refuses a value marked as read from a newer file, `readIndexWithStatus`. Guards: `core/guards-off.js`, skipped names in `core/dispatch.js` `runChecks` and `completion-controller.js`; `guard-experiment.js` with `core/experiment-*.js`. Tests `_test-runner-dropped-checks.js`, `_test-runner-reuse.js` split into `_test-runner-committed.js` and `_test-runner-coverage.js` (shared `testlib/runner-project.js`), `_test-cut-markers.js`, `_test-state-files.js`, `_test-guard-experiment.js`, `_test-doc-commands.js` |

@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.187.0)
+# Crabshell Plugin Structure (v21.187.1)
 
-**Version**: 21.187.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.187.1 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -540,6 +540,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.187.1 | `core/completion-control.js` (`isExecutionAuthorized` refuses subagent tool events); test `_test-cross-runtime-parent-completion.js` |
 | 21.187.0 | `best-answer.js` (`questionFor`, `bestAnswer.language`); `core/regressing-reminder.js` removed with its import and re-export in `inject-rules.js`; tests `_test-best-answer.js`, `_test-inject-rules.js`, `_test-regressing-stale.js` |
 | 21.186.0 | `home-path-notice.js`, `_test-home-path-notice.js` (new); `verification-sequence.js`, `adapters/claude/post-tool-use.js`, `core/memory-context.js`, `shared-context.js`, `core/subagent-context.js`, `core/rules-text.js`, `init.js`; skills `clear-memory`, `setup-project`, `verifying`; tests `_test-memory-loading.js`, `_test-session-isolation.js`, `_test-subagent-context.js`, `_test-cross-runtime-subagent-context.js`, `_test-shared-context.js`, `_test-rule-wording.js` |
 | 21.185.0 | runner `checked-names.js`, `dropped-checks.js` (new), `main.js`, `store.js`, `select.js`, `routine.js`, `settings.js`, `output.js`; `scripts/core/cut.js`, `core/state-file.js`, `core/guards-off.js`, `core/experiment-*.js`, `scripts/guard-experiment.js`, `scripts/fixtures/guard-experiments/` (new); memory path (`refine-raw.js`, `extract-delta.js`, `core/memory-context.js`, `core/recovery-context.js`, `inject-rules.js`, `core/project-memory.js`, `codex-memory.js`, `memory-rotation.js`, `legacy-migration.js`, `core/memory-budgets.js`, `core/memory-index-file.js`); state readers (`utils.js` `writeJson`, `core/completion-control.js`, `best-answer.js`, `core/execution-lifecycle.js`, `verification-sequence.js`, `core/declaration-guidance.js`); `core/dispatch.js`, `completion-controller.js`, `load-memory.js`, `adapters/codex/session-start.js`, `guard-record.js`, `core/guard-fires.js`; tests `_test-runner-dropped-checks.js`, `_test-cut-markers.js`, `_test-state-files.js`, `_test-guard-experiment.js`, `_test-doc-commands.js`, `_test-runner-committed.js`, `_test-runner-coverage.js`, `testlib/runner-project.js` (new), `_test-runner-reuse.js` (split) |

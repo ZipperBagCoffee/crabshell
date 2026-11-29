@@ -1,4 +1,4 @@
-# Crabshell User Manual (v21.187.0)
+# Crabshell User Manual (v21.187.1)
 
 ## Why Do You Need This?
 
@@ -317,7 +317,7 @@ Guards run inside the Claude PreToolUse, PostToolUse and Stop hooks (one process
 | `core/resource-guard.js` | A declared command (manifest entry or `launches`) that `uses` a resource held elsewhere — a live run's check or the live pid in its `lockFile` (`onHeld: "warn"` gives one line); a `timing` command while a run is executing a check, a resource is held, or a declared heavy command or `timingCompetitors` program runs anywhere; heavy work while a declared measurement runs. The refusal names each pid; `CRABSHELL_OVERLAP=pid:<pids>` skips only those (v21.177.0). Claude and Codex |
 | `core/pending-inputs.js` | A command that makes files (`outputs`) while another git worktree has changes to its inputs that this worktree lacks (uncommitted, or committed there); a warning, or a refusal with `pendingInputs: "refuse"`. Reads the other worktrees with `--no-optional-locks` (v21.177.0). Claude and Codex |
 | `core/path-policy.js` + Codex adapter | The same wrong-project memory paths in Codex; the core decides policy while each host wrapper emits its own native response format |
-| `core/completion-control.js` + host adapters | Child false-done, undeclared/inconclusive checks, repeated identical failures, stale content evidence, and premature active-workflow completion. One result event reuses one content fingerprint |
+| `core/completion-control.js` + host adapters | Child false-done, undeclared/inconclusive checks, repeated identical failures, stale content evidence, and premature active-workflow completion. One result event reuses one content fingerprint. Since v21.187.1 a subagent's own check (its tool events carry `agent_id`) is not the parent's evidence |
 | `verification-sequence.js` | Edits to code/configuration before git commit without a passing declared check (any session's edit counts; prose, stylesheet and image edits do not); unchanged content preserves existing verification; a project with no check configuration gets advice instead of a block |
 | `doc-watchdog.js` | Document update omissions during regressing (edits inside the project only; any non-prose file counts as code, v21.125.0): soft notice when 5+ code edits without D/P/T document update; at Stop, in this session's execution turn only, names the unfinished workflow tickets (status from the ticket INDEX) that were not updated after this session's last code edit — tickets this session wrote first; the edit record is per session, so another session's edits or workflow never trigger it (v21.154.0) |
 | `skill-tracker.js` | Supporting guard: sets the calling session's skill flag when a Skill tool call is detected, so `docs-guard` knows that session's document writes are authorized; another session's flag never counts |
