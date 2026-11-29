@@ -11,7 +11,6 @@ const { readIndexSafe } = require('./core/memory-index-file');
 const { tryWithMemoryIndex } = require('./core/memory-lock');
 const { readIndexRows } = require('./core/index-rows');
 const { getRegressingState } = require('./regressing-state');
-const { buildRegressingReminder } = require('./core/regressing-reminder');
 const { TICKET_DIR, REGRESSING_STATE_FILE, MEMORY_DIR, MEMORY_FILE, INDEX_FILE } = require('./constants');
 const { recentLogbookHeadings } = require('./core/memory-context');
 const { keepHead, marker } = require('./core/cut');
@@ -453,8 +452,6 @@ module.exports = {
   shouldInjectDelegationReminder,
   classifyUserIntent,
   main,
-  // Re-export from core/regressing-reminder for convenience
-  buildRegressingReminder,
   // Constants
   EMERGENCY_KEYWORDS,
   MARKER_START,

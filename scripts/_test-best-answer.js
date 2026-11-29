@@ -9,7 +9,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { handlePayload } = require('./completion-controller');
-const { QUESTION, statePath } = require('./best-answer');
+const { QUESTION, questionFor, statePath } = require('./best-answer');
 const control = require('./core/completion-control');
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell-best-answer-'));
@@ -136,6 +136,24 @@ try {
     const result = stop(dir, { prompt_id: 'p1' });
     assert.equal(result.question, undefined);
     assert.equal(fs.existsSync(statePath(dir)), false);
+  });
+
+  check('D188_T010: bestAnswer.language adds a language item; unset or blank keeps the question as it was', () => {
+    const korean = project(JSON.stringify({ bestAnswer: { language: 'Korean' } }));
+    const asked = stop(korean, { prompt_id: 'p1' }).question;
+    assert.equal(asked, questionFor({ language: 'Korean' }));
+    assert(asked.includes('6) not written in Korean? If all are no,'), asked);
+    assert.equal(stop(project(), { prompt_id: 'p1' }).question, QUESTION);
+    assert.equal(stop(project(JSON.stringify({ bestAnswer: { language: '  ' } })), { prompt_id: 'p1' }).question, QUESTION);
+    assert.equal(questionFor({ language: 42 }), QUESTION);
+  });
+
+  check('D188_T010: a project language wins over the user-wide one, and the user-wide one alone applies', () => {
+    fs.writeFileSync(path.join(home, '.crabshell', 'config.json'), JSON.stringify({ bestAnswer: { language: 'Korean' } }));
+    try {
+      assert(stop(project(), { prompt_id: 'p1' }).question.includes('not written in Korean?'));
+      assert(stop(project(JSON.stringify({ bestAnswer: { language: 'Japanese' } })), { prompt_id: 'p1' }).question.includes('not written in Japanese?'));
+    } finally { fs.rmSync(path.join(home, '.crabshell', 'config.json'), { force: true }); }
   });
 
   check('AC5: SubagentStop and the Codex host get no question', () => {

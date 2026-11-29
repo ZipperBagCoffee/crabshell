@@ -55,14 +55,6 @@ function project(name, lastUpdatedAt) {
   report.check('C3 lifecycle diagnostic: only a readable old timestamp warns',
     diag(FRESH) === null && /stale/.test(String(diag(OLD))) && diag(undefined) === null && diag('garbage') === null);
 }
-{
-  // buildRegressingReminder compares with the real clock.
-  const realOld = new Date(Date.now() - REGRESSING_STALE_MS - 60 * 1000).toISOString();
-  const { buildRegressingReminder } = require('./core/regressing-reminder');
-  const warns = value => /may be stale/.test(buildRegressingReminder(project('rem', value)));
-  report.check('C4 prompt reminder: only a readable old timestamp warns',
-    warns(realOld) === true && warns(new Date().toISOString()) === false && warns('garbage') === false && warns(undefined) === false);
-}
 
 // 3. One definition: the limit is defined in one module (found in the code as
 // "REGRESSING_STALE_MS: <number>") and compared only inside regressing-state.js.

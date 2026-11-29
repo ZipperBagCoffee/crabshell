@@ -1408,6 +1408,10 @@
         {
           "case": "An answer given without opening a skill that covers the task (no tool call, so the batch check never ran) is reworked after the question asks \"skipped a skill that covers it?\".",
           "source": "D186: not measured yet (needs sessions after Update now)"
+        },
+        {
+          "case": "With bestAnswer.language set (user-wide or project, project wins), the question adds \"6) not written in <language>?\"; unset or blank keeps the question as it was.",
+          "source": "_test-best-answer.js: \"D188_T010: bestAnswer.language adds a language item; unset or blank keeps the question as it was\""
         }
       ],
       "misses": [],
@@ -1461,6 +1465,11 @@
           "version": "v21.184.0",
           "change": "changed",
           "ref": "D186"
+        },
+        {
+          "version": "v21.187.0",
+          "change": "changed",
+          "ref": "D188_T010"
         }
       ]
     },

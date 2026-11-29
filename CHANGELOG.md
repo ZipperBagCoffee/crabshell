@@ -1,5 +1,13 @@
 # Changelog
 
+## [21.187.0] - 2026-11-28
+
+### feat: an optional reply-language item in the question after every answer; the unused regressing reminder is gone (D188)
+
+- **`bestAnswer.language` (off unless set).** With a language set in `~/.crabshell/config.json` or the project's `.crabshell/memory/config.json` (the project's value wins), the question after each answer adds "6) not written in <language>?", for example `{ "bestAnswer": { "language": "Korean" } }`. Unset or blank leaves the question as it was, so other users and projects see no change. It is an item of the existing Stop question, not a separate hook.
+- **Removed `scripts/core/regressing-reminder.js`.** `inject-rules.js` stopped calling it in v21.107.0; only an import, a re-export and tests of the function were left. Its tests in `_test-inject-rules.js` (the REGRESSING steps) and `_test-regressing-stale.js` (C4) go with it; the drops are approved in `dropped-checks.json`. The stale-regressing warning still comes from `core/execution-lifecycle.js` and the workflow context.
+- Tests: `_test-best-answer.js` (two steps for the language item).
+
 ## [21.186.0] - 2026-11-28
 
 ### feat: hook notes reach the model, /clear starts clean, subagents get worker rules only, a commit with the home folder path is named (D188)

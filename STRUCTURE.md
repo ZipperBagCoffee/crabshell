@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.186.0)
+# Crabshell Plugin Structure (v21.187.0)
 
-**Version**: 21.186.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.187.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -143,7 +143,6 @@ crabshell/
 │   ├── core/file-lock.js                    # Owner-token file lock: memory index lock (from utils, v21.158.0); per-holder wait and refusal retry (v21.183.2)
 │   ├── core/transcript.js                   # Transcript path and last user message (from transcript-utils, v21.158.0)
 │   ├── core/regressing-phase.js             # Regressing skill-call detection and phase advance (from regressing-state, v21.158.0)
-│   ├── core/regressing-reminder.js          # The regressing reminder for UserPromptSubmit (from regressing-state, v21.158.0)
 │   ├── core/doc-lookup.js                   # findDocument/readSection (from subagent-context, v21.158.0)
 │   ├── core/project-memory.js               # project.md readers (from shared-context, v21.158.0)
 │   ├── core/runner-sync.js                  # Session start keeps the project's runner copy current (v21.153.0)
@@ -352,7 +351,7 @@ Fallback Node.js locator utility:
 ### scripts/regressing-state.js
 Regressing phase tracker (v19.23.0):
 - `getRegressingState()`: Read `.crabshell/memory/regressing-state.json`, return null if inactive; `isRegressingStale()`
-- Since v21.158.0 the rest lives in `scripts/core/`, so a check that only reads the state does not read them: `regressing-reminder.js` `buildRegressingReminder()` (phase-specific reminder for UserPromptSubmit), `regressing-phase.js` `detectRegressingSkillCall()` (Skill calls for planning/ticketing/discussing in PostToolUse) and `advancePhase()` (planning→ticketing→execution)
+- Since v21.158.0 the rest lives in `scripts/core/`, so a check that only reads the state does not read them: `regressing-phase.js` `detectRegressingSkillCall()` (Skill calls for planning/ticketing/discussing in PostToolUse) and `advancePhase()` (planning→ticketing→execution)
 
 ### scripts/counter.js
 Main automation engine with commands:
@@ -541,6 +540,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.187.0 | `best-answer.js` (`questionFor`, `bestAnswer.language`); `core/regressing-reminder.js` removed with its import and re-export in `inject-rules.js`; tests `_test-best-answer.js`, `_test-inject-rules.js`, `_test-regressing-stale.js` |
 | 21.186.0 | `home-path-notice.js`, `_test-home-path-notice.js` (new); `verification-sequence.js`, `adapters/claude/post-tool-use.js`, `core/memory-context.js`, `shared-context.js`, `core/subagent-context.js`, `core/rules-text.js`, `init.js`; skills `clear-memory`, `setup-project`, `verifying`; tests `_test-memory-loading.js`, `_test-session-isolation.js`, `_test-subagent-context.js`, `_test-cross-runtime-subagent-context.js`, `_test-shared-context.js`, `_test-rule-wording.js` |
 | 21.185.0 | runner `checked-names.js`, `dropped-checks.js` (new), `main.js`, `store.js`, `select.js`, `routine.js`, `settings.js`, `output.js`; `scripts/core/cut.js`, `core/state-file.js`, `core/guards-off.js`, `core/experiment-*.js`, `scripts/guard-experiment.js`, `scripts/fixtures/guard-experiments/` (new); memory path (`refine-raw.js`, `extract-delta.js`, `core/memory-context.js`, `core/recovery-context.js`, `inject-rules.js`, `core/project-memory.js`, `codex-memory.js`, `memory-rotation.js`, `legacy-migration.js`, `core/memory-budgets.js`, `core/memory-index-file.js`); state readers (`utils.js` `writeJson`, `core/completion-control.js`, `best-answer.js`, `core/execution-lifecycle.js`, `verification-sequence.js`, `core/declaration-guidance.js`); `core/dispatch.js`, `completion-controller.js`, `load-memory.js`, `adapters/codex/session-start.js`, `guard-record.js`, `core/guard-fires.js`; tests `_test-runner-dropped-checks.js`, `_test-cut-markers.js`, `_test-state-files.js`, `_test-guard-experiment.js`, `_test-doc-commands.js`, `_test-runner-committed.js`, `_test-runner-coverage.js`, `testlib/runner-project.js` (new), `_test-runner-reuse.js` (split) |
 | 21.184.0 | `scripts/skill-check.js`, `scripts/adapters/claude/post-tool-batch.js`, `scripts/adapters/claude/prompt-expansion.js` (new); `scripts/adapters/claude/post-tool-use.js`, `hooks/hooks.json`, `scripts/best-answer.js` QUESTION item 5, `scripts/guard-record.js`; tests `_test-skill-check.js` (new, fixtures `scripts/fixtures/hook-payloads/skill-check/`), `_test-hook-wiring-cost.js` W6 |

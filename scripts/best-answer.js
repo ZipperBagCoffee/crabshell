@@ -15,6 +15,10 @@ const { withStateLock } = require('./core/state-lock');
 
 const QUESTION = 'Is your answer 1) not your best? 2) agree without checking? 3) cutting corners? 4) ad hoc, not thought through? 5) skipped a skill that covers it? If all are no, summarize the answer concisely; otherwise fix it, then summarize.';
 
+// bestAnswer.language (D188_T010): when set, the question also asks whether the answer is written
+// in that language. Off when unset; a longer value is cut to this many characters.
+const LANGUAGE_CHARS = 40;
+
 const STATE_FILE = 'best-answer.json';
 const LEGACY_SESSION = '_';
 const STATE_VERSION = 1;
@@ -38,6 +42,14 @@ function bestAnswerIn(file) {
 function settingsOf(projectDir) {
   return { ...bestAnswerIn(path.join(os.homedir(), STORAGE_ROOT, 'config.json')),
     ...bestAnswerIn(path.join(memoryDir(projectDir), 'config.json')) };
+}
+
+// The question for these settings: QUESTION, plus a language item when bestAnswer.language is a
+// non-empty string (the user's reply language; off by default).
+function questionFor(settings = {}) {
+  const language = typeof settings.language === 'string' ? settings.language.replace(/\s+/g, ' ').trim().slice(0, LANGUAGE_CHARS) : '';
+  if (!language) return QUESTION;
+  return QUESTION.replace(' If all are no,', ` 6) not written in ${language}? If all are no,`);
 }
 
 // On unless bestAnswer.ask is false (user-wide or project config), or the run's entrypoint
@@ -104,7 +116,7 @@ function stopStep(payload, projectDir, othersBlocked) {
   if (!isMainStop(payload) || !enabled(projectDir)) return null;
   if (!payload.prompt_id) {
     // No prompt id (older host): the continuation flag alone keeps it to one question.
-    return othersBlocked || payload.stop_hook_active === true ? null : QUESTION;
+    return othersBlocked || payload.stop_hook_active === true ? null : questionFor(settingsOf(projectDir));
   }
   const entry = entryFor(readState(projectDir), payload);
   if (othersBlocked) {
@@ -119,7 +131,7 @@ function stopStep(payload, projectDir, othersBlocked) {
     // Unsaved: ask only where the continuation flag still guards against a second time.
     if (payload.stop_hook_active === true) return null;
   }
-  return QUESTION;
+  return questionFor(settingsOf(projectDir));
 }
 
-module.exports = { QUESTION, STATE_FILE, enabled, statePath, othersMayRun, stopStep };
+module.exports = { QUESTION, STATE_FILE, enabled, questionFor, statePath, othersMayRun, stopStep };
