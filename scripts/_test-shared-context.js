@@ -29,7 +29,7 @@ function cleanupDir(dirPath) {
   try { fs.rmSync(dirPath, { recursive: true, force: true }); } catch (e) {}
 }
 
-const { COMPRESSED_CHECKLIST } = require('./shared-context');
+const { COMPRESSED_CHECKLIST, SUBAGENT_CHECKLIST } = require('./shared-context');
 const { getPostCompactWarning } = require('./core/first-turn-context');
 const { readProjectConcept } = require('./core/project-memory');
 
@@ -39,6 +39,19 @@ const { readProjectConcept } = require('./core/project-memory');
 test('COMPRESSED_CHECKLIST is a non-empty string', function() {
   assert(typeof COMPRESSED_CHECKLIST === 'string', 'should be string');
   assert(COMPRESSED_CHECKLIST.length > 0, 'should not be empty');
+});
+
+// D188_T002: the subagent checklist is the full one with the parent-only lines left out: same
+// heading, same lines, same order.
+test('SUBAGENT_CHECKLIST is the full checklist minus lines, in the same order', function() {
+  const full = COMPRESSED_CHECKLIST.trim().split('\n');
+  const worker = SUBAGENT_CHECKLIST.trim().split('\n');
+  assert(worker[0] === full[0], 'heading differs: ' + worker[0]);
+  let at = 0;
+  const outOfOrder = worker.filter(line => { const found = full.indexOf(line, at); if (found < 0) return true; at = found + 1; return false; });
+  assert(outOfOrder.length === 0, 'worker lines not in the full checklist in order: ' + outOfOrder.slice(0, 2).join(' | '));
+  const left = full.filter(line => !worker.includes(line));
+  assert(left.some(line => line.startsWith('- ')), 'no line is left out of the subagent checklist');
 });
 
 // The checklist's sentences are not pinned (D151_T005): a check that they hold certain words

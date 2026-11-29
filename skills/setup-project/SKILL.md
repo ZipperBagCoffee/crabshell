@@ -1,6 +1,6 @@
 ---
 name: setup-project
-description: "Auto-generates project.md from codebase analysis (manifest, README.md, git remote). Creates a 2-3 sentence project concept that is injected every prompt for drift prevention. Use when project.md doesn't exist or needs updating. Invoke with /setup-project."
+description: "Auto-generates project.md from codebase analysis (manifest, README.md, git remote). Creates a 2-3 sentence project concept that is loaded at every session start and given to each worker, for drift prevention. Use when project.md doesn't exist or needs updating. Invoke with /setup-project."
 ---
 
 ## Paths and models
@@ -11,7 +11,7 @@ description: "Auto-generates project.md from codebase analysis (manifest, README
 
 # Setup Project
 
-Write the concept at the top of `.crabshell/project.md`: 2-3 sentences that inject-rules.js injects into every prompt.
+Write the concept at the top of `.crabshell/project.md`: 2-3 sentences that load at every session start (after compaction too) and reach each worker (subagent) when it starts; prompts do not repeat them.
 The concept is the text before the file's first `## ` heading. It holds at most 10 lines and 500 characters, and says what the project is, what it does and its tech stack. The sections after it (such as `## Constraints` and `## Model Routing`) belong to the project and are never changed here.
 
 ## Steps

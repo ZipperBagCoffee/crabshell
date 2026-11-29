@@ -24,7 +24,7 @@ When invoked without arguments:
 
 ### Step 1: Check for existing manifest
 
-Check whether `.crabshell/verification/manifest.json` exists in the project root.
+Check whether `.crabshell/verification/manifest.json` exists.
 
 - **Exists:** Report its contents and ask: "Manifest exists with N entries. Update, refresh wiring, or run?" If the user chooses "refresh wiring", go to Step 2a.
 - **Does not exist:** Go to Step 2.
@@ -60,7 +60,7 @@ The parent resolves entry points and decisive commands from the inspected files.
 
 ### Step 4: Create verification manifest
 
-Create `.crabshell/verification/` if it does not exist. Create `.crabshell/verification/manifest.json` with schema version 2:
+Create `.crabshell/verification/manifest.json` (and its folder) with schema version 2:
 ```json
 {
   "schemaVersion": 2,
@@ -94,7 +94,7 @@ Read `references/manifest-entries.md` before writing entries. It holds the full 
 
 ### Step 6: Create verification runner script
 
-Copy `${CLAUDE_PLUGIN_ROOT}/skills/verifying/scripts/run-verify.js` and the `runner/` folder beside it into `.crabshell/verification/`, next to the manifest. Never retype the implementation, and never fork it in the skill document.
+Copy `${CLAUDE_PLUGIN_ROOT}/skills/verifying/scripts/run-verify.js` and the `runner/` folder beside it into `.crabshell/verification/`. Never retype the implementation, and never fork it in the skill document.
 
 Session start keeps the copy current after plugin updates. It copies changed modules and replaces a launcher Crabshell released. It keeps an edited launcher and names it once.
 
@@ -123,7 +123,7 @@ node .crabshell/verification/run-verify.js --failed   # only checks whose last r
 node .crabshell/verification/run-verify.js            # selects every check, only when requested
 ```
 
-For routine updates, run `--changed` once after the last edit. Run every check only when the user asks. If a full run seems needed, ask first and say why. Run `--changed --slow` (keeps passes) only at the release or milestone close the project's rules name, not at every commit. After a failing run (every chosen check runs; all failures are listed), fix, rerun `--failed` until those pass, then run `--changed` once. Run a long `--changed` in the background: results are written only when the run ends.
+For routine updates, run `--changed` once after the last edit. Run every check only when the user asks. If a full run seems needed, ask first and say why. Run `--changed --slow` (keeps passes) only at the release or milestone close the project's rules name, not at every commit. After a failing run (every chosen check runs; all failures are listed), fix, rerun `--failed` until those pass, then run `--changed` once. Give a long run a timeout longer than it takes. A run moved to the background is no evidence: after it ends, rerun it in the foreground (it reuses those passes).
 
 A hand rerun of a declared check on the files it last passed with is blocked and answered from its record. Put `CRABSHELL_RERUN=1` before the command to run it anyway. After a hand run, Crabshell hints once each when the entry needs `inputs`, `slow` or `outputs`.
 

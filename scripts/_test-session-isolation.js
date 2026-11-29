@@ -34,13 +34,22 @@ const edit = (project, sid, file) => h.runHook(root, 'verification-sequence.js',
 const read = (project, sid) => h.runHook(root, 'verification-sequence.js', ['record'], {
   hook_event_name: 'PostToolUse', session_id: sid, tool_name: 'Read', tool_use_id: nextId('read'), tool_input: { file_path: 'README.md' }, tool_response: {},
 }, project);
-function runCheck(project, sid, response, eventName = 'PostToolUse') {
+// options.input: more tool_input fields; options.record: the hook that records the result
+// (the record script by default, or a host adapter).
+const RECORD_SCRIPT = { script: 'verification-sequence.js', args: ['record'] };
+const CLAUDE_POST_ADAPTER = { script: 'adapters/claude/post-tool-use.js', args: [] };
+function runCheck(project, sid, response, eventName = 'PostToolUse', options = {}) {
   const id = nextId('check');
-  const base = { session_id: sid, cwd: project, tool_name: 'Bash', tool_use_id: id, tool_input: { command: 'node check.js' } };
+  const record = options.record || RECORD_SCRIPT;
+  const base = { session_id: sid, cwd: project, tool_name: 'Bash', tool_use_id: id, tool_input: { command: 'node check.js', ...options.input } };
   h.runHook(root, 'verification-sequence.js', ['gate'], { ...base, hook_event_name: 'PreToolUse' }, project);
   const payload = { ...base, hook_event_name: eventName, tool_response: response };
   if (eventName === 'PostToolUseFailure') { payload.error = response; payload.tool_result_is_error = true; }
-  return h.runHook(root, 'verification-sequence.js', ['record'], payload, project);
+  return h.runHook(root, record.script, record.args, payload, project);
+}
+// The model context a Claude hook returned (its last stdout line), or ''.
+function modelContext(result) {
+  try { return JSON.parse(result.stdout.trim().split('\n').filter(Boolean).pop() || '{}').hookSpecificOutput?.additionalContext || ''; } catch { return ''; }
 }
 const commit = (project, sid) => h.runHook(root, 'verification-sequence.js', ['gate'], {
   hook_event_name: 'PreToolUse', session_id: sid, cwd: project, tool_name: 'Bash', tool_use_id: nextId('commit'), tool_input: { command: 'git commit -m "change"' },
@@ -124,6 +133,26 @@ const unverifiedAndAllowed = (project, sid) => {
   const pending = Object.keys(h.readJson(h.memoryPath(project, 'verification-state.json'))?.checkHistory?.pending || {});
   report.check('S7b a background launch, then a passing foreground run: the commit is allowed and nothing stays pending',
     gate.status === 0 && pending.length === 0, `exit=${gate.status} pending=${pending.length}`);
+}
+// D188_T004: the stderr line reaches only the user; the Claude adapter also puts the notice
+// into the model's context, whichever way the check moved to the background.
+{
+  const notice = '[CRABSHELL] This declared check (`node check.js`) moved to the background, so its pass will not count as completion evidence. After it ends, run it once more in the foreground; kept passes make that quick.';
+  for (const [label, response, input] of [
+    ['backgroundTaskId in the response', { ...SUCCESS, stdout: '', backgroundTaskId: 'bk-test-3' }, {}],
+    ['run_in_background: true in the input', { ...SUCCESS, stdout: '' }, { run_in_background: true }],
+  ]) {
+    const project = projectWithCheck(`s7d-${label.replace(/\W+/g, '-')}`);
+    const result = runCheck(project, A, response, 'PostToolUse', { record: CLAUDE_POST_ADAPTER, input });
+    const context = modelContext(result);
+    report.check(`S7d a check moved to the background (${label}): the model's context says its pass will not count`, context.includes(notice), context.slice(0, 240) || result.stdout.slice(0, 160));
+    report.check(`S7d ...(${label}) and the user's stderr line is still written`, /run it in the foreground so it counts as completion evidence/.test(result.stderr || ''));
+  }
+  const project = projectWithCheck('s7d-foreground');
+  const context = modelContext(runCheck(project, A, SUCCESS, 'PostToolUse', { record: CLAUDE_POST_ADAPTER }));
+  const check = lastCheck(project);
+  report.check('S7d control: a check that ended in the foreground is recorded as passing, with no background notice',
+    check?.passed === true && !context.includes('moved to the background'), `passed=${check && check.passed} context=${context.slice(0, 160)}`);
 }
 {
   // A run that started and never reported (an older plugin's background record) is

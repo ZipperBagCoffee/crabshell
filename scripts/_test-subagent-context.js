@@ -127,20 +127,30 @@ test('additionalContext is under the native hook budget', function() {
 });
 
 // ============================================================
-// Test 5: Contains COMPRESSED_CHECKLIST content
+// Test 5: Contains the worker contract and the worker checklist, not the parent-only lines
 // ============================================================
-test('additionalContext contains worker contract and COMPRESSED_CHECKLIST content', function() {
+test('additionalContext contains the worker contract and the worker checklist, without parent-only lines', function() {
   const tmpDir = makeTempDir('subagent-test');
   try {
     const { stdout } = runScript(tmpDir);
     const parsed = JSON.parse(stdout.trim());
     const ctx = parsed.hookSpecificOutput.additionalContext;
-    // Every line of the worker contract and the checklist reaches the worker (taken from the
-    // source, so a reworded line still passes — D151_T005).
-    const { WORKER_PROMPT_CONTRACT, COMPRESSED_CHECKLIST } = require('./shared-context');
-    const expected = (WORKER_PROMPT_CONTRACT + '\n' + COMPRESSED_CHECKLIST).split('\n').map(line => line.trim()).filter(Boolean);
-    const missing = expected.filter(line => !ctx.includes(line));
-    assert(expected.length > 5 && missing.length === 0, 'missing from the worker context: ' + missing.slice(0, 2).join(' | '));
+    // Every line of the worker contract and the worker checklist reaches the worker (taken from
+    // the source, so a reworded line still passes — D151_T005). The parent-only lines (the user's
+    // approval, the Plan, starting workers, the reply format) stay out (D188_T002).
+    const { WORKER_PROMPT_CONTRACT, COMPRESSED_CHECKLIST, SUBAGENT_CHECKLIST } = require('./shared-context');
+    const toLines = text => text.split('\n').map(line => line.trim()).filter(Boolean);
+    const workerLines = toLines(SUBAGENT_CHECKLIST);
+    const parentOnly = toLines(COMPRESSED_CHECKLIST).filter(line => !workerLines.includes(line));
+    const missing = toLines(WORKER_PROMPT_CONTRACT + '\n' + SUBAGENT_CHECKLIST).filter(line => !ctx.includes(line));
+    const leaked = parentOnly.filter(line => ctx.includes(line));
+    // Line labels, so an empty split cannot pass: the claim check stays, the reply format and
+    // the correction line are parent-only.
+    const notWorker = ['- Before reporting progress or writing "verified"', '- Code:'].filter(label => !workerLines.some(line => line.startsWith(label)));
+    const notParent = ['- Answer in slot order:', '- When the user corrects you:'].filter(label => !parentOnly.some(line => line.startsWith(label)));
+    assert(missing.length === 0, 'missing from the worker context: ' + missing.slice(0, 2).join(' | '));
+    assert(leaked.length === 0, 'parent-only lines in the worker context: ' + leaked.slice(0, 2).join(' | '));
+    assert(notWorker.length === 0 && notParent.length === 0, 'split lost a line: worker ' + notWorker.join(' | ') + '; parent ' + notParent.join(' | '));
   } finally {
     cleanupDir(tmpDir);
   }
@@ -311,9 +321,9 @@ test('Active regressing scope keeps the whole checklist under the cap', function
       fs.writeFileSync(path.join(crab, 'ticket', `${id}-long.md`), `# ${id}\n\n## Intent\n${long('task')}\n\n## Scope\nIncluded: ${long('included')}\nExcluded: ${long('excluded')}\n\n## Acceptance Criteria\n${long('criterion')}\n`);
     }
     const { buildSubagentContext } = require('./core/subagent-context');
-    const { COMPRESSED_CHECKLIST } = require('./shared-context');
+    const { SUBAGENT_CHECKLIST } = require('./shared-context');
     const context = buildSubagentContext(tmpDir);
-    const lastLine = COMPRESSED_CHECKLIST.trim().split('\n').pop();
+    const lastLine = SUBAGENT_CHECKLIST.trim().split('\n').pop();
     assert(context.includes('## Active Worker Task Scope'), 'task scope missing');
     assert(context.includes(lastLine), `checklist end cut off at ${context.length} characters`);
     assert(context.length <= MAX_CONTEXT_CHARS && MAX_CONTEXT_CHARS < 10000, `context ${context.length} over cap ${MAX_CONTEXT_CHARS}`);

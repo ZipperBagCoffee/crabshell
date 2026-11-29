@@ -10,6 +10,8 @@ const root = h.makeWorkRoot('memory-loading');
 const report = h.createReporter('memory-loading');
 const CRAB = '.crab' + 'shell';
 const SID = 'abcd1234-0000-4000-8000-000000000001';
+// Checks that need an async hook run; the last block runs them before finishing.
+const lateChecks = [];
 
 function project(name, logbook) {
   const dir = h.makeProject(root, name);
@@ -69,6 +71,58 @@ const entries = n => Array.from({ length: n }, (_, i) => `## 2026-09-${String(10
     withKnowledge.split('\n').filter(l => /K00/.test(l)).join(' | '));
 }
 
+// D188_T001: the newest session log ("Unreflected from Last Session") is left out
+// after /clear and when it is the current session's own log carried over (resume);
+// it stays for a fresh startup, for another session's log and after a compaction.
+{
+  const { buildMemoryContext } = require('./core/memory-context');
+  const { sessionKey } = require('./core/session-state');
+  const { SESSIONS_DIR } = require('./constants');
+  const OTHER = 'ffee5678-0000-4000-8000-000000000002';
+  const HEADING = '## Unreflected from Last Session';
+  const reply = who => `The ${who} session's last reply on the widget migration plan, not yet summarized.`;
+  // counter.js names L1 files `${ts}_${sessionKey}.l1.jsonl`; the newest sorts last.
+  const writeL1 = (dir, stamp, sessionId, who) => {
+    const sessions = path.join(dir, CRAB, SESSIONS_DIR);
+    fs.mkdirSync(sessions, { recursive: true });
+    fs.writeFileSync(path.join(sessions, `${stamp}_${sessionKey(sessionId)}.l1.jsonl`), JSON.stringify({ role: 'assistant', text: reply(who) }) + '\n');
+  };
+  const load = (dir, options) => buildMemoryContext(dir, { maxChars: 9500, ...options });
+  const shows = (context, who) => context.includes(HEADING) && context.includes(reply(who));
+  const hides = (context, ...whos) => !context.includes(HEADING) && whos.every(who => !context.includes(reply(who)));
+  const lines = context => context.split('\n').filter(line => /Unreflected|session's last reply/.test(line)).join(' | ') || '(none)';
+
+  const otherDir = project('unreflected-other', `# Logbook\n\n${entries(1)}`);
+  writeL1(otherDir, '2026-11-02_0100', OTHER, 'other');
+  const startup = load(otherDir, { source: 'startup', sessionId: SID });
+  report.check('U1 startup: the newest log of another session is shown', shows(startup, 'other'), lines(startup));
+  const cleared = load(otherDir, { source: 'clear', sessionId: SID });
+  report.check('U2 clear: the newest log (the cleared conversation) is left out', hides(cleared, 'other'), lines(cleared));
+  const resumedOther = load(otherDir, { source: 'resume', sessionId: SID });
+  report.check('U3 resume: the newest log of another session is shown', shows(resumedOther, 'other'), lines(resumedOther));
+
+  const ownDir = project('unreflected-own', `# Logbook\n\n${entries(1)}`);
+  writeL1(ownDir, '2026-11-01_0100', OTHER, 'other');
+  writeL1(ownDir, '2026-11-02_0100', SID, 'current');
+  const resumedOwn = load(ownDir, { source: 'resume', sessionId: SID });
+  report.check('U4 resume: the current session\'s own newest log is left out, and no older log takes its place',
+    hides(resumedOwn, 'current', 'other'), lines(resumedOwn));
+  const noSession = load(ownDir, { source: 'startup' });
+  report.check('U5 no session id: the newest log is shown', shows(noSession, 'current'), lines(noSession));
+  const compacted = load(ownDir, { source: 'compact', sessionId: SID });
+  report.check('U6 compact: the current session\'s own log is still shown (the conversation was only summarized)',
+    shows(compacted, 'current'), lines(compacted));
+
+  const note = startup.split('\n').find(line => /explain the reasoning/.test(line)) || '';
+  report.check('U7 the memory note asks for reasoning on corrections and unfixed errors, not on mistakes already fixed',
+    /correction/.test(note) && /could not fix/.test(note) && /do not narrate mistakes you already fixed/.test(note), note);
+
+  lateChecks.push(async () => {
+    const { context } = await require('./load-memory').main({ hookData: { hook_event_name: 'SessionStart', source: 'clear', session_id: SID }, projectDir: otherDir, emit: false });
+    report.check('U8 the SessionStart hook passes source clear through: the cleared conversation is left out', hides(context, 'other'), lines(context));
+  });
+}
+
 // AC-5: relevant snippets skip what SessionStart already loads, and neither hook
 // writes a file (SessionStart and prompt hooks stay read-only).
 {
@@ -91,6 +145,7 @@ const entries = n => Array.from({ length: n }, (_, i) => `## 2026-09-${String(10
       `loadedShown=${loadedShown.join(',')} snippet=${snippet.slice(0, 160)}`);
     const after = listFiles(path.join(dir, CRAB)).map(f => `${f}:${fs.statSync(f).mtimeMs}`).sort();
     report.check('L3 SessionStart and the snippet lookup write no file', JSON.stringify(before) === JSON.stringify(after), `before=${before.length} after=${after.length}`);
+    for (const check of lateChecks) await check();
     report.finish();
   })().catch(error => { report.check('L0 snippet cases ran', false, error.stack); report.finish(); });
 }

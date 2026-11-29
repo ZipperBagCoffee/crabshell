@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { getStorageRoot, readJsonOrDefault } = require('../utils');
 const { REGRESSING_STATE_FILE } = require('../constants');
-const { WORKER_PROMPT_CONTRACT, COMPRESSED_CHECKLIST } = require('../shared-context');
+const { WORKER_PROMPT_CONTRACT, SUBAGENT_CHECKLIST } = require('../shared-context');
 const { readProjectConcept, readModelRouting } = require('./project-memory');
 const { findDocument, readSection } = require('./doc-lookup');
 
@@ -91,7 +91,7 @@ function buildSubagentContext(projectDir, options = {}) {
   const scope = activeTaskScope(projectDir);
   if (scope) parts.push(scope);
   parts.push(WORKER_PROMPT_CONTRACT.trim());
-  parts.push(COMPRESSED_CHECKLIST.trim());
+  parts.push(SUBAGENT_CHECKLIST.trim());
 
   const maxChars = options.maxChars || MAX_CONTEXT_CHARS;
   const context = parts.join('\n\n');

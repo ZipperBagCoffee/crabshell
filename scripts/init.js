@@ -129,7 +129,7 @@ Claude Code plugin with three pillars:
 ## Folder Structure
 \`\`\`
 .crabshell/
-├── project.md          # Project concept (injected every prompt)
+├── project.md          # Project concept (loaded at session start)
 ├── README.md           # This file
 ├── memory/             # Session memory (logbook.md, index, sessions, delta)
 ├── verification/       # Verification manifest and tools
@@ -141,7 +141,7 @@ Claude Code plugin with three pillars:
 
 ## Auto-managed
 - Memory saves automatically (no manual action needed)
-- Rules injected into CLAUDE.md on every prompt
+- CLAUDE.md rules block synced at session start and on work requests
 - Guard hooks run on PreToolUse/Stop events
 - .crabshell/ is gitignored
 `);

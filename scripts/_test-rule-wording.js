@@ -84,8 +84,10 @@ report.check('W3 the checklist runs common sense, the questions before every ans
 // condition kept; a later edit that grows them past the budget must cut something else first.
 // D173: a rule the user asks for raises the budget by that rule's own length (Personal data,
 // 275 characters). D184: the ad hoc definition the user asked for (125 characters).
+// D188_T002: the correction line asks for confirmation before acting (172 characters).
+// D188_T003: the When criticized and Session restart lines the user's plan reworded (88 characters).
 {
-  const budgets = [['W6 the rules block', RULES, 10875],['W7 the per-prompt checklist', COMPRESSED_CHECKLIST, 2825]];
+  const budgets = [['W6 the rules block', RULES, 10963],['W7 the per-prompt checklist', COMPRESSED_CHECKLIST, 2997]];
   for (const [name, text, limit] of budgets) {
     report.check(`${name} stays within ${limit.toLocaleString('en-US')} characters`, text.length <= limit, String(text.length));
   }

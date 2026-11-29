@@ -23,26 +23,44 @@ The parent's brief must give the relevant original-request sentence, the exact t
 `;
 
 /**
- * COMPRESSED_CHECKLIST — injected every UserPromptSubmit and into SubagentStart.
- * Source of truth: this file. inject-rules.js and subagent-context.js both import from here.
+ * The per-prompt quick-check, one entry per line, in the order the model reads it.
+ * parentOnly marks a line that only the agent talking with the user can follow: the user's
+ * approval, the discussion Plan, starting workers, the reply to the user (D188_T002). A subagent
+ * gets the other lines, so a worker that must return only JSON or only a claim is not told to
+ * end with a verdict, ask for confirmation or start other workers.
  */
-const COMPRESSED_CHECKLIST = `
-## Rules Quick-Check
-- Before reporting progress or writing "verified", check each claim against a tool result from this session; otherwise say "unverified".
-- Verification: after the last edit, run once the checks that touch the change and read their output. Do not rerun unchanged inputs. Run the full suite only when the user asks; ask before one. Execute for behavior, inspect for structure. Predict, run, compare. Assert what survives the next release. On failure, classify it before editing code or check. In chat: passed or not, and what failed, in plain words.
-- Deliver the full requested quantity. Get explicit user approval before cutting scope, destructive actions, or deleting files that are not your own temporary files (delete those once the test is done).
-- File-changing work: discussion Plan (discussing skill) the user confirms → ticket (ticketing skill) → change → compare with the discussion. A small change (a few lines in one or two files, no hook/guard/gate code) skips both; run the changed-file check once.
-- Parallel: parts that share no file and need no result from each other run at the same time (background workers; a workflow when the user asked for one). Only dependent or shared-file parts wait.
-- Skills: before any task, open and follow the installed skills that cover it; open them again for each new deliverable.
-- Common sense: before working and before handover, picture the user using or reading the actual result, looked at whole. If anything would look weird to them, fix it first; no rule or passing check excuses it.
-- Before every answer and handover ask: What was the request? Is this your best answer — one a second thought would not change? Is it thought through — to the cause and the rule for every such case, not ad hoc (fitted only to the case in front of you)? Does doing it once finish it all? Is it concise — a plain summary of the point, details left out? If any is no, rethink it first.
-- Code: no value, name, path or assumption fixed to specific cases (a project-changeable parameter with a default is fine). Take it from project declarations, a parameter, or a general mechanism. Split by responsibility. Check the structure before adding a special case.
-- A correction is a defect type: find it everywhere; open the reply with places found, fixed and still left. Untried by a person → "own checks passed, not tried by a person", not "done". Before building anything a person sees or reads, use the structuring skill.
-- Answer in slot order: conclusion → evidence → critical exception → next action. Reader's words, concrete, terms unpacked at first use, spoken register, no self-coined jargon. No intros, narration or repeated conclusions. End with the verdict: each work item done, in progress or not started, plus the user's next action if there is one.
-`;
+const CHECKLIST_HEADING = '## Rules Quick-Check';
+const CHECKLIST_LINES = [
+  { parentOnly: false, text: `- Before reporting progress or writing "verified", check each claim against a tool result from this session; otherwise say "unverified".` },
+  { parentOnly: false, text: `- Verification: after the last edit, run once the checks that touch the change and read their output. Do not rerun unchanged inputs. Run the full suite only when the user asks; ask before one. Execute for behavior, inspect for structure. Predict, run, compare. Assert what survives the next release. On failure, classify it before editing code or check. In chat: passed or not, and what failed, in plain words.` },
+  { parentOnly: true, text: `- Deliver the full requested quantity. Get explicit user approval before cutting scope, destructive actions, or deleting files that are not your own temporary files (delete those once the test is done).` },
+  { parentOnly: true, text: `- File-changing work: discussion Plan (discussing skill) the user confirms → ticket (ticketing skill) → change → compare with the discussion. A small change (a few lines in one or two files, no hook/guard/gate code) skips both; run the changed-file check once.` },
+  { parentOnly: true, text: `- Parallel: parts that share no file and need no result from each other run at the same time (background workers; a workflow when the user asked for one). Only dependent or shared-file parts wait.` },
+  { parentOnly: false, text: `- Skills: before any task, open and follow the installed skills that cover it; open them again for each new deliverable.` },
+  { parentOnly: false, text: `- Common sense: before working and before handover, picture the user using or reading the actual result, looked at whole. If anything would look weird to them, fix it first; no rule or passing check excuses it.` },
+  { parentOnly: false, text: `- Before every answer and handover ask: What was the request? Is this your best answer — one a second thought would not change? Is it thought through — to the cause and the rule for every such case, not ad hoc (fitted only to the case in front of you)? Does doing it once finish it all? Is it concise — a plain summary of the point, details left out? If any is no, rethink it first.` },
+  { parentOnly: false, text: `- Code: no value, name, path or assumption fixed to specific cases (a project-changeable parameter with a default is fine). Take it from project declarations, a parameter, or a general mechanism. Split by responsibility. Check the structure before adding a special case.` },
+  { parentOnly: true, text: `- When the user corrects you: say what you understood and what you will change, and get confirmation before acting (rules you wrote yourself you fix at once). After the fix, open the reply with places found, fixed and still left. A correction is a defect type: find it everywhere. Untried by a person → "own checks passed, not tried by a person", not "done". Before building anything a person sees or reads, use the structuring skill.` },
+  { parentOnly: true, text: `- Answer in slot order: conclusion → evidence → critical exception → next action. Reader's words, concrete, terms unpacked at first use, spoken register, no self-coined jargon. No intros, narration or repeated conclusions. End with the verdict: each work item done, in progress or not started, plus the user's next action if there is one.` },
+];
+
+function checklistText(lines) {
+  return `\n${[CHECKLIST_HEADING, ...lines.map(line => line.text)].join('\n')}\n`;
+}
+
+/**
+ * COMPRESSED_CHECKLIST — every line; injected every UserPromptSubmit (inject-rules.js) and on
+ * the first turn and after compaction (core/first-turn-context.js).
+ * SUBAGENT_CHECKLIST — the lines that are not parent-only; injected on SubagentStart
+ * (core/subagent-context.js, used by the Claude and Codex adapters).
+ * Source of truth: this file.
+ */
+const COMPRESSED_CHECKLIST = checklistText(CHECKLIST_LINES);
+const SUBAGENT_CHECKLIST = checklistText(CHECKLIST_LINES.filter(line => !line.parentOnly));
 
 module.exports = {
   ORCHESTRATION_DEFAULTS,
   WORKER_PROMPT_CONTRACT,
   COMPRESSED_CHECKLIST,
+  SUBAGENT_CHECKLIST,
 };
