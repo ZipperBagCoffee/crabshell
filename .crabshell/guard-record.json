@@ -1219,9 +1219,19 @@
         {
           "case": "A check started in the background is not recorded as passing.",
           "source": "_test-session-isolation.js: \"S7 a check started in the background is not recorded as passing\""
+        },
+        {
+          "case": "A declared check that moved to the background (a Code Mode command past its timeout, or run_in_background) tells the model in its context, at once, that its pass will not count and to run it once more in the foreground after it ends.",
+          "source": "_test-session-isolation.js: \"S7d\""
         }
       ],
-      "misses": [],
+      "misses": [
+        {
+          "date": "2026-11-28",
+          "text": "The note that a background check is never observed went only to stderr, which the model does not see; the model learned it at Stop at the earliest.",
+          "source": "D188 Plan revision"
+        }
+      ],
       "history": [
         {
           "version": "v21.0.0",
@@ -1242,6 +1252,11 @@
           "version": "v21.153.0",
           "change": "changed",
           "ref": "D143"
+        },
+        {
+          "version": "v21.186.0",
+          "change": "changed",
+          "ref": "D188"
         }
       ]
     },
@@ -1644,7 +1659,7 @@
         },
         {
           "case": "The injected context contains the worker contract and the compressed checklist.",
-          "source": "_test-subagent-context.js: \"additionalContext contains worker contract and COMPRESSED_CHECKLIST content\""
+          "source": "_test-subagent-context.js: \"additionalContext contains the worker contract and the worker checklist, without parent-only lines\""
         },
         {
           "case": "An active regressing scope keeps the whole checklist under the cap.",
@@ -2074,6 +2089,58 @@
           "version": "v21.184.0",
           "change": "added",
           "ref": "D186"
+        }
+      ]
+    },
+    {
+      "guard": "home-path-notice",
+      "kind": "guard",
+      "why": [
+        {
+          "version": "v21.186.0",
+          "ref": "D188",
+          "text": "The RULES line \"Personal data: never commit … home-folder paths\" was prose only; the best-practices doc says a rule with no exceptions belongs in a hook. A PreToolUse check would see the staged diff before `git commit -a` or `git add … && git commit` stage it, so the check runs after the commit and only tells the model."
+        }
+      ],
+      "predicts": [
+        {
+          "case": "After a successful git commit whose added lines contain the home folder path (/ or \\ separators, JSON-escaped, /c/Users/<name>, C--Users-<name>, any case), the model gets one notice naming file:line and asking to amend before pushing.",
+          "source": "_test-home-path-notice.js: \"a commit that adds the home path is named file:line, from the folder the shell ran in\""
+        },
+        {
+          "case": "A commit that only removes the home path, or adds none, gets no notice.",
+          "source": "_test-home-path-notice.js: \"a commit that only removes the home path, or adds none, gets no notice\""
+        },
+        {
+          "case": "A shell call that is not a successful git commit runs no git command.",
+          "source": "_test-home-path-notice.js: \"a call that is not a finished git commit never runs git\""
+        },
+        {
+          "case": "Run over every tracked file of this repository, the finder reports nothing (healthy control).",
+          "source": "D188_T005 parent control 2026-11-28: homePathPattern() over the 427 tracked files of this repository, no hit"
+        },
+        {
+          "case": "After the notice the model amends the commit before pushing.",
+          "source": "D188: not measured yet (needs sessions after Update now)"
+        }
+      ],
+      "misses": [
+        {
+          "date": "2026-11-28",
+          "text": "Personal data other than the home folder path (emails, account names, other projects' names) is not checked; this repository commits with the GitHub noreply address, so an email search would find nothing.",
+          "source": "D188 design review 5"
+        },
+        {
+          "date": "2026-11-28",
+          "text": "Claude only: the Codex PostToolUse adapter prints the completion controller's output alone, and joining a notice into it meant wrapping stdout and stdin on every Codex tool call, so it was left out. A `git commit && git push` in one shell call gets the notice after the push.",
+          "source": "D188_T005 review"
+        }
+      ],
+      "history": [
+        {
+          "version": "v21.186.0",
+          "change": "added",
+          "ref": "D188"
         }
       ]
     }

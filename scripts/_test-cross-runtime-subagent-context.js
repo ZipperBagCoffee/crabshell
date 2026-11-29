@@ -7,6 +7,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { MAX_CONTEXT_CHARS, validateSubagentOutput } = require('./core/subagent-context');
+const { COMPRESSED_CHECKLIST, SUBAGENT_CHECKLIST } = require('./shared-context');
 
 const claudeAdapter = path.join(__dirname, 'subagent-context.js');
 const codexAdapter = path.join(__dirname, 'adapters', 'codex', 'subagent-start.js');
@@ -117,6 +118,18 @@ try {
       assert.match(context, new RegExp(category));
     }
     assert.ok(context.length <= MAX_CONTEXT_CHARS);
+  });
+
+  test('both hosts give the worker the worker checklist and none of the parent-only lines', () => {
+    const toLines = text => text.split('\n').map(line => line.trim()).filter(Boolean);
+    const workerLines = toLines(SUBAGENT_CHECKLIST);
+    const parentOnly = toLines(COMPRESSED_CHECKLIST).filter(line => !workerLines.includes(line));
+    assert.ok(parentOnly.some(line => line.startsWith('- Answer in slot order:')), 'the reply format line is parent-only');
+    for (const [host, output] of [['claude', claude], ['codex', codex]]) {
+      const context = output.hookSpecificOutput.additionalContext;
+      assert.deepStrictEqual(workerLines.filter(line => !context.includes(line)), [], host + ' worker lines missing');
+      assert.deepStrictEqual(parentOnly.filter(line => context.includes(line)), [], host + ' parent-only lines present');
+    }
   });
 
   test('both SubagentStart adapters are read-only', () => {

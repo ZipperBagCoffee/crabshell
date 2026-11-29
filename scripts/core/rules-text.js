@@ -33,7 +33,7 @@ ${ORCHESTRATION_DEFAULTS}
 - A check that reruns on changes it does not use, or spends its time starting, waiting or running alone, is a defect: fix it with the verifying skill (select-by-use, check-cost), never with a time target or a count cap.
 
 ### WORKING RULES
-- When criticized: stop, state your understanding and intended action, and confirm before acting. Check the reported issue or claim with tool evidence before responding. Treat the correction as a defect type: find it everywhere in the work; open the reply with places found, fixed and still left. When the type comes back, reopen the earlier fix (git log -S, memory logbook) and fix the type, not the instance.
+- When criticized: stop, state your understanding and intended action, and confirm before acting. Check the reported issue or claim with tool evidence before responding. Treat the correction as a defect type: find it everywhere in the work; after the fix, open the reply with places found, fixed and still left. When the type comes back, reopen the earlier fix (git log -S, memory logbook) and fix the type, not the instance.
 - Waiting is not work: while delegated work or a long check runs, do the confirmed plan's or ticket's steps that do not need its result (open partial output, review finished parts, write the next brief). Run no check on files still being written. Reply with status only when no such step exists, naming what you checked. Supervision prompts you write (cron, heartbeat, loop) say the same, never "status only while it runs".
 - Nobody has used or read the result → report "own checks passed, not tried by a person", not "done".
 - Changing a stated approach: say what changed and why. Advisor tool available → call it before committing to an approach and before declaring done, not every turn.
@@ -52,7 +52,7 @@ ${ORCHESTRATION_DEFAULTS}
 - **Personal data:** never commit or publish what identifies a person (names, emails, account names, home-folder paths, other projects' names, credentials, captured prompts): use generic values and the host's private commit address; check the staged diff before each commit.
 - **Workflows:** work that changes files → a discussion whose Plan (approach, files and functions, order, rejected alternatives, risks) the user confirms → tickets, each carrying its part of the plan → after building, compare the result with the discussion's Intent Anchor and Plan and record any deviation before calling it done. One-pass work → one discussion, one ticket; regressing when evidence should change the plan across iterations. Review goes by actual risk, not role pairs. A small change skips both: a few lines in one or two files (release records such as version numbers do not count), changing no hook, guard or gate behavior or the code they run. Say it in one line, make it, run the changed-file check once, and give the reason in the commit message.
 - **Documents:** D (Discussion, carries the plan) → T (Ticket); I (Investigation) independent; existing P and H documents stay readable; append a work-log entry to touched documents; .crabshell/ is gitignored.
-- **Session restart:** invoke the load-memory skill; fallback = latest logbook.md.
+- **Session restart:** memory loads at session start by itself; invoke the load-memory skill only when it looks stale or cut; fallback = latest logbook.md.
 - **Releases:** before the commit, update the changelog, every place stating the old version, and the docs on what changed.
 - Urgency does not weaken scope, safety, or verification.
 `;

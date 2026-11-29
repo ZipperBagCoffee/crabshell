@@ -15,9 +15,12 @@ const { commandObservation, checkKeyForCommand } = require('./core/command-obser
 const { startCheck, recordCheck, currentCheck } = require('./core/check-history');
 const { withStateLock } = require('./core/state-lock');
 const { shellCommand } = require('./core/tool-shape');
+const { keepHead } = require('./core/cut');
 
 // --- Constants ---
 const STATE_FILE = 'verification-state.json';
+// How much of a command a model notice quotes (a long or multi-line command stays short).
+const NOTICE_COMMAND_CHARS = 200;
 
 // The project's declared checks as they ran: started, passed, failed, interrupted
 // (checkHistory — the last one is shown after a restart). The working tree is shared by
@@ -47,6 +50,22 @@ function saveState(projectDir, state) {
   writeJson(statePath, state);
 }
 
+// D188_T004: the model's own line for a declared check that moved to the background. The
+// stderr line only reaches the user; the host adapter passes this one into the model's context.
+function backgroundNotice(command) {
+  const shown = keepHead(String(command || '').replace(/\s+/g, ' ').trim(), NOTICE_COMMAND_CHARS);
+  return `[CRABSHELL] This declared check (\`${shown}\`) moved to the background, so its pass will not count as completion evidence. After it ends, run it once more in the foreground; kept passes make that quick.`;
+}
+
+// options.onNotice(text): a host adapter's way to hand a notice to the model. It runs after
+// the record is saved, and a failing callback never changes the record or the exit code.
+function sendNotice(options, text) {
+  if (typeof options.onNotice !== 'function') return;
+  try { options.onNotice(text); } catch (error) {
+    process.stderr.write(`[VERIFICATION_SEQ] notice skipped: ${error && error.message}\n`);
+  }
+}
+
 function isSuspended(state, sessionId) {
   if (!sessionId) return false;
   return state.suspendedSessionId === sessionId || (state.suspendedSessions || []).includes(sessionId);
@@ -71,6 +90,7 @@ function handleRecord(hookData, projectDir, options = {}) {
       process.stderr.write(`[VERIFICATION_SEQ] A check started in the background is never observed; run it in the foreground so it counts as completion evidence\n`);
     }
     saveState(projectDir, state);
+    if (merged.reason === 'background-launch') sendNotice(options, backgroundNotice(observation.command));
     return 0;
   }
   const current = currentCheck(state);

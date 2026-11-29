@@ -12,9 +12,12 @@ const { isFileWrite, isShellCall } = require('../../core/tool-shape');
 
 const shellOrWrite = payload => isShellCall(payload) || isFileWrite(payload);
 
+// A declared check that moved to the background is never observed; its notice goes to the
+// model's context (D188_T004), the stderr line only to the user.
 function recordVerification(payload, projectDir) {
-  require('../../verification-sequence').recordVerification(payload, projectDir);
-  return null;
+  const notices = [];
+  require('../../verification-sequence').recordVerification(payload, projectDir, { onNotice: text => notices.push(text) });
+  return notices.length ? { context: notices.join('\n') } : null;
 }
 
 function controllerResult(payload, projectDir) {
@@ -67,6 +70,16 @@ const POST_CHECKS = [
     run: (payload, projectDir) => {
       const result = require('../../core/path-policy').evaluatePathPolicy(payload, projectDir);
       return result && result.advisory ? { context: result.advisory, log: result.diagnostic } : null;
+    },
+  },
+  {
+    // D188_T005: after a successful git commit, where it adds the home folder path, as
+    // file:line, so the commit can be amended before a push. A notice; it never blocks.
+    name: 'home-path-notice',
+    accepts: isShellCall,
+    run: (payload, projectDir) => {
+      const notice = require('../../home-path-notice').homePathNotice(payload, projectDir);
+      return notice ? { context: notice } : null;
     },
   },
 ];

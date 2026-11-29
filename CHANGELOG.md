@@ -1,5 +1,20 @@
 # Changelog
 
+## [21.186.0] - 2026-11-28
+
+### feat: hook notes reach the model, /clear starts clean, subagents get worker rules only, a commit with the home folder path is named (D188)
+
+From Anthropic's Claude Code best-practices, memory and hooks pages (code.claude.com/docs/en/best-practices, /memory, /hooks), reviewed with Gemini Neon.
+
+- **A declared check that moved to the background says so at once.** A Code Mode command past its timeout (10 minutes by default) or a `run_in_background` launch leaves no completion evidence, because no hook sees its end. The note used to go to stderr, which the model does not see; now PostToolUse context says: "[CRABSHELL] This declared check (`…`) moved to the background, so its pass will not count as completion evidence. After it ends, run it once more in the foreground; kept passes make that quick." Seen in a Code Mode session: PreToolUse and PostToolUse context from calls inside a script reaches the model.
+- **/clear starts without the cleared conversation.** SessionStart with `source: "clear"` leaves out "Unreflected from Last Session" (the last replies of the conversation just cleared), and a resumed session leaves out its own, which is already in context. After compaction the current session's part stays, because the conversation is then a summary. Logbook tail and summaries load as before.
+- **Subagents get the worker checklist.** The per-prompt checklist is shared lines plus parent-only lines (requested quantity and approvals, the discussion and ticket flow, parallel work, answering a correction, the answer's slot order). SubagentStart sends only the shared lines (`SUBAGENT_CHECKLIST` in `shared-context.js`), so a JSON-only summarizer is no longer told to end with a verdict. The per-prompt text is unchanged apart from the correction line.
+- **Answering a correction.** The checklist line reads "When the user corrects you: say what you understood and what you will change, and get confirmation before acting (rules you wrote yourself you fix at once). After the fix, open the reply with places found, fixed and still left. …"; RULES "When criticized" says "after the fix". Before, the per-prompt line asked to report fixes first, against "confirm before acting".
+- **Home folder path in a commit.** After a successful `git commit`, the lines it adds are searched for the home folder path in every spelling built from `os.homedir()` (/ or \ separators, JSON-escaped, `/c/Users/<name>`, `C--Users-<name>`, any case); each hit is named file:line with a request to amend before pushing. A notice only; removed lines are not read; Claude only (`scripts/home-path-notice.js`).
+- **Rule and skill text.** "Session restart" says memory loads by itself; setup-project, init and the manual say when the project concept is added (session start and subagents, not every prompt); `clear-memory` is user-only (`disable-model-invocation: true`; it can delete session files and the logbook); the verifying skill says a long check needs a timeout longer than the run, and one that moved to the background runs once more in the foreground after it ends. The SessionStart note on mistakes now asks for the reasoning behind a correction or an error you could not fix, not a mistake already fixed.
+- Tests: `_test-memory-loading.js` (U1–U8), `_test-session-isolation.js` (S7d), `_test-subagent-context.js`, `_test-cross-runtime-subagent-context.js`, `_test-shared-context.js`, `_test-rule-wording.js` (budgets W6 10,963 and W7 2,997 characters, raised by the reworded lines), `_test-home-path-notice.js` (new).
+- Known limits: one shell call that commits and pushes gets the home-path notice after the push; Codex PostToolUse is unchanged, so the notice is Claude only; leaving out a resumed session's own part relies on the host keeping its session id.
+
 ## [21.185.0] - 2026-11-27
 
 ### feat: a weakened or deleted check fails the run; cut memory text says it was cut; a guard can be measured on and off (D187)
