@@ -6,6 +6,13 @@
 // D155 P3), one line says so. It never blocks — commits are not gated (D143) — it is
 // shown once for the same project content, and it is silent when nothing is pending (a
 // change no check reads, no manifest) and on any failure.
+//
+// D189_T002: the line names the project's own changed-files command (manifest
+// tools.changed) when it declares one, else the runner's --changed. When the pending
+// checks are a wide selection by the runner's own rule (wide-selection.js, the manifest's
+// wideSelectionShare and wideSelectionMinChecks), that run is asked about first (the rule
+// "ask before any run that would check everything"), so the line asks for the user's word
+// or the runner's --explain instead of the run.
 
 const path = require('path');
 const { STORAGE_ROOT, MEMORY_DIR } = require('../constants');
@@ -17,12 +24,22 @@ const projectState = require('./project-state');
 const NAMES_SHOWN = 5;
 const SHOWN_FILE = 'commit-reminder.json';
 
+// The project's declared changed-files command, or the runner's --changed.
+function changedCommand(manifest, launcher) {
+  const declared = manifest && manifest.tools && manifest.tools.changed;
+  return typeof declared === 'string' && declared.trim() ? declared.trim() : `node ${launcher} --changed`;
+}
+
 // PreToolUse of a shell call: the reminder line, or null.
 function commitReminder(payload, projectDir) {
   try {
     const command = shellCommand(payload);
     if (!command || !projectDir || !isGitCommit(command)) return null;
-    const pending = projectState.pendingChecks(projectDir, projectState.viewFor(payload, projectDir));
+    // null: the runner modules could not be loaded (named once by project-state).
+    const state = projectState.projectState(projectDir);
+    if (!state) return null;
+    const summary = projectState.pendingSummary(projectDir, projectState.viewFor(payload, projectDir));
+    const pending = summary && summary.pending;
     if (!Array.isArray(pending) || pending.length === 0) return null;
     const identity = projectState.contentIdentity(projectDir);
     const file = path.join(projectDir, STORAGE_ROOT, MEMORY_DIR, SHOWN_FILE);
@@ -30,8 +47,12 @@ function commitReminder(payload, projectDir) {
     if (projectState.sameIdentity(shown.identity, identity)) return null;
     writeJson(file, { identity, at: new Date().toISOString() });
     const names = pending.slice(0, NAMES_SHOWN).join(', ') + (pending.length > NAMES_SHOWN ? `, and ${pending.length - NAMES_SHOWN} more` : '');
-    const launcher = path.posix.join(STORAGE_ROOT, 'verification', 'run-verify.js');
-    return `[CRABSHELL] Files changed since these checks last passed: ${names}. Run node ${launcher} --changed once now, before this commit.`;
+    const launcher = path.relative(state.root, state.layout.launcherFile).replace(/\\/g, '/');
+    if (summary.wide || summary.most) {
+      return `[CRABSHELL] ${pending.length} of ${summary.total} checks are pending: ${names}. --changed would run all of them, a wide selection; `
+        + `ask the user before running it, or read node ${launcher} --changed --explain first.`;
+    }
+    return `[CRABSHELL] Files changed since these checks last passed: ${names}. Run ${changedCommand(state.manifest, launcher)} once now, before this commit.`;
   } catch (_) {
     return null;
   }

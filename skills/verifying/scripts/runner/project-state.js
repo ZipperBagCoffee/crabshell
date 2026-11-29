@@ -9,6 +9,7 @@ const path = require('path');
 const { runnerLayout } = require('./layout');
 const { coverable, exclusion, patternList, planRun, reasonGroup } = require('./select');
 const { routineChoice } = require('./routine');
+const { wideSelection, DEFAULT_SHARE, DEFAULT_MIN_CHECKS } = require('./wide-selection');
 const { expandEntries } = require('./manifest');
 const { takeSnapshot } = require('./snapshot');
 const { ignoredFolders } = require('./ignored');
@@ -59,10 +60,21 @@ function entryUpToDate(projectRoot, launcherDir, entryId, view = null) {
 // it passed on the current files; a check whose covering check (coveredBy) passed on them
 // counts as checked, as a run that covers it (main.js) — a covered check covers no other.
 function pendingChecks(projectRoot, launcherDir, view = null) {
+  const summary = pendingSummary(projectRoot, launcherDir, view);
+  return summary ? summary.pending : null;
+}
+
+// D189_T002: the same pending checks (pendingChecks) with what a commit reminder needs to
+// word its advice: { pending, total, wide }. total: the checks a run can choose from (all but
+// manual ones), as the runner counts them; wide: the runner's wide-selection judgment of the
+// pending checks (wide-selection.js with the manifest's wideSelectionShare and
+// wideSelectionMinChecks, the defaults when unset), or null when they are not a wide
+// selection. null when the manifest cannot be read.
+function pendingSummary(projectRoot, launcherDir, view = null) {
   const state = projectState(projectRoot, launcherDir);
   let entries;
   try { entries = expandEntries(state.manifest, state.root).filter(entry => entry.type !== 'manual'); } catch (_) { return null; }
-  if (!entries.length) return [];
+  if (!entries.length) return { pending: [], total: 0, wide: null };
   if (!view) view = selectionView({ projectRoot: state.root, layout: state.layout, manifestPath: state.layout.manifestPath, manifest: state.manifest });
   const plan = planRun({ entries, records: view.records, olderRecords: view.olderRecords, ctx: view.ctx, reuse: true, everyTime: false });
   const passed = new Set(plan.reused);
@@ -71,8 +83,17 @@ function pendingChecks(projectRoot, launcherDir, view = null) {
   // The same routine choice as --changed (routine.js): heavy checks wait unless a risk path
   // changed, quarantined flaky checks stay out.
   const inputsChanged = id => Boolean(plan.reasons[id]) && reasonGroup(plan.reasons[id]) === 'with changed inputs';
-  return routineChoice({ entries, selected: plan.selected.filter(id => !covered(id)), records: view.records, manifest: state.manifest,
+  const pending = routineChoice({ entries, selected: plan.selected.filter(id => !covered(id)), records: view.records, manifest: state.manifest,
     snapshot: view.snapshot, stateOf: () => null, inputsChanged }).selected;
+  // The runner's own rule (main.js): only checks the changes or last failures pulled in count.
+  const wide = wideSelection({ selected: pending, reasons: plan.reasons, changedInputs: plan.changedInputs, total: entries.length,
+    share: state.manifest.wideSelectionShare, minChecks: state.manifest.wideSelectionMinChecks });
+  // Whatever pulled them in (a first run, a runner or check change counts too): pending checks
+  // past the same share and floor mean --changed would run most checks (D189).
+  const share = Number.isFinite(state.manifest.wideSelectionShare) ? state.manifest.wideSelectionShare : DEFAULT_SHARE;
+  const minChecks = Number.isFinite(state.manifest.wideSelectionMinChecks) ? state.manifest.wideSelectionMinChecks : DEFAULT_MIN_CHECKS;
+  const most = pending.length >= minChecks && pending.length / entries.length > share;
+  return { pending, total: entries.length, wide, most };
 }
 
 // A missing or unreadable manifest leaves only the runner's own exclusions.
@@ -138,4 +159,4 @@ function isProjectInput(projectRoot, launcherDir, file, state = null) {
   return Boolean(rel) && !current.isExcluded(rel);
 }
 
-module.exports = { contentIdentity, entryUpToDate, isProjectInput, pendingChecks, projectIdentity, projectState, selectionView };
+module.exports = { contentIdentity, entryUpToDate, isProjectInput, pendingChecks, pendingSummary, projectIdentity, projectState, selectionView };

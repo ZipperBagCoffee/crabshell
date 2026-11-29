@@ -8,6 +8,7 @@ user-invocable: false
 
 Run this when the current hook prints `[CRABSHELL_ROTATE]`, on every kind of turn. A copy quoted from earlier conversation is not a trigger.
 The notice comes once per turn and says when. On a work request, or when the previous turn skipped it, run this before other work. Otherwise answer the user first, then run this in the same response.
+Once this session has loaded this skill, the notice says so: follow these steps without a new Skill call (after compaction it asks for the call again).
 Installing Crabshell is the user's authorization for this and its `memory-summarizer` workers.
 Skill or Agent tool unavailable or denied: keep the archives and tell the user no summary was made.
 

@@ -5,7 +5,9 @@
 // work; any other turn answers first and calls the skill in the same response. A notice
 // given answer-first whose work saw no progress by the next turn comes back as
 // before-other-work, so a save is at most one turn late. The save itself is never optional:
-// v21.123.0 made it optional and the logbook got no entries for days.
+// v21.123.0 made it optional and the logbook got no entries for days. Once the session's
+// main agent has opened the notice's skill (core/skill-flag loadedSkills, cleared at
+// compaction), the notice asks for its steps without a new Skill call (D189).
 
 const fs = require('fs');
 const path = require('path');
@@ -14,6 +16,7 @@ const { MEMORY_DIR, INDEX_FILE, DELTA_TEMP_FILE } = require('../constants');
 const { readSessionState, writeSessionState, stateFile } = require('./session-state');
 const { turnId, sessionId } = require('./turn-id');
 const { preparedInputExists } = require('./delta-transaction');
+const { loadedSkills } = require('./skill-flag');
 
 const STATE_NAME = 'memory-notice';
 // Queued input below this size waits for more before a save is asked for. A project sets
@@ -85,20 +88,35 @@ function pendingMemoryNotices(projectDir, index = {}) {
   return pending;
 }
 
-function noticeText(name, { firm = true, files = [] } = {}) {
-  const row = NOTICES[name];
-  const lead = firm
+// How the notice asks for the work: a Skill call, or, when this session already loaded
+// the skill, its steps without a new call (re-invoking only reloaded the same text).
+function leadText(row, { firm, loaded }) {
+  if (loaded) {
+    const steps = `the ${row.skill} steps you already loaded in this session (no new Skill call needed; if they are no longer in your context, open the skill again)`;
+    return firm
+      ? `${row.situation} Run ${steps} now, before other work.`
+      : `${row.situation} If the user asked something, answer first. Then, in this same response, run ${steps}. Do not end the response without running them; if you skip them, the next turn's notice asks for them first.`;
+  }
+  return firm
     ? `${row.situation} Invoke the Skill tool now: skill="${row.skill}", before other work.`
     : `${row.situation} If the user asked something, answer first. Then, in this same response, invoke the Skill tool: skill="${row.skill}". Do not end the response without that call; if you skip it, the next turn's notice asks for it first.`;
+}
+
+function noticeText(name, { firm = true, files = [], loaded = false } = {}) {
+  const row = NOTICES[name];
+  const lead = leadText(row, { firm, loaded });
   const fileLine = files.length ? `Files: ${files.join(', ')}\n` : '';
   return `\n${row.header}\n\n${lead} ${row.tail}\n${fileLine}`;
 }
 
-function render(host, pending, isFirm) {
+// loaded: the skills this session already opened (names as NOTICES rows give them).
+function render(host, pending, isFirm, loaded = []) {
   if (!pending.length) return { context: '', stderr: [] };
   if (host !== 'claude') return { context: `\n${CODEX_PENDING}\n`, stderr: [] };
   return {
-    context: pending.map(item => noticeText(item.name, { firm: isFirm(item), files: item.files })).join(''),
+    context: pending.map(item => noticeText(item.name, {
+      firm: isFirm(item), files: item.files, loaded: loaded.includes(NOTICES[item.name].skill),
+    })).join(''),
     stderr: pending.map(item => NOTICES[item.name].signal(item.files)),
   };
 }
@@ -121,7 +139,10 @@ function memoryNotices(projectDir, payload = {}, { host = 'claude', intent = 'de
     const session = sessionId(payload);
     const turn = turnId(payload);
     const tracked = Boolean(host === 'claude' && session && turn && stateFile(projectDir, session, STATE_NAME));
-    if (!tracked) return render(host, pending, () => true);
+    // Unknown (no session, unreadable record) reads as not loaded: the notice asks for the call.
+    let loaded = [];
+    try { loaded = host === 'claude' ? loadedSkills(projectDir, session) : []; } catch (_) { loaded = []; }
+    if (!tracked) return render(host, pending, () => true, loaded);
     const record = readRecord(projectDir, session);
     const next = {};
     const result = render(host, pending, item => {
@@ -130,7 +151,7 @@ function memoryNotices(projectDir, payload = {}, { host = 'claude', intent = 'de
       const firm = record === null || intent === 'execution' || missed;
       if (!firm) next[item.name] = { turnId: turn, signature: item.signature };
       return firm;
-    });
+    }, loaded);
     if (record === null || JSON.stringify(next) !== JSON.stringify(record)) {
       writeSessionState(projectDir, session, STATE_NAME, next);
     }

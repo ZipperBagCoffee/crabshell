@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.187.1)
+# Crabshell Plugin Structure (v21.188.0)
 
-**Version**: 21.187.1 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.188.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -177,6 +177,7 @@ crabshell/
 │   ├── verification-sequence.js             # PostToolUse state tracker + PreToolUse commit/edit gate (v21.0.0)
 │   ├── skill-tracker.js                     # Per-session skill flag setter, run inline by the PostToolUse dispatcher (v19.33.0, v21.124.0, v21.125.0)
 │   ├── skill-check.js                       # After the first batch of a prompt with no skill opened: one reminder (PostToolBatch, v21.184.0)
+│   ├── core/prompt-origin.js                # Whether the user typed this prompt, from its transcript entries (promptSource/turnOrigin; v21.188.0)
 │   ├── home-path-notice.js                  # After a successful git commit: added lines that hold the home folder path, named file:line (PostToolUse, v21.186.0)
 │   ├── _test-path-guard.js                  # Path-guard unit tests + shell var resolution tests (v20.0.0, v21.8.0)
 │   ├── _test-best-answer.js                 # Question once per prompt, deferral, other checks after it, settings, -p skip (v21.178.0)
@@ -540,6 +541,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.188.0 | `core/prompt-origin.js` and fixture `hook-payloads/skill-check/claude-transcript-prompt-origins.json` (new); `best-answer.js`, `skill-check.js`, `core/commit-reminder.js`, `core/project-state.js`, runner `project-state.js`, `core/memory-notice.js`, `core/skill-flag.js`, `skill-tracker.js`, `load-memory.js`, `core/first-turn-context.js`, `core/memory-context.js`, `docs-guard.js`, `core/rules-text.js`, `shared-context.js`, `inject-rules.js`, `core/plan-entry.js`; skills discussing, investigating, setup-project, memory-delta, memory-rotate, ticket template, regressing cycle-verification; codex-skills discussing, investigating, ticketing, regressing |
 | 21.187.1 | `core/completion-control.js` (`isExecutionAuthorized` refuses subagent tool events); test `_test-cross-runtime-parent-completion.js` |
 | 21.187.0 | `best-answer.js` (`questionFor`, `bestAnswer.language`); `core/regressing-reminder.js` removed with its import and re-export in `inject-rules.js`; tests `_test-best-answer.js`, `_test-inject-rules.js`, `_test-regressing-stale.js` |
 | 21.186.0 | `home-path-notice.js`, `_test-home-path-notice.js` (new); `verification-sequence.js`, `adapters/claude/post-tool-use.js`, `core/memory-context.js`, `shared-context.js`, `core/subagent-context.js`, `core/rules-text.js`, `init.js`; skills `clear-memory`, `setup-project`, `verifying`; tests `_test-memory-loading.js`, `_test-session-isolation.js`, `_test-subagent-context.js`, `_test-cross-runtime-subagent-context.js`, `_test-shared-context.js`, `_test-rule-wording.js` |

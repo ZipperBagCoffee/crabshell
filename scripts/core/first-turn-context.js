@@ -1,6 +1,7 @@
 'use strict';
 
 const { COMPRESSED_CHECKLIST } = require('../shared-context');
+const { STORAGE_ROOT } = require('../constants');
 
 const FIRST_TURN_RULES = `
 ## Crabshell Turn Contract
@@ -10,18 +11,26 @@ const FIRST_TURN_RULES = `
 - The parent owns scope, the final diff and the completion decision; a worker's done/PASS claim is not completion evidence.
 ${COMPRESSED_CHECKLIST}`;
 
+// Compaction clears the document-skill flag (D030); this line names the skill it held,
+// so the model opens it again before a document write is blocked.
+function clearedSkillLine(skill) {
+  return `Compaction cleared the last document skill (${skill}); invoke it again before editing ${STORAGE_ROOT} documents.`;
+}
+
 /**
  * Returns the post-compaction warning text injected into load-memory output when
  * source === 'compact'. Warns about PROJECT ROOT ANCHOR and continuation bias.
  * @param {string} projectDir
+ * @param {{ clearedSkill?: string|null }} [options] the document skill compaction cleared
  * @returns {string}
  */
-function getPostCompactWarning(projectDir) {
+function getPostCompactWarning(projectDir, { clearedSkill = null } = {}) {
+  const skillLine = clearedSkill ? `${clearedSkillLine(clearedSkill)}\n` : '';
   return `
 ## [POST-COMPACTION WARNING]
 Context was compacted. Continue the currently authorized task from its remaining outcomes. The latest correction or explicit stop wins; remembered work is not new user authority.
 Project root: \`${projectDir}\`. Resolve project files from it, even when a tool uses a subdirectory. Reopen the current task's references and verification gaps as needed.
-${FIRST_TURN_RULES}
+${skillLine}${FIRST_TURN_RULES}
 `;
 }
 
@@ -68,6 +77,7 @@ function validateContextOutput(output, eventName = 'UserPromptSubmit') {
 module.exports = {
   FIRST_TURN_RULES,
   buildFirstTurnContext,
+  clearedSkillLine,
   createContextOutput,
   getPostCompactWarning,
   getTimezoneOffset,

@@ -17,12 +17,22 @@ function projectDirFromArgs(argv = process.argv.slice(2)) {
 async function main(options = {}) {
   const hookData = options.hookData || await readStdin(3000) || {};
   const projectDir = options.projectDir || projectDirFromArgs(options.argv);
+  // The document skill this compaction cleared, named in the post-compaction warning.
+  let clearedSkill = null;
   if (hookData.source === 'compact') {
     // After compaction Claude Code re-attaches only the first 5,000 tokens of each
     // invoked skill (older skills can be dropped), so document writes must go
-    // through the skill again (docs-guard reads this session's flag).
+    // through the skill again (docs-guard reads this session's flag). The flag is read
+    // before it is cleared so the warning can say which skill to open again. The
+    // session's loaded-skill record goes too: notices ask for the Skill call again.
     if (hookData.session_id) {
-      try { require('./core/skill-flag').clearSkillActive(projectDir, hookData.session_id); } catch {}
+      let skillFlag = null;
+      try { skillFlag = require('./core/skill-flag'); } catch {}
+      if (skillFlag) {
+        try { clearedSkill = skillFlag.getActiveSkill(projectDir, hookData.session_id); } catch {}
+        try { skillFlag.clearSkillActive(projectDir, hookData.session_id); } catch {}
+        try { skillFlag.clearLoadedSkills(projectDir, hookData.session_id); } catch {}
+      }
     }
     // Claude has no PostCompact wiring (its output reaches no model); its effects
     // run here: the compaction is logged.
@@ -51,6 +61,7 @@ async function main(options = {}) {
     sessionId: hookData.session_id,
     tailLines: options.tailLines,
     notices,
+    clearedSkill,
   });
   const output = createSessionStartOutput(context);
   // D187: guards switched off are shown to the person as well, not only told to the model.

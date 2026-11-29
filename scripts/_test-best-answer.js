@@ -142,7 +142,7 @@ try {
     const korean = project(JSON.stringify({ bestAnswer: { language: 'Korean' } }));
     const asked = stop(korean, { prompt_id: 'p1' }).question;
     assert.equal(asked, questionFor({ language: 'Korean' }));
-    assert(asked.includes('6) not written in Korean? If all are no,'), asked);
+    assert(asked.includes('5) skipped a skill that covers it 6) not written in Korean. Fix what fails'), asked);
     assert.equal(stop(project(), { prompt_id: 'p1' }).question, QUESTION);
     assert.equal(stop(project(JSON.stringify({ bestAnswer: { language: '  ' } })), { prompt_id: 'p1' }).question, QUESTION);
     assert.equal(questionFor({ language: 42 }), QUESTION);
@@ -151,9 +151,29 @@ try {
   check('D188_T010: a project language wins over the user-wide one, and the user-wide one alone applies', () => {
     fs.writeFileSync(path.join(home, '.crabshell', 'config.json'), JSON.stringify({ bestAnswer: { language: 'Korean' } }));
     try {
-      assert(stop(project(), { prompt_id: 'p1' }).question.includes('not written in Korean?'));
-      assert(stop(project(JSON.stringify({ bestAnswer: { language: 'Japanese' } })), { prompt_id: 'p1' }).question.includes('not written in Japanese?'));
+      assert(stop(project(), { prompt_id: 'p1' }).question.includes('6) not written in Korean.'));
+      assert(stop(project(JSON.stringify({ bestAnswer: { language: 'Japanese' } })), { prompt_id: 'p1' }).question.includes('6) not written in Japanese.'));
     } finally { fs.rmSync(path.join(home, '.crabshell', 'config.json'), { force: true }); }
+  });
+
+  check('D189: the question lists the checks, asks for no summary, and ends on the one-mark reply', () => {
+    // The wording the user set (D189 Plan B1): the spelling is the contract.
+    assert.equal(QUESTION, 'Check: 1) not your best 2) agreed without checking 3) cut corners 4) ad hoc, not thought through 5) skipped a skill that covers it. Fix what fails and say what changed; if nothing does, reply only ✓.');
+    assert(!/summar/i.test(questionFor({ language: 'Korean' })), 'no summary request');
+  });
+
+  check('D189: an empty answer is not asked; a later Stop of the prompt with an answer is', () => {
+    const dir = project();
+    assert.equal(stop(dir, { prompt_id: 'p1', last_assistant_message: '' }).question, undefined);
+    assert.equal(stop(dir, { prompt_id: 'p1', last_assistant_message: ' \n\t' }).question, undefined);
+    assert.equal(stop(dir, { prompt_id: 'p1' }).question, QUESTION);
+    assert.equal(stop(dir, { prompt_id: 'p1' }).question, undefined);
+    assert.equal(stop(project(), { last_assistant_message: '' }).question, undefined, 'no prompt id: empty answer');
+  });
+
+  check('D189: a Stop without last_assistant_message is asked as before', () => {
+    const payload = { hook_event_name: 'Stop', session_id: 's1', prompt_id: 'p1', stop_hook_active: false, transcript_path: transcript(PLAIN) };
+    assert.equal(handlePayload(payload, { host: 'claude', projectDir: project() }).result.question, QUESTION);
   });
 
   check('AC5: SubagentStop and the Codex host get no question', () => {

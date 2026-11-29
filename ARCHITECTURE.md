@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.187.1)
+# Crabshell Architecture (v21.188.0)
 
 ## Overview
 
@@ -576,6 +576,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.188.0 | `core/prompt-origin.js` `promptOrigin` ('typed' / 'other' / 'unknown', saved per prompt_id); `skill-check.js` skips 'other'; `best-answer.js` builds the question from items, no summary, ✓, skips an empty last answer; runner `pendingSummary` ({ pending, total, wide, most }) behind `core/project-state.js`, used by `commit-reminder.js`; `core/skill-flag.js` session record of opened skills (filled by `skill-tracker.js`, cleared at compaction) read by `memory-notice.js`; `load-memory.js` passes the cleared document skill to `getPostCompactWarning` |
 | 21.187.1 | `core/completion-control.js` `isExecutionAuthorized`: PreToolUse, PostToolUse and PostToolUseFailure payloads with `agent_id` (a subagent's own call) are not parent evidence; `TOOL_EVENTS` |
 | 21.187.0 | `best-answer.js` `questionFor(settings)`: the question plus a language item when `bestAnswer.language` is set; `stopStep` returns it. `core/regressing-reminder.js` removed (no caller since v21.107.0) |
 | 21.186.0 | `verification-sequence.js` `backgroundNotice` through `options.onNotice`, returned as context by the Claude PostToolUse adapter; `core/memory-context.js` `collectMemorySections` leaves out unreflected text on `clear` and for the current session's own L1 (kept after `compact`); `shared-context.js` `SUBAGENT_CHECKLIST` (lines not marked parent-only), used by `core/subagent-context.js`; `home-path-notice.js` (`homePathPattern`, `addedLines`, `homePathNotice`) as a Claude PostToolUse entry; RULES When criticized and Session restart lines. Tests `_test-home-path-notice.js` (new) |

@@ -8,6 +8,7 @@
     A behavior claim is backed by an execution result; a structure claim by what was read — say the check was static.
     Take observations only from your own tool output, never from the implementer's conclusions.
     If direct execution is impossible: state "Indirect: {method}" and why; a criterion you could not observe is "unverified".
+    On heavy paths, also check for check-only steps left on the normal path, spawning a process per item, repeating work or discarding results, recomputing everything when nothing changed, and fixed sleeps instead of waiting on events.
     ```
 - **Check run — once per cycle, after the cycle's last edit (BEFORE the parent's evaluation):** with several tickets in the cycle, the last one runs it. While editing, run only the test being written, by name through the runner (`node .crabshell/verification/run-verify.js <id>`), so its pass is kept. If `.crabshell/verification/manifest.json` exists, run `node .crabshell/verification/run-verify.js --changed` (or the project's equivalent) and include its result. With no manifest, `/verifying` creates one first. With no executable runtime, note that. Passes on unchanged inputs are reused, not rerun.
 - Parent: final verification → append to the T document. MUST critically evaluate the implementation evidence and any optional review. Default posture: skepticism; "ALL PASS" needs more justification than "FAIL". A worker's or reviewer's claim is never the completion condition.

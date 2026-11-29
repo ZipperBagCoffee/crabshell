@@ -3,8 +3,10 @@
 // tracker sets it, the docs guard reads it, and it is cleared when the full skill
 // instructions may no longer be in context: at session end, and at compaction
 // (Claude Code re-attaches only the first 5,000 tokens of each invoked skill, and
-// older skills can be dropped). This module has no load-time side effects, so any
-// hook can require it.
+// older skills can be dropped). It also keeps the names of every skill the main agent
+// opened in a session (any skill, not only document skills), cleared at compaction, so a
+// notice can tell whether that skill's steps are still in context. This module has no
+// load-time side effects, so any hook can require it.
 const fs = require('fs');
 const path = require('path');
 const { STORAGE_ROOT, MEMORY_DIR, SESSION_STATE_DIR, SKILL_ACTIVE_FILE } = require('../constants');
@@ -14,6 +16,8 @@ const { writeJson } = require('../utils');
 const { readSessionState, writeSessionState, removeSessionState, sessionKey } = require('./session-state');
 
 const STATE_NAME = path.basename(SKILL_ACTIVE_FILE, '.json');
+// The skills a session's main agent opened since its last compaction (session-state only).
+const LOADED_STATE_NAME = 'skills-loaded';
 const REGRESSING_SKILLS = DOC_TYPES.filter(type => type.regressing).map(type => type.skill);
 const legacyFlagPath = projectDir => path.join(projectDir, STORAGE_ROOT, MEMORY_DIR, SKILL_ACTIVE_FILE);
 
@@ -80,6 +84,40 @@ function clearSkillActive(projectDir, sessionId) {
   return removeSessionState(projectDir, sessionId, STATE_NAME);
 }
 
+/**
+ * Note a skill the main agent opened in this session (PostToolUse of a Skill call,
+ * inner Code Mode calls included). A subagent's call (agent_id) loads the skill into
+ * the subagent's context, not the main agent's, so it is not noted. Without a session
+ * id nothing is noted. Never throws; returns the noted name or null.
+ */
+function noteSkillLoaded(projectDir, hookData) {
+  try {
+    if (!hookData || hookData.agent_id) return null;
+    const name = skillCallName(hookData);
+    if (!name || !sessionKey(hookData.session_id)) return null;
+    const skills = loadedSkills(projectDir, hookData.session_id);
+    if (skills.includes(name)) return name;
+    const data = { skills: [...skills, name], updatedAt: new Date().toISOString() };
+    return writeSessionState(projectDir, hookData.session_id, LOADED_STATE_NAME, data) ? name : null;
+  } catch {
+    return null;
+  }
+}
+
+// The skills this session's main agent opened since its last compaction; [] when none
+// is known (no session id, no record, or an unreadable one).
+function loadedSkills(projectDir, sessionId) {
+  if (!sessionKey(sessionId)) return [];
+  const data = readSessionState(projectDir, sessionId, LOADED_STATE_NAME, null);
+  const skills = data && Array.isArray(data.skills) ? data.skills : [];
+  return skills.filter(name => typeof name === 'string' && name);
+}
+
+// Forget them (compaction: the skill texts may have left the context).
+function clearLoadedSkills(projectDir, sessionId) {
+  return removeSessionState(projectDir, sessionId, LOADED_STATE_NAME);
+}
+
 // Remove the legacy project-wide flag; true when a file was removed. Errors
 // propagate so the caller can report them.
 function clearLegacySkillFlag(projectDir) {
@@ -105,5 +143,8 @@ module.exports = {
   getActiveSkill,
   clearSkillActive,
   clearLegacySkillFlag,
+  noteSkillLoaded,
+  loadedSkills,
+  clearLoadedSkills,
   isSkillFlagPath,
 };

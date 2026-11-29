@@ -23,6 +23,7 @@ const SIGNAL = NOTICES.delta.signal([]);
 const firm = noticeText('delta', { firm: true });
 const answerFirst = noticeText('delta', { firm: false });
 const entry = path.join(__dirname, 'inject-rules.js');
+const loadedFirm = noticeText('delta', { firm: true, loaded: true });
 
 let passed = 0;
 let failed = 0;
@@ -49,6 +50,15 @@ function run(root, payload) {
   assert.strictEqual(result.status, 0, result.stderr);
   const out = result.stdout.trim();
   return { context: out ? JSON.parse(out).hookSpecificOutput.additionalContext : '', stderr: result.stderr };
+}
+
+// Runs another hook script of this plugin the way the host does; its output is not read here.
+function hook(root, script, payload) {
+  const env = { ...process.env, CLAUDE_PROJECT_DIR: root, CRABSHELL_BACKGROUND: '' };
+  delete env.CRABSHELL_HOOK_CAPTURE_DIR;
+  const result = spawnSync(process.execPath, [script], { cwd: root, env, input: JSON.stringify({ ...payload, cwd: root }), encoding: 'utf8' });
+  assert.strictEqual(result.status, 0, result.stderr);
+  return result;
 }
 
 const question = (payload, promptId) => ({ ...payload, prompt_id: promptId || payload.prompt_id, prompt: '됐나?' });
@@ -111,6 +121,23 @@ const request = (payload, promptId) => ({ ...payload, prompt_id: promptId || pay
     const context = lines.map(line => JSON.parse(line).hookSpecificOutput.additionalContext).join('\n');
     assert.ok(context.includes(CONTRACT), 'basic rules missing from the fallback');
     assert.ok(context.includes(DELTA), 'save notice missing from the fallback');
+  });
+
+  // D189_T003: the hooks as the host runs them. A Skill call through the PostToolUse adapter
+  // makes the next save notice ask for the loaded steps; SessionStart(compact) forgets it.
+  await test('after memory-delta is opened the save notice asks for no new Skill call; after compaction it asks again', () => {
+    const root = project();
+    const before = run(root, request(turnStart, 'd189-t003-before-skill')).context;
+    assert.ok(before.includes(firm), 'first notice asks for the Skill call');
+    hook(root, path.join(__dirname, 'adapters', 'claude', 'post-tool-use.js'), {
+      hook_event_name: 'PostToolUse', session_id: turnStart.session_id, tool_name: 'Skill',
+      tool_input: { skill: 'crabshell:memory-delta' }, tool_response: { success: true }, tool_use_id: 'd189-t003-skill-call',
+    });
+    const after = run(root, request(turnStart, 'd189-t003-after-skill')).context;
+    assert.ok(after.includes(loadedFirm) && !after.includes(firm), after);
+    hook(root, path.join(__dirname, 'load-memory.js'), { hook_event_name: 'SessionStart', source: 'compact', session_id: turnStart.session_id });
+    const compacted = run(root, request(turnStart, 'd189-t003-after-compact')).context;
+    assert.ok(compacted.includes(firm) && !compacted.includes(loadedFirm), compacted);
   });
 
   for (const dir of created) fs.rmSync(dir, { recursive: true, force: true });

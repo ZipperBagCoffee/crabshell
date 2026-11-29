@@ -59,7 +59,7 @@ const DESIGN_FIELD_MEANING = {
   Structure: 'which modules and functions change, and why no special case or second copy of code is added',
   'Start state': 'what existing data, callers or users see right after the change, and how they keep working',
   'User burden': 'what the user has to do',
-  'Design review': 'a reviewer of the same or a higher model tier who did not write the plan reads only the plan and its files; write "findings → fixes"',
+  'Design review': 'a reviewer of the same or a higher model tier who did not write the plan reads only the plan and its files; on heavy paths (external processes, large I/O, GPU, hot loops) they also look for check-only steps on the normal path, a new process per item, repeated work or discarded results, full recomputation when nothing changed, and fixed sleeps; write "findings → fixes"',
 };
 const DESIGN_FIELDS = Object.keys(DESIGN_FIELD_MEANING);
 

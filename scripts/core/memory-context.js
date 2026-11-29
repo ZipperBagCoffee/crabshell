@@ -175,7 +175,8 @@ function buildMemoryContext(projectDir, options = {}) {
   const hasMemory = Boolean(parts.project || parts.previous || parts.unreflected || parts.recent || parts.digest);
 
   const header = hasMemory ? `=== Crabshell: ${projectName} ===` : `--- Crabshell: No memory for ${projectName} ---`;
-  const warning = source === 'compact' && options.includeRecovery !== false ? getPostCompactWarning(projectDir).trim() : '';
+  const warning = source === 'compact' && options.includeRecovery !== false
+    ? getPostCompactWarning(projectDir, { clearedSkill: options.clearedSkill }).trim() : '';
   const footer = [MEMORY_NOTES.trim(), hasMemory ? '=== End of Memory ===' : ''].filter(Boolean);
   // Lines a session start hook adds after the memory (the runner copy notice), inside the budget.
   const notices = (Array.isArray(options.notices) ? options.notices : []).filter(Boolean);

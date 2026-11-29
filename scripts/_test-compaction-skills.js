@@ -58,6 +58,9 @@ const oversized = files => files.filter(file => fs.statSync(file).size > MAX_SKI
   const reason = (existing && existing.reason) || '';
   report.check('G1 blocking an existing document names the skill and its ID for an update call',
     /skill="discussing"/.test(reason) && /args="D123"/.test(reason) && /reloads/i.test(reason), reason.slice(0, 300));
+  // D189_T003: a skill body now fits the 5,000-token cut; what compaction risks is dropping a skill.
+  report.check('G1b the block says compaction may have dropped the skill, not that it kept only its start',
+    /compaction may have dropped it/.test(reason) && !/kept only the start/.test(reason), reason.slice(0, 300));
   const ticket = evaluateDocsGuard({ tool_name: 'Edit', session_id: 's1', tool_input: { file_path: target('ticket/D123_T004-work.md'), old_string: 'a', new_string: 'b' } }, dir);
   report.check('G2 a ticket path gives the ticket ID', /skill="ticketing"/.test(ticket.reason || '') && /args="D123_T004"/.test(ticket.reason || ''), (ticket.reason || '').slice(0, 200));
   const plain = evaluateDocsGuard({ tool_name: 'Edit', session_id: 's1', tool_input: { file_path: target('discussion/notes.md'), old_string: 'a', new_string: 'b' } }, dir);

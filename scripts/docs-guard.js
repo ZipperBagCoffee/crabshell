@@ -143,7 +143,7 @@ function evaluateWrite(hookData, write, projectDir) {
   const call = existing ? `skill="${suggestedSkill}", args="${docId}"` : `skill="${suggestedSkill}"`;
 
   return {
-    reason: `Direct write to .crabshell/${category}/ blocked: this session has not loaded the ${suggestedSkill} skill, or compaction kept only the start of it. Invoke the Skill tool first (${call})${existing ? `; ${docId} exists, so this call opens it in update mode` : ''}. Re-invoking reloads the instructions and does not redo one-time setup.`,
+    reason: `Direct write to .crabshell/${category}/ blocked: this session has not loaded the ${suggestedSkill} skill, or compaction may have dropped it. Invoke the Skill tool first (${call})${existing ? `; ${docId} exists, so this call opens it in update mode` : ''}. Re-invoking reloads the instructions and does not redo one-time setup.`,
     log: `[DOCS_GUARD] Blocked ${toolName} to ${filePath} — no active skill`,
   };
 }

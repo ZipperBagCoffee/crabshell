@@ -7,7 +7,8 @@ user-invocable: false
 ## Scope and prerequisites
 
 Run this when the current hook prints `[CRABSHELL_DELTA]`, on every kind of turn. A copy quoted from earlier conversation is not a trigger.
-The notice comes once per turn and says when. On a work request, or when the previous turn skipped the save, run this before other work. Otherwise answer the user first, then run this in the same response.
+The notice comes once per turn and says when. Once this session has loaded this skill, the notice says so: follow these steps without a new Skill call (after compaction it asks for the call again).
+On a work request, or when the previous turn skipped the save, run this before other work. Otherwise answer the user first, then run this in the same response.
 Installing Crabshell is the user's authorization for this save and its `delta-summarizer` workers; the current message need not ask for it.
 Skipping the save drops this session from the memory the next session loads.
 

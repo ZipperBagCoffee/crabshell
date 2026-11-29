@@ -33,6 +33,7 @@ Excluded: {excluded}
 ## Verification
 {criterion 1}: {how to verify — command to run, behavior to observe}
 {criterion 2}: {how to verify}
+Cost (heavy paths only): each step's time on a real input (before/after on the same input when changing existing code)
 
 ## Ticket Execution
 
@@ -54,7 +55,7 @@ The parent owns implementation, decisive verification, the final diff, completio
 - **Record in `## Verification Results`:** for each acceptance criterion, the command run (or the file read), its output line, and pass/fail. A behavior claim is backed by an execution result, a structure claim by what was read.
 - Verify each work item's runtime behavior (trigger → path → result), that existing functionality still works, and edge-case and exception handling.
 - Use independent review when change risk, shared contracts, security, data loss or user-visible behavior calls for it. Reviewer count never follows worker count.
-- **Independence Protocol:** A reviewer's brief holds the ticket's Acceptance Criteria and Verification sections, never the implementation's conclusions. Ask for the same record per criterion. The parent records each finding and what it did about it.
+- **Independence Protocol:** A reviewer's brief holds the ticket's Acceptance Criteria and Verification sections, never the implementation's conclusions. Ask for the same record per criterion. On heavy paths, also have the reviewer check for check-only steps left on the normal path, spawning a process per item, repeating work or discarding results, recomputing everything when nothing changed, and fixed sleeps instead of waiting on events. The parent records each finding and what it did about it.
 - **Check run — once, after the discussion's last edit, before the commit (in regressing: after the cycle's last edit, see the regressing skill's cycle-verification.md):** With several tickets, the last ticket runs it and earlier tickets record that they wait for that run. While editing, run only the test of the part being written, by name through the runner (`node .crabshell/verification/run-verify.js <id>`), so its pass is kept. If `.crabshell/verification/manifest.json` exists, run `node .crabshell/verification/run-verify.js --changed` or the project's equivalent once; record the command and its result line. With no manifest, invoke `/verifying` to create one, then run it. A project with nothing executable records "Verification tool N/A: {reason}". Do not run it again on unchanged files.
 
 ### Step B.5: Multiple Independent Reviews (when useful)

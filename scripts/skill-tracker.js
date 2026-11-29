@@ -7,10 +7,12 @@ const { readStdin } = require('./transcript-utils');
 if (process.env.CRABSHELL_BACKGROUND === '1') { process.exit(0); }
 
 const { getProjectDir } = require('./utils');
-const { detectDocsSkillCall, setSkillActive } = require('./core/skill-flag');
+const { detectDocsSkillCall, setSkillActive, noteSkillLoaded } = require('./core/skill-flag');
 
-// PostToolUse on Skill: mark a document skill active. Returns a diagnostic or null.
+// PostToolUse on Skill: note the skill as loaded in this session (memory notices read it),
+// and mark a document skill active. Returns a diagnostic or null.
 function trackSkill(hookData, projectDir) {
+  noteSkillLoaded(projectDir, hookData);
   const detectedSkill = detectDocsSkillCall(hookData);
   if (!detectedSkill) return null;
   setSkillActive(projectDir, detectedSkill, hookData.session_id);

@@ -35,13 +35,13 @@ function getLogsDir() {
 }
 
 
+// The project's config, else the user-wide one, over the defaults: a config file that holds only
+// other keys (bestAnswer, for example) keeps saveInterval and keepRaw (D189).
 function getConfig() {
+  const defaults = { saveInterval: DEFAULT_INTERVAL, keepRaw: false };
   const configPath = path.join(getStorageRoot(), 'memory', 'config.json');
-  let config = readJsonOrDefault(configPath, null);
-  if (!config) {
-    config = readJsonOrDefault(GLOBAL_CONFIG_PATH, { saveInterval: DEFAULT_INTERVAL, keepRaw: false });
-  }
-  return config;
+  const config = readJsonOrDefault(configPath, null) || readJsonOrDefault(GLOBAL_CONFIG_PATH, null);
+  return { ...defaults, ...(config && typeof config === 'object' ? config : {}) };
 }
 
 // Save-interval counter. With a session id it is that session's own count

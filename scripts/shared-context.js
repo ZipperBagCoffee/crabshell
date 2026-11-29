@@ -19,7 +19,7 @@ Before acting, derive from the user's actual words and keep (do not print each t
  */
 const WORKER_PROMPT_CONTRACT = `
 ## Worker Contract
-The parent's brief must give the relevant original-request sentence, the exact task and non-goal, authoritative references to open, read/write scope, expected observation and the check to run. Exploration and review are read-only unless the brief gives an explicit write scope. Do not start other workers. Return only claim, evidence from direct observation, and remaining gap. The parent decides completion.
+The parent's brief must give the relevant original-request sentence, the exact task and non-goal, authoritative references to open, read/write scope, expected observation and the check to run. Exploration and review are read-only unless the brief gives an explicit write scope. Do not start other workers. Return only claim, evidence from direct observation, and remaining gap. For heavy work, report each step's time on a real input (before and after on the same input when you change existing code). The parent decides completion.
 `;
 
 /**

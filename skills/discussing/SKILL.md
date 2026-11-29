@@ -40,12 +40,12 @@ Filename: `.crabshell/discussion/D{NNN}-{slug}.md`. `{slug}` is the title in keb
 
 **Before the questions below, present constraints unprompted:**
 
-1. Read the `## Constraints` section of `.crabshell/project.md`.
+1. Read `## Constraints` from `.crabshell/project.md`; if the file or section is missing, read the project's own rules in the host's project instruction file (`CLAUDE.md` or `AGENTS.md`), outside Crabshell's managed rules block; if neither has any, record `none declared`.
 2. Infer task-specific constraints from context, such as the topic, related D/P/I documents and the regressing cycle.
 3. Show the user:
 ```
 Constraint Check:
-- [Project] {each constraint from project.md}
+- [Project] {each constraint from project.md or the project instruction file, or "none declared"}
 - [Inferred] {constraints from task context, e.g., "Per D{NNN}'s cycle plan, scope limited to X"}
 Additional constraints? Silence = proceed.
 ```
@@ -81,7 +81,7 @@ tags: []
 {user's answer about context}
 
 ## Constraints
-- [Project] {constraints from project.md}
+- [Project] {constraints from project.md or the project instruction file, or "none declared"}
 - [Inferred] {constraints from task context}
 - [User] {additional constraints from user, if any}
 
@@ -113,7 +113,7 @@ If NOT regressing: user's answer — observable conditions for "done", or "Not a
 **Structure:** {which modules and functions change, and why no special case or second copy of code is added}
 **Start state:** {what existing data, callers or users see right after the change, and how they keep working}
 **User burden:** {what the user has to do}
-**Design review:** {a reviewer of the same or a higher model tier who did not write the plan reads only the plan and its files: "findings → fixes"; "none: <reason>" when the risk is low}
+**Design review:** {a reviewer of the same or a higher model tier who did not write the plan reads only the plan and its files: "findings → fixes"; on heavy paths, check for check-only steps left on the normal path, spawning a process per item, repeating work or discarding results, recomputing everything when nothing changed, and fixed sleeps instead of waiting on events; "none: <reason>" when the risk is low}
 **Analysis:** {the evidence inspected — files, functions, measurements}
 **Intent Check:** {every IA item maps to a change; at least one risk; approve or reject}
 **User confirmation:** {the user's words approving this plan, with date — or "pending"}

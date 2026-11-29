@@ -190,6 +190,63 @@ test('a corrupt notice record gives the before-other-work notice without throwin
   assert.strictEqual(decide(p, turnStart, { intent: 'question' }).context, firm('delta'));
 });
 
+// D189_T003 — once this session's main agent opened a notice's skill (PostToolUse of the
+// Skill call, through the skill tracker), the notice asks for the skill's steps without a
+// new Skill call. Compaction forgets it (_test-memory-notice-timing.js runs that path).
+const { trackSkill } = require('./skill-tracker');
+const skillCall = (skill, extra = {}) => ({
+  hook_event_name: 'PostToolUse', session_id: turnStart.session_id, tool_name: 'Skill', tool_input: { skill }, tool_response: {}, ...extra,
+});
+const loadedFirm = (name, files) => notice.noticeText(name, { firm: true, files, loaded: true });
+const loadedAnswerFirst = (name, files) => notice.noticeText(name, { firm: false, files, loaded: true });
+
+test('a notice for a skill the session already loaded names the skill and asks for no Skill call, in both wordings', () => {
+  for (const [name, row] of Object.entries(notice.NOTICES)) {
+    for (const wording of [{ firm: true }, { firm: false }]) {
+      const text = notice.noticeText(name, { ...wording, loaded: true });
+      assert.notStrictEqual(text, notice.noticeText(name, wording), name);
+      assert.ok(text.includes(row.header), `${name} header`);
+      assert.ok(text.includes(row.skill), `${name} names its skill`);
+      assert.ok(!text.includes(`skill="${row.skill}"`), `${name} still asks for a Skill call`);
+    }
+  }
+});
+
+test('after the session opened memory-delta, its later save notices ask for the steps, not a new Skill call', () => {
+  const p = project({ delta: true });
+  assert.strictEqual(decide(p, turnStart, { intent: 'execution' }).context, firm('delta'));
+  trackSkill(skillCall('crabshell:memory-delta'), p.root);
+  assert.strictEqual(decide(p, nextTurn, { intent: 'execution' }).context, loadedFirm('delta'));
+  assert.strictEqual(decide(p, thirdTurn, { intent: 'question' }).context, loadedAnswerFirst('delta'));
+});
+
+test('a subagent opening memory-delta (agent_id) does not count for the main agent', () => {
+  const p = project({ delta: true });
+  trackSkill(skillCall('crabshell:memory-delta', { agent_id: 'a-sub-0001', agent_type: 'general-purpose' }), p.root);
+  assert.strictEqual(decide(p, turnStart, { intent: 'execution' }).context, firm('delta'));
+});
+
+test('another session opening memory-delta does not count for this session', () => {
+  const p = project({ delta: true });
+  trackSkill(skillCall('crabshell:memory-delta', { session_id: 'ffffffff-9999-4999-8999-999999999999' }), p.root);
+  assert.strictEqual(decide(p, turnStart, { intent: 'execution' }).context, firm('delta'));
+});
+
+test('each notice reads its own skill: memory-delta loaded leaves the archive notice asking for its call', () => {
+  const files = ['logbook_20260101_000000.md'];
+  const p = project({ delta: true, rotated: files });
+  trackSkill(skillCall('memory-delta'), p.root);
+  assert.strictEqual(decide(p, turnStart, { intent: 'execution' }).context, loadedFirm('delta') + firm('rotate', files));
+  trackSkill(skillCall('crabshell:memory-rotate'), p.root);
+  assert.strictEqual(decide(p, nextTurn, { intent: 'execution' }).context, loadedFirm('delta') + loadedFirm('rotate', files));
+});
+
+test('Codex never gets the loaded wording', () => {
+  const p = project({ delta: true });
+  trackSkill(skillCall('memory-delta'), p.root);
+  assert.strictEqual(decide(p, { ...turnStart, turn_id: 'codex-turn' }, { intent: 'execution', host: 'codex' }).context, `\n${notice.CODEX_PENDING}\n`);
+});
+
 for (const dir of created) fs.rmSync(dir, { recursive: true, force: true });
 console.log(`\nmemory-notice: ${passed} passed, ${failed} failed out of ${passed + failed}`);
 process.exitCode = failed ? 1 : 0;
