@@ -142,7 +142,12 @@ function currentUserMessage(payload = {}) {
   try { return getLastUserMessage(payload.transcript_path); } catch { return ''; }
 }
 
+// A subagent's own tool call (agent_id on its PreToolUse/PostToolUse, per the hooks reference)
+// is never the parent's evidence (D188_T011); SubagentStop carries agent_id by design.
+const TOOL_EVENTS = ['PreToolUse', 'PostToolUse', 'PostToolUseFailure'];
+
 function isExecutionAuthorized(state, payload = {}, eventName = '') {
+  if (TOOL_EVENTS.includes(eventName) && payload.agent_id) return false;
   if (state.suspended) return false;
   const currentSession = sessionId(payload);
   if (state.authorizedSessionId && currentSession && state.authorizedSessionId !== currentSession) return false;

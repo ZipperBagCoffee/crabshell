@@ -1,5 +1,12 @@
 # Changelog
 
+## [21.187.1] - 2026-11-28
+
+### fix: a subagent's own check is no longer the parent's completion evidence (D188_T011)
+
+- After a worker's report, the parent has to run the deciding check itself. A check that another subagent ran in the same folder (its PreToolUse and PostToolUse carry `agent_id`) used to count as that evidence. `core/completion-control.js` `isExecutionAuthorized` now refuses tool events with `agent_id`; SubagentStop, which carries it by design, is unchanged. A host that sends no `agent_id` behaves as before.
+- Tests: `_test-cross-runtime-parent-completion.js` (the subagent's result is not recorded, the parent's is; the step fails without the fix).
+
 ## [21.187.0] - 2026-11-28
 
 ### feat: an optional reply-language item in the question after every answer; the unused regressing reminder is gone (D188)

@@ -195,6 +195,24 @@ try {
     assert.strictEqual(loadState(root).observation, null);
   });
 
+  test('D188_T011: a subagent\'s own check result is not parent evidence; the parent\'s is', () => {
+    const root = path.join(tempRoot, 'subagent-call');
+    setup(root);
+    const common = { session_id: 'parent-session', turn_id: 'parent-turn', cwd: root };
+    const prompt = run(claudePrompt, root, { ...common, hook_event_name: 'UserPromptSubmit', prompt: 'Implement and verify the active ticket.' },
+      { CLAUDE_PROJECT_DIR: root, CLAUDE_PLUGIN_DATA: path.join(tempRoot, 'claude-data') });
+    assert.strictEqual(prompt.status, 0, prompt.stderr);
+    const child = run(claudeController, root, { ...common, hook_event_name: 'SubagentStop', agent_name: 'fixture-worker', last_assistant_message: 'Done.' });
+    assert.strictEqual(child.status, 0, child.stderr);
+    assert.strictEqual(loadState(root).pendingParentEvidence, true);
+    const fromSubagent = recordParentObservation(root, { ...executeFailure(root), agent_id: 'agent-reviewer', agent_type: 'general-purpose' });
+    assert.strictEqual(fromSubagent.recorded, false);
+    assert.strictEqual(loadState(root).observation, null);
+    const fromParent = recordParentObservation(root, executeFailure(root));
+    assert.strictEqual(fromParent.recorded, true);
+    assert.ok(loadState(root).observation, 'the parent call is recorded');
+  });
+
   test('both manifests expose one Stop and one SubagentStop owner', () => {
     const claudeConfig = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'hooks', 'hooks.json'), 'utf8'));
     const codexConfig = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'hooks', 'codex-hooks.json'), 'utf8'));
