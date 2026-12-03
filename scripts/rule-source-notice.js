@@ -1,0 +1,206 @@
+'use strict';
+
+// D193 IA-4: a later session reads rule files and memory as rules, and a document's
+// [Project] lines as the project's constraints. After a write adds lines to one of them, the
+// model is told once per file and prompt where such a line must come from. A notice; it
+// never blocks (those files have no "the user's words" format to check against).
+//   (a) a rule file: a file named in RULE_FILE_NAMES; a .md file under a project's
+//       .claude/rules|agents|commands or under the configuration folder's rules|agents|
+//       commands; the project description file (.crabshell/project.md or its earlier place
+//       .crabshell/memory/project.md, core/project-memory, read without moving it);
+//   (b) Claude's auto memory: any file under <configuration folder>/projects/<project>/memory/
+//       (core/claude-config-dir);
+//   (c) a document (core/doc-types folders, core/user-quote documentPath) whose added
+//       [Project] line is not, whitespace aside, in its sources: the ## Constraints section of
+//       the project description file, or the project instruction files outside Crabshell's
+//       managed rules block (core/claude-md-rules MARKER_START..MARKER_END). The discussing and
+//       investigating skills' line for a project with no constraints (NONE_DECLARED) has no
+//       source to be in and is not noticed.
+// Added lines: the '+' lines of tool_response.structuredPatch; without a patch, the lines
+// only in an Edit's new text, or a Write's content (a create, whose patch is empty). Blank
+// lines do not count, so a write that only removes lines is silent. Paths compare with
+// forward slashes, and case-insensitively on Windows.
+
+const fs = require('fs');
+const path = require('path');
+const { STORAGE_ROOT } = require('./constants');
+const { claudeConfigDir } = require('./core/claude-config-dir');
+const { MARKER_END, MARKER_START } = require('./core/claude-md-rules');
+const { readSection } = require('./core/doc-lookup');
+const { projectMemoryLocations, readableProjectMemoryPath } = require('./core/project-memory');
+const { readSessionState, writeSessionState } = require('./core/session-state');
+const { fileWrites } = require('./core/tool-shape');
+const { sessionId, turnId } = require('./core/turn-id');
+const { documentPath } = require('./core/user-quote');
+const { squeeze } = require('./core/user-words');
+
+// Instruction, skill and rule files the hosts load as rules.
+const RULE_FILE_NAMES = ['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', 'GEMINI.md', 'SKILL.md'];
+// Rule folders: under a project's .claude folder, and under the configuration folder itself.
+const CLAUDE_FOLDER = '.claude';
+const RULE_SUBDIRS = ['rules', 'agents', 'commands'];
+const RULE_DIRS = RULE_SUBDIRS.map(name => `${CLAUDE_FOLDER}/${name}`);
+const RULE_EXTENSION = '.md';
+// The configuration folder's per-project folder and its auto memory folder.
+const PROJECTS_FOLDER = 'projects';
+const MEMORY_FOLDER = 'memory';
+// The project instruction files a [Project] line may come from (the discussing and
+// investigating skills read the same two), and the description file's section.
+const PROJECT_INSTRUCTION_FILES = ['CLAUDE.md', 'AGENTS.md'];
+const CONSTRAINTS_SECTION = 'Constraints';
+const PROJECT_TAG = '[Project]';
+// What the discussing and investigating skills' template writes when a project declares no
+// constraint ("- [Project] none declared"); compared without punctuation and case.
+const NONE_DECLARED = 'none declared';
+const bare = text => squeeze(text).replace(/\p{P}/gu, '').toLowerCase();
+const STATE_NAME = 'rule-source-notice';
+
+const LINE_START = /^\s*(?:>\s*)*(?:[-*+]\s+|\d+[.)]\s+)?/;
+const WORDY = /[\p{L}\p{N}]/u;
+
+const forward = value => String(value).replace(/\\/g, '/').replace(/\/+$/, '');
+const comparable = value => (process.platform === 'win32' ? forward(value).toLowerCase() : forward(value));
+const linesOf = text => String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n');
+const readText = file => { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } };
+
+const RULE_NOTICE = file => `[CRABSHELL] ${file} is read by later sessions as rules. Each rule you added there must come from the user's words or a decision they confirmed; a standard of your own is written as yours ("Claude's judgment, not the user's") or left out.`;
+const PROJECT_NOTICE = (file, projectFile) => `[CRABSHELL] The new [Project] line in ${file} is not in ${projectFile} or the project instruction file: a constraint of your own is [Inferred], not [Project].`;
+
+// The lines a write added (blank lines left out).
+function addedLines(payload, write) {
+  const response = payload.tool_response && typeof payload.tool_response === 'object' ? payload.tool_response : null;
+  const patch = response && Array.isArray(response.structuredPatch) ? response.structuredPatch : null;
+  let added;
+  if (patch && (patch.length || response.type !== 'create')) {
+    added = patch.flatMap(hunk => (hunk && Array.isArray(hunk.lines) ? hunk.lines : []))
+      .filter(line => typeof line === 'string' && line.startsWith('+')).map(line => line.slice(1));
+  } else if (write.kind === 'edit') {
+    const old = new Set(linesOf(write.oldString));
+    added = linesOf(write.newString).filter(line => !old.has(line));
+  } else if (typeof write.content === 'string') {
+    added = linesOf(write.content);
+  } else {
+    added = [];
+  }
+  return added.filter(line => line.trim());
+}
+
+// What kind of file a path is: 'rule', 'memory', 'document' (with its storage root), or null.
+function fileKind(file, projectDir, env) {
+  const target = comparable(file);
+  const config = comparable(claudeConfigDir(env));
+  const memoryRoot = `${config}/${PROJECTS_FOLDER}/`;
+  if (target.startsWith(memoryRoot)) {
+    const parts = target.slice(memoryRoot.length).split('/');
+    if (parts.length > 2 && parts[1] === MEMORY_FOLDER) return { kind: 'memory' };
+  }
+  const name = target.split('/').pop();
+  if (RULE_FILE_NAMES.some(rule => comparable(rule) === name)) return { kind: 'rule' };
+  if (target.endsWith(comparable(RULE_EXTENSION))) {
+    const inProject = RULE_DIRS.some(dir => `/${target}`.includes(`/${comparable(dir)}/`));
+    const inConfig = RULE_SUBDIRS.some(dir => target.startsWith(`${config}/${comparable(dir)}/`));
+    if (inProject || inConfig) return { kind: 'rule' };
+  }
+  const { canonical, legacy } = projectMemoryLocations(projectDir);
+  if ([canonical, legacy].some(file => target === comparable(file)) || target.endsWith(`/${comparable(projectFileLabel(projectDir))}`)) return { kind: 'rule' };
+  const doc = documentPath(file);
+  return doc ? { kind: 'document', storageRoot: doc.storageRoot } : null;
+}
+
+// The project description file relative to its project (".crabshell/project.md").
+function projectFileLabel(projectDir) {
+  return forward(path.relative(projectDir, projectMemoryLocations(projectDir).canonical));
+}
+
+// The places a [Project] line may come from, in comparison form.
+function projectSources(projectRoot) {
+  const sources = [readSection(readText(readableProjectMemoryPath(projectRoot)), CONSTRAINTS_SECTION)];
+  for (const name of PROJECT_INSTRUCTION_FILES) {
+    const text = readText(path.join(projectRoot, name));
+    const start = text.indexOf(MARKER_START);
+    const end = start === -1 ? -1 : text.indexOf(MARKER_END, start);
+    sources.push(end === -1 ? text : text.slice(0, start) + text.slice(end + MARKER_END.length));
+  }
+  return sources.map(squeeze).filter(Boolean);
+}
+
+// The added [Project] lines whose words are in none of the sources.
+function unsourcedProjectLines(lines, projectRoot) {
+  const bodies = [];
+  for (const line of lines) {
+    const start = LINE_START.exec(line)[0].length;
+    if (!line.startsWith(PROJECT_TAG, start)) continue;
+    const body = squeeze(line.slice(start + PROJECT_TAG.length));
+    if (WORDY.test(body) && bare(body) !== bare(NONE_DECLARED)) bodies.push(body);
+  }
+  if (!bodies.length) return [];
+  const sources = projectSources(projectRoot);
+  return bodies.filter(body => !sources.some(source => source.includes(body)));
+}
+
+function displayPath(file, projectDir) {
+  const relative = path.relative(projectDir, file);
+  return relative && !relative.startsWith('..') && !path.isAbsolute(relative) ? forward(relative) : forward(file);
+}
+
+// payload: a PostToolUse payload. options.env: where the configuration folder is read.
+// Returns the notice text, or null. Never throws. The files noticed are kept per session and
+// prompt (core/turn-id) in session state; with no session id nothing is kept, so every
+// adding write is noticed; with no prompt id the session's notices count as one prompt.
+function ruleSourceNotice(payload, projectDir, options = {}) {
+  try {
+    if (!payload || typeof payload !== 'object') return null;
+    const env = options.env || process.env;
+    const base = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : projectDir;
+    const session = sessionId(payload);
+    const prompt = turnId(payload);
+    let noticed = null; // the files noticed in this prompt, read once a write is a candidate
+    const notices = [];
+    for (const write of fileWrites(payload)) {
+      const file = path.resolve(base || '.', write.path);
+      const kind = fileKind(file, projectDir, env);
+      if (!kind) continue;
+      const lines = addedLines(payload, write);
+      if (!lines.length) continue;
+      if (!noticed) {
+        const saved = session ? readSessionState(projectDir, session, STATE_NAME, null) : null;
+        noticed = new Set(saved && saved.promptId === prompt && Array.isArray(saved.files) ? saved.files : []);
+      }
+      const key = comparable(file);
+      if (noticed.has(key)) continue;
+      let notice = null;
+      if (kind.kind === 'rule' || kind.kind === 'memory') {
+        notice = RULE_NOTICE(displayPath(file, projectDir));
+      } else {
+        const projectRoot = path.dirname(kind.storageRoot);
+        if (unsourcedProjectLines(lines, projectRoot).length) notice = PROJECT_NOTICE(displayPath(file, projectDir), projectFileLabel(projectRoot));
+      }
+      if (!notice) continue;
+      notices.push(notice);
+      noticed.add(key);
+    }
+    if (!notices.length) return null;
+    if (session) {
+      try {
+        writeSessionState(projectDir, session, STATE_NAME, { promptId: prompt, files: [...noticed], updatedAt: new Date().toISOString() });
+      } catch {} // unsaved: the next write of the file in this prompt is noticed again
+    }
+    return notices.join('\n');
+  } catch {
+    return null;
+  }
+}
+
+module.exports = {
+  NONE_DECLARED,
+  PROJECT_INSTRUCTION_FILES,
+  PROJECT_NOTICE,
+  RULE_DIRS,
+  RULE_FILE_NAMES,
+  RULE_NOTICE,
+  RULE_SUBDIRS,
+  STATE_NAME,
+  addedLines,
+  fileKind,
+  ruleSourceNotice,
+};

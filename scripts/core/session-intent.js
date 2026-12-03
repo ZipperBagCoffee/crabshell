@@ -1,8 +1,8 @@
 'use strict';
 
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const { claudeConfigDir } = require('./claude-config-dir');
 const { classifyUserIntent } = require('./turn-intent');
 const { isFileWrite, transcriptCall } = require('./tool-shape');
 
@@ -105,7 +105,7 @@ function resolveClaudeTranscript(hookData = {}, options = {}) {
   if (typeof direct === 'string' && direct && fs.existsSync(direct)) return direct;
   if (!hookData.session_id) return null;
 
-  const configRoot = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+  const configRoot = claudeConfigDir();
   const projectsDir = options.projectsDir || path.join(configRoot, 'projects');
   try {
     if (!fs.existsSync(projectsDir)) return null;

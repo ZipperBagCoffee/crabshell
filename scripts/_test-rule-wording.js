@@ -87,8 +87,10 @@ report.check('W3 the checklist runs common sense, the questions before every ans
 // D188_T002: the correction line asks for confirmation before acting (172 characters).
 // D188_T003: the When criticized and Session restart lines the user's plan reworded (88 characters).
 // D189_T004: the Heavy work line the user's plan added (209 characters).
+// D193_T001: Scope Preservation and Common Sense as the user's plan worded them (rules 685 characters,
+// checklist 477: the build-whole line and the Common sense clause).
 {
-  const budgets = [['W6 the rules block', RULES, 11172],['W7 the per-prompt checklist', COMPRESSED_CHECKLIST, 2997]];
+  const budgets = [['W6 the rules block', RULES, 11857],['W7 the per-prompt checklist', COMPRESSED_CHECKLIST, 3474]];
   for (const [name, text, limit] of budgets) {
     report.check(`${name} stays within ${limit.toLocaleString('en-US')} characters`, text.length <= limit, String(text.length));
   }

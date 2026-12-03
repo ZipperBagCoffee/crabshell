@@ -8,15 +8,27 @@ const { getStorageRoot } = require('../utils');
 const { keepHead, keepFirst } = require('./cut');
 const { PROJECT_CONCEPT_LINES, PROJECT_CONCEPT_CHARS, MODEL_ROUTING_CHARS } = require('./memory-budgets');
 
+// The description file's place and its earlier place (memory/project.md), without moving anything.
+function projectMemoryLocations(projectDir) {
+  const storageRoot = getStorageRoot(projectDir);
+  return { canonical: path.join(storageRoot, 'project.md'), legacy: path.join(storageRoot, 'memory', 'project.md') };
+}
+
+// The description file to read, without the copy getProjectMemoryPath makes: the canonical
+// file, or the legacy one when only it exists. For readers that must not write, such as a
+// hook reading another project's description.
+function readableProjectMemoryPath(projectDir) {
+  const { canonical, legacy } = projectMemoryLocations(projectDir);
+  return !fs.existsSync(canonical) && fs.existsSync(legacy) ? legacy : canonical;
+}
+
 /**
  * Resolves the shared project description, preserving legacy data on migration.
  * @param {string} projectDir
  * @returns {string}
  */
 function getProjectMemoryPath(projectDir) {
-  const storageRoot = getStorageRoot(projectDir);
-  const canonical = path.join(storageRoot, 'project.md');
-  const legacy = path.join(storageRoot, 'memory', 'project.md');
+  const { canonical, legacy } = projectMemoryLocations(projectDir);
   if (!fs.existsSync(canonical) && fs.existsSync(legacy)) {
     // Copy exclusively: concurrent readers cannot overwrite a setter or each
     // other. Keep the legacy bytes, including when both paths already exist.
@@ -69,4 +81,4 @@ function readModelRouting(projectDir, maxChars = MODEL_ROUTING_CHARS) {
   }
 }
 
-module.exports = { getProjectMemoryPath, readProjectConcept, readModelRouting };
+module.exports = { getProjectMemoryPath, projectMemoryLocations, readableProjectMemoryPath, readProjectConcept, readModelRouting };

@@ -1,0 +1,271 @@
+{
+  "_captured": {
+    "host": "Claude Code",
+    "version": "2.1.330-2.1.334",
+    "platform": "win32",
+    "date": "2026-12-02",
+    "source": "a session transcript of this repository: one entry of each kind that carries a person's words or looks like it does",
+    "note": "Transcript evidence, not hook stdin. Ids, session, cwd, slug, message text, attachment prompt, rendered text and the text inside origin (sender, name, body, handback report) replaced with generic values; every other field and value kept as recorded. Recorded on 2.1.334 except desktopPrompt (2.1.330, the desktop app) and sdkPrompt (2.1.332, claude -p). A person's words: user entries with promptSource \"typed\", \"queued\" or \"suggestion_accepted\" (a suggestion the person chose to send) or with turnOrigin \"human\" (the desktop app records a typed prompt as promptSource \"sdk\", turnOrigin \"human\"), and queued_command attachments with origin.kind \"human\". Not a person's words although they start or join a human turn: the compact summary (isCompactSummary, turnOrigin \"human\", no promptSource) and a worker's message (queued_command origin.kind \"peer\", isMeta). A claude -p prompt (promptSource and turnOrigin \"sdk\") may come from a person or a program: it is not counted as a person's words, and a transcript with no person's message gives \"unknown\"."
+  },
+  "records": {
+    "typed": {
+      "parentUuid": "00000000-0000-4000-8000-000000000001",
+      "isSidechain": false,
+      "promptId": "00000000-0000-4000-8000-000000000002",
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "typed words: keep the blue button on every page"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000003",
+      "timestamp": "2026-12-03T00:09:24.200Z",
+      "permissionMode": "auto",
+      "origin": {
+        "kind": "human"
+      },
+      "promptSource": "typed",
+      "turnOrigin": "human",
+      "turnPromptId": "00000000-0000-4000-8000-000000000002",
+      "turnPosition": {
+        "promptIndex": 1,
+        "turnIndex": 1
+      },
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.334",
+      "gitBranch": "master",
+      "dataFlowOn": true
+    },
+    "queued": {
+      "parentUuid": "00000000-0000-4000-8000-000000000004",
+      "isSidechain": false,
+      "promptId": "00000000-0000-4000-8000-000000000005",
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "queued words: rename the second tab to Settings"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000006",
+      "timestamp": "2026-12-03T02:02:40.905Z",
+      "permissionMode": "auto",
+      "origin": {
+        "kind": "human"
+      },
+      "promptSource": "queued",
+      "sentAtMs": 1796263354725,
+      "turnOrigin": "human",
+      "turnPromptId": "00000000-0000-4000-8000-000000000005",
+      "turnPosition": {
+        "promptIndex": 6,
+        "turnIndex": 8
+      },
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.334",
+      "gitBranch": "master",
+      "slug": "generic-slug",
+      "dataFlowOn": true
+    },
+    "queuedCommandHuman": {
+      "parentUuid": "00000000-0000-4000-8000-000000000007",
+      "isSidechain": false,
+      "attachment": {
+        "type": "queued_command",
+        "prompt": "words typed while a turn ran: add a footer with the date",
+        "source_uuid": "00000000-0000-4000-8000-000000000008",
+        "delivery_id": "00000000-0000-4000-8000-000000000009",
+        "commandMode": "prompt",
+        "origin": {
+          "kind": "human"
+        },
+        "timestamp": "2026-12-03T01:58:56.449Z",
+        "humanTurn": true
+      },
+      "type": "attachment",
+      "uuid": "00000000-0000-4000-8000-000000000010",
+      "timestamp": "2026-12-03T01:58:56.449Z",
+      "rendered": [
+        {
+          "content": "generic rendered text"
+        }
+      ],
+      "renderedRole": "system",
+      "session_id": "00000000-1111-4222-8333-444444444444",
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.334",
+      "gitBranch": "master",
+      "slug": "generic-slug",
+      "dataFlowOn": true
+    },
+    "queuedCommandPeer": {
+      "parentUuid": "00000000-0000-4000-8000-000000000011",
+      "isSidechain": false,
+      "attachment": {
+        "type": "queued_command",
+        "prompt": "a worker's report: the footer now shows the time",
+        "source_uuid": "00000000-0000-4000-8000-000000000012",
+        "delivery_id": "00000000-0000-4000-8000-000000000013",
+        "commandMode": "prompt",
+        "origin": {
+          "kind": "peer",
+          "from": "00000000-0000-4000-8000-000000000014",
+          "senderTaskId": "00000000-0000-4000-8000-000000000014",
+          "body": "generic",
+          "handback": true,
+          "handbackReportText": "generic",
+          "name": "generic",
+          "handbackToolUseId": "00000000-0000-4000-8000-000000000015"
+        },
+        "timestamp": "2026-12-03T00:11:02.947Z",
+        "isMeta": true,
+        "reminderId": "00000000-0000-4000-8000-000000000016"
+      },
+      "type": "attachment",
+      "uuid": "00000000-0000-4000-8000-000000000017",
+      "timestamp": "2026-12-03T00:11:02.947Z",
+      "rendered": [
+        {
+          "content": "generic rendered text"
+        }
+      ],
+      "renderedRole": "system",
+      "session_id": "00000000-1111-4222-8333-444444444444",
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.334",
+      "gitBranch": "master",
+      "dataFlowOn": true
+    },
+    "compactSummary": {
+      "parentUuid": "00000000-0000-4000-8000-000000000018",
+      "isSidechain": false,
+      "promptId": "00000000-0000-4000-8000-000000000019",
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "summary of earlier work: the user wanted a green header"
+      },
+      "isVisibleInTranscriptOnly": true,
+      "isCompactSummary": true,
+      "modelOnlyText": "generic",
+      "uuid": "00000000-0000-4000-8000-000000000020",
+      "timestamp": "2026-12-03T01:16:43.580Z",
+      "turnPosition": {
+        "promptIndex": 5,
+        "turnIndex": 5
+      },
+      "turnPromptId": "00000000-0000-4000-8000-000000000019",
+      "turnOrigin": "human",
+      "session_id": "00000000-1111-4222-8333-444444444444",
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.334",
+      "gitBranch": "master",
+      "slug": "generic-slug",
+      "dataFlowOn": true
+    },
+    "suggestionAccepted": {
+      "parentUuid": "00000000-0000-4000-8000-000000000021",
+      "isSidechain": false,
+      "promptId": "00000000-0000-4000-8000-000000000022",
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "an accepted suggestion: make the header green"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000023",
+      "timestamp": "2026-12-03T02:08:50.460Z",
+      "permissionMode": "auto",
+      "origin": {
+        "kind": "human"
+      },
+      "promptSource": "suggestion_accepted",
+      "turnOrigin": "human",
+      "turnPromptId": "00000000-0000-4000-8000-000000000022",
+      "turnPosition": {
+        "promptIndex": 8,
+        "turnIndex": 11
+      },
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.334",
+      "gitBranch": "master",
+      "slug": "generic-slug",
+      "dataFlowOn": true
+    },
+    "desktopPrompt": {
+      "parentUuid": "00000000-0000-4000-8000-000000000080",
+      "isSidechain": false,
+      "promptId": "00000000-0000-4000-8000-000000000081",
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "desktop words: pin the toolbar to the left edge"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000082",
+      "timestamp": "2026-11-26T21:41:17.902Z",
+      "permissionMode": "auto",
+      "origin": {
+        "kind": "human"
+      },
+      "promptSource": "sdk",
+      "turnOrigin": "human",
+      "turnPromptId": "00000000-0000-4000-8000-000000000081",
+      "turnPosition": {
+        "promptIndex": 1,
+        "turnIndex": 1
+      },
+      "clientPlatform": "desktop_app",
+      "turnAttributionKey": "00000000-0000-4000-8000-000000000082",
+      "userType": "external",
+      "entrypoint": "claude-desktop",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.330",
+      "gitBranch": "main",
+      "dataFlowOn": true
+    },
+    "sdkPrompt": {
+      "parentUuid": "00000000-0000-4000-8000-000000000083",
+      "isSidechain": false,
+      "promptId": "00000000-0000-4000-8000-000000000084",
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "sdk prompt words: list the open tickets by date"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000085",
+      "timestamp": "2026-11-29T01:35:32.817Z",
+      "permissionMode": "default",
+      "promptSource": "sdk",
+      "sentAtMs": 1795916132311,
+      "rowSource": "local",
+      "turnOrigin": "sdk",
+      "turnPromptId": "00000000-0000-4000-8000-000000000084",
+      "turnPosition": {
+        "promptIndex": 0,
+        "turnIndex": 1
+      },
+      "userType": "external",
+      "entrypoint": "sdk-cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.332",
+      "gitBranch": "HEAD",
+      "dataFlowOn": true
+    }
+  }
+}

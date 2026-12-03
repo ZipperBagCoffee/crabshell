@@ -10,6 +10,7 @@ const {
   readJsonOrDefault,
   writeJson,
 } = require('../utils');
+const { claudeConfigDir } = require('./claude-config-dir');
 const { tryWithMemoryIndex } = require('./memory-lock');
 const { readIndexWithStatus } = require('./memory-index-file');
 const { clearLegacySkillFlag } = require('./skill-flag');
@@ -53,9 +54,7 @@ function lifecycleMarkerPath(projectDir, hookData, options = {}) {
 }
 
 function ensureClaudeMemoryWarning(projectDir, options = {}) {
-  const configRoot = options.claudeConfigDir
-    || process.env.CLAUDE_CONFIG_DIR
-    || path.join(os.homedir(), '.claude');
+  const configRoot = options.claudeConfigDir || claudeConfigDir();
   const sanitized = projectDir.replace(/[^a-zA-Z0-9-]/g, '-');
   const memoryPath = path.join(configRoot, 'projects', sanitized, 'memory', 'MEMORY.md');
   // Claude Code creates the auto memory folder and MEMORY.md itself. Crabshell only annotates an
