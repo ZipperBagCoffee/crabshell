@@ -56,7 +56,7 @@ function prepareDelta(projectDir){
     const location=paths(directory,job.id);fs.mkdirSync(location.directory,{recursive:true});
     index.deltaJob=job;writeJson(indexPath,index);
     fs.renameSync(source,location.input);
-    job.status='ready';index.deltaReady=false;index.deltaProcessing=false;writeJson(indexPath,index);
+    job.status='ready';index.deltaReady=false;writeJson(indexPath,index);
     return prepared(directory,job,false);
   });
 }
@@ -103,7 +103,7 @@ function finalizeDelta(projectDir,id,submittedSummary){
     commitPending(index,job.processedThroughBySession);
     const queue=path.join(directory,DELTA_TEMP_FILE);
     index.deltaReady=fs.existsSync(queue)&&fs.statSync(queue).size>0;
-    index.deltaProcessing=false;delete index.memoryAppendedInThisRun;
+    delete index.memoryAppendedInThisRun;
     if(!index.deltaReady&&index.pendingLastProcessedTs&&job.processedThrough&&index.pendingLastProcessedTs<=job.processedThrough)delete index.pendingLastProcessedTs;
     job.status='complete';job.completedAt=new Date().toISOString();writeJson(indexPath,index);
     return {completed:true,alreadyCompleted:committed,newInputPending:index.deltaReady,cleanupRemaining:cleanupOwned(directory,job,submitted)};

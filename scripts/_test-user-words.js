@@ -15,7 +15,7 @@ const path = require('path');
 const h = require('./testlib/hook-harness');
 const { stateFile } = require('./core/session-state');
 const words = require('./core/user-words');
-const { INDEX_VERSION, STATE_NAME, UNKNOWN, findUserQuotes, findUserWords, squeeze } = words;
+const { INDEX_VERSION, STATE_NAME, UNKNOWN, findUserQuotes, squeeze } = words;
 const HUMAN = require('./fixtures/hook-payloads/user-words/claude-transcript-human-words.json').records;
 const NEW = require('./fixtures/hook-payloads/user-words/claude-transcript-new-sources.json').records;
 
@@ -282,15 +282,10 @@ check('kept: a transcript with no person\'s message answers unknown for a missin
   return expect(lookup(file, ['words nobody wrote']), 'unknown');
 });
 check('kept: a transcript that cannot be read answers unknown', () => expect(lookup(path.join(transcripts, 'missing.jsonl'), ['anything']), 'unknown'));
-check('kept: findUserWords returns { found: Set of the given pieces, complete }', () => {
-  const result = findUserWords(orderFile, ['first part alpha', 'not there', '   ']);
-  if (result === UNKNOWN) return 'unknown';
-  return expect([...result.found].join('|') + ',' + result.complete, 'first part alpha,false');
-});
 // Options that are not an object are ignored: the file is still read.
 check('kept: a bad argument answers unknown or a plain result, never throws', () => {
-  const results = [findUserQuotes(null, [['x']]), findUserQuotes(orderFile, null), findUserQuotes(orderFile, [['x']], 'options'), findUserWords(7, ['x'])];
-  return expect(JSON.stringify(results.map(result => (result === UNKNOWN ? UNKNOWN : [...result.found].length + ':' + result.complete))), '["unknown","0:true","0:false","unknown"]');
+  const results = [findUserQuotes(null, [['x']]), findUserQuotes(orderFile, null), findUserQuotes(orderFile, [['x']], 'options')];
+  return expect(JSON.stringify(results.map(result => (result === UNKNOWN ? UNKNOWN : [...result.found].length + ':' + result.complete))), '["unknown","0:true","0:false"]');
 });
 
 report.finish();

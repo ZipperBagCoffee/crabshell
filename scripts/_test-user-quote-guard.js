@@ -13,7 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const h = require('./testlib/hook-harness');
 const { PROBLEMS, userQuoteDecision } = require('./core/user-quote');
-const { UNKNOWN, findUserWords } = require('./core/user-words');
+const { UNKNOWN, findUserQuotes } = require('./core/user-words');
 const { setSkillActive } = require('./core/skill-flag');
 const FIXTURE = require('./fixtures/hook-payloads/user-words/claude-transcript-human-words.json');
 
@@ -137,17 +137,17 @@ for (const [kind, label] of [['compactSummary', 'the compact summary'], ['queued
     return blockedWith(`- [User] 「${words(kind)}」`, PROBLEMS.notFound([words(kind)]));
   });
 }
-check('AC3 findUserWords reads the fixture: the person\'s kinds found, the others not', () => {
+check('AC3 findUserQuotes reads the fixture: the person\'s kinds found, the others not', () => {
   const kinds = Object.keys(records);
-  const result = findUserWords(transcript, kinds.map(words));
+  const result = findUserQuotes(transcript, kinds.map(kind => [words(kind)]));
   if (result === UNKNOWN) return 'unknown';
-  const found = kinds.filter(kind => result.found.has(words(kind))).sort().join();
+  const found = kinds.filter((kind, index) => result.found.has(index)).sort().join();
   return found === ['desktopPrompt', 'queued', 'queuedCommandHuman', 'suggestionAccepted', 'typed'].sort().join() || found;
 });
 check('AC3 a transcript with no person\'s message (only a claude -p prompt) cannot tell: the quote passes', () => {
   const sdkOnly = path.join(transcripts, 'sdk-only.jsonl');
   h.writeTranscript(sdkOnly, [records.sdkPrompt, h.assistantLine('done')]);
-  if (findUserWords(sdkOnly, ['words nobody wrote']) !== UNKNOWN) return 'findUserWords did not answer unknown';
+  if (findUserQuotes(sdkOnly, [['words nobody wrote']]) !== UNKNOWN) return 'findUserQuotes did not answer unknown';
   return passes(`- [User] 「${changed(words('typed'))}」`, { transcript_path: sdkOnly });
 });
 check('AC3 twin: the same transcript with one typed message is read strictly and the quote is blocked', () => {

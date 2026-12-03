@@ -1,5 +1,5 @@
 // _test-extract-delta.js — Tests for extract-delta.js
-// Covers: extractDelta, markMemoryUpdated, cleanupDeltaTemp, markDeltaProcessing, markMemoryAppended
+// Covers: extractDelta, markMemoryUpdated, cleanupDeltaTemp, markMemoryAppended
 'use strict';
 
 const path = require('path');
@@ -80,7 +80,7 @@ const mod = require(scriptPath);
 // 1. Export checks
 // ============================================================
 test('EXPORT: all functions present', function() {
-  const fns = ['extractDelta', 'markDeltaProcessing', 'markMemoryAppended', 'markMemoryUpdated', 'cleanupDeltaTemp'];
+  const fns = ['extractDelta', 'markMemoryAppended', 'markMemoryUpdated', 'cleanupDeltaTemp'];
   for (const fn of fns) {
     assert(typeof mod[fn] === 'function', fn + ' not exported as function');
   }
@@ -300,23 +300,6 @@ test('cleanupDeltaTemp: blocked when logbook mtime not newer than deltaCreatedAt
     const result = mod.cleanupDeltaTemp();
     assertEqual(result, false, 'cleanupDeltaTemp blocked (returns false)');
     assert(fs.existsSync(deltaPath), 'delta_temp.txt still exists (not deleted)');
-  } finally {
-    delete process.env.CLAUDE_PROJECT_DIR;
-    cleanupDir(tmpDir);
-  }
-});
-
-// ============================================================
-// 12. markDeltaProcessing — sets deltaProcessing flag in index
-// ============================================================
-test('markDeltaProcessing: sets deltaProcessing = true in index', function() {
-  const { tmpDir, memDir } = setupProject({});
-  try {
-    process.env.CLAUDE_PROJECT_DIR = tmpDir;
-    const result = mod.markDeltaProcessing();
-    assert(result, 'returns true');
-    const idx = JSON.parse(fs.readFileSync(path.join(memDir, 'memory-index.json'), 'utf8'));
-    assertEqual(idx.deltaProcessing, true, 'deltaProcessing set to true');
   } finally {
     delete process.env.CLAUDE_PROJECT_DIR;
     cleanupDir(tmpDir);

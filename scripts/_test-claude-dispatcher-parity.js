@@ -48,9 +48,6 @@ function project(name, setup) {
   const dir = h.makeProject(root, name);
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'src', 'x.js'), 'module.exports = 1;\n');
-  fs.writeFileSync(path.join(dir, 'check.js'), 'process.exit(0);\n');
-  fs.mkdirSync(path.join(dir, '.crabshell', 'verification'), { recursive: true });
-  fs.writeFileSync(path.join(dir, '.crabshell', 'verification', 'manifest.json'), JSON.stringify({ tools: { unit: 'node check.js' }, entries: [] }));
   fs.writeFileSync(h.memoryPath(dir, 'logbook.md'), 'line 1\nline 2\nline 3\n');
   if (setup) setup(dir);
   return dir;

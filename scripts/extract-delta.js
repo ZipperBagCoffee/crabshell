@@ -338,9 +338,8 @@ function cleanupDeltaTempUnlocked() {
 
     fs.unlinkSync(deltaPath);
 
-    // Clear deltaReady, deltaProcessing, and memoryAppendedInThisRun so inject-rules.js stops triggering
+    // Clear deltaReady and memoryAppendedInThisRun so inject-rules.js stops triggering
     index.deltaReady = false;
-    delete index.deltaProcessing;
     delete index.memoryAppendedInThisRun;
     writeJson(indexPath, index);
 
@@ -348,25 +347,6 @@ function cleanupDeltaTempUnlocked() {
     return true;
   } catch (e) {
     console.error('[CRABSHELL] Failed to cleanup delta temp:', e.message);
-    return false;
-  }
-}
-
-// Set deltaProcessing flag in memory-index.json (prevents re-trigger while background agent runs)
-function markDeltaProcessingUnlocked() {
-  try {
-    const projectDir = getProjectDir();
-    const memoryDir = path.join(getStorageRoot(projectDir), MEMORY_DIR);
-    const indexPath = path.join(memoryDir, INDEX_FILE);
-
-    const index = readIndexSafe(indexPath);
-    index.deltaProcessing = true;
-    writeJson(indexPath, index);
-
-    console.log('[CRABSHELL] deltaProcessing set to true');
-    return true;
-  } catch (e) {
-    console.error('[CRABSHELL] Failed to mark delta processing:', e.message);
     return false;
   }
 }
@@ -404,7 +384,6 @@ function legacyMarker(action) {
     });
   } catch (error) { console.error('[CRABSHELL] '+error.message); return false; }
 }
-const markDeltaProcessing = () => legacyMarker(markDeltaProcessingUnlocked);
 const markMemoryAppended = () => legacyMarker(markMemoryAppendedUnlocked);
 const markMemoryUpdated = () => legacyMarker(markMemoryUpdatedUnlocked);
 const cleanupDeltaTemp = () => legacyMarker(cleanupDeltaTempUnlocked);
@@ -425,9 +404,6 @@ if (require.main === module) {
       const result = extractDelta();
       console.log(JSON.stringify(result));
       break;
-    case 'mark-processing':
-      process.exitCode = markDeltaProcessing() ? 0 : 1;
-      break;
     case 'mark-appended':
       process.exitCode = markMemoryAppended() ? 0 : 1;
       break;
@@ -438,8 +414,8 @@ if (require.main === module) {
       process.exitCode = cleanupDeltaTemp() ? 0 : 1;
       break;
     default:
-      console.log('Usage: extract-delta.js <extract|mark-processing|mark-appended|mark-updated|cleanup>');
+      console.log('Usage: extract-delta.js <extract|mark-appended|mark-updated|cleanup>');
   }
 }
 
-module.exports = { extractDelta, markDeltaProcessing, markMemoryAppended, markMemoryUpdated, cleanupDeltaTemp, readSessionL1 };
+module.exports = { extractDelta, markMemoryAppended, markMemoryUpdated, cleanupDeltaTemp, readSessionL1 };
