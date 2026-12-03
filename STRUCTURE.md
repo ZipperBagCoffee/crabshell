@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.191.3)
+# Crabshell Plugin Structure (v21.192.0)
 
-**Version**: 21.191.3 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.192.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -103,7 +103,7 @@ crabshell/
 │   ├── regressing-guard.js                  # PreToolUse regressing skill enforcement (v19.23.0)
 │   ├── path-guard.js                        # Path guard entry: blocks Bash writes into another project's .crabshell, notices reads, logbook Edit/shrink block (v19.31.0, v20.6.0, v21.125.0)
 │   ├── web-guard.js                         # PreToolUse WebFetch/WebSearch guard — raw-fetch redirect, conditional WebSearch block, block/warn/off modes (v21.114.0, I084); WebSearch as last resort after every search MCP in the turn (v21.166.0)
-│   ├── best-answer.js                       # Stop: best-answer question once per prompt, interactive Claude only (v21.178.0)
+│   ├── best-answer.js                       # Stop: best-answer question once per prompt, interactive Claude only (v21.178.0); user-started turns only (v21.192.0)
 │   ├── guard-record.js                      # Development tool: guard record backfill, summary, check (v21.179.0)
 │   ├── guard-experiment.js                  # Development tool: one guard on and off over scenario folders, judged from files, control scenario (v21.185.0)
 │   ├── fixtures/guard-experiments/          # Two seed scenarios: a self-verified fix and a control (tool proof only, v21.185.0)
@@ -123,7 +123,7 @@ crabshell/
 │   ├── core/compaction-context.js           # Shared compact/restart recovery context
 │   ├── core/subagent-context.js             # Shared task-specific child context
 │   ├── core/command-observation.js          # Declared checks only (manifest tools/entries, wrappers, environment prefixes) and host-specific results (v21.153.0)
-│   ├── core/completion-control.js           # Current-content parent evidence; identities compared only when both are known (v21.153.0)
+│   ├── core/completion-control.js           # Current-content parent evidence; identities compared only when both are known (v21.153.0); a subagent that changed no files (same SubagentStart/SubagentStop content identity) keeps the parent's evidence (Claude, v21.192.0)
 │   ├── core/tool-shape.js                   # Shell calls and file writes known by payload shape, whatever the tool is named (v21.153.0)
 │   ├── core/dispatch.js                     # One check runner for Claude and Codex hooks: lazy load and try per check (v21.153.0); oneHookCall shares one manifest read per call (v21.191.0)
 │   ├── core/guard-fires.js                  # One line per guard block or notice a hook sent, after the output (v21.179.0)
@@ -134,8 +134,8 @@ crabshell/
 │   ├── core/pending-inputs.js               # A command that makes files while another worktree changes its inputs (v21.177.0)
 │   ├── core/overlap-text.js                 # The override syntax the three overlap guards share (v21.177.0); they read the manifest through core/manifest-cache.js (v21.191.0)
 │   ├── core/manifest-cache.js               # One read of the verification manifest and one expansion of its entries per PreToolUse hook call, frozen; nothing kept outside a call (v21.191.0)
-│   ├── core/declaration-guidance.js         # Hints to declare inputs/slow/outputs and repeated undeclared commands; a declared check run by hand → run it through the runner (v21.153.0, v21.158.0)
-│   ├── core/commit-reminder.js              # A git commit with files changed since the checks last passed gets one reminder to run --changed (v21.158.0)
+│   ├── core/declaration-guidance.js         # Hints to declare inputs/slow/outputs and repeated undeclared commands; a declared check run by hand → do not rerun now, run through the runner next time (v21.153.0, v21.158.0, v21.192.0)
+│   ├── core/commit-reminder.js              # A git commit with files changed since the checks last passed gets one reminder to run --changed (or tools.changed) once when the batch is done (v21.158.0, v21.192.0)
 │   ├── core/rules-text.js                   # RULES and the CLAUDE.md sync wrapper, so load-memory does not load the prompt hook (v21.158.0)
 │   ├── core/doc-types.js                    # DOC_TYPES, ticket sources, document skills and document path patterns (from constants/utils, v21.158.0)
 │   ├── core/limits.js                       # Time limits: skill-active TTL, regressing staleness, run snapshot age (from constants, v21.158.0)
@@ -263,7 +263,7 @@ crabshell/
 │   ├── shared-context.js                    # Shared constants/functions for cross-hook reuse (v21.21.0)
 │   ├── pre-compact.js                       # Compaction context script; unwired from Claude v21.125.0 (its output reaches no model)
 │   ├── post-compact.js                      # Post-compaction script; unwired from Claude v21.125.0 (effects run at SessionStart compact)
-│   ├── subagent-context.js                  # SubagentStart hook — inject project constraints + rules into sub-agents (v21.21.0)
+│   ├── subagent-context.js                  # SubagentStart hook — inject project constraints + rules into sub-agents (v21.21.0) and record start content identity for completion-control so a subagent that changed no files keeps the parent's evidence
 │   ├── _test-shared-context.js              # shared-context.js test suite (v21.21.0)
 │   ├── _test-pre-compact.js                 # pre-compact.js test suite (v21.21.0)
 │   ├── _test-post-compact.js                # post-compact.js test suite (v21.21.0)
@@ -415,7 +415,8 @@ UserPromptSubmit hook:
 - Inject critical rules every prompt via `additionalContext`
 - Append the `## Codex Delegation` guidance block (`CODEX_DELEGATION`) on Claude execution turns — /codex:rescue usage, model example, project-root launch, prompt-carried constraints, captured hook payload handoff, completion re-verification, and platform notes
 - `RULES` Simple Communication is a four-slot response contract (v21.115.0, I085): `[conclusion] → [evidence] → [critical exception] → [next action]` in the reader's words, first sentence is the direct answer, keep-vs-cut list on shortening, bullets only for 3+ parallel items with max 4 per group, one term unpacked per sentence (비유 금지), concrete over abstract, no self-coined acronyms, accuracy outranks brevity, banter never as padding; shortened 956 → 788 characters with every instruction kept (v21.159.0)
-- `RULES` VERIFICATION: after the last edit, run once the checks that touch what changed and read their output; unchanged inputs are not run again (v21.158.0); the chat report says in plain words whether the checks passed and what failed (v21.180.1; `"M of N passed"` from v21.115.0/.1, I085); a check that reruns on changes it does not use, or spends its time starting, waiting or running alone, is a defect, fixed with the verifying skill (select-by-use, check-cost), never with a time target or a count cap (v21.159.0, v21.163.0)
+- `RULES` VERIFICATION: checks run once per finished batch (not per edit or per turn) and stop when they pass; unchanged inputs are not rerun, and app work starts by using the app before reading code and again after the fix (v21.158.0, v21.192.0); the chat report says in plain words whether the checks passed and what failed (v21.180.1; `"M of N passed"` from v21.115.0/.1, I085); a check that reruns on changes it does not use, or spends its time starting, waiting or running alone, is a defect, fixed with the verifying skill (select-by-use, check-cost), never with a time target or a count cap (v21.159.0, v21.163.0)
+- Per-turn checklist: prompts not started by the user typing (`isUserTypedPrompt`) receive `NON_USER_CHECKLIST` without the per-turn self-question line (v21.192.0)
 - Configurable frequency via `rulesInjectionFrequency`
 - Auto-sync rules to CLAUDE.md via `syncClaudeMdRules()` (marker-based; every execution prompt, and SessionStart through `load-memory.js`, when it differs; v21.155.0)
 - Detect pending delta / rotation → memory notice from `core/memory-notice.js` on the turn's first prompt: before other work on a work request or after a skipped save, otherwise answer first and run it in the same response; summarizers in the background (v21.156.0)
@@ -519,7 +520,7 @@ L1 generation:
    └─> completion-controller.js (single Stop owner, v21.107.0)
        ├─> decideStop — blocks stop on execution-authorized turns while a D/P/T or W workflow (incl. regressing-state.json) is active; parent-evidence gate; bounded identical-failure reporting
        └─> validators in the same process: doc-watchdog stopReason (sycophancy-guard removed v21.180.0); scope validator remains deleted
-       └─> then best-answer stopStep (v21.178.0)
+       └─> then best-answer stopStep (v21.178.0; user-started turns only, v21.192.0)
    Note: regressing continuation is goal-driven from v21.110.0 — the regressing skill emits a `/goal` handoff (host goal mode: Claude Code 2.1.139+, Codex CLI 0.128.0+); regressing-loop-guard.js is retired from wiring and kept as a compatibility/test source.
 
 4. PostToolUse (.*) and PostToolUseFailure (Bash) — one process: adapters/claude/post-tool-use.js (v21.125.0)
@@ -544,7 +545,7 @@ L1 generation:
    Codex keeps adapters/codex/pre-compact.js and post-compact.js.
 
 7. SubagentStart (v21.21.0)
-   └─> subagent-context.js — inject project constraints + rules + model routing table (T1/T2/T3 via readModelRouting()) into sub-agents
+   └─> subagent-context.js — inject project constraints + rules + model routing table (T1/T2/T3 via readModelRouting()) into sub-agents and record start content identity for completion-control (v21.192.0)
 
 8. SessionEnd
    └─> counter.js final
@@ -558,6 +559,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.192.0 | `core/rules-text.js`, `shared-context.js` (`NON_USER_CHECKLIST`, `workerOnly`/`userTypedOnly`), `core/first-turn-context.js`, `inject-rules.js` (`isUserTypedPrompt`, `DELEGATION_REMINDER`), `best-answer.js` (`isUserStartedTurn`), `core/declaration-guidance.js`, `core/commit-reminder.js`, `core/completion-control.js` (`noteSubagentStart`, `subagentStarts`, Stop failure message), `subagent-context.js`, runner `main.js`; `skills/ticketing/references/ticket-template.md`, `skills/verifying/SKILL.md`, `skills/verifying/references/runner-reuse-output.md`, `skills/regressing/references/cycle-verification.md`; `CLAUDE.md`; tests `_test-best-answer.js`, `_test-inject-rules.js`, `_test-shared-context.js`, `_test-rule-wording.js`, `_test-declaration-guidance.js`, `_test-cross-runtime-parent-completion.js` and runner tests |
 | 21.191.3 | runner `ignored.js` (ignored files, per-folder name hashes `listings`, `checkIgnore`, `learn`, `keepFile`/`keepFolder`), `snapshot.js` (`walk` skips files, `listUnder`, left-out paths are not changes, restat learns new ignored files), `project-state.js` (`declaredReads`, `ignoredFor`), `main.js` and `select.js` (`listUnder`), `manifest.js` (discovery copies `exclusive: false`); tests `_test-runner-ignored-folders.js`, `_test-overlap-resources.js` |
 | 21.191.2 | `refine-raw.js` (`processToolUse` keeps `desc`, no line for a call without input; `noticeText` leaves out `NOTICE_HOST_ELEMENTS`), `extract-delta.js` (`desc` in tool lines), `_test-refine-raw-sources.js` |
 | 21.191.1 | `refine-raw.js` (`latestTs` reads more of the L1 end until it holds a whole line; read only when a mid-turn message is appended), `_test-refine-raw-sources.js` |

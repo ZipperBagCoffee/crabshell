@@ -11,6 +11,7 @@ const { spawnSync } = require('child_process');
 const { handlePayload } = require('./completion-controller');
 const { ITEMS, QUESTION, questionFor, statePath } = require('./best-answer');
 const control = require('./core/completion-control');
+const { notePrompt } = require('./core/turn-state');
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell-best-answer-'));
 const savedEntry = process.env.CLAUDE_CODE_ENTRYPOINT;
@@ -228,6 +229,67 @@ try {
     stop(dir, { prompt_id: 'p1' });
     assert.equal(stop(dir, { prompt_id: 'p1', session_id: 's2' }).question, QUESTION);
     assert.equal(stop(dir, { prompt_id: 'p1', stop_hook_active: true }).question, undefined);
+  });
+
+  // D198_T005: only turns the user started by typing get the question; task-notification,
+  // subagent hand-back (peer) and scheduled (cron) turns do not (real transcript shapes).
+  const originEntries = JSON.parse(fs.readFileSync(
+    path.join(__dirname, 'fixtures', 'hook-payloads', 'skill-check', 'claude-transcript-prompt-origins.json'), 'utf8'
+  )).records;
+  function originTranscript(rows, answer = PLAIN) {
+    const file = path.join(base, `t${++transcripts}.jsonl`);
+    const lines = rows.map(([kind, promptId]) => ({ ...originEntries[kind], promptId }));
+    lines.push({ type: 'assistant', message: { content: [{ type: 'text', text: answer }] } });
+    fs.writeFileSync(file, lines.map(line => JSON.stringify(line)).join('\n') + '\n');
+    return file;
+  }
+
+  check('D198_T005: user-typed turns (typed, queued, suggestionAccepted) get the question', () => {
+    for (const kind of ['typed', 'queued', 'suggestionAccepted']) {
+      const dir = project();
+      const promptId = `prompt-${kind}`;
+      const file = originTranscript([['scheduled', 'prompt-earlier'], [kind, promptId]]);
+      assert.equal(stop(dir, { prompt_id: promptId, transcript_path: file }).question, QUESTION, kind);
+    }
+  });
+
+  check('D198_T005: task-notification, subagent hand-back (peer) and cron turns get no question', () => {
+    for (const kind of ['taskNotification', 'peer', 'scheduled']) {
+      const dir = project();
+      const promptId = `prompt-${kind}`;
+      const file = originTranscript([['typed', 'prompt-earlier'], [kind, promptId]]);
+      assert.equal(stop(dir, { prompt_id: promptId, transcript_path: file }).question, undefined, `${kind} after earlier turn`);
+      assert.equal(fs.existsSync(statePath(dir)), false, `${kind} does not write best-answer state`);
+      const dirStart = project();
+      const fileStart = originTranscript([[kind, promptId]]);
+      assert.equal(stop(dirStart, { prompt_id: promptId, transcript_path: fileStart }).question, undefined, `${kind} at transcript start`);
+    }
+  });
+
+  check('D198_T005: a real Stop payload with unknown origin uses stored prompt state; agent_id gets no question', () => {
+    const realStop = JSON.parse(fs.readFileSync(
+      path.join(__dirname, 'fixtures', 'hook-payloads', 'native', 'claude-Stop-turn-end.json'), 'utf8'
+    ));
+    assert.equal(realStop.last_user_message, undefined, 'real Stop payload carries no last_user_message');
+    assert.equal(realStop.prompt, undefined, 'real Stop payload carries no prompt');
+    assert.equal(stop(project(), { prompt_id: 'p1', agent_id: 'sub-1' }).question, undefined, 'agent_id');
+
+    const nonTypedDir = project();
+    notePrompt(nonTypedDir, realStop, { userTyped: false });
+    assert.equal(handlePayload(realStop, { host: 'claude', projectDir: nonTypedDir }).result.question, undefined, 'stored non-typed prompt suppresses question');
+    assert.equal(fs.existsSync(statePath(nonTypedDir)), false, 'stored non-typed prompt writes no best-answer state');
+
+    const queuedTypedDir = project();
+    notePrompt(queuedTypedDir, realStop, { userTyped: false });
+    notePrompt(queuedTypedDir, realStop, { userTyped: true });
+    assert.equal(handlePayload(realStop, { host: 'claude', projectDir: queuedTypedDir }).result.question, QUESTION, 'later typed message in same prompt restores question');
+
+    const otherPromptDir = project();
+    notePrompt(otherPromptDir, { ...realStop, prompt_id: 'prompt-earlier' }, { userTyped: false });
+    assert.equal(handlePayload(realStop, { host: 'claude', projectDir: otherPromptDir }).result.question, QUESTION, 'stored state for another prompt_id falls back to asking');
+
+    const emptyDir = project();
+    assert.equal(handlePayload(realStop, { host: 'claude', projectDir: emptyDir }).result.question, QUESTION, 'no stored state with unknown origin falls back to asking');
   });
 } finally {
   if (savedEntry === undefined) delete process.env.CLAUDE_CODE_ENTRYPOINT; else process.env.CLAUDE_CODE_ENTRYPOINT = savedEntry;

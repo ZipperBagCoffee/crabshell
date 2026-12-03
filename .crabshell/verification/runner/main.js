@@ -854,7 +854,7 @@ function main(argv = process.argv.slice(2), options = {}) {
     previousRecords, readWriteId: previousMap ? previousMap.writeId : undefined, runLimit: RUN_LOG_LIMIT, executed,
     retired, approvals, onDrops: drops => { removals = drops; } });
   // D170: while the failures are being fixed, only they run again; the wider run comes once, after.
-  if (failedIds.size) console.error(`[VERIFY] ${failedIds.size} failed: ${[...failedIds].join(', ')} — after the fix, rerun only these: ${runnerCommand('--failed')}; once they pass, run --changed once.`);
+  if (failedIds.size) console.error(`[VERIFY] ${failedIds.size} failed: ${[...failedIds].join(', ')} — fix all of them first, then rerun only these once: ${runnerCommand('--failed')}.`);
   if (traceDir) { try { fs.rmSync(traceDir, { recursive: true, force: true }); } catch (_) {} }
   if (plan) {
     // The readers that ran after their writers are checks this run chose, with their reasons.

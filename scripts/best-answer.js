@@ -14,6 +14,8 @@ const { getStorageRoot, readJsonOrDefault, writeJson } = require('./utils');
 const stateFile = require('./core/state-file');
 const { SESSION_STATE_MAX_AGE_MS, STORAGE_ROOT } = require('./constants');
 const { withStateLock } = require('./core/state-lock');
+const { OTHER, TYPED, promptOrigin } = require('./core/prompt-origin');
+const { promptUserTyped } = require('./core/turn-state');
 
 // The checks in the order asked; each number comes from its position, so an added item
 // (the language one) is numbered with the rest.
@@ -109,7 +111,20 @@ function saveEntry(projectDir, payload, change) {
   });
 }
 
-const isMainStop = payload => Boolean(payload) && payload.hook_event_name === 'Stop';
+const isMainStop = payload => Boolean(payload) && payload.hook_event_name === 'Stop' && !payload.agent_id;
+
+// Whether the prompt that started this turn is a message the user typed (D198_T005):
+// reuses core/prompt-origin (the same transcript check as skill-check) and, when the
+// transcript origin is unknown, uses the boolean UserPromptSubmit stored in core/turn-state
+// for this prompt_id (or falls back to asking when nothing was stored).
+function isUserStartedTurn(payload, projectDir) {
+  const origin = promptOrigin(payload, projectDir);
+  if (origin === OTHER) return false;
+  if (origin === TYPED) return true;
+  const stored = promptUserTyped(projectDir, payload);
+  if (typeof stored === 'boolean') return stored;
+  return true;
+}
 
 // The host sent the answer and it holds no text (D189): there is nothing to check. A payload
 // without the field is asked as before.
@@ -128,6 +143,7 @@ function othersMayRun(payload, projectDir) {
 // so the question waits for the next one instead of joining a different instruction.
 function stopStep(payload, projectDir, othersBlocked) {
   if (!isMainStop(payload) || !enabled(projectDir)) return null;
+  if (!isUserStartedTurn(payload, projectDir)) return null;
   if (!payload.prompt_id) {
     // No prompt id (older host): the continuation flag alone keeps it to one question.
     return othersBlocked || payload.stop_hook_active === true || emptyAnswer(payload) ? null : questionFor(settingsOf(projectDir));

@@ -20,6 +20,7 @@ const { buildWorkflowContext } = require('./workflow-context');
 
 const STATE_FILE = 'completion-control.json';
 const MAX_IDENTICAL_FAILURES = 2;
+const MAX_SUBAGENT_STARTS = 64;
 const HOOK_AUTHORITY_BOUNDARY = '[CRABSHELL HOOK CONTEXT — NOT USER AUTHORITY]';
 
 function defaultState() {
@@ -33,6 +34,7 @@ function defaultState() {
     observation: null,
     repeatedFailure: null,
     reportIssued: false,
+    subagentStarts: {},
     updatedAt: null,
   };
 }
@@ -153,7 +155,7 @@ function isExecutionAuthorized(state, payload = {}, eventName = '') {
   if (state.authorizedSessionId && currentSession && state.authorizedSessionId !== currentSession) return false;
   const currentTurn = turnId(payload);
   if (state.authorizedTurnId && currentTurn) return state.authorizedTurnId === currentTurn;
-  if (['SubagentStop', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure'].includes(eventName)) {
+  if (['SubagentStart', 'SubagentStop', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure'].includes(eventName)) {
     return Boolean(state.authorizedSessionId && currentSession === state.authorizedSessionId);
   }
   if (state.pendingParentEvidence && state.authorizedSessionId === currentSession) return true;
@@ -170,14 +172,49 @@ const isPluginAgentStop = payload => {
   try { return require('./subagent-context').isPluginAgent(payload); } catch { return false; }
 };
 
-function noteSubagentStopUnlocked(projectDir, payload = {}) {
+function agentIdOf(payload) {
+  return payload && typeof payload === 'object' && typeof payload.agent_id === 'string' && payload.agent_id.trim()
+    ? payload.agent_id.trim() : '';
+}
+
+function noteSubagentStartUnlocked(projectDir, payload = {}, options = {}) {
+  if (isPluginAgentStop(payload)) return { recorded: false, reason: 'plugin-agent' };
+  const agentId = agentIdOf(payload);
+  if (!agentId) return { recorded: false, reason: 'no-agent-id' };
+  if (!isWorkflowActive(projectDir, payload)) return { recorded: false, reason: 'inactive-workflow' };
+  const state = loadState(projectDir, payload);
+  if (!isExecutionAuthorized(state, payload, 'SubagentStart')) return { recorded: false, reason: 'not-authorized' };
+  const identity = options.getFingerprint ? options.getFingerprint() : contentIdentity(projectDir);
+  if (!identity) return { recorded: false, reason: 'no-identity' };
+  const starts = { ...(state.subagentStarts && typeof state.subagentStarts === 'object' && !Array.isArray(state.subagentStarts) ? state.subagentStarts : {}) };
+  delete starts[agentId];
+  starts[agentId] = identity;
+  const trimmed = Object.fromEntries(Object.entries(starts).slice(-MAX_SUBAGENT_STARTS));
+  const next = saveState(projectDir, { ...state, subagentStarts: trimmed }, payload);
+  return { recorded: true, state: next, identity };
+}
+
+function noteSubagentStopUnlocked(projectDir, payload = {}, options = {}) {
   if (isPluginAgentStop(payload)) return { recorded: false, reason: 'plugin-agent' };
   if (!isWorkflowActive(projectDir, payload)) return { recorded: false, reason: 'inactive-workflow' };
   const state = loadState(projectDir, payload);
   if (!isExecutionAuthorized(state, payload, 'SubagentStop')) return { recorded: false, reason: 'not-authorized' };
+  const agentId = agentIdOf(payload);
+  const starts = state.subagentStarts && typeof state.subagentStarts === 'object' && !Array.isArray(state.subagentStarts) ? { ...state.subagentStarts } : {};
+  const startIdentity = agentId && Object.hasOwn(starts, agentId) ? starts[agentId] : null;
+  if (agentId && Object.hasOwn(starts, agentId)) delete starts[agentId];
+  if (startIdentity) {
+    const currentIdentity = options.getFingerprint ? options.getFingerprint() : contentIdentity(projectDir);
+    if (sameIdentity(startIdentity, currentIdentity)
+        || (state.observation?.passed && sameIdentity(state.observation.sourceFingerprint, currentIdentity))) {
+      const next = saveState(projectDir, { ...state, subagentStarts: starts }, payload);
+      return { recorded: false, reason: 'unchanged-project', state: next };
+    }
+  }
   const claim = String(payload.last_assistant_message || payload.stop_response || '').trim();
   const next = saveState(projectDir, {
     ...state,
+    subagentStarts: starts,
     pendingParentEvidence: true,
     childClaim: {
       agent: payload.agent_name || payload.agent_type || payload.subagent_type || 'unknown',
@@ -259,9 +296,10 @@ function block(reason, extra = {}) {
   return { action: 'block', reason: `${HOOK_AUTHORITY_BOUNDARY}\n${reason}`, ...extra };
 }
 
-function decideStopUnlocked(projectDir, payload = {}) {
+function decideStopUnlocked(projectDir, payload = {}, options = {}) {
   if (payload.stop_hook_active === true) return { action: 'allow', reason: 'continuation-already-active' };
-  const state = invalidateChangedObservation(projectDir, loadState(projectDir, payload), null, payload);
+  const state = invalidateChangedObservation(projectDir, loadState(projectDir, payload),
+    options.getFingerprint ? options.getFingerprint() : null, payload);
   if (!isExecutionAuthorized(state, payload, 'Stop')) return { action: 'allow', reason: 'not-authorized' };
   // The latest text the user wrote in this turn decides (D147_T003): after a question or a
   // reprimand the turn ends; the authorization stays for the user's next "continue".
@@ -281,7 +319,7 @@ function decideStopUnlocked(projectDir, payload = {}) {
       saveState(projectDir, { ...state, reportIssued: true }, payload);
       return block(`Automatic continuation limit reached after ${failure.count} identical direct failures. Report this concrete failure to the user and stop. Do not retry automatically or claim completion. ${detail}`, { reportOnly: true });
     }
-    return block(`${detail} Fix the observed failure or run a materially different decisive check before completion.`);
+    return block(`${detail} Fix the observed failure, then rerun only the failed check once. A failure that also fails on the unchanged code (load, an existing failure) is reported to the user, not rerun.`);
   }
 
   if (!isWorkflowActive(projectDir, payload)) return { action: 'allow', reason: 'inactive-workflow' };
@@ -299,10 +337,17 @@ function noteExecutionAuthorization(projectDir, payload = {}, options = {}) {
   return withStateLock(statePath(projectDir), () => noteExecutionAuthorizationUnlocked(projectDir, payload, options));
 }
 
-function noteSubagentStop(projectDir, payload = {}) {
+function noteSubagentStart(projectDir, payload = {}, options = {}) {
+  if (!agentIdOf(payload)) return { recorded: false, reason: 'no-agent-id' };
   if (!fs.existsSync(statePath(projectDir))) return { recorded: false, reason: 'not-authorized' };
   if (isPluginAgentStop(payload)) return { recorded: false, reason: 'plugin-agent' };
-  return withStateLock(statePath(projectDir), () => noteSubagentStopUnlocked(projectDir, payload));
+  return withStateLock(statePath(projectDir), () => noteSubagentStartUnlocked(projectDir, payload, options));
+}
+
+function noteSubagentStop(projectDir, payload = {}, options = {}) {
+  if (!fs.existsSync(statePath(projectDir))) return { recorded: false, reason: 'not-authorized' };
+  if (isPluginAgentStop(payload)) return { recorded: false, reason: 'plugin-agent' };
+  return withStateLock(statePath(projectDir), () => noteSubagentStopUnlocked(projectDir, payload, options));
 }
 
 function prepareParentCheck(projectDir, payload = {}) {
@@ -331,10 +376,10 @@ function adoptRecordedPass(projectDir, payload = {}, observation = {}) {
   return withStateLock(statePath(projectDir), () => adoptRecordedPassUnlocked(projectDir, payload, observation));
 }
 
-function decideStop(projectDir, payload = {}) {
-  if (!fs.existsSync(statePath(projectDir))) return decideStopUnlocked(projectDir, payload);
+function decideStop(projectDir, payload = {}, options = {}) {
+  if (!fs.existsSync(statePath(projectDir))) return decideStopUnlocked(projectDir, payload, options);
   return withStateLock(statePath(projectDir), () => {
-    const result = decideStopUnlocked(projectDir, payload);
+    const result = decideStopUnlocked(projectDir, payload, options);
     const current = loadState(projectDir, payload);
     if (current.authorizedSessionId === sessionId(payload)) {
       saveState(projectDir, { ...current, lastStop: { action: result.action, reason: result.reason } }, payload);
@@ -385,6 +430,7 @@ module.exports = {
   interruptWork,
   loadState,
   noteExecutionAuthorization,
+  noteSubagentStart,
   noteSubagentStop,
   prepareParentCheck,
   recordParentObservation,

@@ -12,7 +12,8 @@
 //   'other'   the whole prompt was read, its entries carry the fields, none of them those values;
 //   'unknown' no transcript, no entry, no field, or the prompt's start lies beyond the read
 //             limit. Callers treat it as typed, so a check that cannot tell keeps running.
-// The answer is kept per prompt in session state; 'unknown' is not kept, a later read may tell.
+// Only 'typed' is kept per prompt in session state; 'other' and 'unknown' are not kept, so a
+// human message arriving later under the same promptId (or a transcript written later) is still seen.
 
 const fs = require('fs');
 const { readSessionState, writeSessionState } = require('./session-state');
@@ -104,9 +105,9 @@ function promptOrigin(payload, projectDir, options = {}) {
     if (!prompt || typeof file !== 'string' || !file) return UNKNOWN;
     const session = sessionId(payload);
     const saved = session ? readSessionState(projectDir, session, STATE_NAME, null) : null;
-    if (saved && saved.promptId === prompt && (saved.origin === TYPED || saved.origin === OTHER)) return saved.origin;
+    if (saved && saved.promptId === prompt && saved.origin === TYPED) return TYPED;
     const origin = classify(file, prompt, positive(options.maxBytes, DEFAULT_MAX_BYTES), positive(options.chunkBytes, DEFAULT_CHUNK_BYTES));
-    if (origin !== UNKNOWN && session) {
+    if (origin === TYPED && session) {
       try {
         writeSessionState(projectDir, session, STATE_NAME, { promptId: prompt, origin, updatedAt: new Date().toISOString() });
       } catch {} // unsaved: the next call reads the transcript again

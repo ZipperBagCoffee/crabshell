@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.191.3)
+# Crabshell Architecture (v21.192.0)
 
 ## Overview
 
@@ -232,7 +232,7 @@ Claude `PostToolUseFailure` is wired to both verification-state and parent-evide
        ├─> First execution prompt: cleanup/reset + MEMORY.md warning (existing MEMORY.md only; earlier block text replaced, v21.188.1)
        ├─> Every execution prompt: CLAUDE.md managed block rewritten when it differs (v21.155.0; not in the plugin's own source checkout)
        ├─> Inject COMPRESSED_CHECKLIST (~380 tokens measured) via additionalContext
-       │   (Full RULES ~2,530 tokens only on error fallback)
+       │   (Full RULES ~2,530 tokens only on error fallback; prompts not started by the user typing get NON_USER_CHECKLIST without the per-turn self-question line, v21.192.0)
        ├─> Inject prompt-aware memory snippets (keyword-match top 3 sections; whole words except Hangul/Han/kana/Thai, pronouns skipped, v21.191.0)
        ├─> A message queued in the same turn: workflow, ticket-status and snippet sections only when their text changed (core/turn-state.js, v21.191.0)
        ├─> Check for pending rotation (summaryGenerated: false)
@@ -279,12 +279,12 @@ Claude `PostToolUseFailure` is wired to both verification-state and parent-evide
 
 3.5. Stop / SubagentStop — v21.107.0 single owner
    └─> completion-controller.js
-       ├─> Record child completion as a claim, never as proof
+       ├─> Record child completion as a claim, never as proof (Claude: a subagent whose SubagentStart/SubagentStop content identity is unchanged keeps the parent's evidence, v21.192.0)
        ├─> Require decisive parent command evidence recorded by PostToolUse
-       ├─> Bound identical actual failures, then require a concrete report instead of looping
+       ├─> Bound identical actual failures, then require a concrete report instead of looping (first failure asks to rerun only the failed check once and report failures that also fail on unchanged code, v21.192.0)
        ├─> Preserve active D/P/T/W workflow continuation
        └─> Claude Stop checks in the same process: doc-watchdog stopReason (sycophancy-guard restored v21.166.0, removed v21.180.0; scope retired v21.113.0)
-       └─> then best-answer stopStep: the best-answer question once per prompt when nothing blocked (v21.178.0; yes/no checks, then a concise summary, since v21.181.0; "ad hoc, not thought through?" since v21.183.1, defined in the checklist; "skipped a skill that covers it?" since v21.184.0)
+       └─> then best-answer stopStep: the best-answer question once per prompt when nothing blocked (v21.178.0; yes/no checks, then a concise summary, since v21.181.0; "ad hoc, not thought through?" since v21.183.1, defined in the checklist; "skipped a skill that covers it?" since v21.184.0; user-started turns only — task notifications, subagent hand-backs, scheduled prompts and subagents skipped since v21.192.0)
        └─> after the output: core/guard-fires records what was sent — each blocking check by name, the question as a best-answer notice (v21.179.0)
 
    Guard fire record (v21.179.0): core/dispatch.js runChecks keeps collected.fired ({guard: check.name, channel, text}) and writes nothing;
@@ -334,7 +334,7 @@ Claude `PostToolUseFailure` is wired to both verification-state and parent-evide
 
 8. SubagentStart — v21.21.0
    └─> subagent-context.js
-       └─> Inject project constraints + rules into sub-agents; Part 3: model routing table via readModelRouting() (T1/T2/T3 tiers from project.md)
+       └─> Inject project constraints + rules into sub-agents; Part 3: model routing table via readModelRouting() (T1/T2/T3 tiers from project.md); record start content identity per agent_id for completion-control so unchanged-file subagents keep parent evidence (v21.192.0)
 ```
 
 ## Skills Architecture
@@ -426,7 +426,7 @@ Regressing retains document-cycle continuation but has no parallel-worker count 
 | `_test-cross-platform-native-hosts.js` | release smoke | Isolated Windows/Linux Claude Code CLI and Codex CLI install/activation matrix; app reported separately |
 | `skills/verifying/scripts/run-verify.js`, `skills/verifying/scripts/runner/` | verification source | A small launcher and the runner modules (v21.153.0): manifest and its settings tables, fingerprint (entry run fields, program, decision code without comment lines, platform, input contents; since v21.159.0 the decision code is `contract.js`, `execute.js` and the tracer source only), snapshot (one walk; git-ignored folders and, since v21.191.3, files skipped via a kept list, `ignored.js`, except the ones a check declares or read recursively), select (pass history, change reasons; record kinds `reported`, `traced`, `declared`, `project` since v21.159.0), schedule (order, retries, `jobs`), store (`test-map.json` schema 4 since v21.159.0), trace (NODE_OPTIONS tracer across child processes), used-report (a check's report of what it used through `CRABSHELL_USED_REPORT`, the project's `itemIdentity` command, `{cases}`; v21.159.0), output, install (copy with temp file + rename) |
 | `.crabshell/verification/run-verify.js`, `.crabshell/verification/runner/` | project runner copy | Copied from the skill runner; kept current at each session start (`core/runner-sync.js`: changed modules copied, a released launcher replaced — the list is `skills/verifying/scripts/released-launchers.json`, built by `scripts/build-released-launchers.js` — an edited launcher kept and named once); stdout text is diagnostic, not a pass oracle |
-| `best-answer.js` | Stop (in completion-controller) | v21.178.0 (D177): answers sent without the review the user kept asking for by hand ("그게 최선임?"). Once per prompt, interactive Claude only; deferred while another Stop check blocks; the other checks run once more after it. |
+| `best-answer.js` | Stop (in completion-controller) | v21.178.0 (D177): answers sent without the review the user kept asking for by hand ("그게 최선임?"). Once per prompt, interactive Claude only; user-started turns only since v21.192.0 (`core/prompt-origin.js` + `userAuthoredText` fallback; task notifications, subagent hand-backs, scheduled prompts and subagents skipped); deferred while another Stop check blocks; the other checks run once more after it. |
 | `sycophancy-guard.js` | — | Removed v21.180.0 (D179): its keyword blocks were mostly false alarms; the best-answer question asks "agree without checking?" instead. |
 | (deleted v21.130.0) | — | `pressure-guard.js`, `scope-guard.js` (unwired v21.113.0, I083 R4/R5) and `regressing-loop-guard.js` (unwired v21.107.0) were removed with their tests; git history keeps them. Regressing continuation is goal-driven (v21.110.0) with `completion-controller.js` bounded continuation. |
 | `skill-check.js` | PostToolBatch via `adapters/claude/post-tool-batch.js`; records from PostToolUse (Skill) and UserPromptExpansion (v21.184.0) | After the first batch of a prompt with no skill opened, one reminder to the main agent to open the skill that covers the task |
@@ -584,6 +584,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.192.0 | D198: `core/rules-text.js` VERIFICATION/Anti-Deception/Workflows (once per finished batch, use the app first); `shared-context.js` `CHECKLIST_LINES` (`parentOnly` Verification, `workerOnly` Checks, `userTypedOnly` self-question, `NON_USER_CHECKLIST`), `ORCHESTRATION_DEFAULTS`, `WORKER_PROMPT_CONTRACT`; `core/first-turn-context.js` app-first line; `inject-rules.js` `isUserTypedPrompt` swaps to `NON_USER_CHECKLIST` and updates `DELEGATION_REMINDER`; `core/declaration-guidance.js`, `core/commit-reminder.js` and runner `main.js` reminder/failure lines; `core/completion-control.js` `noteSubagentStart`/`subagentStarts` (unchanged content identity keeps parent evidence, Claude via `subagent-context.js`) and failure Stop message; `best-answer.js` `isUserStartedTurn` (`core/prompt-origin.js` + `userAuthoredText`); ticket template, verifying and regressing docs |
 | 21.191.3 | D196 (I102): runner `ignored.js` `ignoredFolders({ keepFile, keepFolder })` records ignored files and a name hash per walked folder (`listings`), asks `git check-ignore` only for a changed folder's new names, `learn()` at restat; `snapshot.js` `walk` skip for files, `listUnder`, `leftOut` in `changedFiles`/`projectChanges`; `project-state.js` `declaredReads`; `manifest.js` discovery copies a boolean `exclusive` |
 | 21.191.2 | D195: `refine-raw.js` `processToolUse` keeps a call's description as `desc` and drops calls with no input; `noticeText` leaves out host elements (`NOTICE_HOST_ELEMENTS`); `extract-delta.js` shows `desc` |
 | 21.191.1 | `refine-raw.js` `latestTs` doubles its read of the L1 end until a whole line with a time is in it; `refineRawSync` reads it only when the appended part holds a delivered-late line |

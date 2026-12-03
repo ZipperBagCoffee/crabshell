@@ -937,6 +937,143 @@ test('RULES: retired wording stays out', function() {
 });
 
 // ============================================================
+// 24. D198_T005: best-answer checklist line only on user-typed parent turns
+// ============================================================
+const ORIGIN_ENTRIES = JSON.parse(fs.readFileSync(
+  path.join(__dirname, 'fixtures', 'hook-payloads', 'skill-check', 'claude-transcript-prompt-origins.json'), 'utf8'
+)).records;
+const BEST_ANSWER_LINE_PREFIX = '- Before every answer and handover ask:';
+
+function runInjectHook(tmpDir, hookData) {
+  let stdout;
+  try {
+    stdout = execSync(
+      '"' + process.execPath + '" "' + injectRulesPath + '"',
+      {
+        env: { ...process.env, CLAUDE_PROJECT_DIR: tmpDir, CRABSHELL_BACKGROUND: '', CRABSHELL_HOOK_CAPTURE_DIR: '', HOOK_DATA: '' },
+        input: JSON.stringify(hookData),
+        timeout: 10000,
+        encoding: 'utf8',
+      }
+    );
+  } catch (e) {
+    stdout = e.stdout || '';
+  }
+  const parsed = JSON.parse(stdout.trim());
+  return parsed.hookSpecificOutput.additionalContext;
+}
+
+function writeOriginTranscript(tmpDir, name, rows) {
+  const file = path.join(tmpDir, name + '.jsonl');
+  const lines = rows.map(([kind, promptId]) => JSON.stringify({ ...ORIGIN_ENTRIES[kind], promptId }));
+  fs.writeFileSync(file, lines.join('\n') + '\n');
+  return file;
+}
+
+test('D198_T005: user-typed turns (typed, queued, suggestionAccepted) include the best-answer checklist line', function() {
+  for (const kind of ['typed', 'queued', 'suggestionAccepted']) {
+    const tmpDir = makeTempDir('inject-origin-' + kind);
+    try {
+      ensureDir(path.join(tmpDir, '.crabshell', 'memory', 'logs'));
+      const promptId = 'prompt-' + kind;
+      const transcriptPath = writeOriginTranscript(tmpDir, kind, [['scheduled', 'prompt-earlier'], [kind, promptId]]);
+      const ctx = runInjectHook(tmpDir, {
+        hook_event_name: 'UserPromptSubmit',
+        session_id: 'sess-' + kind,
+        prompt_id: promptId,
+        transcript_path: transcriptPath,
+        cwd: tmpDir,
+        prompt: ORIGIN_ENTRIES[kind].message.content,
+      });
+      assert(ctx.includes(BEST_ANSWER_LINE_PREFIX), kind + ' should include the best-answer checklist line');
+      assert(ctx.includes('Rules Quick-Check'), kind + ' should keep the checklist heading');
+    } finally {
+      cleanupDir(tmpDir);
+    }
+  }
+});
+
+test('D198_T005: task-notification, subagent hand-back (peer) and cron turns omit the best-answer checklist line', function() {
+  for (const kind of ['taskNotification', 'peer', 'scheduled']) {
+    const tmpDir = makeTempDir('inject-origin-' + kind);
+    try {
+      ensureDir(path.join(tmpDir, '.crabshell', 'memory', 'logs'));
+      const promptId = 'prompt-' + kind;
+      const transcriptPath = writeOriginTranscript(tmpDir, kind, [['typed', 'prompt-earlier'], [kind, promptId]]);
+      const ctx = runInjectHook(tmpDir, {
+        hook_event_name: 'UserPromptSubmit',
+        session_id: 'sess-' + kind,
+        prompt_id: promptId,
+        transcript_path: transcriptPath,
+        cwd: tmpDir,
+        prompt: ORIGIN_ENTRIES[kind].message.content,
+      });
+      assert(!ctx.includes(BEST_ANSWER_LINE_PREFIX), kind + ' must omit the best-answer checklist line');
+      assert(ctx.includes('Rules Quick-Check'), kind + ' should still include the rest of the checklist');
+      assert(ctx.includes('- Common sense:'), kind + ' should keep surrounding checklist lines');
+      assert(ctx.includes('- Code:'), kind + ' should keep surrounding checklist lines');
+    } finally {
+      cleanupDir(tmpDir);
+    }
+  }
+});
+
+test('D198_T005: host-wrapped task-notification and cross-session prompts omit the line even without a transcript entry', function() {
+  const queuedPeer = JSON.parse(fs.readFileSync(
+    path.join(__dirname, 'fixtures', 'hook-payloads', 'native', 'claude-UserPromptSubmit-queued.json'), 'utf8'
+  ));
+  const cases = [
+    ['taskNotification', ORIGIN_ENTRIES.taskNotification.message.content],
+    ['crossSessionPeer', queuedPeer.prompt],
+  ];
+  for (const [label, prompt] of cases) {
+    const tmpDir = makeTempDir('inject-wrapped-' + label);
+    try {
+      ensureDir(path.join(tmpDir, '.crabshell', 'memory', 'logs'));
+      const hookData = {
+        hook_event_name: 'UserPromptSubmit',
+        session_id: 'sess-' + label,
+        prompt_id: 'prompt-' + label,
+        cwd: tmpDir,
+        prompt,
+      };
+      const ctx = runInjectHook(tmpDir, hookData);
+      assert(!ctx.includes(BEST_ANSWER_LINE_PREFIX), label + ' must omit the best-answer checklist line');
+      assert(ctx.includes('Rules Quick-Check'), label + ' should still include the rest of the checklist');
+      assertEqual(require('./core/turn-state').promptUserTyped(tmpDir, hookData), false, label + ' stores userTyped=false in turn-state');
+    } finally {
+      cleanupDir(tmpDir);
+    }
+  }
+});
+
+test('D198_T005: a scheduled (cron) prompt without a transcript entry fails open and keeps the line', function() {
+  const tmpDir = makeTempDir('inject-scheduled-notranscript');
+  try {
+    ensureDir(path.join(tmpDir, '.crabshell', 'memory', 'logs'));
+    const hookData = {
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 'sess-scheduled-notranscript',
+      prompt_id: 'prompt-scheduled-notranscript',
+      cwd: tmpDir,
+      prompt: ORIGIN_ENTRIES.scheduled.message.content,
+    };
+    const ctx = runInjectHook(tmpDir, hookData);
+    assert(ctx.includes(BEST_ANSWER_LINE_PREFIX), 'unwrapped scheduled prompt without transcript fails open to keeping the line');
+    assert(ctx.includes('Rules Quick-Check'), 'scheduled prompt without transcript should include the checklist');
+    assertEqual(require('./core/turn-state').promptUserTyped(tmpDir, hookData), true, 'no-transcript scheduled prompt stores userTyped=true');
+  } finally {
+    cleanupDir(tmpDir);
+  }
+});
+
+test('D198_T005: SUBAGENT_CHECKLIST omits the best-answer checklist line', function() {
+  const { SUBAGENT_CHECKLIST, COMPRESSED_CHECKLIST } = require('./shared-context');
+  assert(COMPRESSED_CHECKLIST.includes(BEST_ANSWER_LINE_PREFIX), 'parent checklist keeps the line');
+  assert(!SUBAGENT_CHECKLIST.includes(BEST_ANSWER_LINE_PREFIX), 'subagent checklist must omit the line');
+});
+
+// ============================================================
 // Summary
 // ============================================================
 console.log('\n========================================');

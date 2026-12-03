@@ -89,8 +89,12 @@ report.check('W3 the checklist runs common sense, the questions before every ans
 // D189_T004: the Heavy work line the user's plan added (209 characters).
 // D193_T001: Scope Preservation and Common Sense as the user's plan worded them (rules 685 characters,
 // checklist 477: the build-whole line and the Common sense clause).
+// D198_T001: batch-once verification, app-first before reading code, and no-rerun clauses as the
+// user's plan worded them (rules 844 characters, checklist 202: the Verification line).
+// D198_T005: File-changing work line batch-done clause (checklist 23 characters).
+// D198 review F4: ORCHESTRATION_DEFAULTS runner-record reuse wording (rules 58 characters).
 {
-  const budgets = [['W6 the rules block', RULES, 11857],['W7 the per-prompt checklist', COMPRESSED_CHECKLIST, 3474]];
+  const budgets = [['W6 the rules block', RULES, 12759],['W7 the per-prompt checklist', COMPRESSED_CHECKLIST, 3699]];
   for (const [name, text, limit] of budgets) {
     report.check(`${name} stays within ${limit.toLocaleString('en-US')} characters`, text.length <= limit, String(text.length));
   }

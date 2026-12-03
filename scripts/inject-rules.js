@@ -16,13 +16,14 @@ const { recentLogbookHeadings } = require('./core/memory-context');
 const { keepHead, marker } = require('./core/cut');
 const { SNIPPET_MAX_SECTIONS, SNIPPET_CAP_CHARS } = require('./core/memory-budgets');
 const { readStdin } = require('./transcript-utils');
-const { COMPRESSED_CHECKLIST: COMPRESSED_CHECKLIST_SHARED } = require('./shared-context');
+const { COMPRESSED_CHECKLIST: COMPRESSED_CHECKLIST_SHARED, NON_USER_CHECKLIST } = require('./shared-context');
 const {
   FIRST_TURN_RULES,
   buildFirstTurnContext,
   createContextOutput,
 } = require('./core/first-turn-context');
 const { classifyUserIntent, userAuthoredText } = require('./core/turn-intent');
+const { OTHER, TYPED, promptOrigin } = require('./core/prompt-origin');
 const { notePrompt, latestUserIntent, filterRepeatedSections } = require('./core/turn-state');
 const { memoryNotices, noticeText, checkDeltaPending, checkRotationPending } = require('./core/memory-notice');
 const { runExecutionLifecycle } = require('./core/execution-lifecycle');
@@ -64,7 +65,7 @@ const ROTATION_INSTRUCTION = noticeText('rotate', { firm: true });
 const COMPRESSED_CHECKLIST = COMPRESSED_CHECKLIST_SHARED;
 
 // Parallel work reminder: independent parts run at the same time. Agent/reviewer counts are not completion criteria.
-const DELEGATION_REMINDER = `\n## Parallel Work Check\nParts that touch different files and need no result from each other run at the same time: tool calls without a data dependency in one response, larger parts as background workers (a workflow when the user asked for multi-agent work), after checking free memory. Only dependent or shared-file parts run in order. The parent retains the task contract and completion decision. Each worker prompt must include the relevant original request, task and non-goal, authoritative references, read/write scope and the files others are editing, expected observation, direct verification, step timing for heavy paths, and claim/evidence/gap return. Exploration and review default to read-only; workers do not fan out. The parent must reopen decisive references, inspect the final diff, and rerun decisive evidence.\n`;
+const DELEGATION_REMINDER = `\n## Parallel Work Check\nParts that touch different files and need no result from each other run at the same time: tool calls without a data dependency in one response, larger parts as background workers (a workflow when the user asked for multi-agent work), after checking free memory. Only dependent or shared-file parts run in order. The parent retains the task contract and completion decision. Each worker prompt must include the relevant original request, task and non-goal, authoritative references, read/write scope and the files others are editing, expected observation, direct verification, step timing for heavy paths, and claim/evidence/gap return. Exploration and review default to read-only; workers do not fan out. The parent must reopen decisive references, inspect the final diff, and run the --changed check once after merging (it reuses the worker's passing runner record on unchanged files; do not rerun it by hand).\n`;
 
 // Codex delegation guidance — Claude host only (/codex:rescue is a Claude Code plugin surface;
 // on the Codex host the guidance would be circular).
@@ -75,6 +76,19 @@ function shouldInjectDelegationReminder(userPrompt, isRegressingActive) {
   if (!userPrompt) return false;
   const keywords = [/parallel/i, /병렬/, /sequential/i, /순차/, /\bagent/i, /에이전트/];
   return keywords.some(kw => kw.test(userPrompt));
+}
+
+// Whether this prompt was started by the user typing a message (D198_T005).
+// Uses core/prompt-origin (the same transcript check as skill-check and best-answer) and,
+// when the transcript origin is unknown, falls back to core/turn-intent userAuthoredText
+// for host-wrapped non-user prompts (task notifications, cross-session messages).
+function isUserTypedPrompt(hookData, projectDir, userPrompt) {
+  const origin = promptOrigin(hookData, projectDir);
+  if (origin === OTHER) return false;
+  if (origin === TYPED) return true;
+  const text = String(userPrompt || '');
+  if (text.trim() && !userAuthoredText(text).trim()) return false;
+  return true;
 }
 
 // getProjectDir, readJsonOrDefault imported from utils.js; readIndexSafe from core/memory-index-file.js
@@ -388,10 +402,12 @@ async function main(options = {}) {
     if (!needsIndexWrite || !tryWithMemoryIndex(memoryDir, () => readAndUpdate(true)).ran) readAndUpdate(false);
 
     // Check if should inject. The turn record is kept for every prompt (the Stop hooks read
-    // the latest user intent); the fixed rule block is added once per host turn (D147_T002).
+    // the latest user intent and whether this prompt was user-typed); the fixed rule block
+    // is added once per host turn (D147_T002).
     const injecting = count % frequency === 0 || frequency === 1;
+    const userTyped = isUserTypedPrompt(hookData, projectDir, userPrompt);
     const { sameTurn, newTurn } = notePrompt(projectDir, hookData, {
-      intent, userAuthored: Boolean(userAuthoredText(userPrompt).trim()), injecting,
+      intent, userAuthored: Boolean(userAuthoredText(userPrompt).trim()), injecting, userTyped,
     });
     // Memory notices go on the turn's first prompt whether or not the injection frequency
     // adds the fixed block; their wording follows the latest text the user wrote (D149).
@@ -406,6 +422,9 @@ async function main(options = {}) {
       // A later prompt of the same turn already has the fixed block in context: only the
       // changing notices below are added.
       let context = sameTurn ? '' : buildFirstTurnContext(projectDir);
+      if (!sameTurn && !userTyped) {
+        context = context.replace(COMPRESSED_CHECKLIST_SHARED, () => NON_USER_CHECKLIST);
+      }
 
       // Codex delegation guidance — Claude host, execution turns only (I083 R2:
       // delegation guidance is only actionable when work is authorized)
@@ -481,6 +500,7 @@ module.exports = {
   extractKeywords,
   getRelevantMemorySnippets,
   shouldInjectDelegationReminder,
+  isUserTypedPrompt,
   classifyUserIntent,
   main,
   // Constants

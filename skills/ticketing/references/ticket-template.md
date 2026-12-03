@@ -42,21 +42,23 @@ The parent owns implementation, decisive verification, the final diff, completio
 **Document-first rule:** In each step, write the results to its T section with Write/Edit first, then give the user a brief summary.
 
 ### Step A: Parent — Execution
+- Before any code, use the app the way the user does (play, press, listen, look) and record what you saw in Execution Results.
 - Execute the tasks according to the plan and record the result of each work item in `## Execution Results`.
 
 **Parallel workers:**
 - Parts that touch different files and need no result from each other go to parallel workers by default.
-- Every brief names the exact task, non-goals, authoritative references, allowed scope, expected observation, and verification command.
+- Every brief names the exact task, non-goals, authoritative references, allowed scope, expected observation, and the one check the worker runs (the parent runs the changed-file check once after merging).
 - Workers and reviewers do not fan out. Worker or reviewer count is never progress or completion evidence.
 
 ### Step B: Parent Verification + Optional Independent Review
-- The parent runs the ticket's direct verification, whether or not workers were used.
+- Use the app again the same way and record what changed.
+- The parent runs the ticket's direct verification, whether or not workers were used. When the files are unchanged since a worker's recorded runner pass, do not rerun it by hand; the parent's one `--changed` run after merging reuses the worker's pass.
 - **Deletion Check (MANDATORY first step):** Run `git diff` on all modified files before any other check. Use `git diff HEAD` when changes are staged or committed. Scan the deleted lines: a function, class or export deleted without mention in the Acceptance Criteria is a finding, and an unintended deletion of existing code is an automatic FAIL. If the diff is empty, as with new files only or already-committed changes, use an available baseline diff. With no diff available, write "Deletion Check: N/A — {reason}" and proceed.
 - **Record in `## Verification Results`:** for each acceptance criterion, the command run (or the file read), its output line, and pass/fail. A behavior claim is backed by an execution result, a structure claim by what was read.
 - Verify each work item's runtime behavior (trigger → path → result), that existing functionality still works, and edge-case and exception handling.
 - Use independent review when change risk, shared contracts, security, data loss or user-visible behavior calls for it. Reviewer count never follows worker count.
 - **Independence Protocol:** A reviewer's brief holds the ticket's Acceptance Criteria and Verification sections, never the implementation's conclusions. Ask for the same record per criterion. On heavy paths, also have the reviewer check for check-only steps left on the normal path, spawning a process per item, repeating work or discarding results, recomputing everything when nothing changed, and fixed sleeps instead of waiting on events. The parent records each finding and what it did about it.
-- **Check run — once, after the discussion's last edit, before the commit (in regressing: after the cycle's last edit, see the regressing skill's cycle-verification.md):** With several tickets, the last ticket runs it and earlier tickets record that they wait for that run. While editing, run only the test of the part being written, by name through the runner (`node .crabshell/verification/run-verify.js <id>`), so its pass is kept. If `.crabshell/verification/manifest.json` exists, run `node .crabshell/verification/run-verify.js --changed` or the project's equivalent once; record the command and its result line. With no manifest, invoke `/verifying` to create one, then run it. A project with nothing executable records "Verification tool N/A: {reason}". Do not run it again on unchanged files.
+- **Check run — once, after the discussion's last edit, before the commit (in regressing: after the cycle's last edit, see the regressing skill's cycle-verification.md):** With several tickets, the last ticket runs it and earlier tickets record that they wait for that run. If `.crabshell/verification/manifest.json` exists, run `node .crabshell/verification/run-verify.js --changed` or the project's equivalent once; record the command and its result line. With no manifest, invoke `/verifying` to create one, then run it. A project with nothing executable records "Verification tool N/A: {reason}". Do not run it again on unchanged files.
 
 ### Step B.5: Multiple Independent Reviews (when useful)
 - Give each reviewer a different material risk, not a copy of one checklist.

@@ -13,10 +13,12 @@ const STATE_NAME = 'turn';
 
 // Records one prompt of the current turn. `injecting`: this prompt is the one that may add
 // the block (the injection frequency did not skip it). `userAuthored`: the prompt holds
-// text the user wrote (core/turn-intent userAuthoredText). Returns { sameTurn, newTurn }:
+// text the user wrote (core/turn-intent userAuthoredText). `userTyped`: optional boolean
+// from UserPromptSubmit (isUserTypedPrompt); once true in a turn, later non-user prompts
+// under the same turnId do not overwrite it. Returns { sameTurn, newTurn }:
 // sameTurn — the block was already added earlier in this turn; newTurn — this is the
 // turn's first prompt (always true without a session or turn number).
-function notePrompt(projectDir, payload = {}, { intent = 'default', userAuthored = false, injecting = true } = {}) {
+function notePrompt(projectDir, payload = {}, { intent = 'default', userAuthored = false, injecting = true, userTyped } = {}) {
   try {
     const session = sessionId(payload);
     const turn = turnId(payload);
@@ -35,6 +37,9 @@ function notePrompt(projectDir, payload = {}, { intent = 'default', userAuthored
       next.lastUserIntent = intent;
       next.lastUserAt = new Date().toISOString();
     }
+    if (typeof userTyped === 'boolean') {
+      next.userTyped = continuing && stored.userTyped === true ? true : userTyped;
+    }
     writeSessionState(projectDir, session, STATE_NAME, next);
     return { sameTurn, newTurn: !continuing };
   } catch (_) {
@@ -51,6 +56,20 @@ function latestUserIntent(projectDir, payload = {}) {
     if (!session || !turn) return null;
     const stored = readSessionState(projectDir, session, STATE_NAME, null);
     return stored && stored.turnId === turn ? stored.lastUserIntent || null : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+// Whether UserPromptSubmit recorded this turn as user-typed (true/false), or null when
+// this turn has no stored boolean (another turn, older record, or no session/turn number).
+function promptUserTyped(projectDir, payload = {}) {
+  try {
+    const session = sessionId(payload);
+    const turn = turnId(payload);
+    if (!session || !turn) return null;
+    const stored = readSessionState(projectDir, session, STATE_NAME, null);
+    return stored && stored.turnId === turn && typeof stored.userTyped === 'boolean' ? stored.userTyped : null;
   } catch (_) {
     return null;
   }
@@ -88,4 +107,4 @@ function filterRepeatedSections(projectDir, payload = {}, sections = {}, { sameT
   }
 }
 
-module.exports = { notePrompt, latestUserIntent, filterRepeatedSections, STATE_NAME };
+module.exports = { notePrompt, latestUserIntent, promptUserTyped, filterRepeatedSections, STATE_NAME };
