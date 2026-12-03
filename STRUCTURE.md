@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.196.0)
+# Crabshell Plugin Structure (v21.197.0)
 
-**Version**: 21.196.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.197.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -495,6 +495,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.197.0 | The UNDERSTANDING-FIRST rule is back in the CLAUDE.md rules block, word for word as v21.99.5 had it (removed in v21.106.0 when D110 replaced it with an internal task contract): before any action Claude tells the user what it believes they intend, and when its reading may differ from what they meant it asks them to confirm or correct it first. The per-prompt checklist gets one line pointing to it. |
 | 21.196.0 | New `/crabshell:install-agy` (Claude Code command, `scripts/install-agy.js`): installs the Claude-installed Crabshell into Antigravity CLI (`agy`) with its agy hooks, replacing a copy brought in by `agy plugin import claude` (which converts Claude's hook file, so memory, the turn rules and the document guard stayed off in agy), and checks that agy lists it with this copy's hooks. Run it again after each Crabshell update. |
 | 21.195.0 | D202: Crabshell runs in Antigravity CLI (`agy`, Gemini): `agy plugin install <crabshell folder>` loads project memory at session start, the turn contract on each prompt, the 20 skills, the `.crabshell` path and document guards, and saves each working session to `logbook.md` at Stop (a plain summary of the request, tools and outcome; agy has no summarizer agents). New `.antigravity-plugin/plugin.json`, root `hooks.json`, `scripts/adapters/agy/`, `scripts/core/agy-transcript.js`; the Claude summarizer agents moved to `claude-agents/` (declared in `.claude-plugin/plugin.json`) so agy does not reject their `model: haiku`. Claude and Codex hook output is unchanged |
 | 21.194.1 | Dead code removed (found with the finding-dead-code skill): the unwired Claude `pre-compact.js` and `post-compact.js` and their tests, the test-only `core/orchestration-policy.js`, uncalled functions and constants (`collectMcpServerNames`, `findL1ForTimestamp`, `listSessionStates`, `legacyClaudeStopReasons`, `isBackground`, `getMemoryDir`, `MEMORY_ROOT`, `DELTA_INSTRUCTION`, `ROTATION_INSTRUCTION`, `findSearchMcp`, `extractStatusFromRow`, `extractIdFromRow`, `extractMemoryPathsFromCommand`, `homePathLines`, `findUserWords`), the never-set `deltaProcessing` flag and its `extract-delta.js mark-processing` command, and fixtures and test lines left from the removed verification runner (about 1,500 lines). Hook behavior is unchanged, except that a leftover `deltaProcessing: true` in an old memory index no longer hides the memory-save notice |

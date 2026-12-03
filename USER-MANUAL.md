@@ -1,4 +1,4 @@
-# Crabshell User Manual (v21.196.0)
+# Crabshell User Manual (v21.197.0)
 
 ## Why Do You Need This?
 
@@ -367,14 +367,14 @@ The plugin automatically manages a rules section in your project's `CLAUDE.md`:
 
 ```markdown
 ## CRITICAL RULES (Core Principles Alignment)
-...plugin-managed rules (PRINCIPLES, INTERNAL TASK CONTRACT, VERIFICATION, WORKING RULES, ADDITIONAL RULES)...
+...plugin-managed rules (PRINCIPLES, UNDERSTANDING-FIRST, INTERNAL TASK CONTRACT, VERIFICATION, WORKING RULES, ADDITIONAL RULES)...
 ---Add your project-specific rules below this line---
 
 - Your project rule 1
 - Your project rule 2
 ```
 
-- **Above the line**: Auto-managed by the plugin. Compared with the installed rules at every session start and on every work request, and rewritten when it differs (v21.155.0; session start replaces only an existing marked block and never creates the file). Claude Code reads CLAUDE.md when a session starts, so updated rules apply from the next session. Contains PRINCIPLES, INTERNAL TASK CONTRACT, VERIFICATION, WORKING RULES and ADDITIONAL RULES. In the plugin's own source checkout an installed copy at another path does not rewrite it.
+- **Above the line**: Auto-managed by the plugin. Compared with the installed rules at every session start and on every work request, and rewritten when it differs (v21.155.0; session start replaces only an existing marked block and never creates the file). Claude Code reads CLAUDE.md when a session starts, so updated rules apply from the next session. Contains PRINCIPLES, UNDERSTANDING-FIRST (v21.197.0), INTERNAL TASK CONTRACT, VERIFICATION, WORKING RULES and ADDITIONAL RULES. In the plugin's own source checkout an installed copy at another path does not rewrite it.
 - **Personal data** (v21.175.0): the rules say nothing that identifies a person goes into anything committed or published (names, emails, account names, home-folder paths, other projects' names, credentials, captured prompts), with generic stand-ins, the host's private commit address, and a staged-diff check before each commit.
 - **Build what was asked** (v21.189.0): Scope Preservation says the result is built as asked, whole; a different view goes in the report; a part Claude will not make is named before it starts; every difference from the request (left out, covered, toned down, replaced; a limit, warning, filter or gate added) is listed in the same reply whatever the reason, and the work is not called done; a standard of Claude's is never written into a brief, document, memory or rules file as the user's or the project's.
 - **Direct-use verification** (v21.193.0): VERIFICATION and INTERNAL TASK CONTRACT say the check is using what you built the way its user would (`verifying` skill) over everything the request says must work — reproducing a bug first before reading code, fixing and using it again, doing it when the requested changes are done (not after each edit), stopping after three failed fixes or once everything asked for works and nothing looks wrong, and reporting what you tried and saw.

@@ -1,5 +1,11 @@
 # Changelog
 
+## [21.197.0] - 2026-12-03
+
+### feat: UNDERSTANDING-FIRST rule restored
+
+- The UNDERSTANDING-FIRST rule is back in the CLAUDE.md rules block, word for word as v21.99.5 had it (removed in v21.106.0 when D110 replaced it with an internal task contract): before any action Claude tells the user what it believes they intend, and when its reading may differ from what they meant it asks them to confirm or correct it first. The per-prompt checklist gets one line pointing to it.
+
 ## [21.196.0] - 2026-12-03
 
 ### feat: /crabshell:install-agy installs Crabshell into agy with its hooks
