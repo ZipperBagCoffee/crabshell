@@ -149,7 +149,9 @@ try {
   test('execution turn injects Codex delegation for Claude host only', () => {
     const executionPayload = { ...payload, prompt: '이 변경 적용해서 수정해줘 apply and fix it now', session_id: 'exec-fixture' };
     const claudeExec = run(claudeEntry, executionPayload, { CLAUDE_PROJECT_DIR: projectRoot });
-    const codexExec = run(codexEntry, executionPayload);
+    // Its own session, like the question fixture above: in the Claude session's turn the repeated
+    // workflow text would be left out (D194_T002) and the hook would print nothing to compare.
+    const codexExec = run(codexEntry, { ...executionPayload, session_id: 'codexrun-exec-fixture' });
     assert.ok(claudeExec.hookSpecificOutput.additionalContext.includes(CODEX_DELEGATION));
     assert.ok(!codexExec.hookSpecificOutput.additionalContext.includes('## Codex Delegation'));
   });

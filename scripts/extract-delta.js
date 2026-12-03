@@ -1,5 +1,6 @@
 // scripts/extract-delta.js
 'use strict';
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { getProjectDir, getStorageRoot, readJsonOrDefault, writeJson } = require('./utils');
@@ -10,6 +11,88 @@ const { HAIKU_SAFE_TOKENS, FIRST_RUN_MAX_ENTRIES, DELTA_OUTPUT_TRUNCATE } = requ
 const { withMemoryIndex, readMemoryIndex } = require('./core/memory-lock');
 const { preparedInputExists } = require('./core/delta-transaction');
 const { deltaBaseline, recordPending, commitPending, pendingSnapshot, registerExistingSession } = require('./core/session-delta');
+
+// The committed part of a session's L1 is read again only to confirm it is unchanged.
+// sessionDelta[key].committedL1 = { file, offset, sha1, ts }: every line before byte `offset`
+// of L1 file `file` parses and has a ts <= `ts` (the session's committedTs when it was
+// measured), and sha1 is the hash of those bytes. The timestamp filter leaves such lines out
+// whenever its baseline is at or after `ts`, so a run whose baseline and committedTs are both
+// at or after `ts` and that finds the same file with the same bytes before offset starts
+// reading at offset; anything else (another file, a shorter or rewritten file, an offset inside
+// a line, an earlier baseline) reads from the start, as before.
+const COMMITTED_L1_FIELD = 'committedL1';
+const PREFIX_CHUNK_BYTES = 64 * 1024; // the one buffer that re-reads the committed part
+const NEWLINE = 0x0a; // never part of a multi-byte UTF-8 character
+
+function validCommittedL1(value, fileName, size, ceiling) {
+  return Boolean(value) && typeof value === 'object' && value.file === fileName
+    && Number.isInteger(value.offset) && value.offset > 0 && value.offset <= size
+    && typeof value.sha1 === 'string' && typeof value.ts === 'string' && Boolean(ceiling) && value.ts <= ceiling;
+}
+
+// Hashes bytes [0, end) of the open file into `hash` with one reused buffer; returns the
+// last byte read (or -1).
+function hashPrefix(fd, end, hash) {
+  const buffer = Buffer.allocUnsafe(Math.min(PREFIX_CHUNK_BYTES, end));
+  let position = 0, last = -1;
+  while (position < end) {
+    const read = fs.readSync(fd, buffer, 0, Math.min(buffer.length, end - position), position);
+    if (read <= 0) break;
+    hash.update(buffer.subarray(0, read));
+    last = buffer[read - 1];
+    position += read;
+  }
+  return position === end ? last : -1;
+}
+
+// Opens this session's L1 for extraction: { bytes, start, hash }. `bytes` holds the file
+// from byte `start`: the saved committed part's offset when that part is still there byte for
+// byte and lies at or before `ceiling`, else 0. `hash` holds the sha1 state of bytes [0, start).
+function readSessionL1(l1Path, fileName, saved, ceiling) {
+  const fd = fs.openSync(l1Path, 'r');
+  try {
+    const size = fs.fstatSync(fd).size;
+    let hash = crypto.createHash('sha1');
+    let start = 0;
+    if (validCommittedL1(saved, fileName, size, ceiling)
+        && hashPrefix(fd, saved.offset, hash) === NEWLINE
+        && hash.copy().digest('hex') === saved.sha1) {
+      start = saved.offset;
+    } else {
+      hash = crypto.createHash('sha1');
+    }
+    const rest = Buffer.allocUnsafe(size - start);
+    let filled = 0;
+    while (filled < rest.length) {
+      const read = fs.readSync(fd, rest, filled, rest.length - filled, start + filled);
+      if (read <= 0) break;
+      filled += read;
+    }
+    return { bytes: rest.subarray(0, filled), start, hash };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+// Calls visit(text, next, whole) for each line of `bytes`: next is the byte after the line's
+// newline, whole says the line ends in one (the file's last line usually does not).
+function forEachLine(bytes, visit) {
+  for (let position = 0; position < bytes.length;) {
+    const newline = bytes.indexOf(NEWLINE, position);
+    const end = newline === -1 ? bytes.length : newline;
+    visit(bytes.toString('utf8', position, end), end + 1, newline !== -1);
+    position = end + 1;
+  }
+}
+
+const sameCommittedL1 = (a, b) => (!a && !b)
+  || (Boolean(a) && Boolean(b) && a.file === b.file && a.offset === b.offset && a.sha1 === b.sha1 && a.ts === b.ts);
+
+function sessionEntry(index, sessionKey) {
+  const entry = sessionKey && index.sessionDelta && typeof index.sessionDelta === 'object'
+    ? index.sessionDelta[sessionKey] : null;
+  return entry && typeof entry === 'object' ? entry : null;
+}
 
 function extractDeltaUnlocked(sessionId) {
   try {
@@ -52,22 +135,40 @@ function extractDeltaUnlocked(sessionId) {
     const firstRun = !lastUpdateTs && !index.lastMemoryUpdateTs;
 
     const l1Path = path.join(sessionsDir, selectedL1);
-    const content = fs.readFileSync(l1Path, 'utf8');
-    const lines = content.split(/\r?\n/).filter(l => l.trim());
+    const session = sessionEntry(index, sessionId);
+    const savedCommittedL1 = session ? session[COMMITTED_L1_FIELD] : null;
+    // The committed part is measured against the session's committedTs, and never past this
+    // run's baseline (which is committedTs or a later pendingTs).
+    const committedTs = session && typeof session.committedTs === 'string' ? session.committedTs : null;
+    const ceiling = committedTs && lastUpdateTs ? (committedTs < lastUpdateTs ? committedTs : lastUpdateTs) : null;
+    const read = readSessionL1(l1Path, selectedL1, savedCommittedL1, ceiling);
 
     // Filter entries after lastUpdateTs, track max processed timestamp
     const delta = [];
     let skippedCount = 0;
     let maxProcessedTs = null;
+    // The committed part grows over whole lines that parse and carry a ts <= ceiling (blank
+    // lines included), up to the first line that does not.
+    let boundary = 0;
+    let growing = Boolean(ceiling);
 
-    for (const line of lines) {
+    forEachLine(read.bytes, (line, next, whole) => {
+      if (!line.trim()) {
+        if (growing && whole) boundary = next;
+        return;
+      }
+      let entry;
+      try { entry = JSON.parse(line); } catch (e) { growing = false; return; }
+      if (growing) {
+        if (whole && entry && typeof entry.ts === 'string' && entry.ts && entry.ts <= ceiling) boundary = next;
+        else growing = false;
+      }
       try {
-        const entry = JSON.parse(line);
 
         // Skip if before last update
         if (lastUpdateTs && entry.ts && entry.ts <= lastUpdateTs) {
           skippedCount++;
-          continue;
+          return;
         }
 
         // Track max timestamp of processed entries (for L1-based lastMemoryUpdateTs)
@@ -80,6 +181,9 @@ function extractDeltaUnlocked(sessionId) {
           delta.push(`◆ Claude: ${entry.text}`);
         } else if (entry.role === 'user' && entry.text) {
           delta.push(`◆ User: ${entry.text}`);
+        } else if (entry.role === 'notice' && entry.text) {
+          // A message another sender started (refine-raw: a task notification, say).
+          delta.push(`◆ Notice(${entry.kind || 'other'}): ${entry.text}`);
         } else if (entry.role === 'tool' && entry.name) {
           let toolInfo = '';
           if (entry.cmd) {
@@ -91,6 +195,8 @@ function extractDeltaUnlocked(sessionId) {
           } else if (entry.pattern) {
             toolInfo = entry.pattern;
             if (entry.path) toolInfo += ` in ${entry.path}`;
+          } else if (entry.skill) {
+            toolInfo = entry.skill;
           } else if (entry.params) {
             toolInfo = entry.params;
           }
@@ -98,7 +204,23 @@ function extractDeltaUnlocked(sessionId) {
         }
         // Skip tool_result entirely - causes confusion when Claude sees "[Result: ok]" in logs
       } catch (e) {}
+    });
+
+    // The committed part as it stands now; saved on this session's entry of an index read
+    // under the same lock, only when it changed.
+    let committedL1 = read.start > 0 ? savedCommittedL1 : null;
+    if (boundary > 0) {
+      read.hash.update(read.bytes.subarray(0, boundary));
+      committedL1 = { file: selectedL1, offset: read.start + boundary, sha1: read.hash.digest('hex'), ts: ceiling };
     }
+    const committedL1Changed = Boolean(session) && !sameCommittedL1(savedCommittedL1, committedL1);
+    const keepCommittedL1 = idx => {
+      const entry = sessionEntry(idx, sessionId);
+      if (!entry || !committedL1Changed) return false;
+      if (committedL1) entry[COMMITTED_L1_FIELD] = committedL1;
+      else delete entry[COMMITTED_L1_FIELD];
+      return true;
+    };
 
     // First run handling: limit to recent entries
     if (firstRun && delta.length > FIRST_RUN_MAX_ENTRIES) {
@@ -107,6 +229,10 @@ function extractDeltaUnlocked(sessionId) {
     }
 
     if (delta.length === 0) {
+      if (committedL1Changed) {
+        const idx = readIndexSafe(indexPath);
+        if (keepCommittedL1(idx)) writeJson(indexPath, idx);
+      }
       return { success: false, reason: 'No new content' };
     }
 
@@ -136,6 +262,7 @@ function extractDeltaUnlocked(sessionId) {
         idx.deltaCreatedAtMemoryMtime = fs.statSync(memoryPath).mtimeMs;
       }
       recordPending(idx, sessionId, maxProcessedTs);
+      keepCommittedL1(idx);
       // Same lock hold as the append, so no reader sees a queue without its flag.
       idx.deltaReady = true;
       writeJson(indexPath, idx);
@@ -313,4 +440,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { extractDelta, markDeltaProcessing, markMemoryAppended, markMemoryUpdated, cleanupDeltaTemp };
+module.exports = { extractDelta, markDeltaProcessing, markMemoryAppended, markMemoryUpdated, cleanupDeltaTemp, readSessionL1 };

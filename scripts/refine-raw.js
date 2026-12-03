@@ -1,9 +1,34 @@
+'use strict';
 const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
 const { fileWrites, shellCommand, transcriptCall } = require('./core/tool-shape');
 const { keepHead, keepFirst } = require('./core/cut');
 const { L1_COMMAND_CHARS, L1_TOOL_OUTPUT_CHARS, L1_DIFF_LINES, L1_DIFF_CHARS } = require('./core/memory-budgets');
+// Loaded on first use: counter.js loads this module on every tool call, and most calls
+// refine nothing.
+let userWordsModule;
+const userWords = () => userWordsModule || (userWordsModule = require('./core/user-words'));
+let humanOrigin;
+const HUMAN = () => humanOrigin || (humanOrigin = require('./core/prompt-origin').HUMAN_ORIGIN);
+
+// A message the person typed while a turn ran is written to the transcript when it is
+// delivered, after entries with later times, and its entry keeps the time it was typed.
+// extract-delta takes only lines after its saved time, so a save between the typing and the
+// delivery left the message out for good (D194_T001 review: about 9% of such messages in
+// three recorded transcripts). Its L1 line takes a time just after the latest line written
+// before it and keeps the typed time in typedAt. Only these lines move: another line with an
+// earlier time is left as it is, so nothing already saved is queued again.
+const deliveredLate = new WeakSet();
+// The end of an L1 file read to find its latest time (lines are short; one buffer).
+const L1_TAIL_BYTES = 64 * 1024;
+
+// A user entry that another sender started (origin.kind other than a person: a task
+// notification, say) becomes one notice line: its kind and the start of its worded text,
+// this many characters at most. The whole envelope (a finished worker's report) stays in
+// the transcript; the L1 only notes that it arrived and what it says first.
+const L1_NOTICE_CHARS = 200;
+const MARKUP_TAG = /<\/?[A-Za-z][\w:-]*(?:\s[^<>]*)?>/g;
 
 // The first lines of one side of an edit, cut to the L1 diff size, saying what was left out.
 const diffSide = text => keepHead(keepFirst(text.split(/\r?\n/), L1_DIFF_LINES, { label: 'more lines' }).join('\n'), L1_DIFF_CHARS);
@@ -26,12 +51,54 @@ async function refineRaw(inputPath, outputPath) {
   for await (const line of rl) {
     const refined = processLine(line);
     if (refined) {
-      output.push(JSON.stringify(refined));
+      output.push(refined);
     }
   }
 
-  fs.writeFileSync(outputPath, output.join('\n'));
+  const lines = placeLateLines(output, null).map(entry => JSON.stringify(entry));
+  fs.writeFileSync(outputPath, lines.join('\n'));
   return output.length;
+}
+
+// The latest ts among the last lines of an existing L1 file, or null.
+function latestTs(l1Path) {
+  let fd;
+  try {
+    fd = fs.openSync(l1Path, 'r');
+    const size = fs.fstatSync(fd).size;
+    const length = Math.min(size, L1_TAIL_BYTES);
+    if (length === 0) return null;
+    const buffer = Buffer.alloc(length);
+    fs.readSync(fd, buffer, 0, length, size - length);
+    let latest = null;
+    for (const line of buffer.toString('utf8').split('\n')) {
+      try {
+        const ts = JSON.parse(line).ts;
+        if (typeof ts === 'string' && (!latest || ts > latest)) latest = ts;
+      } catch (_) {} // the first line may start inside a line
+    }
+    return latest;
+  } catch (_) {
+    return null;
+  } finally {
+    if (fd !== undefined) try { fs.closeSync(fd); } catch (_) {}
+  }
+}
+
+// Gives each delivered-late line (processAttachment) a time just after the latest line before
+// it, starting from latest (the file's latest time when appending, else null). In place.
+function placeLateLines(entries, latest) {
+  for (const entry of entries) {
+    if (deliveredLate.has(entry) && latest && !(entry.ts > latest)) {
+      const after = Date.parse(latest);
+      if (Number.isFinite(after)) {
+        entry.typedAt = entry.ts;
+        entry.ts = new Date(after + 1).toISOString();
+      }
+    }
+    if (typeof entry.ts === 'string' && (!latest || entry.ts > latest)) latest = entry.ts;
+  }
+  return entries;
 }
 
 // Process a single line, return refined object or null
@@ -53,6 +120,9 @@ function refineLine(obj) {
   }
 
   switch (type) {
+    // A message the person typed while a turn ran (core/user-words humanText); other
+    // attachments are host context, not conversation.
+    case 'attachment': return processAttachment(obj);
     case 'user': {
       // Check if this is a tool_result wrapped in user message
       const content = obj.message?.content;
@@ -129,6 +199,8 @@ function processToolUse(wrapper, toolContent) {
       default:
         // Generic: just store input keys
         tool.params = Object.keys(input).join(',');
+        // A skill call names its skill in input.skill: kept so the memory says which one ran.
+        if (typeof input.skill === 'string' && input.skill) tool.skill = input.skill;
     }
 
   return tool;
@@ -197,9 +269,42 @@ function processAssistant(obj) {
   return null;
 }
 
+const isObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+// A user entry that another sender started: it carries origin and its kind is not a person's
+// (the same test as core/user-words fromProgram). An entry without origin (older transcripts,
+// claude -p) stays a user line.
+const startedByOther = entry => entry.origin !== undefined
+  && !(isObject(entry.origin) && entry.origin.kind === HUMAN());
+
+// The text's lines with markup tags removed. Lines of a single word (an id, a file path, a
+// status) are left out when any line has words: in a recorded task notification such lines
+// took the first 195 characters, before its summary.
+function noticeText(text) {
+  const lines = text.split(/\r?\n/).map(line => line.replace(MARKUP_TAG, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const worded = lines.filter(line => line.includes(' '));
+  return keepHead((worded.length ? worded : lines).join(' '), L1_NOTICE_CHARS);
+}
+
+// A message the person typed while a turn ran (a queued_command attachment), as a user line.
+function processAttachment(obj) {
+  const texts = userWords().humanText(obj);
+  if (texts.length === 0) return null;
+  const line = {
+    ts: obj.timestamp || new Date().toISOString(),
+    role: 'user',
+    text: texts.join('\n')
+  };
+  deliveredLate.add(line);
+  return line;
+}
+
 // Extract user message
 function processUser(obj) {
   if (obj.type === 'user' && obj.message?.content) {
+    // Not conversation: a compact summary, meta text (a skill's body, a command caveat, a
+    // scheduled prompt) and transcript-only text (core/user-words hidden).
+    if (userWords().hidden(obj)) return null;
     const content = obj.message.content;
     let textContent;
 
@@ -215,11 +320,12 @@ function processUser(obj) {
     }
 
     if (textContent) {
-      return {
-        ts: obj.timestamp || new Date().toISOString(),
-        role: 'user',
-        text: textContent
-      };
+      const ts = obj.timestamp || new Date().toISOString();
+      if (startedByOther(obj)) {
+        const kind = isObject(obj.origin) && typeof obj.origin.kind === 'string' && obj.origin.kind ? obj.origin.kind : 'other';
+        return { ts, role: 'notice', kind, text: noticeText(textContent) };
+      }
+      return { ts, role: 'user', text: textContent };
     }
   }
   return null;
@@ -300,15 +406,15 @@ function refineRawSync(inputPath, outputPath, startOffset) {
   }
 
   const lines = content.split(/\r?\n/);
-  const output = [];
 
+  const refinedLines = [];
   for (const line of lines) {
     if (!line.trim()) continue;
     const refined = processLine(line);
-    if (refined) {
-      output.push(JSON.stringify(refined));
-    }
+    if (refined) refinedLines.push(refined);
   }
+  // Appending: a delivered-late line goes after the file's latest time too.
+  const output = placeLateLines(refinedLines, useOffset ? latestTs(outputPath) : null).map(entry => JSON.stringify(entry));
 
   if (useOffset) {
     // Append to existing output file (incremental mode)
@@ -326,7 +432,7 @@ function refineRawSync(inputPath, outputPath, startOffset) {
   return output.length;
 }
 
-module.exports = { refineRaw, refineRawSync, processLine, refineLine };
+module.exports = { refineRaw, refineRawSync, processLine, refineLine, placeLateLines };
 
 // CLI usage
 if (require.main === module) {

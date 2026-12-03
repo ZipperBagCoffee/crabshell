@@ -8,6 +8,46 @@ const { WORKER_PROMPT_CONTRACT, SUBAGENT_CHECKLIST } = require('../shared-contex
 const { readProjectConcept, readModelRouting } = require('./project-memory');
 const { findDocument, readSection } = require('./doc-lookup');
 
+// This plugin's own agents (agents/*.md: the memory summarizers), as the host names them in
+// the SubagentStart and SubagentStop agent_type field: "<plugin name>:<agent name>" (recorded
+// on Claude Code 2.1.335, scripts/fixtures/hook-payloads/subagent/). They run a fixed memory
+// job for the plugin, not a task of the user's: they get no worker rules, and their stop is
+// not a worker's report (core/completion-control). A bare agent name is not matched: a user's
+// own agent may have the same name. The names come from the plugin's own files, read from this
+// script's location; any read error gives no names, so every agent is treated as before.
+const PLUGIN_ROOT = path.join(__dirname, '..', '..');
+const PLUGIN_MANIFEST = path.join('.claude-plugin', 'plugin.json');
+const AGENTS_DIR = 'agents';
+const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---/;
+const FRONTMATTER_NAME = /^name:\s*["']?([^"'\r\n]+?)["']?\s*$/m;
+const pluginAgentCache = new Map(); // plugin root -> Set of agent types
+
+function pluginAgentTypes(root = PLUGIN_ROOT) {
+  if (pluginAgentCache.has(root)) return pluginAgentCache.get(root);
+  const types = new Set();
+  try {
+    const plugin = JSON.parse(fs.readFileSync(path.join(root, PLUGIN_MANIFEST), 'utf8')).name;
+    if (typeof plugin === 'string' && plugin) {
+      const directory = path.join(root, AGENTS_DIR);
+      for (const file of fs.readdirSync(directory).filter(name => name.endsWith('.md'))) {
+        const head = FRONTMATTER.exec(fs.readFileSync(path.join(directory, file), 'utf8'));
+        const name = head && FRONTMATTER_NAME.exec(head[1]);
+        if (name) types.add(`${plugin}:${name[1].trim()}`);
+      }
+    }
+  } catch {
+    types.clear();
+  }
+  pluginAgentCache.set(root, types);
+  return types;
+}
+
+// Whether a SubagentStart/SubagentStop payload is about one of this plugin's own agents.
+function isPluginAgent(payload, root = PLUGIN_ROOT) {
+  const type = payload && typeof payload === 'object' ? payload.agent_type : null;
+  return typeof type === 'string' && pluginAgentTypes(root).has(type);
+}
+
 // Below the host cap: Claude Code moves hook additionalContext over 10,000 characters
 // to a file (see SESSION_START_MAX_CHARS). At 6,000 an active regressing task scope
 // pushed the end of the checklist off the context.
@@ -63,7 +103,9 @@ function activeTaskScope(projectDir) {
   ].join('\n');
 }
 
+// options.payload: the SubagentStart payload. One of this plugin's own agents gets no context.
 function buildSubagentContext(projectDir, options = {}) {
+  if (options.payload && isPluginAgent(options.payload, options.pluginRoot)) return '';
   const parts = [];
   const nodePath = process.execPath.replace(/\\/g, '/');
   parts.push(
@@ -126,6 +168,8 @@ module.exports = {
   buildSubagentContext,
   compact,
   createSubagentOutput,
+  isPluginAgent,
+  pluginAgentTypes,
   readDocument,
   validateSubagentOutput,
 };

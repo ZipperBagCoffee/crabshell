@@ -476,6 +476,7 @@ module.exports = {
   commandArgs,
   findUserQuotes,
   findUserWords,
+  hidden,
   humanText,
   squeeze,
 };

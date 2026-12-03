@@ -107,6 +107,7 @@ function updateSessionL1({ transcriptPath, sessionId, sessionId8, index, session
   // or create a new L1 (fresh session / no existing L1)
   let l1Dest;
   let startOffset = 0;
+  let created = false;
   const existingL1 = findSessionL1(sessionsDir, sessionId8);
   if (existingL1) {
     l1Dest = path.join(sessionsDir, existingL1);
@@ -117,12 +118,15 @@ function updateSessionL1({ transcriptPath, sessionId, sessionId8, index, session
   } else {
     const ts = getTimestamp();
     l1Dest = path.join(sessionsDir, sessionId8 ? `${ts}_${sessionId8}.l1.jsonl` : `${ts}.l1.jsonl`);
+    created = true;
     // First L1 of this session: none of its entries has been summarized.
     markSessionStarted(index, sessionId8);
   }
 
   const result = refineRawSync(transcriptPath, l1Dest, startOffset);
-  if (fs.existsSync(l1Dest)) cleanupDuplicateL1(l1Dest);
+  // Only a newly created L1 can duplicate another file of the same session (same first
+  // line); appending to this session's own L1 adds none, so the scan of every L1 is skipped.
+  if (created && fs.existsSync(l1Dest)) cleanupDuplicateL1(l1Dest);
   const newOffset = result && typeof result === 'object' && result.newOffset !== undefined
     ? result.newOffset : stat.size;
   writeL1Cursor(sessionId, index, { transcriptPath, offset: newOffset, mtime: stat.mtimeMs, size: stat.size });

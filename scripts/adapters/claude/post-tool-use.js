@@ -34,7 +34,7 @@ const POST_CHECKS = [
       return notices && notices.length ? { log: notices.join('\n') } : null;
     },
   },
-  { name: 'verification-record', run: recordVerification },
+  { name: 'verification-record', accepts: isShellCall, run: recordVerification },
   { name: 'completion-controller', accepts: shellOrWrite, run: controllerResult },
   {
     // What to declare after a shell run (D143_T015): inputs, slow or outputs for a declared

@@ -7,13 +7,21 @@
 
 const { readStdin } = require('../../transcript-utils');
 const { denyOutput, normalizePreToolUse } = require('./hook-contract');
-const { runChecks } = require('../../core/dispatch');
+const { runChecks, oneHookCall } = require('../../core/dispatch');
 const { shellCommand } = require('../../core/tool-shape');
 
 // A shell call by its shape, whatever the tool is named (D143 §6), with the command where
 // the checks read it.
 const isShell = payload => Boolean(shellCommand(payload));
-const withCommand = payload => ({ ...payload, tool_input: { ...payload.tool_input, command: shellCommand(payload) } });
+// One copy per payload (D194_T004): every check of the call gets the same object, so the
+// caches keyed by it are shared (core/project-state viewFor: one walk of the project).
+const commandPayloads = new WeakMap();
+const withCommand = payload => {
+  if (!commandPayloads.has(payload)) {
+    commandPayloads.set(payload, { ...payload, tool_input: { ...payload.tool_input, command: shellCommand(payload) } });
+  }
+  return commandPayloads.get(payload);
+};
 // A check after a deny stands down: a denied run never starts, so nothing is recorded for it.
 const allowed = collected => collected.reasons.length === 0;
 
@@ -101,7 +109,7 @@ async function main() {
   const normalized = normalizePreToolUse(payload);
   if (!normalized) return;
   // The whole payload: the later checks read its session, call and turn ids.
-  const collected = await runChecks(CHECKS, payload, normalized.projectDir);
+  const collected = await oneHookCall(() => runChecks(CHECKS, payload, normalized.projectDir));
   if (collected.logs.length) process.stderr.write(collected.logs.join('\n') + '\n');
   if (collected.reasons.length) {
     console.log(JSON.stringify(denyOutput(collected.reasons.join('\n\n'))));

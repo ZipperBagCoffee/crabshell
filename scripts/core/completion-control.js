@@ -162,7 +162,16 @@ function isExecutionAuthorized(state, payload = {}, eventName = '') {
     && textHash(userMessage) === state.authorizedPromptHash;
 }
 
+// One of this plugin's own agents (the memory summarizers, core/subagent-context) ran a memory
+// job, not the user's task: its stop is no worker report and leaves the parent's evidence alone.
+// Required here, not at the top, so other events do not load the SubagentStart context module.
+// Any error counts as not a plugin agent: the stop is handled as before (fail open).
+const isPluginAgentStop = payload => {
+  try { return require('./subagent-context').isPluginAgent(payload); } catch { return false; }
+};
+
 function noteSubagentStopUnlocked(projectDir, payload = {}) {
+  if (isPluginAgentStop(payload)) return { recorded: false, reason: 'plugin-agent' };
   if (!isWorkflowActive(projectDir, payload)) return { recorded: false, reason: 'inactive-workflow' };
   const state = loadState(projectDir, payload);
   if (!isExecutionAuthorized(state, payload, 'SubagentStop')) return { recorded: false, reason: 'not-authorized' };
@@ -292,6 +301,7 @@ function noteExecutionAuthorization(projectDir, payload = {}, options = {}) {
 
 function noteSubagentStop(projectDir, payload = {}) {
   if (!fs.existsSync(statePath(projectDir))) return { recorded: false, reason: 'not-authorized' };
+  if (isPluginAgentStop(payload)) return { recorded: false, reason: 'plugin-agent' };
   return withStateLock(statePath(projectDir), () => noteSubagentStopUnlocked(projectDir, payload));
 }
 

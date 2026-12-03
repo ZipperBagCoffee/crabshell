@@ -15,7 +15,8 @@ const path = require('path');
 const { STORAGE_ROOT } = require('../constants');
 const { shellCommand } = require('./tool-shape');
 const { localTime } = require('./rerun-guard');
-const { overrideSyntax, readJsonObject } = require('./overlap-text');
+const { overrideSyntax } = require('./overlap-text');
+const { readManifest } = require('./manifest-cache');
 
 const RUNNER_DIR = '../../skills/verifying/scripts/runner';
 const MANIFEST = path.join(STORAGE_ROOT, 'verification', 'manifest.json');
@@ -57,7 +58,7 @@ function resourceDecision(payload, projectDir) {
     const resources = runner('resources');
     const overlap = runner('overlap');
     const manifestPath = resources.manifestPathFor(root, MANIFEST);
-    const manifest = manifestPath ? readJsonObject(manifestPath) : null;
+    const manifest = readManifest(manifestPath);
     if (!manifest) return null;
     const declarations = overlap.declarationsOf(manifest, root);
     if (declarations.length === 0) return null;

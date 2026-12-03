@@ -11,10 +11,11 @@ const fs = require('fs');
 const path = require('path');
 const { STORAGE_ROOT, MEMORY_DIR } = require('../constants');
 const { RUN_SNAPSHOT_MAX_AGE_MS } = require('./limits');
-const { readJsonOrDefault, writeJson } = require('../utils');
+const { writeJson } = require('../utils');
 const { readState } = require('./state-file');
 const { shellCommand } = require('./tool-shape');
 const { findDeclaration, checkInvocation, isToolFailure } = require('./command-observation');
+const { readManifest, expandedEntries } = require('./manifest-cache');
 
 // The OWASP budget for a pre-commit hook (D143 10:55, I096): a command slower than this
 // is worth declaring when it repeats. A manifest's suggestAfterSeconds overrides it.
@@ -24,18 +25,28 @@ const NAMES_SHOWN = 5;
 
 const memoryFile = (projectDir, name) => path.join(projectDir, STORAGE_ROOT, MEMORY_DIR, name);
 const beforeRunFolder = projectDir => memoryFile(projectDir, 'run-snapshots');
+const HINTS_FILE = 'hook-hints.json';
+// The key of the hint that names an entry's undeclared outputs (entryHints, onlyNew).
+const outputsHintKey = entryId => `${entryId}:outputs`;
+const manifestFile = projectDir => path.join(projectDir, STORAGE_ROOT, 'verification', 'manifest.json');
 const cwdOf = (payload, projectDir) => payload.tool_input?.workdir || payload.cwd || projectDir;
 const safeName = id => String(id).replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 120);
 
 function manifestOf(projectDir) {
-  const manifest = readJsonOrDefault(path.join(projectDir, STORAGE_ROOT, 'verification', 'manifest.json'), {});
-  return manifest && typeof manifest === 'object' && !Array.isArray(manifest) ? manifest : {};
+  return readManifest(manifestFile(projectDir)) || {};
 }
 
 function manifestEntries(projectDir, manifest) {
+  return expandedEntries(manifestFile(projectDir), manifest, projectDir) || [];
+}
+
+// Whether a hint was shown before (onlyNew remembers the shown keys); an unreadable record
+// counts as not shown.
+function hintShown(projectDir, key) {
   try {
-    return require('../../skills/verifying/scripts/runner/manifest').expandEntries(manifest, projectDir);
-  } catch (_) { return []; }
+    const shown = readState(memoryFile(projectDir, HINTS_FILE), { defaults: { shown: [] } }).value;
+    return Array.isArray(shown.shown) && shown.shown.includes(key);
+  } catch (_) { return false; }
 }
 
 // Size and modification time of every file in a snapshot of the project.
@@ -59,6 +70,9 @@ function beforeRun(payload, projectDir) {
       const file = path.join(folder, name);
       try { if (Date.now() - fs.statSync(file).mtimeMs > RUN_SNAPSHOT_MAX_AGE_MS) fs.rmSync(file, { force: true }); } catch (_) {}
     }
+    // The snapshot only serves the outputs hint, which is shown once: an entry already told
+    // to declare its outputs gets no snapshot (writtenDuringRun then finds no files).
+    if (hintShown(projectDir, outputsHintKey(declaration.entryId))) return null;
     // The same walk the rerun check of this hook call made (core/project-state viewFor).
     const { viewFor } = require('./project-state');
     writeJson(path.join(folder, `${safeName(payload.tool_use_id)}.json`), { entryId: declaration.entryId, stats: fileStats(viewFor(payload, projectDir).snapshot) });
@@ -129,7 +143,7 @@ function entryHints(payload, projectDir, declaration, durationMs) {
   const written = writtenInTwoRuns(projectDir, id, writtenDuringRun(payload, projectDir, entry), entries.map(item => item.id));
   if (written.length) {
     const names = written.slice(0, NAMES_SHOWN).join(', ') + (written.length > NAMES_SHOWN ? ` and ${written.length - NAMES_SHOWN} more` : '');
-    hints.push({ key: `${id}:outputs`, text: `[CRABSHELL] ${id} wrote ${names} in two runs in a row. If these are its products, declare them as its "outputs" so they are not taken as its inputs.` });
+    hints.push({ key: outputsHintKey(id), text: `[CRABSHELL] ${id} wrote ${names} in two runs in a row. If these are its products, declare them as its "outputs" so they are not taken as its inputs.` });
   }
   return hints;
 }
@@ -151,7 +165,7 @@ function repeatHint(command, payload, projectDir, durationMs) {
   const kept = Object.entries(commands).sort((a, b) => b[1].at - a[1].at).slice(0, REPEAT_RECORDS);
   writeJson(file, { commands: Object.fromEntries(kept) });
   // A project without a manifest gets its checks declared through the verifying skill.
-  const where = fs.existsSync(path.join(projectDir, STORAGE_ROOT, 'verification', 'manifest.json'))
+  const where = fs.existsSync(manifestFile(projectDir))
     ? 'declare it in .crabshell/verification/manifest.json (tools or an entry)'
     : "run the verifying skill (/verifying) to create .crabshell/verification/manifest.json with the project's checks";
   return same ? [{ key: `repeat:${key}`, text: `[CRABSHELL] \`${command.slice(0, 200)}\` took ${Math.round(durationMs / 1000)} s and ran twice on the same files. If it is a check, ${where} so a repeat can be answered from its record.` }] : [];
@@ -160,7 +174,7 @@ function repeatHint(command, payload, projectDir, durationMs) {
 // Hints not shown before; the shown ones are remembered.
 function onlyNew(projectDir, hints) {
   if (!hints.length) return [];
-  const file = memoryFile(projectDir, 'hook-hints.json');
+  const file = memoryFile(projectDir, HINTS_FILE);
   const shown = readState(file, { defaults: { shown: [] } }).value;
   const seen = new Set(Array.isArray(shown.shown) ? shown.shown : []);
   const fresh = hints.filter(hint => !seen.has(hint.key));

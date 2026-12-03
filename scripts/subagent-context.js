@@ -8,11 +8,13 @@ const { getProjectDir } = require('./utils');
 const { buildSubagentContext, createSubagentOutput } = require('./core/subagent-context');
 
 async function main(options = {}) {
-  if (!options.hookData) {
-    try { await readStdin(2000); } catch {}
+  let hookData = options.hookData || null;
+  if (!hookData) {
+    try { hookData = await readStdin(2000); } catch {}
   }
   const projectDir = options.projectDir || getProjectDir();
-  const context = buildSubagentContext(projectDir);
+  // The payload names the agent: this plugin's own memory agents get no worker context.
+  const context = buildSubagentContext(projectDir, { payload: hookData });
   process.stdout.write(JSON.stringify(createSubagentOutput(context)));
   process.stderr.write(`[CRABSHELL] SubagentStart: additionalContext ${context.length} chars\n`);
   return context;

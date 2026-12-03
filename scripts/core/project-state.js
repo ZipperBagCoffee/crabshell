@@ -12,6 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const { STORAGE_ROOT, MEMORY_DIR } = require('../constants');
+const { readManifest } = require('./manifest-cache');
 
 // Crabshell keeps the project's runner and manifest in its verification folder.
 const launcherDir = projectDir => path.join(projectDir, STORAGE_ROOT, 'verification');
@@ -19,6 +20,7 @@ const launcherDir = projectDir => path.join(projectDir, STORAGE_ROOT, 'verificat
 // The content-hash cache behind contentIdentity (hooks' own, in the memory folder).
 const contentCache = projectDir => path.join(projectDir, STORAGE_ROOT, MEMORY_DIR, 'project-index.json');
 const MISSING_NOTE = 'runner-unavailable.json';
+const RUNNER_LAYOUT = '../../skills/verifying/scripts/runner/layout';
 
 let runnerModule;
 // The runner's project-state module, or null after naming the failure once. A runner that
@@ -48,12 +50,15 @@ function ask(projectDir, question) {
 }
 
 // One selection view (records, snapshot, context) per hook payload and project: every
-// check of one hook call shares one walk of the project (D143_T015 review).
+// check of one hook call shares one walk of the project (D143_T015 review). The view is
+// built from the runner's layout and the manifest this hook call already read
+// (core/manifest-cache, D194_T004), as the runner's projectState would build it.
 const views = new WeakMap();
 function viewFor(payload, projectDir) {
   const build = () => ask(projectDir, module => {
-    const state = module.projectState(projectDir, launcherDir(projectDir));
-    return module.selectionView({ projectRoot: state.root, layout: state.layout, manifestPath: state.layout.manifestPath, manifest: state.manifest });
+    const layout = require(RUNNER_LAYOUT).runnerLayout(launcherDir(projectDir));
+    const manifest = readManifest(layout.manifestPath) || {};
+    return module.selectionView({ projectRoot: path.resolve(projectDir), layout, manifestPath: layout.manifestPath, manifest });
   });
   if (!payload || typeof payload !== 'object') return build();
   if (!views.has(payload)) views.set(payload, new Map());

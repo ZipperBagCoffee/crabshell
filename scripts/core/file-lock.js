@@ -176,15 +176,28 @@ function _recordContention(memoryDir, lockName, op, ms, contended) {
   } catch {}
 }
 
+// lock-contention.json is written only when there was contention: an attempt that gave up
+// (skip), an acquire that found another holder, and the release of such a hold. An
+// uncontended acquire and its release write nothing (D194: they measured no contention but
+// cost a file write per lock use). Holds acquired under contention, by lock path, until released.
+const _contendedHolds = new Set();
+
 function acquireIndexLock(memoryDir, waitMs = LOCK_WAIT_MS) {
-  const result = _acquireFileLock(path.join(memoryDir, INDEX_LOCK_FILE), waitMs);
-  try { _recordContention(memoryDir, INDEX_LOCK_FILE, result.acquired ? 'acquire' : 'skip', result.waitMs, result.contended); } catch {}
+  const lockPath = path.join(memoryDir, INDEX_LOCK_FILE);
+  const result = _acquireFileLock(lockPath, waitMs);
+  if (result.acquired && result.contended) _contendedHolds.add(lockPath);
+  else if (result.acquired) _contendedHolds.delete(lockPath);
+  if (!result.acquired || result.contended) {
+    try { _recordContention(memoryDir, INDEX_LOCK_FILE, result.acquired ? 'acquire' : 'skip', result.waitMs, result.contended); } catch {}
+  }
   return result.acquired;
 }
 
 function releaseIndexLock(memoryDir) {
-  const heldMs = _releaseFileLock(path.join(memoryDir, INDEX_LOCK_FILE));
-  if (heldMs !== null) { try { _recordContention(memoryDir, INDEX_LOCK_FILE, 'release', heldMs); } catch {} }
+  const lockPath = path.join(memoryDir, INDEX_LOCK_FILE);
+  const heldMs = _releaseFileLock(lockPath);
+  const contended = _contendedHolds.delete(lockPath);
+  if (heldMs !== null && contended) { try { _recordContention(memoryDir, INDEX_LOCK_FILE, 'release', heldMs); } catch {} }
 }
 
 function ownsIndexLock(memoryDir) { return ownsLock(path.join(memoryDir, INDEX_LOCK_FILE)); }

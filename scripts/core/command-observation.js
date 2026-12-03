@@ -4,9 +4,9 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { readCodexCommandResult } = require('./host-tool-result');
-const { readJsonOrDefault } = require('../utils');
 const { STORAGE_ROOT } = require('../constants');
 const { shellCommand } = require('./tool-shape');
+const { readManifest: readManifestFile, expandedEntries } = require('./manifest-cache');
 
 // A program's name as the shell finds it: its file name, without an extension the
 // system runs by itself (PATHEXT, where the system has one), case-folded where file
@@ -68,16 +68,13 @@ function hostPath(dir) {
   return process.platform === 'win32' && /^\/[a-z]\//i.test(dir) ? `${dir[1]}:${dir.slice(2)}` : dir;
 }
 
-function readJson(file) {
-  return readJsonOrDefault(file, {}) || {};
-}
-
 const manifestPath = projectDir => path.join(projectDir, STORAGE_ROOT, 'verification', 'manifest.json');
 
+// The project's manifest, or {} when it is missing or not a JSON object. Inside one hook
+// call it is read once (core/manifest-cache).
 function readManifest(projectDir) {
   if (!projectDir) return {};
-  const manifest = readJson(manifestPath(projectDir));
-  return manifest && typeof manifest === 'object' && !Array.isArray(manifest) ? manifest : {};
+  return readManifestFile(manifestPath(projectDir)) || {};
 }
 
 // The project's declared wrappers (manifest `wrappers`: a command string or a token list each).
@@ -148,8 +145,8 @@ function declaredCommands(projectDir) {
     const tokens = commandTokens(command);
     if (tokens) declarations.push({ tokens, cwd: projectDir, source: 'tools' });
   }
-  let entries = Array.isArray(manifest.entries) ? manifest.entries : [];
-  try { entries = require('../../skills/verifying/scripts/runner/manifest').expandEntries(manifest, projectDir); } catch (_) {}
+  const entries = expandedEntries(manifestPath(projectDir), manifest, projectDir)
+    || (Array.isArray(manifest.entries) ? manifest.entries : []);
   for (const entry of entries) {
     if (!entry || entry.type === 'manual') continue;
     const command = entry.command;

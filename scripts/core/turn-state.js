@@ -7,6 +7,7 @@
 
 const { readSessionState, writeSessionState } = require('./session-state');
 const { turnId, sessionId } = require('./turn-id');
+const crypto = require('crypto');
 
 const STATE_NAME = 'turn';
 
@@ -55,4 +56,36 @@ function latestUserIntent(projectDir, payload = {}) {
   }
 }
 
-module.exports = { notePrompt, latestUserIntent, STATE_NAME };
+// Leaves out of a later prompt's context every section whose text the turn already
+// received (D194_T002): the queued messages of one turn (same prompt_id) re-ran the
+// workflow, ticket-status and memory-snippet builders and added the same text again.
+// `sections` is { name: text | null }; the result has the same names with a repeated text
+// replaced by ''. Only a text different from the one last added in this turn passes, so a
+// section that changed (another snippet matched, a ticket changed status) is still added.
+// The hash of each added text is kept in the turn state, which a new turn starts empty.
+// Without a session or turn number, or on any error, every section passes unchanged.
+function filterRepeatedSections(projectDir, payload = {}, sections = {}, { sameTurn = false } = {}) {
+  try {
+    const session = sessionId(payload);
+    const turn = turnId(payload);
+    if (!session || !turn) return sections;
+    const stored = readSessionState(projectDir, session, STATE_NAME, null);
+    if (!stored || stored.turnId !== turn) return sections;
+    const hashes = { ...(stored.sectionHashes || {}) };
+    const result = {};
+    let changed = false;
+    for (const [name, text] of Object.entries(sections)) {
+      if (!text) { result[name] = text; continue; }
+      const hash = crypto.createHash('sha1').update(text).digest('hex');
+      if (sameTurn && hashes[name] === hash) { result[name] = ''; continue; }
+      result[name] = text;
+      if (hashes[name] !== hash) { hashes[name] = hash; changed = true; }
+    }
+    if (changed) writeSessionState(projectDir, session, STATE_NAME, { ...stored, sectionHashes: hashes });
+    return result;
+  } catch (_) {
+    return sections;
+  }
+}
+
+module.exports = { notePrompt, latestUserIntent, filterRepeatedSections, STATE_NAME };
