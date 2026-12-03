@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.195.0)
+# Crabshell Plugin Structure (v21.196.0)
 
-**Version**: 21.195.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.196.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -60,6 +60,7 @@ crabshell/
 │   └── delta-summarizer.md           # Delta content summarizer (haiku)
 │
 ├── commands/                         # Legacy command files (slash commands are skills since v21.132.0)
+│   ├── install-agy.md                # Installs Crabshell into agy with its hooks (v21.196.0)
 │   └── install-codex.md              # Manual Codex bridge command (v21.94.0)
 │
 ├── hooks/                            # Lifecycle hooks
@@ -215,6 +216,7 @@ crabshell/
 │   ├── utils.js                      # Shared utilities (getStorageRoot, getProjectDir)
 │   ├── lint-obsidian.js              # 5-check Obsidian document linter (orphans, wikilinks, stale, frontmatter, INDEX) (v21.70.0)
 │   ├── search-docs.js                # BM25 full-text search across D/P/T/I/H/W/K documents (v21.72.0, hotfix/ added v21.75.0)
+│   ├── install-agy.js                # Claude-installed copy -> agy plugin install, checks the installed hooks (v21.196.0)
 │   ├── install-codex.js              # Legacy/development Claude checkout -> Codex bridge (v21.94.0)
 │   └── migrate-obsidian.js           # Frontmatter + wikilink migration; --generate-digest; hotfix + knowledge sections (v21.75.0)
 │
@@ -272,7 +274,7 @@ The repository intentionally keeps Claude and Codex runtime surfaces side by sid
 |------|---------|---------|
 | `.claude-plugin/plugin.json` | Claude Code | Claude plugin metadata and install entrypoint |
 | `hooks/hooks.json` | Claude Code | Automatic lifecycle hooks |
-| `commands/` | Claude Code | `install-codex.md` only; every other slash command is a skill in `skills/` |
+| `commands/` | Claude Code | `install-agy.md` and `install-codex.md` only; every other slash command is a skill in `skills/` |
 | `skills/` | Claude Code | Claude-oriented skill instructions |
 | `.agents/plugins/marketplace.json` | Codex | Repo-scoped native marketplace entry (`source.path: "./"`) |
 | `.codex-plugin/plugin.json` | Codex | Codex metadata plus explicit `codex-skills/` and `hooks/codex-hooks.json` paths |
@@ -284,6 +286,7 @@ The repository intentionally keeps Claude and Codex runtime surfaces side by sid
 | `scripts/core/path-policy.js` | Shared | Host-neutral path policy used by Claude and Codex adapters |
 | `scripts/core/{first-turn-context,memory-context,workflow-context,compaction-context,subagent-context,completion-control}.js` | Shared | Compact turn contract, canonical project memory/workflow recovery, and active-workflow completion control consumed by both native hook manifests |
 | `scripts/claude-to-agents.js` | Codex | `CLAUDE.md` to `AGENTS.md` conversion |
+| `scripts/install-agy.js` | Claude Code -> agy | Installs the Claude-installed copy with its agy hooks |
 | `scripts/install-codex.js` | Claude Code -> Codex | Legacy/development manual bridge; native marketplace installation is the default |
 
 Installing one runtime does not activate the other runtime. Claude and Codex each load their own manifest and native adapters; neither launches or requires the other. Both load shared memory/workflow state and apply active-workflow completion semantics; a legacy-only project description may be copied to the canonical path during a read. Claude retains automatic SessionEnd capture; behavioral pressure/sycophancy/scope hooks are unwired. Fixed-count, role-collapse, and behavior-verifier hooks are retired from both runtimes.
@@ -492,6 +495,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.196.0 | New `/crabshell:install-agy` (Claude Code command, `scripts/install-agy.js`): installs the Claude-installed Crabshell into Antigravity CLI (`agy`) with its agy hooks, replacing a copy brought in by `agy plugin import claude` (which converts Claude's hook file, so memory, the turn rules and the document guard stayed off in agy), and checks that agy lists it with this copy's hooks. Run it again after each Crabshell update. |
 | 21.195.0 | D202: Crabshell runs in Antigravity CLI (`agy`, Gemini): `agy plugin install <crabshell folder>` loads project memory at session start, the turn contract on each prompt, the 20 skills, the `.crabshell` path and document guards, and saves each working session to `logbook.md` at Stop (a plain summary of the request, tools and outcome; agy has no summarizer agents). New `.antigravity-plugin/plugin.json`, root `hooks.json`, `scripts/adapters/agy/`, `scripts/core/agy-transcript.js`; the Claude summarizer agents moved to `claude-agents/` (declared in `.claude-plugin/plugin.json`) so agy does not reject their `model: haiku`. Claude and Codex hook output is unchanged |
 | 21.194.1 | Dead code removed (found with the finding-dead-code skill): the unwired Claude `pre-compact.js` and `post-compact.js` and their tests, the test-only `core/orchestration-policy.js`, uncalled functions and constants (`collectMcpServerNames`, `findL1ForTimestamp`, `listSessionStates`, `legacyClaudeStopReasons`, `isBackground`, `getMemoryDir`, `MEMORY_ROOT`, `DELTA_INSTRUCTION`, `ROTATION_INSTRUCTION`, `findSearchMcp`, `extractStatusFromRow`, `extractIdFromRow`, `extractMemoryPathsFromCommand`, `homePathLines`, `findUserWords`), the never-set `deltaProcessing` flag and its `extract-delta.js mark-processing` command, and fixtures and test lines left from the removed verification runner (about 1,500 lines). Hook behavior is unchanged, except that a leftover `deltaProcessing: true` in an old memory index no longer hides the memory-save notice |
 | 21.194.0 | D201: new `skills/finding-dead-code/SKILL.md` and `codex-skills/finding-dead-code/SKILL.md`. New `finding-dead-code` skill (Claude and Codex): finds what a project no longer uses in any language or layout — files, functions, exports, branches, fields, config keys, check code (tests, check scripts, fixtures, CI steps) and docs — from the entry points the project declares, with evidence per item |

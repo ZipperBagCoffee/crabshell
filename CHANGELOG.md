@@ -1,5 +1,11 @@
 # Changelog
 
+## [21.196.0] - 2026-12-03
+
+### feat: /crabshell:install-agy installs Crabshell into agy with its hooks
+
+- New `/crabshell:install-agy` (Claude Code command, `scripts/install-agy.js`): installs the Claude-installed Crabshell into Antigravity CLI (`agy`) with its agy hooks, replacing a copy brought in by `agy plugin import claude` (which converts Claude's hook file, so memory, the turn rules and the document guard stayed off in agy), and checks that agy lists it with this copy's hooks. Run it again after each Crabshell update.
+
 ## [21.195.0] - 2026-12-03
 
 ### feat: Crabshell runs in Antigravity CLI (agy) (D202)
