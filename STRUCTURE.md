@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.191.1)
+# Crabshell Plugin Structure (v21.191.2)
 
-**Version**: 21.191.1 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.191.2 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -385,7 +385,7 @@ Main automation engine with commands:
 L1 generation:
 - `refineRaw()`: Async raw.jsonl to l1.jsonl conversion
 - `refineRawSync(inputPath, outputPath, startOffset)`: Sync version for PostToolUse hook, optional byte offset for incremental reads (v14.0.0, v21.10.0)
-- Line kinds (v21.191.0): `user` (the person's text, and a message typed while a turn ran: a `queued_command` attachment, timed just after the latest line before it with its typed time in `typedAt`), `assistant`, `tool` (a Skill call keeps `skill`), `notice` (a user entry another sender started, such as a task notification: `kind` and its first worded text); compact summaries and meta text (`core/user-words.js` `hidden`) are left out
+- Line kinds (v21.191.0): `user` (the person's text, and a message typed while a turn ran: a `queued_command` attachment, timed just after the latest line before it with its typed time in `typedAt`), `assistant`, `tool` (a Skill call keeps `skill`; a call with a description keeps it as `desc`, v21.191.2; a call with no input makes no line), `notice` (a user entry another sender started, such as a task notification: `kind` and its first worded text); compact summaries and meta text (`core/user-words.js` `hidden`) are left out
 
 ### scripts/constants.js
 Centralized configuration:
@@ -474,7 +474,7 @@ L1 delta extraction:
 L1 generation:
 - `refineRaw()`: Async raw.jsonl to l1.jsonl conversion
 - `refineRawSync(inputPath, outputPath, startOffset)`: Sync version with optional byte offset for incremental reads
-- Line kinds (v21.191.0): `user` (the person's text, and a message typed while a turn ran: a `queued_command` attachment, timed just after the latest line before it with its typed time in `typedAt`), `assistant`, `tool` (a Skill call keeps `skill`), `notice` (a user entry another sender started, such as a task notification: `kind` and its first worded text); compact summaries and meta text (`core/user-words.js` `hidden`) are left out
+- Line kinds (v21.191.0): `user` (the person's text, and a message typed while a turn ran: a `queued_command` attachment, timed just after the latest line before it with its typed time in `typedAt`), `assistant`, `tool` (a Skill call keeps `skill`; a call with a description keeps it as `desc`, v21.191.2; a call with no input makes no line), `notice` (a user entry another sender started, such as a task notification: `kind` and its first worded text); compact summaries and meta text (`core/user-words.js` `hidden`) are left out
 
 ## Memory Hierarchy (v13.0.0)
 
@@ -558,6 +558,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.191.2 | `refine-raw.js` (`processToolUse` keeps `desc`, no line for a call without input; `noticeText` leaves out `NOTICE_HOST_ELEMENTS`), `extract-delta.js` (`desc` in tool lines), `_test-refine-raw-sources.js` |
 | 21.191.1 | `refine-raw.js` (`latestTs` reads more of the L1 end until it holds a whole line; read only when a mid-turn message is appended), `_test-refine-raw-sources.js` |
 | 21.191.0 | `refine-raw.js` (hidden entries out, `notice` lines, queued messages, skill names), `extract-delta.js` (`committedL1` skip, `readSessionL1`), `counter.js`, `core/file-lock.js`, `subagent-context.js`, `core/subagent-context.js` (`isPluginAgent`), `core/completion-control.js`, `core/user-words.js` (`hidden` export); `inject-rules.js`, `core/turn-state.js` (`filterRepeatedSections`); `verification-sequence.js`, `adapters/claude/post-tool-use.js`, `doc-watchdog.js`; new `core/manifest-cache.js`, `core/dispatch.js` (`oneHookCall`), `core/command-observation.js`, `overlap-guard.js`, `resource-guard.js`, `pending-inputs.js`, `declaration-guidance.js`, `project-state.js`, `overlap-text.js`, Claude and Codex PreToolUse adapters; new tests `_test-refine-raw-sources.js`, `_test-extract-delta-skip.js`, `_test-plugin-agents.js`, `_test-inject-per-turn.js`, `_test-post-tool-hot-path.js`, `_test-hook-manifest-cache.js`; fixtures `hook-payloads/refine-raw/`, `hook-payloads/subagent/` |
 | 21.190.0 | `core/user-words.js` (`findUserQuotes`, new sources, index `user-words-index`), `core/user-quote.js` (quote pairs, written forms, order within one message, table and bold lines, one time budget per call), `rule-source-notice.js` (word for word, source note); skills discussing, investigating; codex-skills investigating; new test `_test-user-words.js` and fixture `hook-payloads/user-words/claude-transcript-new-sources.json`; tests `_test-user-quote-guard.js`, `_test-rule-source-notice.js` |

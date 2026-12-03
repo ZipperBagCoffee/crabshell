@@ -29,6 +29,11 @@ const L1_TAIL_BYTES = 64 * 1024;
 // the transcript; the L1 only notes that it arrived and what it says first.
 const L1_NOTICE_CHARS = 200;
 const MARKUP_TAG = /<\/?[A-Za-z][\w:-]*(?:\s[^<>]*)?>/g;
+// Elements the host adds to every notification with the same text (Claude Code 2.1.334 task
+// notification, scripts/fixtures/hook-payloads/refine-raw/claude-transcript-l1-sources.json):
+// left out so the notice line holds the task's own summary and result.
+const NOTICE_HOST_ELEMENTS = ['note'];
+const HOST_ELEMENT = new RegExp(`<(${NOTICE_HOST_ELEMENTS.join('|')})(?:\\s[^<>]*)?>[\\s\\S]*?</\\1>`, 'g');
 
 // The first lines of one side of an edit, cut to the L1 diff size, saying what was left out.
 const diffSide = text => keepHead(keepFirst(text.split(/\r?\n/), L1_DIFF_LINES, { label: 'more lines' }).join('\n'), L1_DIFF_CHARS);
@@ -199,10 +204,19 @@ function processToolUse(wrapper, toolContent) {
         break;
 
       default:
-        // Generic: just store input keys
-        tool.params = Object.keys(input).join(',');
         // A skill call names its skill in input.skill: kept so the memory says which one ran.
         if (typeof input.skill === 'string' && input.skill) tool.skill = input.skill;
+        // A call that says what it does (a script's or an agent's description) keeps that text:
+        // its key names alone told the summarizer nothing.
+        if (typeof input.description === 'string' && input.description.trim()) {
+          tool.desc = keepHead(input.description.trim(), L1_COMMAND_CHARS);
+        } else if (Object.keys(input).length === 0 && !tool.skill) {
+          // No input at all (a wait for events): nothing to tell, no line.
+          return null;
+        } else {
+          // Generic: just store input keys
+          tool.params = Object.keys(input).join(',');
+        }
     }
 
   return tool;
@@ -283,7 +297,7 @@ const startedByOther = entry => entry.origin !== undefined
 // status) are left out when any line has words: in a recorded task notification such lines
 // took the first 195 characters, before its summary.
 function noticeText(text) {
-  const lines = text.split(/\r?\n/).map(line => line.replace(MARKUP_TAG, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const lines = text.replace(HOST_ELEMENT, '\n').split(/\r?\n/).map(line => line.replace(MARKUP_TAG, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
   const worded = lines.filter(line => line.includes(' '));
   return keepHead((worded.length ? worded : lines).join(' '), L1_NOTICE_CHARS);
 }
