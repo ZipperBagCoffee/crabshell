@@ -534,7 +534,7 @@
           "source": "_test-declaration-guidance.js: \"a commit after files changed since the checks passed gets one reminder; right after a check run, none; a change no check reads, no\""
         },
         {
-          "case": "When --changed would pick a wide selection (manifest wideSelectionShare/wideSelectionMinChecks), the reminder says how many of how many checks and to ask the user first or read --explain, instead of telling the model to run --changed; otherwise it names the manifest tools.changed command when declared.",
+          "case": "When --changed would pick a wide selection (manifest wideSelectionShare/wideSelectionMinChecks), the reminder says how many of how many checks and to ask the user first or read --explain, instead of asking to run --changed once when the batch is done; otherwise it names the manifest tools.changed command when declared and asks to run it once when the batch is done (this commit or a later one).",
           "source": "_test-declaration-guidance.js: \"a commit whose pending checks are a wide selection asks before --changed and names them with N of M\", \"D189: checks that never passed (a first run) past the share and floor also ask before --changed\""
         }
       ],

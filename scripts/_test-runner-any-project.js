@@ -156,7 +156,7 @@ try {
     check('Y2 --changed runs every chosen check after a new failure and says how to rerun only the failed one',
       keptGoing.status !== 0 && keptGoing.ran.join(',') === 'A,B' && !/Stopped after/.test(keptGoing.stdout)
       && /\[VERIFY\] FAIL A at [\d.]+s — the run goes on\./.test(keptGoing.stderr)
-      && /1 failed: A — after the fix, rerun only these: node \.crabshell\/verification\/run-verify\.js --failed; once they pass, run --changed once\./.test(keptGoing.stderr),
+      && /1 failed: A — fix all of them first, then rerun only these once: node \.crabshell\/verification\/run-verify\.js --failed\./.test(keptGoing.stderr),
       `ran=${keptGoing.ran} ${keptGoing.stdout.slice(-300)} || ${keptGoing.stderr.slice(-300)}`);
     write(dir, 'game/a.py', 'A = "ok"  # fixed\n');
     const onlyFailed = run(dir, 'order', ['--failed']);

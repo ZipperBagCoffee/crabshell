@@ -270,7 +270,7 @@ for (const partial of [false, true]) check(`mixed ${partial ? 'partial' : 'full'
   assert.equal(after.entries.B.passedAt, before.entries.B.passedAt);
   assert.deepEqual(after.entries.B.files, before.entries.B.files);
   assert(Number.isFinite(Date.parse(after.entries.B.lastFailedAt)));
-  assert.match(failure.stderr, /1 failed: B — after the fix, rerun only these: node \S+ --failed; once they pass, run --changed once\./);
+  assert.match(failure.stderr, /1 failed: B — fix all of them first, then rerun only these once: node \S+ --failed\./);
   const countA = counter(dir); const countB = counter(dir, 'B'); const next = run(dir);
   assert.equal(next.results[0].reused, true); assert.equal(counter(dir), countA); assert.equal(counter(dir, 'B'), countB + 1);
 });

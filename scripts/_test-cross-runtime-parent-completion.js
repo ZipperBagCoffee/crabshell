@@ -406,6 +406,149 @@ try {
     assert.strictEqual(core.decideStop(root, common).action, 'block');
   });
 
+  function subagentFingerprintSetup(name, { withPassedObservation = false, fingerprint = 'fp-initial' } = {}) {
+    const root = path.join(tempRoot, name);
+    setup(root);
+    const common = { session_id: 'parent-session', turn_id: 'parent-turn', cwd: root };
+    const core = require('./core/completion-control');
+    assert.strictEqual(core.noteExecutionAuthorization(root, { ...common, prompt: 'Implement and verify the active ticket.' }).recorded, true);
+    if (withPassedObservation) {
+      assert.strictEqual(core.noteSubagentStop(root, { ...common, agent_id: 'prior-writer', last_assistant_message: 'Prior edit complete.' }).recorded, true);
+      const passedObservation = {
+        checkKey: 'test',
+        command: 'node _test-parent-observation.js',
+        passed: true,
+        conclusive: true,
+        outcome: 'passed',
+        exitCode: 0,
+        excerpt: 'ok',
+        fingerprint: 'pass-result-fp',
+      };
+      const recorded = core.recordParentObservation(root, { ...common, hook_event_name: 'PostToolUse' }, {
+        observation: passedObservation,
+        getFingerprint: () => fingerprint,
+      });
+      assert.strictEqual(recorded.recorded, true);
+    }
+    return { root, common, core };
+  }
+
+  test('D198_T003: unchanged subagent fingerprint keeps pendingParentEvidence, passed observation, and Stop unblocked for child report', () => {
+    const sameFp = { getFingerprint: () => 'fp-same' };
+    const clean = subagentFingerprintSetup('subagent-same-clean');
+    assert.strictEqual(clean.core.noteSubagentStart(clean.root, { ...clean.common, agent_id: 'agent-ro-1' }, sameFp).recorded, true);
+    const cleanStop = clean.core.noteSubagentStop(clean.root, { ...clean.common, agent_id: 'agent-ro-1', last_assistant_message: 'Reviewed.' }, sameFp);
+    assert.strictEqual(cleanStop.recorded, false);
+    assert.strictEqual(cleanStop.reason, 'unchanged-project');
+    assert.strictEqual(loadState(clean.root, clean.common).pendingParentEvidence, false);
+    const cleanDecision = clean.core.decideStop(clean.root, { ...clean.common, hook_event_name: 'Stop' }, sameFp);
+    assert.doesNotMatch(String(cleanDecision.reason || ''), /must run the most direct acceptance check/);
+
+    const verified = subagentFingerprintSetup('subagent-same-verified', { withPassedObservation: true, fingerprint: 'fp-same' });
+    const before = loadState(verified.root, verified.common);
+    assert.strictEqual(before.pendingParentEvidence, true);
+    assert.strictEqual(before.observation?.passed, true);
+    assert.strictEqual(verified.core.noteSubagentStart(verified.root, { ...verified.common, agent_id: 'agent-ro-2' }, sameFp).recorded, true);
+    const verifiedStop = verified.core.noteSubagentStop(verified.root, { ...verified.common, agent_id: 'agent-ro-2', last_assistant_message: 'Inspected.' }, sameFp);
+    assert.strictEqual(verifiedStop.recorded, false);
+    assert.strictEqual(verifiedStop.reason, 'unchanged-project');
+    const after = loadState(verified.root, verified.common);
+    assert.strictEqual(after.pendingParentEvidence, true);
+    assert.deepStrictEqual(after.observation, before.observation);
+    assert.deepStrictEqual(after.checkHistory, before.checkHistory);
+    assert.strictEqual(Object.hasOwn(after.subagentStarts, 'agent-ro-2'), false);
+    const activeDecision = verified.core.decideStop(verified.root, { ...verified.common, hook_event_name: 'Stop' }, sameFp);
+    assert.doesNotMatch(String(activeDecision.reason || ''), /must run the most direct acceptance check/);
+    assert.match(String(activeDecision.reason || ''), /Parent verification passed/);
+    fs.writeFileSync(path.join(verified.root, '.crabshell', 'memory', 'regressing-state.json'), JSON.stringify({ active: false }));
+    const inactiveDecision = verified.core.decideStop(verified.root, { ...verified.common, hook_event_name: 'Stop' }, sameFp);
+    assert.strictEqual(inactiveDecision.action, 'allow');
+  });
+
+  test('D198_T003: changed subagent fingerprint sets pendingParentEvidence, clears observation, and blocks Stop', () => {
+    const { root, common, core } = subagentFingerprintSetup('subagent-changed', { withPassedObservation: true, fingerprint: 'fp-before' });
+    assert.strictEqual(core.noteSubagentStart(root, { ...common, agent_id: 'agent-writer' }, { getFingerprint: () => 'fp-before' }).recorded, true);
+    const stopped = core.noteSubagentStop(root, { ...common, agent_id: 'agent-writer', last_assistant_message: 'Edited.' }, { getFingerprint: () => 'fp-after' });
+    assert.strictEqual(stopped.recorded, true);
+    const state = loadState(root, common);
+    assert.strictEqual(state.pendingParentEvidence, true);
+    assert.strictEqual(state.observation, null);
+    assert.strictEqual(Object.keys(state.checkHistory.results).length, 0);
+    assert.strictEqual(Object.hasOwn(state.subagentStarts, 'agent-writer'), false);
+    const decision = core.decideStop(root, { ...common, hook_event_name: 'Stop' }, { getFingerprint: () => 'fp-after' });
+    assert.strictEqual(decision.action, 'block');
+    assert.match(decision.reason, /must run the most direct acceptance check/);
+  });
+
+  test('D198_T003: noteSubagentStop with no recorded start for that agent_id keeps invalidation behavior', () => {
+    const { root, common, core } = subagentFingerprintSetup('subagent-no-start', { withPassedObservation: true, fingerprint: 'fp-same' });
+    assert.strictEqual(core.noteSubagentStart(root, { ...common, agent_id: 'agent-other' }, { getFingerprint: () => 'fp-same' }).recorded, true);
+    const stopped = core.noteSubagentStop(root, { ...common, agent_id: 'agent-unrecorded', last_assistant_message: 'Done.' }, { getFingerprint: () => 'fp-same' });
+    assert.strictEqual(stopped.recorded, true);
+    const state = loadState(root, common);
+    assert.strictEqual(state.pendingParentEvidence, true);
+    assert.strictEqual(state.observation, null);
+    assert.strictEqual(state.subagentStarts['agent-other'], 'fp-same');
+    const decision = core.decideStop(root, { ...common, hook_event_name: 'Stop' }, { getFingerprint: () => 'fp-same' });
+    assert.strictEqual(decision.action, 'block');
+    assert.match(decision.reason, /must run the most direct acceptance check/);
+  });
+
+  test('D198_T003: 65 subagent starts keep only the latest 64 entries', () => {
+    const { root, common, core } = subagentFingerprintSetup('subagent-cap');
+    for (let i = 1; i <= 65; i++) {
+      const started = core.noteSubagentStart(root, { ...common, agent_id: `agent-${i}` }, { getFingerprint: () => `fp-${i}` });
+      assert.strictEqual(started.recorded, true);
+    }
+    const kept = loadState(root, common).subagentStarts;
+    assert.strictEqual(Object.keys(kept).length, 64);
+    assert.strictEqual(Object.hasOwn(kept, 'agent-1'), false);
+    assert.strictEqual(kept['agent-2'], 'fp-2');
+    assert.strictEqual(kept['agent-65'], 'fp-65');
+    const latestStop = core.noteSubagentStop(root, { ...common, agent_id: 'agent-65', last_assistant_message: 'Read only.' }, { getFingerprint: () => 'fp-65' });
+    assert.strictEqual(latestStop.recorded, false);
+    assert.strictEqual(latestStop.reason, 'unchanged-project');
+    const evictedStop = core.noteSubagentStop(root, { ...common, agent_id: 'agent-1', last_assistant_message: 'Evicted.' }, { getFingerprint: () => 'fp-1' });
+    assert.strictEqual(evictedStop.recorded, true);
+    assert.strictEqual(loadState(root, common).pendingParentEvidence, true);
+  });
+
+  test('D198_T003: reader started at fp1 stopping at fp2 keeps parent passing observation recorded at fp2', () => {
+    const { root, common, core } = subagentFingerprintSetup('subagent-reader-overlap');
+    assert.strictEqual(core.noteSubagentStart(root, { ...common, agent_id: 'agent-reader' }, { getFingerprint: () => 'fp1' }).recorded, true);
+    assert.strictEqual(core.noteSubagentStart(root, { ...common, agent_id: 'agent-writer' }, { getFingerprint: () => 'fp1' }).recorded, true);
+    assert.strictEqual(core.noteSubagentStop(root, { ...common, agent_id: 'agent-writer', last_assistant_message: 'Edited.' }, { getFingerprint: () => 'fp2' }).recorded, true);
+    const passedObservation = {
+      checkKey: 'test',
+      command: 'node _test-parent-observation.js',
+      passed: true,
+      conclusive: true,
+      outcome: 'passed',
+      exitCode: 0,
+      excerpt: 'ok',
+      fingerprint: 'pass-result-fp2',
+    };
+    const recorded = core.recordParentObservation(root, { ...common, hook_event_name: 'PostToolUse' }, {
+      observation: passedObservation,
+      getFingerprint: () => 'fp2',
+    });
+    assert.strictEqual(recorded.recorded, true);
+    const before = loadState(root, common);
+    assert.strictEqual(before.observation?.passed, true);
+    assert.strictEqual(before.observation?.sourceFingerprint, 'fp2');
+    const readerStop = core.noteSubagentStop(root, { ...common, agent_id: 'agent-reader', last_assistant_message: 'Reviewed.' }, { getFingerprint: () => 'fp2' });
+    assert.strictEqual(readerStop.recorded, false);
+    assert.strictEqual(readerStop.reason, 'unchanged-project');
+    const after = loadState(root, common);
+    assert.strictEqual(after.pendingParentEvidence, true);
+    assert.deepStrictEqual(after.observation, before.observation);
+    assert.deepStrictEqual(after.checkHistory, before.checkHistory);
+    assert.strictEqual(Object.hasOwn(after.subagentStarts, 'agent-reader'), false);
+    fs.writeFileSync(path.join(root, '.crabshell', 'memory', 'regressing-state.json'), JSON.stringify({ active: false }));
+    const decision = core.decideStop(root, { ...common, hook_event_name: 'Stop' }, { getFingerprint: () => 'fp2' });
+    assert.strictEqual(decision.action, 'allow');
+  });
+
   process.stdout.write(`RESULT: ${passed} passed, 0 failed\n`);
 } finally {
   fs.rmSync(tempRoot, { recursive: true, force: true });

@@ -89,7 +89,10 @@ const batchIn = (file, extra = {}) => ({ ...MAIN_BATCH, transcript_path: file, .
 const HEARTBEAT = [['typed', EARLIER], ['toolResult', EARLIER], ['scheduled', PROMPT], ['metaText', PROMPT], ASSISTANT, ['toolResult', PROMPT]];
 const TYPED_TURN = [['scheduled', EARLIER], ['typed', PROMPT], ASSISTANT, ['toolResult', PROMPT]];
 {
-  report.check('S5 a typed prompt gets the reminder', skillCheck.batchReminder(batchIn(transcriptOf(TYPED_TURN)), project()) === skillCheck.REMINDER);
+  const typedDir = project();
+  report.check('S5 a typed prompt gets the reminder', skillCheck.batchReminder(batchIn(transcriptOf(TYPED_TURN)), typedDir) === skillCheck.REMINDER);
+  const keptTyped = readSessionState(typedDir, MAIN_BATCH.session_id, origin.STATE_NAME, null);
+  report.check('S5 a typed origin is kept for this prompt id', keptTyped?.promptId === PROMPT && keptTyped?.origin === origin.TYPED, JSON.stringify(keptTyped));
   for (const kind of ['queued', 'suggestionAccepted']) {
     report.check(`S5 a ${kind} prompt (turnOrigin human) gets the reminder`,
       skillCheck.batchReminder(batchIn(transcriptOf([['typed', EARLIER], [kind, PROMPT], ['toolResult', PROMPT]])), project()) === skillCheck.REMINDER);
@@ -99,7 +102,7 @@ const TYPED_TURN = [['scheduled', EARLIER], ['typed', PROMPT], ASSISTANT, ['tool
   report.check('S5 a scheduled heartbeat prompt gets no reminder', skillCheck.batchReminder(heartbeat, dir) === null);
   report.check('S5 its next batch gets nothing either', skillCheck.batchReminder(heartbeat, dir) === null);
   const kept = readSessionState(dir, MAIN_BATCH.session_id, origin.STATE_NAME, null);
-  report.check('S5 the origin is kept for this prompt id', kept?.promptId === PROMPT && kept?.origin === origin.OTHER, JSON.stringify(kept));
+  report.check('S5 an other origin is not kept', kept === null, JSON.stringify(kept));
   for (const kind of ['taskNotification', 'peer']) {
     report.check(`S5 a ${kind} prompt at the transcript's start gets no reminder`,
       skillCheck.batchReminder(batchIn(transcriptOf([[kind, PROMPT], ASSISTANT, ['toolResult', PROMPT]])), project()) === null);
@@ -130,8 +133,11 @@ const TYPED_TURN = [['scheduled', EARLIER], ['typed', PROMPT], ASSISTANT, ['tool
   const file = transcriptOf(HEARTBEAT);
   origin.promptOrigin(batchIn(file), dir);
   fs.writeFileSync(file, linesOf(TYPED_TURN)); // the same prompt id, now recorded as typed
-  report.check('S6 the kept origin answers the same prompt again; another prompt id reads the file',
-    origin.promptOrigin(batchIn(file), dir) === origin.OTHER && origin.promptOrigin(batchIn(file, { prompt_id: 'prompt-other' }), dir) === origin.UNKNOWN);
+  report.check('S6 other is not cached: a later typed entry for the same prompt id reads as typed',
+    origin.promptOrigin(batchIn(file), dir) === origin.TYPED);
+  fs.writeFileSync(file, linesOf(HEARTBEAT)); // overwrite back: cached TYPED still answers for this prompt id
+  report.check('S6 a kept typed origin answers the same prompt again; another prompt id reads the file',
+    origin.promptOrigin(batchIn(file), dir) === origin.TYPED && origin.promptOrigin(batchIn(file, { prompt_id: 'prompt-other' }), dir) === origin.UNKNOWN);
   report.check('S6 a payload without transcript_path or prompt id is unknown',
     origin.promptOrigin({ ...MAIN_BATCH, transcript_path: undefined }, project()) === origin.UNKNOWN && origin.promptOrigin(null, project()) === origin.UNKNOWN);
 }

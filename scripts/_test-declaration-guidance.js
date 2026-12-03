@@ -167,7 +167,7 @@ function coveredProject(name, coveringCommand) {
 }
 // The check ids a reminder names, sorted; none for no reminder.
 const remindedOf = context => {
-  const match = /last passed: (.*?)\. Run /.exec(context);
+  const match = /last passed: (.*?)\. If this commit ends the batch, run /.exec(context);
   return match ? match[1].split(', ').sort() : [];
 };
 
@@ -233,7 +233,7 @@ test('a commit in a project that declares tools.changed names that command, not 
   const { root } = sharedProject('commit-declared', { tools: { changed: DECLARED_CHANGED } });
   const context = run(root, 'git commit -m "shared changed"').before.context;
   assert.deepStrictEqual(remindedOf(context), [...SHARED].sort(), context);
-  assert.ok(context.includes(`Run ${DECLARED_CHANGED} once now, before this commit.`) && !context.includes('run-verify.js'), context);
+  assert.ok(context.includes(`If this commit ends the batch, run ${DECLARED_CHANGED} once; otherwise commit and run it when the batch is done.`) && !context.includes('run-verify.js'), context);
 });
 
 test('a commit whose pending checks are a wide selection asks before --changed and names them with N of M', () => {
@@ -243,7 +243,7 @@ test('a commit whose pending checks are a wide selection asks before --changed a
   assert.ok(match, context);
   assert.deepStrictEqual([match[1], match[2], match[3].split(', ').sort()], [String(SHARED.length), String(ids.length), [...SHARED].sort()], context);
   assert.ok(context.includes('ask the user before running it') && context.includes('node .crabshell/verification/run-verify.js --changed --explain'), context);
-  assert.ok(!/Run .* once now/.test(context), `told to run it: ${context}`);
+  assert.ok(!/If this commit ends the batch, run /.test(context), `told to run it: ${context}`);
   // The command the line points to works and names the pending checks.
   const explained = runner(root, ['--changed', '--explain']);
   assert.ok(explained.status === 0 && SHARED.every(id => explained.stdout.includes(id)), explained.stdout + explained.stderr);
@@ -265,7 +265,7 @@ test('the same pending checks under a wideSelectionShare they do not exceed get 
   const { root } = sharedProject('commit-wide-share', { wideSelectionMinChecks: 2, wideSelectionShare: 0.9 });
   const context = run(root, 'git commit -m "shared changed"').before.context;
   assert.deepStrictEqual(remindedOf(context), [...SHARED].sort(), context);
-  assert.ok(context.includes('Run node .crabshell/verification/run-verify.js --changed once now, before this commit.') && !/ask the user/.test(context), context);
+  assert.ok(context.includes('If this commit ends the batch, run node .crabshell/verification/run-verify.js --changed once; otherwise commit and run it when the batch is done.') && !/ask the user/.test(context), context);
 });
 
 test('an undeclared long command run twice on the same files gets one hint; a file change or a short run gets none', () => {

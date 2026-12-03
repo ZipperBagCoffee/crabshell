@@ -207,7 +207,7 @@ try {
     const mixed = run(dir, 'p36', ['--failed', '--changed']);
     check('P36 --failed runs only the checks whose last run failed; the next --changed reuses that pass; none failed → nothing runs; with --changed → argument error',
       none.status === 0 && none.ran.length === 0 && /No check failed in its last run\./.test(none.stdout)
-      && failing.status !== 0 && failing.ran.join(',') === 'X' && /rerun only these: node \.crabshell\/verification\/run-verify\.js --failed/.test(failing.stderr)
+      && failing.status !== 0 && failing.ran.join(',') === 'X' && /rerun only these once: node \.crabshell\/verification\/run-verify\.js --failed/.test(failing.stderr)
       && onlyX.status === 0 && onlyX.ran.join(',') === 'X'
       && next.status === 0 && next.ran.join(',') === 'Y'
       && mixed.status !== 0 && mixed.ran.length === 0 && /--failed runs the checks that failed last time/.test(mixed.stdout),

@@ -1,6 +1,7 @@
 'use strict';
-// Check once, before the commit (D151_T002): the moment "everything is fixed" is the
-// commit. When a commit is about to run and checks of a routine check run have not passed
+// D151_T002 / D198_T002: the reminder names the checks pending since their last pass and
+// asks to run them once when the batch is done (this commit or a later one).
+// When a commit is about to run and checks of a routine check run have not passed
 // on the files in the working tree (they changed since those checks last passed; a check
 // run every time, or one covered by another, counts by the pass the runner recorded —
 // D155 P3), one line says so. It never blocks — commits are not gated (D143) — it is
@@ -52,7 +53,7 @@ function commitReminder(payload, projectDir) {
       return `[CRABSHELL] ${pending.length} of ${summary.total} checks are pending: ${names}. --changed would run all of them, a wide selection; `
         + `ask the user before running it, or read node ${launcher} --changed --explain first.`;
     }
-    return `[CRABSHELL] Files changed since these checks last passed: ${names}. Run ${changedCommand(state.manifest, launcher)} once now, before this commit.`;
+    return `[CRABSHELL] Files changed since these checks last passed: ${names}. If this commit ends the batch, run ${changedCommand(state.manifest, launcher)} once; otherwise commit and run it when the batch is done.`;
   } catch (_) {
     return null;
   }

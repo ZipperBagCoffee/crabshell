@@ -15,6 +15,16 @@ async function main(options = {}) {
   const projectDir = options.projectDir || getProjectDir();
   // The payload names the agent: this plugin's own memory agents get no worker context.
   const context = buildSubagentContext(projectDir, { payload: hookData });
+  if (hookData && typeof hookData === 'object' && hookData.agent_id) {
+    try {
+      const { isGuardOff } = require('./core/guards-off');
+      if (!isGuardOff('completion-controller')) {
+        require('./core/completion-control').noteSubagentStart(projectDir, hookData);
+      }
+    } catch (error) {
+      process.stderr.write(`[CRABSHELL] SubagentStart completion state skipped: ${error.message}\n`);
+    }
+  }
   process.stdout.write(JSON.stringify(createSubagentOutput(context)));
   process.stderr.write(`[CRABSHELL] SubagentStart: additionalContext ${context.length} chars\n`);
   return context;
