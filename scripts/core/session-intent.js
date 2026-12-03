@@ -5,6 +5,7 @@ const path = require('path');
 const { claudeConfigDir } = require('./claude-config-dir');
 const { classifyUserIntent } = require('./turn-intent');
 const { isFileWrite, transcriptCall } = require('./tool-shape');
+const { isAgyEntry, inspectAgyEntry } = require('./agy-transcript');
 
 // A file write is known by its shape (core/tool-shape), whatever the tool is named.
 // Handing work to an agent has no shape of its own yet, so these names stay.
@@ -66,6 +67,19 @@ function inspectSessionTranscript(transcriptPath) {
         validLines += 1;
       } catch {
         return false;
+      }
+      if (isAgyEntry(entry)) {
+        const agy = inspectAgyEntry(entry);
+        if (agy) {
+          if (agy.prompt) {
+            userPrompts.push(agy.prompt);
+            intents.push(classifyUserIntent(agy.prompt));
+            if (intents[intents.length - 1] === 'execution') hasExecutionPrompt = true;
+          }
+          if (agy.toolNames.length) toolNames.push(...agy.toolNames);
+          if (agy.writesFile) writesFile = true;
+        }
+        return hasExecutionPrompt;
       }
       if (entry.type === 'human' || entry.type === 'user') {
         const prompt = contentText(entry.message && entry.message.content || entry.content).trim();

@@ -324,6 +324,9 @@ function checkTicketStatuses(projectDir) {
 
 async function main(options = {}) {
   let memoryContext = '';
+  const emit = typeof options.emitContext === 'function'
+    ? options.emitContext
+    : text => console.log(JSON.stringify(createContextOutput('UserPromptSubmit', text)));
   try {
     const hookData = options.hookData || await readStdin(1000);
     const projectDir = options.projectDir || getProjectDir();
@@ -339,8 +342,7 @@ async function main(options = {}) {
       let context = EMERGENCY_STOP_CONTEXT;
       context += `\n## Node.js Path\n\`${nodePathFwd}\`\n`;
       context += `\n## CLAUDE.md Path\n\`${projectDir}/CLAUDE.md\`\n`;
-      const output = createContextOutput('UserPromptSubmit', context);
-      console.log(JSON.stringify(output));
+      emit(context);
       console.error('[EMERGENCY STOP TRIGGERED]');
       return;
     }
@@ -458,7 +460,7 @@ async function main(options = {}) {
 
       // Output rules via additionalContext (hidden from user, seen by Claude); nothing at
       // all when a later prompt of the turn has no changing notice.
-      if (context.trim()) console.log(JSON.stringify(createContextOutput('UserPromptSubmit', context)));
+      if (context.trim()) emit(context);
 
       // Explicit trigger patterns to stderr (visible to Claude)
       for (const line of memory.stderr) console.error(line);
@@ -470,7 +472,7 @@ async function main(options = {}) {
       }
     } else if (memory.context.trim()) {
       // The injection frequency skipped the fixed block; the memory notices still go out.
-      console.log(JSON.stringify(createContextOutput('UserPromptSubmit', memory.context)));
+      emit(memory.context);
       for (const line of memory.stderr) console.error(line);
     }
   } catch (e) {
@@ -478,8 +480,7 @@ async function main(options = {}) {
     console.error('[rules injection error: ' + e.message + ']');
 
     // Output rules anyway to not break the workflow, with any memory notice already decided.
-    const output = createContextOutput('UserPromptSubmit', FIRST_TURN_RULES + memoryContext);
-    console.log(JSON.stringify(output));
+    emit(FIRST_TURN_RULES + memoryContext);
   }
 }
 

@@ -15,7 +15,7 @@ Skill or Agent tool unavailable or denied: keep the archives and tell the user n
 ## Steps
 
 1. Read `.crabshell/memory/memory-index.json` in the current project. Pick the `rotatedFiles` entries whose `summaryGenerated` is false. The index decides; the notice may give a count instead of a `file=` path.
-2. For each pending entry, call `memory-summarizer` with `.crabshell/memory/{entry.file}`. Continue the user's work; results may arrive later as notifications.
+2. For each pending entry, call `memory-summarizer` (with `model: "haiku"` when the Agent tool offers it) with `.crabshell/memory/{entry.file}`. Continue the user's work; results may arrive later as notifications.
 3. Validate the returned JSON before writing its `.summary.json` file. Back up an existing file before overwriting it.
 4. After a successful write, reread the index and set only that entry's `summaryGenerated` to true. Keep all other fields.
 5. On failure, keep the archive and its pending state for a retry.

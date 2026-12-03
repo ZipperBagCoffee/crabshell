@@ -39,7 +39,7 @@ const LEGACY_MEMORY_MD_WARNINGS = [`## Crabshell Plugin
 function resolvePluginDataDir(host, explicitDir) {
   if (explicitDir) return path.resolve(explicitDir);
   if (host === 'claude' && process.env.CLAUDE_PLUGIN_DATA) return path.resolve(process.env.CLAUDE_PLUGIN_DATA);
-  if (host === 'codex' && process.env.PLUGIN_DATA) return path.resolve(process.env.PLUGIN_DATA);
+  if ((host === 'codex' || host === 'agy') && process.env.PLUGIN_DATA) return path.resolve(process.env.PLUGIN_DATA);
   return path.join(os.tmpdir(), 'crabshell-plugin-data', host);
 }
 

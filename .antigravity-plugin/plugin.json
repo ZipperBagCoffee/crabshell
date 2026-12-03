@@ -1,0 +1,10 @@
+{
+  "name": "crabshell",
+  "version": "21.193.0",
+  "description": "Antigravity CLI lifecycle hooks plus shared Crabshell project memory, path and document guards, and structured D/P/T/I/H/W workflows.",
+  "author": {
+    "name": "ZipperBagCoffee"
+  },
+  "repository": "https://github.com/ZipperBagCoffee/crabshell",
+  "homepage": "https://github.com/ZipperBagCoffee/crabshell"
+}

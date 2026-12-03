@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { isAgyEntry, lastAgyUserMessage } = require('./agy-transcript');
 
 /**
  * Encode project path to Claude Code's ~/.claude/projects/ directory name format.
@@ -67,6 +68,11 @@ function getLastUserMessage(transcriptPath) {
     for (let i = lines.length - 1; i >= 0; i--) {
       let obj;
       try { obj = JSON.parse(lines[i]); } catch { continue; }
+      if (isAgyEntry(obj)) {
+        const agyMsg = lastAgyUserMessage(obj);
+        if (agyMsg) return agyMsg;
+        continue;
+      }
       if (obj.type === 'human' || obj.type === 'user') {
         // A background task's completion notice is recorded as a user line but is
         // host output, not the user's request (origin.kind "task-notification").

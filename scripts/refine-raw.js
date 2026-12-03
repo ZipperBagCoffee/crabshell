@@ -11,6 +11,8 @@ let userWordsModule;
 const userWords = () => userWordsModule || (userWordsModule = require('./core/user-words'));
 let humanOrigin;
 const HUMAN = () => humanOrigin || (humanOrigin = require('./core/prompt-origin').HUMAN_ORIGIN);
+let agyTranscriptModule;
+const agyTranscript = () => agyTranscriptModule || (agyTranscriptModule = require('./core/agy-transcript'));
 
 // A message the person typed while a turn ran is written to the transcript when it is
 // delivered, after entries with later times, and its entry keeps the time it was typed.
@@ -55,7 +57,9 @@ async function refineRaw(inputPath, outputPath) {
 
   for await (const line of rl) {
     const refined = processLine(line);
-    if (refined) {
+    if (Array.isArray(refined)) {
+      output.push(...refined);
+    } else if (refined) {
       output.push(refined);
     }
   }
@@ -120,6 +124,9 @@ function processLine(line) {
 
 // Refine based on type
 function refineLine(obj) {
+  if (agyTranscript().isAgyEntry(obj)) {
+    return agyTranscript().refineAgyLine(obj, { processToolUse });
+  }
   const type = obj.type;
 
   if (JUNK_TYPES.includes(type)) {
@@ -427,7 +434,8 @@ function refineRawSync(inputPath, outputPath, startOffset) {
   for (const line of lines) {
     if (!line.trim()) continue;
     const refined = processLine(line);
-    if (refined) refinedLines.push(refined);
+    if (Array.isArray(refined)) refinedLines.push(...refined);
+    else if (refined) refinedLines.push(refined);
   }
   // Appending: a delivered-late line goes after the file's latest time too (read only when
   // this part has such a line).
