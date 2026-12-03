@@ -1,4 +1,4 @@
-# Crabshell User Manual (v21.193.0)
+# Crabshell User Manual (v21.194.1)
 
 ## Why Do You Need This?
 
@@ -155,6 +155,7 @@ All available skills (slash commands):
 |---------|-------------|
 | `/crabshell:regressing "topic"` | Iterative current-gap Plan→Ticket→Verify cycles until convergence; an explicit count is only a maximum |
 | `/crabshell:verifying` | Direct-use verification: run, operate and inspect what you built the way its user would and report what you saw (rewritten v21.193.0) |
+| `/crabshell:finding-dead-code` | Find what the project no longer uses — files, functions, exports, branches, fields, config keys, tests, check scripts, fixtures, CI steps and docs — from the entry points it declares, in any language, with evidence per item; removes them with their tests and doc mentions when you say so (v21.194.0) |
 | `/crabshell:status` | Live host/plugin state: installed, activated, trusted, behavior-verified, degraded, drifted, unsupported |
 | `/crabshell:lint` | Run Obsidian document lint checks (orphans, broken wikilinks, stale status, missing frontmatter, INDEX inconsistencies) |
 | `/crabshell:search-docs query` | BM25 full-text search across all D/P/T/I/W/K documents — ranked results with title/tags/id/body field boosts |
@@ -282,7 +283,7 @@ The main report follows the v21.115.0 slot contract: `[conclusion] → [evidence
 
 As of v21.106.0, the dormant behavior-verifier script, prompt, state consumer, fixed WA-count hook, and role-collapse parent-write gate are removed. Existing `behavior-verifier-state.json`, `verifier.lock`, and `wa-count.json` files are not deleted; current code ignores them. The old designs remain documented in release history only.
 
-These defaults are not user-facing configuration knobs. They are centralized in `scripts/shared-context.js`, while `scripts/core/orchestration-policy.js` exposes deterministic helpers for the task contract, question boundary, named-reference resolution, and completion evidence.
+These defaults are not user-facing configuration knobs. They are centralized in `scripts/shared-context.js`.
 
 **Related:** [Hooks](#hooks) and [Configuration](#configuration).
 
@@ -398,7 +399,7 @@ The plugin uses two injection mechanisms:
 
 ### Orchestration Defaults
 
-The eight-field task contract, risk boundary for user questions, bounded worker prompt, and parent-owned completion rule are product defaults rather than per-project settings. They are centralized in `scripts/shared-context.js` and `scripts/core/orchestration-policy.js`; changing memory configuration does not weaken them. The live regression corpus can be run with `node scripts/run-orchestration-corpus.js --live --json` in a disposable fixture.
+The eight-field task contract, risk boundary for user questions, bounded worker prompt, and parent-owned completion rule are product defaults rather than per-project settings. They are centralized in `scripts/shared-context.js`; changing memory configuration does not weaken them. The live regression corpus can be run with `node scripts/run-orchestration-corpus.js --live --json` in a disposable fixture.
 
 ### Hook Input Capture and Recovery
 

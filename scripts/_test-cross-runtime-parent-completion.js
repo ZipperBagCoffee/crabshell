@@ -29,7 +29,7 @@ function setup(root) {
   for (const dir of ['discussion', 'plan', 'ticket', 'memory']) fs.mkdirSync(path.join(storage, dir), { recursive: true });
   fs.writeFileSync(path.join(storage, 'discussion', 'D777-fixture.md'), '---\nid: D777\nstatus: open\n---\n# D777\n');
   fs.writeFileSync(path.join(storage, 'plan', 'P777-fixture.md'), '---\nid: P777\nstatus: in-progress\n---\n## Acceptance Criteria\n- Parent evidence decides completion.\n');
-  fs.writeFileSync(path.join(storage, 'ticket', 'P777_T001-fixture.md'), '---\nid: P777_T001\nstatus: in-progress\n---\n## Acceptance Criteria\n- INDEPENDENT_FAILURE_MARKER must pass.\n\n## Log\n- fixture active\n');
+  fs.writeFileSync(path.join(storage, 'ticket', 'P777_T001-fixture.md'), '---\nid: P777_T001\nstatus: in-progress\n---\n## Acceptance Criteria\n- Parent evidence decides completion.\n\n## Log\n- fixture active\n');
   fs.writeFileSync(path.join(storage, 'memory', 'regressing-state.json'), JSON.stringify({
     active: true,
     phase: 'execution',
@@ -38,10 +38,6 @@ function setup(root) {
     ticketIds: ['P777_T001'],
     lastUpdatedAt: new Date().toISOString(),
   }, null, 2));
-  fs.writeFileSync(path.join(root, '_test-parent-observation.js'), "process.stderr.write('INDEPENDENT_FAILURE_MARKER\\n'); process.exit(7);\n");
-  // D143_T014: the manifest declares the check (no package.json script is followed).
-  fs.mkdirSync(path.join(root, '.crabshell', 'verification'), { recursive: true });
-  fs.writeFileSync(path.join(root, '.crabshell', 'verification', 'manifest.json'), JSON.stringify({ tools: { test: 'node _test-parent-observation.js' } }));
 }
 
 function run(script, cwd, payload, env = {}) {
@@ -49,7 +45,7 @@ function run(script, cwd, payload, env = {}) {
     cwd,
     input: JSON.stringify(payload),
     encoding: 'utf8',
-    env: { ...process.env, CRABSHELL_PROJECT_DIR: cwd, CLAUDE_PROJECT_DIR: cwd, ...env },
+    env: { ...process.env, CLAUDE_PROJECT_DIR: cwd, ...env },
     timeout: 30000,
     windowsHide: true,
   });
@@ -99,9 +95,6 @@ try {
     const controllerSource = fs.readFileSync(claudeController, 'utf8');
     // P178_T003: the Stop check runs in-process (require) instead of a child process.
     assert.ok(/require\('\.\/doc-watchdog(?:\.js)?'\)\.stopReason/.test(controllerSource), 'ritual validator retained');
-    for (const retired of ["'sycophancy-guard.js'", "'scope-guard.js'"]) {
-      assert.ok(!controllerSource.includes(retired), retired + ' should be retired from Stop dispatch');
-    }
   });
 
   test('owner and authority mutations are rejected', () => {

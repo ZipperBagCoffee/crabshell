@@ -137,11 +137,7 @@ const serverIdentity = config => (config.url ? `url ${config.url}` : config.comm
 // not start, since nobody could call them and the built-in search would stay blocked: those
 // switched off for this project (`disabledMcpServers`, `disabledMcpjsonServers`) and a plugin
 // server that repeats a server the user set up. Other projects' servers are not available here.
-function collectMcpServerNames(userConfigPath, projectMcpJsonPath, projectDir, claudeDirPath = claudeDir()) {
-  return collectMcpServers(userConfigPath, projectMcpJsonPath, projectDir, claudeDirPath).map(item => item.name);
-}
-
-// The same servers with their configuration ({ name, config }).
+// Each is { name, config }.
 function collectMcpServers(userConfigPath, projectMcpJsonPath, projectDir, claudeDirPath = claudeDir()) {
   const servers = [];
   const disabled = new Set();
@@ -223,11 +219,6 @@ function serverStates(servers, signedIn) {
     else if (signedIn) states[name] = 'no sign-in or key';
   }
   return states;
-}
-
-// The search server to use first, or null when none is configured.
-function findSearchMcp(projectDir, overrides) {
-  return findSearchMcps(projectDir, overrides)[0] || null;
 }
 
 // Strip characters that would break the suggested shell commands.
@@ -331,4 +322,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { evaluateWebGuard, findSearchMcp, findSearchMcps, getMode, searchToolNames, sanitizeUrl, collectMcpServerNames, pluginServers, enabledPluginKeys, signedInServers, keyInConfig, serverStates, serverInToolName, untriedSearchMcps };
+module.exports = { evaluateWebGuard, findSearchMcps, getMode, searchToolNames, sanitizeUrl, pluginServers, enabledPluginKeys, signedInServers, keyInConfig, serverStates, serverInToolName, untriedSearchMcps };

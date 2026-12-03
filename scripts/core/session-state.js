@@ -41,20 +41,6 @@ function removeSessionState(projectDir, sessionId, name) {
   try { fs.unlinkSync(file); return true; } catch { return false; }
 }
 
-// Returns [{ key, name, file, value }] for every session that has the named state.
-function listSessionStates(projectDir, name) {
-  const root = statesRoot(projectDir);
-  let keys = [];
-  try { keys = fs.readdirSync(root); } catch { return []; }
-  const found = [];
-  for (const key of keys) {
-    const file = path.join(root, key, `${name}.json`);
-    const value = readJsonOrDefault(file, null);
-    if (value !== null) found.push({ key, name, file, value });
-  }
-  return found;
-}
-
 // Remove session directories untouched for longer than the retention window.
 function pruneSessionStates(projectDir, now = Date.now()) {
   const root = statesRoot(projectDir);
@@ -72,7 +58,6 @@ function pruneSessionStates(projectDir, now = Date.now()) {
 }
 
 module.exports = {
-  listSessionStates,
   pruneSessionStates,
   readSessionState,
   removeSessionState,

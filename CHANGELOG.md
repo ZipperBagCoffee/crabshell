@@ -1,5 +1,17 @@
 # Changelog
 
+## [21.194.1] - 2026-12-03
+
+### refactor: dead code removed
+
+- Dead code removed (found with the finding-dead-code skill): the unwired Claude `pre-compact.js` and `post-compact.js` and their tests, the test-only `core/orchestration-policy.js`, uncalled functions and constants (`collectMcpServerNames`, `findL1ForTimestamp`, `listSessionStates`, `legacyClaudeStopReasons`, `isBackground`, `getMemoryDir`, `MEMORY_ROOT`, `DELTA_INSTRUCTION`, `ROTATION_INSTRUCTION`, `findSearchMcp`, `extractStatusFromRow`, `extractIdFromRow`, `extractMemoryPathsFromCommand`, `homePathLines`, `findUserWords`), the never-set `deltaProcessing` flag and its `extract-delta.js mark-processing` command, and fixtures and test lines left from the removed verification runner (about 1,500 lines). Hook behavior is unchanged, except that a leftover `deltaProcessing: true` in an old memory index no longer hides the memory-save notice. Codex keeps its own `adapters/codex/pre-compact.js` and `post-compact.js`. Test-output validators and the documented `counter.js` commands (`check`, `reset`, `dedupe-l1`) stay.
+
+## [21.194.0] - 2026-12-03
+
+### feat: finding-dead-code skill (D201)
+
+- **New skill** (`skills/finding-dead-code/SKILL.md`, `codex-skills/finding-dead-code/SKILL.md`): finds code a project no longer uses, in any language or layout. Entry points come from what the project declares (package and build files, plugin/hook/route/scene registrations, CI, scripts, docs); references are followed through code, configs, docs, string paths and dynamic loads, using the language's own unused-code tool when it is already installed and rg otherwise. Kinds: unreached files, uncalled exports and functions, never-true branches, write-only fields, unread config keys, check code (tests of removed code, check scripts and fixtures nothing runs, CI steps pointing at missing files) and docs describing removed things. Each item carries its evidence (searches, `git log -S` for the commit that removed its last caller) or is marked "dynamic use possible". Removal happens when the user says so, with the item's imports, tests, fixtures, registrations and doc mentions together.
+
 ## [21.193.0] - 2026-12-03
 
 ### feat: verification is using what you built the way its user would; runner, manifest and check-watching hooks removed (D199)
