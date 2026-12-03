@@ -45,7 +45,7 @@ Filename: `.crabshell/discussion/D{NNN}-{slug}.md`. `{slug}` is the title in keb
 3. Show the user:
 ```
 Constraint Check:
-- [Project] {each constraint from project.md or the project instruction file, or "none declared"}
+- [Project] {one rule per line, copied word for word from project.md or the project instruction file: a whole sentence or a clause of it, optionally followed by its source in parentheses such as "(CLAUDE.md Releases)"; or "none declared". A reworded, summarized or translated rule is your reading and goes on an [Inferred] line}
 - [Inferred] {constraints from task context, e.g., "Per D{NNN}'s cycle plan, scope limited to X"}
 Additional constraints? Silence = proceed.
 ```
@@ -81,7 +81,7 @@ tags: []
 {user's answer about context}
 
 ## Constraints
-- [Project] {constraints from project.md or the project instruction file, or "none declared"}
+- [Project] {a rule copied word for word from project.md or the project instruction file — a whole sentence or a clause of it, optionally followed by its source in parentheses — or "none declared"; a reworded, summarized or translated rule goes on an [Inferred] line}
 - [Inferred] {your own reading of the task or of the user's words — Claude's judgment, not the user's}
 - [User] 「the user's own words」 (source, if from an earlier session) — only words the user said; leave the line out when there are none
 

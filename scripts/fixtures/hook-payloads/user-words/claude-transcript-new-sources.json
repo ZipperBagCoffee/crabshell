@@ -1,0 +1,274 @@
+{
+  "_captured": {
+    "host": "Claude Code",
+    "version": "2.1.296-2.1.334",
+    "platform": "win32",
+    "date": "2026-12-03",
+    "source": "session transcripts on the development machine: one entry of each kind core/user-words reads beyond scripts/fixtures/hook-payloads/user-words/claude-transcript-human-words.json, and the entries beside them",
+    "note": "Transcript evidence, not hook stdin. Each entry is rebuilt from the field names and enum values of a recorded entry; ids, session, cwd, slug, timestamps, turnPosition, sentAtMs, message ids, message text, question, option, answer, feedback and command text are generic values, and usage and request bookkeeping fields are dropped. Read from recorded entries: askToolUse and askAnswer (2.1.308: an AskUserQuestion call and its answer; the answers keys are the questions), denialFeedback (2.1.308 and 2.1.316: a tool call the person denied with a note; userFeedback equals the text after \"the user said:\", toolUseResult is \"Error: \" plus the content; the same wording is in the 2.1.335 binary), commandTyped and commandTypedTurn (2.1.296: a /goal command the person typed with arguments, then the entry of the same prompt that carries turnOrigin \"human\"). Field names read from recorded entries, version not read: denialPlain (a denial without a note: toolUseResult \"User rejected tool use\"), commandSdk (claude -p \"/command args\": entrypoint sdk-cli, turnOrigin sdk, rowSource, sentAtMs, turnPromptId), skillLoad (the meta text a Skill call by Claude adds: isMeta, turnCompanion, sourceToolUseID; no command-args entry is written for it)."
+  },
+  "records": {
+    "askToolUse": {
+      "parentUuid": "00000000-0000-4000-8000-000000000101",
+      "isSidechain": false,
+      "message": {
+        "model": "claude-opus-5-5",
+        "id": "msg_000000000000000000000001",
+        "type": "message",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_00000000000000000000000001",
+            "name": "AskUserQuestion",
+            "input": {
+              "questions": [
+                {
+                  "question": "Which layout should the settings page use?",
+                  "header": "Layout",
+                  "multiSelect": false,
+                  "options": [
+                    {
+                      "label": "One column",
+                      "description": "Every field in one list"
+                    },
+                    {
+                      "label": "Two columns",
+                      "description": "Fields side by side"
+                    }
+                  ]
+                }
+              ]
+            },
+            "caller": {
+              "type": "direct"
+            }
+          }
+        ],
+        "stop_reason": "tool_use",
+        "stop_sequence": null
+      },
+      "type": "assistant",
+      "uuid": "00000000-0000-4000-8000-000000000102",
+      "timestamp": "2026-12-01T10:00:00.000Z",
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.308",
+      "gitBranch": "master"
+    },
+    "askAnswer": {
+      "parentUuid": "00000000-0000-4000-8000-000000000102",
+      "isSidechain": false,
+      "promptId": "00000000-0000-4000-8000-000000000100",
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "content": "Your questions have been answered: \"Which layout should the settings page use?\"=\"two columns with the save button at the bottom\"",
+            "tool_use_id": "toolu_00000000000000000000000001"
+          }
+        ]
+      },
+      "uuid": "00000000-0000-4000-8000-000000000103",
+      "timestamp": "2026-12-01T10:00:30.000Z",
+      "toolUseResult": {
+        "questions": [
+          {
+            "question": "Which layout should the settings page use?",
+            "header": "Layout",
+            "multiSelect": false,
+            "options": [
+              {
+                "label": "One column",
+                "description": "Every field in one list"
+              },
+              {
+                "label": "Two columns",
+                "description": "Fields side by side"
+              }
+            ]
+          }
+        ],
+        "answers": {
+          "Which layout should the settings page use?": "two columns with the save button at the bottom"
+        },
+        "annotations": {}
+      },
+      "sourceToolAssistantUUID": "00000000-0000-4000-8000-000000000102",
+      "permissionDecision": {
+        "decision": "accept",
+        "source": "user_temporary",
+        "grantScope": "once",
+        "reasonCode": "unknown"
+      },
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.308",
+      "gitBranch": "master"
+    },
+    "denialFeedback": {
+      "parentUuid": "00000000-0000-4000-8000-000000000104",
+      "isSidechain": false,
+      "promptId": "00000000-0000-4000-8000-000000000100",
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "content": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). To tell you how to proceed, the user said:\nuse the existing helper instead of a new file",
+            "is_error": true,
+            "tool_use_id": "toolu_00000000000000000000000002"
+          }
+        ]
+      },
+      "uuid": "00000000-0000-4000-8000-000000000105",
+      "timestamp": "2026-12-01T10:01:00.000Z",
+      "toolUseResult": "Error: The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). To tell you how to proceed, the user said:\nuse the existing helper instead of a new file",
+      "toolDenialKind": "user-rejected",
+      "userFeedback": "use the existing helper instead of a new file",
+      "sourceToolAssistantUUID": "00000000-0000-4000-8000-000000000104",
+      "permissionDecision": {
+        "decision": "reject",
+        "source": "user_reject",
+        "reasonCode": "unknown"
+      },
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.316",
+      "gitBranch": "master",
+      "slug": "generic-slug"
+    },
+    "denialPlain": {
+      "parentUuid": "00000000-0000-4000-8000-000000000106",
+      "isSidechain": false,
+      "promptId": "00000000-0000-4000-8000-000000000100",
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "content": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.",
+            "is_error": true,
+            "tool_use_id": "toolu_00000000000000000000000003"
+          }
+        ]
+      },
+      "uuid": "00000000-0000-4000-8000-000000000107",
+      "timestamp": "2026-12-01T10:02:00.000Z",
+      "toolUseResult": "User rejected tool use",
+      "sourceToolAssistantUUID": "00000000-0000-4000-8000-000000000106",
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.316",
+      "gitBranch": "master",
+      "slug": "generic-slug"
+    },
+    "commandTyped": {
+      "parentUuid": "00000000-0000-4000-8000-000000000108",
+      "isSidechain": false,
+      "promptId": "00000000-0000-4000-8000-000000000110",
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "<command-name>/goal</command-name>\n            <command-message>goal</command-message>\n            <command-args>finish the export screen before lunch</command-args>"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000111",
+      "timestamp": "2026-12-01T10:03:00.000Z",
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.296",
+      "gitBranch": "master",
+      "slug": "generic-slug"
+    },
+    "commandTypedTurn": {
+      "parentUuid": "00000000-0000-4000-8000-000000000111",
+      "isSidechain": false,
+      "promptId": "00000000-0000-4000-8000-000000000110",
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "<local-command-stdout>generic command output</local-command-stdout>"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000112",
+      "timestamp": "2026-12-01T10:03:00.100Z",
+      "turnOrigin": "human",
+      "turnPosition": {
+        "promptIndex": 3,
+        "turnIndex": 3
+      },
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.296",
+      "gitBranch": "master",
+      "slug": "generic-slug"
+    },
+    "commandSdk": {
+      "parentUuid": null,
+      "isSidechain": false,
+      "promptId": "00000000-0000-4000-8000-000000000120",
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "<command-message>helper:help</command-message>\n<command-name>/helper:help</command-name>\n<command-args>probe words for a scripted run</command-args>"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000121",
+      "timestamp": "2026-12-01T10:04:00.000Z",
+      "sentAtMs": 1796000000000,
+      "rowSource": "local",
+      "turnOrigin": "sdk",
+      "turnPromptId": "00000000-0000-4000-8000-000000000120",
+      "turnPosition": {
+        "promptIndex": 0,
+        "turnIndex": 1
+      },
+      "userType": "external",
+      "entrypoint": "sdk-cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.332",
+      "gitBranch": "HEAD"
+    },
+    "skillLoad": {
+      "parentUuid": "00000000-0000-4000-8000-000000000130",
+      "isSidechain": false,
+      "promptId": "00000000-0000-4000-8000-000000000100",
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "generic skill text"
+          }
+        ]
+      },
+      "isMeta": true,
+      "uuid": "00000000-0000-4000-8000-000000000131",
+      "timestamp": "2026-12-01T10:05:00.000Z",
+      "turnCompanion": true,
+      "sourceToolUseID": "toolu_00000000000000000000000004",
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.334",
+      "gitBranch": "master"
+    }
+  }
+}

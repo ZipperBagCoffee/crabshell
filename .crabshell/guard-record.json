@@ -2248,6 +2248,60 @@
         {
           "case": "After a block the model rewrites the line as the user's quote with its reading on an [Inferred] line, or leaves it out.",
           "source": "D193: not measured yet (needs sessions after Update now)"
+        },
+        {
+          "case": "A quote of a person's message that itself holds 「」 or “” passes when the line's outer 「」 pair encloses it (quote marks are read in matched pairs).",
+          "source": "D193 Plan revision (2026-12-02 21:39): predicted before measuring",
+          "observed": {
+            "date": "2026-12-03",
+            "text": "Held: _test-user-quote-guard.js \"T007 AC1 a message that holds 「」 and “” is quoted whole in an outer 「」 and passes\" and its twin (the same shape around words the user did not write is blocked).",
+            "source": "D193_T007 Verification Results"
+          }
+        },
+        {
+          "case": "A quote with a final period added, a skipped part marked (…) or […], lines joined by '/', full-width letters or curly apostrophes, or a source note with a capital 'Session' or a time after the date passes; the same shapes around words the person never wrote are still blocked.",
+          "source": "D193 Plan revision (2026-12-02 21:39): predicted before measuring",
+          "observed": {
+            "date": "2026-12-03",
+            "text": "Held: \"T007 AC2 a final period, a part skipped with (…) or […], parts joined with / without spaces, and a markdown escape pass\", \"full-width letters and a curly apostrophe ... pass; a changed word does not\", and the twins with words the user did not write are blocked.",
+            "source": "D193_T007 Verification Results"
+          }
+        },
+        {
+          "case": "A quote's pieces count only when one person's message (or one earlier or cited [User] quote) holds them in order: rearranged pieces and pieces taken from two messages are blocked.",
+          "source": "D193 Plan revision (2026-12-02 21:39): predicted before measuring",
+          "observed": {
+            "date": "2026-12-03",
+            "text": "Held: \"T007 AC3 parts in another order than the message, or from two messages, are blocked; in order they pass\" and the same for earlier and cited [User] quotes; _test-user-words.js 40/40 for findUserQuotes. Replay of 83 real [User] lines: no verdict changed (D193-attachments/user-line-replay.md).",
+            "source": "D193_T006/T007 Verification Results"
+          }
+        },
+        {
+          "case": "Table rows (| [User] ... |) and bold **[User]** lines are checked like list lines.",
+          "source": "D193 Plan revision (2026-12-02 21:39): predicted before measuring",
+          "observed": {
+            "date": "2026-12-03",
+            "text": "Held: \"T007 AC4 a table row and a bold tag are [User] lines\" and its twin (an index row whose first cell is not the tag is not checked).",
+            "source": "D193_T007 Verification Results"
+          }
+        },
+        {
+          "case": "An AskUserQuestion answer value, a permission-denial feedback note and the arguments of a slash command the person typed are the person's words; the question text, a program-sent command (entrypoint sdk-cli) and a tool output that echoes the denial wording are not.",
+          "source": "D193 Plan revision (2026-12-02 21:39): predicted before measuring",
+          "observed": {
+            "date": "2026-12-03",
+            "text": "Held in tests (_test-user-words.js 40/40, with twins: question text, program sessions, a tool error with the denial wording but no userFeedback). Real records exist for all three shapes (Claude Code 2.1.296-2.1.316, found by the T006 worker); the worker counted 1/1 denial notes and 6/6 answers on a 3.91 GB transcript, not rerun by the parent. Narrower than predicted: a denial needs userFeedback, an answer needs the matching AskUserQuestion tool_use id.",
+            "source": "D193_T006 Verification Results"
+          }
+        },
+        {
+          "case": "A transcript of any size is read from its start once into an index of the person's words kept in session state; later checks read only the appended bytes; a first read past the time budget answers 'unknown' and the next check resumes.",
+          "source": "D193 Plan revision (2026-12-02 21:39): predicted before measuring",
+          "observed": {
+            "date": "2026-12-03",
+            "text": "Held: a 47 MB transcript read to its end in 144 ms, 79 MB peak, finding three of the user's messages (one queued mid-turn) and neither a made-up quote nor Claude's own text (parent run). Worker: 3.91 GB first call 11.3 s / 91 MB, second call 4 ms reading 0 bytes. One hook call shares one time budget across every transcript it reads (added by the parent).",
+            "source": "D193_T006 Verification Results"
+          }
         }
       ],
       "misses": [
@@ -2274,33 +2328,43 @@
         {
           "date": "2026-12-02",
           "text": "A user message that itself holds the quote marks (「…」 inside 「…」) cannot be quoted whole in 「」; “” works unless the message holds both kinds (2 and 1 of 984 of this user's messages).",
-          "source": "D193_T002 independent review (2026-12-03)"
+          "source": "D193_T002 independent review (2026-12-03)",
+          "fixed": "v21.190.0 (D193_T006, D193_T007); still missed: a part cut from a longer sentence of the user"
         },
         {
           "date": "2026-12-02",
           "text": "Words are compared as written, whitespace aside: a changed apostrophe, full-width letters, a markdown escape, an added final period, '(…)' or '[…]' for a skipped part, lines joined by '/' without spaces, or a source note with a time or a capital 'Session' are blocked; the block text says how to write the line.",
-          "source": "D193_T002 independent review (2026-12-03)"
+          "source": "D193_T002 independent review (2026-12-03)",
+          "fixed": "v21.190.0 (D193_T006, D193_T007); still missed: a part cut from a longer sentence of the user"
         },
         {
           "date": "2026-12-02",
           "text": "Each piece is looked up anywhere in the person's messages, in any order, as part of a message: pieces rearranged to flip the meaning, or a part cut from a longer sentence, pass. Table rows (| [User] |) and bold **[User]** lines are not checked.",
-          "source": "D193_T002 independent review (2026-12-03)"
+          "source": "D193_T002 independent review (2026-12-03)",
+          "fixed": "v21.190.0 (D193_T006, D193_T007); still missed: a part cut from a longer sentence of the user"
         },
         {
           "date": "2026-12-02",
           "text": "Not counted as the person's words: a slash command's arguments, feedback typed when denying a permission, an answer typed into AskUserQuestion (tool results). None seen in this project's transcripts; a quote of one is blocked.",
-          "source": "D193_T002 independent review (2026-12-03)"
+          "source": "D193_T002 independent review (2026-12-03)",
+          "fixed": "v21.190.0 (D193_T006, D193_T007); still missed: a part cut from a longer sentence of the user"
         },
         {
           "date": "2026-12-02",
           "text": "The 64 MiB read limit means sessions longer than that never block a quote as not found: this user's game projects hold 10 transcripts over 100 MB, the largest 3.7 GB.",
-          "source": "D193_T002 independent review (2026-12-03)"
+          "source": "D193_T002 independent review (2026-12-03)",
+          "fixed": "v21.190.0 (D193_T006, D193_T007); still missed: a part cut from a longer sentence of the user"
         }
       ],
       "history": [
         {
           "version": "v21.189.0",
           "change": "added",
+          "ref": "D193"
+        },
+        {
+          "version": "v21.190.0",
+          "change": "widened: quote pairs, written forms, order within one message, table and bold lines, question answers, denial notes, command args, transcript index",
           "ref": "D193"
         }
       ]
@@ -2331,6 +2395,24 @@
         {
           "case": "After the notice the model marks its own standard as its judgment, removes it, or names the user's words it came from.",
           "source": "D193: not measured yet (needs sessions after Update now)"
+        },
+        {
+          "case": "A [Project] line copied word for word from a source sentence or clause passes with or without a trailing source in parentheses and with or without markdown emphasis marks; a reworded, summarized or translated line, or a source clause with a constraint of Claude's own added, gets the notice, which says to copy the rule's own words.",
+          "source": "D193 Plan revision (2026-12-02 21:39): predicted before measuring",
+          "observed": {
+            "date": "2026-12-03",
+            "text": "Held: _test-rule-source-notice.js 31/31 with the T005 steps (a word-for-word clause with a trailing file-named note and emphasis kept or dropped are silent; a translated or summarized line, own words after a comma, a non-file parenthetical and an unsourced line with a file note get the notice).",
+            "source": "D193_T005 Verification Results"
+          }
+        },
+        {
+          "case": "A Claude session that writes a discussion with the new skill text copies its [Project] lines from the source, so the notice stays silent on them.",
+          "source": "D193 Plan revision (2026-12-02 21:39): predicted before measuring",
+          "observed": {
+            "date": "2026-12-03",
+            "text": "Held in two claude -p sessions on the source plugin: every [Project] line copied word for word (4 English rules; then this repository's 9 rules, one of them Korean), the notice function returned null and no live notice fired. One model, two sessions.",
+            "source": "D193_T005 Execution Results"
+          }
         }
       ],
       "misses": [
@@ -2359,6 +2441,11 @@
         {
           "version": "v21.189.0",
           "change": "added",
+          "ref": "D193"
+        },
+        {
+          "version": "v21.190.0",
+          "change": "[Project] lines are compared word for word with whitespace and emphasis aside and a trailing source note allowed; the notice says to copy or use [Inferred]",
           "ref": "D193"
         }
       ]

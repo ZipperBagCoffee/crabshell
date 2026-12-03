@@ -96,7 +96,7 @@ const discussion = path.join(project, '.crabshell', 'discussion', 'D001-topic.md
 fs.mkdirSync(path.dirname(discussion), { recursive: true });
 fs.writeFileSync(path.join(project, '.crabshell', 'project.md'), ['# Project', '', '## Constraints', '- Never call a paid API.', '', '## Notes', '- notes only'].join('\n'));
 fs.writeFileSync(path.join(project, 'CLAUDE.md'), ['# fixture', MARKER_START, '- a rule Crabshell ships', MARKER_END, '- keep every reply short'].join('\n'));
-fs.writeFileSync(path.join(project, 'AGENTS.md'), '- run the linter before a commit\n');
+fs.writeFileSync(path.join(project, 'AGENTS.md'), '- run the linter before a commit\n- **Never push** to `main` without a review.\n');
 const projectLine = (text, promptId = nextPrompt()) => notice(patched(discussion, ['+- [Project] ' + text], promptId));
 check('AC6 a [Project] line found in project.md ## Constraints is silent (whitespace aside)', () => projectLine('Never  call a paid API.') === null || 'noticed');
 check('AC6 a [Project] line found in CLAUDE.md below the managed block, or in AGENTS.md, is silent', () => {
@@ -127,6 +127,25 @@ check('AC6 another project in the earlier layout (memory/project.md only): its c
   return (found === null && missing !== null) || `${found} / ${missing}`;
 });
 check('AC6 a document write with no added [Project] line is silent', () => notice(patched(discussion, ['+- [Inferred] my own reading'], nextPrompt())) === null || 'noticed');
+// D193_T005: a [Project] line copies the rule's own words; a source note may follow it.
+check('T005 AC2 a clause copied word for word, with a trailing note naming a source file, is silent', () => {
+  const texts = [projectLine('keep every reply short (CLAUDE.md, below the managed block)'), projectLine('Never call a paid API. (project.md Constraints)'), projectLine('run the linter (agents.md)')];
+  return texts.every(text => text === null) || JSON.stringify(texts);
+});
+check('T005 AC2 a rule copied with its emphasis marks kept or dropped is silent', () => {
+  const texts = [projectLine('**Never push** to `main` without a review.'), projectLine('Never push to main without a review.')];
+  return texts.every(text => text === null) || JSON.stringify(texts);
+});
+check('T005 AC4 a translated or summarized rule gets the [Project] notice, which says to copy the rule word for word', () => {
+  const texts = [projectLine('유료 API 호출 금지'), projectLine('no paid APIs')];
+  const expected = PROJECT_NOTICE(rel(discussion), '.crabshell/project.md');
+  if (!expected.includes('word for word') || !expected.includes('[Inferred]')) return `notice text: ${expected}`;
+  return texts.every(text => text === expected) || JSON.stringify(texts);
+});
+check('T005 AC4 twins: a source clause with a constraint of Claude\'s own added (after a comma, or in parentheses that name no source file), or an unsourced line with a file-named note, gets the notice', () => {
+  const texts = [projectLine('keep every reply short, and use tabs'), projectLine('keep every reply short (and use tabs)'), projectLine('always write tests first (CLAUDE.md)')];
+  return texts.every(text => text !== null) || JSON.stringify(texts);
+});
 
 // The real hook path ---------------------------------------------------------------------
 const runPost = payload => h.runHook(root, 'adapters/claude/post-tool-use.js', [], payload, project);

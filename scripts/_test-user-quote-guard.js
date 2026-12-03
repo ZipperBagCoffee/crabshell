@@ -93,8 +93,10 @@ for (const kind of ['typed', 'queued', 'queuedCommandHuman']) {
   check(`AC2 twin: the ${kind} quote with one word changed is blocked`,
     () => blockedWith(`- [User] 「${changed(words(kind))}」`, 'This quote is not in'));
 }
-check('AC2 “” quotes, whitespace differences, lines joined with / and a part skipped with … pass',
-  () => passes(`- [User] “${words('typed').replace(/ /g, '  ')} / ${words('queued')}” 「${words('queuedCommandHuman').split(' ')[0]} … ${words('queuedCommandHuman').split(' ').pop()}」`));
+// One message's words in two parts, as a quote joins the lines of one message.
+const halves = text => { const parts = text.split(' '); const middle = Math.ceil(parts.length / 2); return [parts.slice(0, middle).join(' '), parts.slice(middle).join(' ')]; };
+check('AC2 “” quotes, whitespace differences, one message\'s lines joined with / and a part skipped with … pass',
+  () => passes(`- [User] “${halves(words('typed'))[0].replace(/ /g, '  ')} / ${halves(words('typed'))[1]}” 「${words('queuedCommandHuman').split(' ')[0]} … ${words('queuedCommandHuman').split(' ').pop()}」`));
 check('AC2 twin: a joined quote whose second line is not the user\'s is blocked',
   () => blockedWith(`- [User] 「${words('typed')} / ${changed(words('queued'))}」`, changed(words('queued'))));
 check('AC2 a source note (document ID, session, date) after the quote passes',
@@ -184,20 +186,87 @@ check('AC4 with no transcript the quote lookup passes; a line with no quote is s
   if (lookup !== true) return lookup;
   return blockedWith(`- [User] ${words('typed')}`, PROBLEMS.noQuote(), { transcript_path: undefined });
 });
-check('AC4 a transcript whose user words lie beyond the read limit passes; read whole, the same quote is blocked', () => {
+check('AC4 a transcript read that runs out of time passes the quote; read whole, the same quote is blocked', () => {
   const padded = path.join(transcripts, 'padded.jsonl');
   h.writeTranscript(padded, [records.typed, ...Array.from({ length: 200 }, (_, i) => h.assistantLine(`padding line ${i} ${'x'.repeat(200)}`))]);
   const line = `- [User] 「${changed(words('typed'))}」`;
-  const limited = decide(writeCall(D001, doc(line), { transcript_path: padded }), { maxBytes: 4096, chunkBytes: 1024 });
-  const whole = decide(writeCall(D001, doc(line), { transcript_path: padded }));
-  if (findUserWords(padded, ['anything'], { maxBytes: 4096, chunkBytes: 1024 }) !== UNKNOWN) return 'findUserWords did not answer unknown at the limit';
-  if (limited !== null) return `blocked at the limit: ${limited.reason}`;
+  const noIndex = { session_id: undefined, transcript_path: padded };
+  const limited = decide(writeCall(D001, doc(line), noIndex), { timeBudgetMs: 0.000001, chunkBytes: 1024 });
+  const whole = decide(writeCall(D001, doc(line), noIndex));
+  if (limited !== null) return `blocked when the read ran out of time: ${limited.reason}`;
   return Boolean(whole) || 'not blocked when read whole';
 });
 check('AC4 a file outside the document folders is not checked', () => {
   const notes = path.join(project, 'notes.md');
   return decide(writeCall(notes, '- [User] my own rule')) === null || 'blocked';
 });
+
+// D193_T007 -------------------------------------------------------------------------------
+// A transcript of its own: one person's message that holds quote marks, curly apostrophes and
+// full-width letters, and one more message.
+const marked = path.join(transcripts, 'marked.jsonl');
+const markedWords = 'keep the 「Save」 label and the “Undo” label as they are';
+const apostropheWords = "don't move the ＡＢＣ panel, it stays left";
+const orderWords = 'first the header then the footer and last the sidebar';
+const otherWords = 'second message about the colors';
+const typedWith = (content, uuid) => ({ ...records.typed, uuid, message: { ...records.typed.message, content } });
+h.writeTranscript(marked, [typedWith(markedWords, 'u-1'), typedWith(apostropheWords, 'u-2'), typedWith(orderWords, 'u-3'), typedWith(otherWords, 'u-4'), h.assistantLine('ok')]);
+const inMarked = { transcript_path: marked };
+check('T007 AC1 a message that holds 「」 and “” is quoted whole in an outer 「」 and passes', () => passes(`- [User] 「${markedWords}」`, inMarked));
+check('T007 AC1 twin: the same nested shape around words the user did not write is blocked',
+  () => blockedWith(`- [User] 「${markedWords.replace('Save', 'Load')}」`, 'not in one user message', inMarked));
+check('T007 AC2 a final period, a part skipped with (…) or […], parts joined with / without spaces, and a markdown escape pass', () => {
+  const lines = [
+    `- [User] 「${orderWords}.」`,
+    '- [User] 「first the header (…) last the sidebar」',
+    '- [User] 「first the header […] the sidebar」',
+    '- [User] 「first the header/then the footer」',
+    `- [User] 「keep the \\「Save\\」 label」`,
+  ];
+  const results = lines.map(line => passes(line, inMarked));
+  return results.every(result => result === true) || JSON.stringify(results);
+});
+check('T007 AC2 twins: the same marks around words the user did not write are blocked', () => {
+  const lines = ['- [User] 「first the header then the menu.」', '- [User] 「first the header (…) last the menu」', '- [User] 「first the header/then the menu」'];
+  const results = lines.map(line => blockedWith(line, 'not in one user message', inMarked));
+  return results.every(result => result === true) || JSON.stringify(results);
+});
+check('T007 AC2 full-width letters and a curly apostrophe written differently from the message pass; a changed word does not', () => {
+  const pass = passes("- [User] 「don’t move the ABC panel」", inMarked);
+  if (pass !== true) return pass;
+  return blockedWith("- [User] 「don’t move the XYZ panel」", 'not in one user message', inMarked);
+});
+check('T007 AC2 a source note with a capital Session or a time after the date passes', () => {
+  const results = [passes(`- [User] 「${earlierWords}」 (Session ${EARLIER.slice(0, 8)})`), passes(`- [User] 「${words('typed')}」 (2026-12-02 21:39)`)];
+  return results.every(result => result === true) || JSON.stringify(results);
+});
+check('T007 AC3 parts in another order than the message, or from two messages, are blocked; in order they pass', () => {
+  const inOrder = passes('- [User] 「first the header … last the sidebar」', inMarked);
+  if (inOrder !== true) return `in order: ${inOrder}`;
+  const results = [
+    blockedWith('- [User] 「last the sidebar … first the header」', 'not in one user message', inMarked),
+    blockedWith(`- [User] 「first the header / ${otherWords}」`, 'not in one user message', inMarked),
+  ];
+  return results.every(result => result === true) || JSON.stringify(results);
+});
+check('T007 AC3 the same order rule holds for the file\'s earlier [User] quotes and a cited document\'s', () => {
+  fs.writeFileSync(D001, doc('- [User] 「alpha beta gamma delta」'));
+  const earlierOk = decide(editCall(D001, '- [User] 「alpha beta gamma delta」', '- [User] 「alpha beta gamma delta」\n- [User] 「alpha … delta」'));
+  const earlierFlipped = decide(editCall(D001, '- [User] 「alpha beta gamma delta」', '- [User] 「alpha beta gamma delta」\n- [User] 「delta … alpha」'));
+  const citedFlipped = writeUser(`- [User] 「document … recorded」 (D002)`);
+  if (earlierOk !== null) return `in order blocked: ${earlierOk.reason}`;
+  return (Boolean(earlierFlipped) && Boolean(citedFlipped)) || `flipped passed: ${JSON.stringify([earlierFlipped, citedFlipped])}`;
+});
+check('T007 AC4 a table row and a bold tag are [User] lines: no quote is blocked, a quote of the user passes', () => {
+  const results = [
+    blockedWith('| [User] | my own rule |', PROBLEMS.noQuote()),
+    blockedWith('- **[User]** my own rule', PROBLEMS.noQuote()),
+    passes(`| [User] 「${words('typed')}」 |`),
+    passes(`- **[User]** 「${words('typed')}」`),
+  ];
+  return results.every(result => result === true) || JSON.stringify(results);
+});
+check('T007 AC4 twin: a table row whose first cell is not the tag (an index row) is not checked', () => passes('| [[D001-topic\\|D001]] | [User] lines read anew | todo |'));
 
 // AC7 and the real hook path ---------------------------------------------------------------
 setSkillActive(project, 'discussing', SESSION);
