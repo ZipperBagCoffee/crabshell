@@ -278,7 +278,7 @@ function inputSet(entry, record, ctx) {
     // copied, so its folders stand for their names and every file under them; a newer
     // record (folders: 'names') already lists the files of the folders it copied.
     const folders = record.folders === 'names' ? [] : record.files.filter(file => file.endsWith('/'));
-    const inside = folders.length ? ctx.snapshot.list().filter(file => folders.some(folder => file.startsWith(folder))) : [];
+    const inside = folders.length ? ctx.snapshot.listUnder(folders) : [];
     return { kind: 'traced', program: program.id, files: [...new Set([...record.files, ...inside, ...declared, ...extra, ...(record.test ? [record.test] : [])])] };
   }
   // A declaration that failed a check on inputs it passed with is not trusted until it

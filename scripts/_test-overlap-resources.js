@@ -100,6 +100,12 @@ async function main() {
     check('a discovery entry\'s uses, heavy, timing and whenArgs reach each discovered check', expanded.length === 2
       && expanded.every(entry => JSON.stringify(entry.uses) === '["kiln"]' && entry.heavy === true && entry.timing === true && JSON.stringify(entry.whenArgs) === '["--hot"]'),
       JSON.stringify(expanded.map(entry => [entry.id, entry.uses, entry.heavy, entry.timing, entry.whenArgs])));
+    // D196: `exclusive: false` (may run beside others) reaches each discovered check too, not only true.
+    const shared = require('../skills/verifying/scripts/runner/manifest').expandEntries({ entries: [{ id: 'KS', type: 'behavioral',
+      discover: { pattern: 'checks/kiln_*.js', exclude: [] }, contract: { exitCode: 0, assertions: [], forbiddenChanges: ['x.json'] },
+      exclusive: false }] }, discoveredRoot);
+    check('a discovery entry\'s exclusive: false reaches each discovered check', shared.length === 2 && shared.every(entry => entry.exclusive === false),
+      JSON.stringify(shared.map(entry => [entry.id, entry.exclusive])));
   }
 
   await hookPart();
