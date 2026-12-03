@@ -814,5 +814,5 @@ Memory Rotation (v13.0.0):
 
 // Export for testing (only when required as a module, not when run directly)
 if (require.main !== module) {
-  module.exports = { check, getCounter, setCounter, getConfig, cleanupDuplicateL1, dedupeL1, parseArg, compress, pruneOldL1 };
+  module.exports = { check, getCounter, setCounter, getConfig, cleanupDuplicateL1, dedupeL1, parseArg, compress, pruneOldL1, updateSessionL1, findSessionL1 };
 }

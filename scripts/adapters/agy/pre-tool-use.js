@@ -1,0 +1,68 @@
+'use strict';
+
+// Agy PreToolUse adapter: runs shared path-policy and docs-guard checks via
+// core/dispatch. Prints {"decision":"deny","reason":...} on violation, or
+// {"decision":"ask"} (normal agy permission flow — never {}, which agy denies).
+// Fail-open: prints {"decision":"ask"} and exits 0 on error.
+
+function failOpen(error) {
+  if (error) {
+    try { process.stderr.write(`[AGY PRE TOOL USE HOOK ERROR] ${error.message}\n`); } catch {}
+  }
+  process.stdout.write('{"decision":"ask"}\n');
+}
+
+const CHECKS = [
+  {
+    name: 'path-guard',
+    run: (payload, projectDir) => {
+      const result = require('../../core/path-policy').evaluatePathPolicy(payload, projectDir);
+      return result ? { reason: result.reason, context: result.advisory, log: result.diagnostic } : null;
+    },
+  },
+  {
+    name: 'docs-guard',
+    accepts: payload => require('../../core/tool-shape').isFileWrite(payload),
+    run: (payload, projectDir) => require('../../docs-guard').evaluateDocsGuard(payload, projectDir),
+  },
+];
+
+function recordSent(projectDir, collected, channel, payload) {
+  try {
+    require('../../core/guard-fires').recordFires(projectDir, {
+      host: 'agy',
+      event: 'PreToolUse',
+      fired: collected.fired.filter(item => item.channel === channel),
+      payload,
+    });
+  } catch {}
+}
+
+async function main() {
+  const { readStdin } = require('../../transcript-utils');
+  const { runChecks } = require('../../core/dispatch');
+  const { normalizePreToolUse, preToolAskOutput, preToolDenyOutput } = require('./hook-contract');
+
+  const payload = await readStdin(500, { host: 'agy' });
+  const normalized = normalizePreToolUse(payload);
+  if (!normalized) {
+    process.stdout.write(JSON.stringify(preToolAskOutput()) + '\n');
+    return;
+  }
+
+  const collected = await runChecks(CHECKS, normalized.hookData, normalized.projectDir);
+  if (collected.logs.length) process.stderr.write(collected.logs.join('\n') + '\n');
+  if (collected.reasons.length) {
+    process.stdout.write(JSON.stringify(preToolDenyOutput(collected.reasons.join('\n\n'))) + '\n');
+    recordSent(normalized.projectDir, collected, 'reason', normalized.hookData);
+    return;
+  }
+
+  process.stdout.write(JSON.stringify(preToolAskOutput()) + '\n');
+}
+
+if (require.main === module) {
+  main().catch(failOpen);
+}
+
+module.exports = { CHECKS, main };

@@ -1,0 +1,49 @@
+{
+  "crabshell": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node scripts/adapters/agy/session-start.js",
+        "timeout": 10
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node scripts/adapters/agy/pre-invocation.js",
+        "timeout": 10
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/adapters/agy/pre-tool-use.js",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/adapters/agy/post-tool-use.js",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node scripts/adapters/agy/stop.js",
+        "timeout": 10
+      }
+    ]
+  }
+}

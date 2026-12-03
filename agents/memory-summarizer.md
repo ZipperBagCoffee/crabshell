@@ -1,8 +1,7 @@
 ---
 name: memory-summarizer
 description: Summarize rotated memory file to JSON
-tools: Read
-model: haiku
+tools: [Read]
 ---
 
 ## Task

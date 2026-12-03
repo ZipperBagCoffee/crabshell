@@ -1,8 +1,7 @@
 ---
 name: delta-summarizer
 description: Summarize delta content proportionally to logbook.md
-tools: Read
-model: haiku
+tools: [Read]
 ---
 
 ## Task
