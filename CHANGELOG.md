@@ -1,5 +1,12 @@
 # Changelog
 
+## [21.191.1] - 2026-12-03
+
+### fix: a message typed mid-turn keeps its place after an L1 that ends in one very long line; the L1 end is read only when needed
+
+- **Memory record** (`refine-raw.js` `latestTs`): to time a message typed while a turn ran, the end of the L1 file is read for its latest time. When the last line was longer than that read (64 KB), no time was found and the message kept its typed time, so a save in between could still skip it. The read now doubles until it holds a whole line, up to the whole file. It also runs only when the new part holds such a message, not on every incremental refine.
+- **Measured** (replay of three recorded transcripts with a save every 15 tool calls, 15 start positions, the save before and after the tool result): 21.191.0 and 21.191.1 lost 0 of the 38 messages typed mid-turn in 90 runs each; the code before the 21.191.0 fix lost 91 in 90 runs. `_test-refine-raw-sources.js` adds a case whose L1 ends in a 200 KB line; it fails on 21.191.0.
+
 ## [21.191.0] - 2026-12-03
 
 ### fix: memory, per-prompt context and hooks stop spending work on text and locks that change nothing (D194, from audit I100)

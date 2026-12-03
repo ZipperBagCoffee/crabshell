@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.191.0)
+# Crabshell Plugin Structure (v21.191.1)
 
-**Version**: 21.191.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.191.1 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -208,7 +208,7 @@ crabshell/
 │   ├── _test-inject-per-turn.js             # Memory snippets match whole words (Latin scripts) and skip pronouns; a same-turn message gets only changed sections; no index lock at frequency 1 (v21.191.0)
 │   ├── _test-counter.js                     # counter.js export + subprocess + lock + pruning + offset tests (v21.10.0)
 │   ├── _test-extract-delta-skip.js          # Skipping the committed L1 prefix equals reading from the start: renamed, shrunk, rewritten, mid-line, abandoned job, earlier baseline (v21.191.0)
-│   ├── _test-refine-raw-sources.js          # L1 keeps typed and queued messages, notes task notifications, drops compact and meta text, names skills (v21.191.0)
+│   ├── _test-refine-raw-sources.js          # L1 keeps typed and queued messages (a late-delivered one timed after the lines before it), notes task notifications, drops compact and meta text, names skills (v21.191.0)
 │   ├── doc-watchdog.js                      # Doc-update omission checks: recordEdit/gateEdit/stopReason, in-project files only, per-session record and unfinished INDEX tickets (v21.18.0, v21.125.0, v21.154.0)
 │   ├── _test-doc-watchdog.js                # doc-watchdog.js integration suite: per-session record, INDEX status, owner, execution turn (v21.18.0, v21.154.0)
 │   ├── _test-post-tool-hot-path.js          # Reads, edits and undeclared shell calls take no verification lock; no runner load while regressing is off (v21.191.0)
@@ -558,6 +558,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.191.1 | `refine-raw.js` (`latestTs` reads more of the L1 end until it holds a whole line; read only when a mid-turn message is appended), `_test-refine-raw-sources.js` |
 | 21.191.0 | `refine-raw.js` (hidden entries out, `notice` lines, queued messages, skill names), `extract-delta.js` (`committedL1` skip, `readSessionL1`), `counter.js`, `core/file-lock.js`, `subagent-context.js`, `core/subagent-context.js` (`isPluginAgent`), `core/completion-control.js`, `core/user-words.js` (`hidden` export); `inject-rules.js`, `core/turn-state.js` (`filterRepeatedSections`); `verification-sequence.js`, `adapters/claude/post-tool-use.js`, `doc-watchdog.js`; new `core/manifest-cache.js`, `core/dispatch.js` (`oneHookCall`), `core/command-observation.js`, `overlap-guard.js`, `resource-guard.js`, `pending-inputs.js`, `declaration-guidance.js`, `project-state.js`, `overlap-text.js`, Claude and Codex PreToolUse adapters; new tests `_test-refine-raw-sources.js`, `_test-extract-delta-skip.js`, `_test-plugin-agents.js`, `_test-inject-per-turn.js`, `_test-post-tool-hot-path.js`, `_test-hook-manifest-cache.js`; fixtures `hook-payloads/refine-raw/`, `hook-payloads/subagent/` |
 | 21.190.0 | `core/user-words.js` (`findUserQuotes`, new sources, index `user-words-index`), `core/user-quote.js` (quote pairs, written forms, order within one message, table and bold lines, one time budget per call), `rule-source-notice.js` (word for word, source note); skills discussing, investigating; codex-skills investigating; new test `_test-user-words.js` and fixture `hook-payloads/user-words/claude-transcript-new-sources.json`; tests `_test-user-quote-guard.js`, `_test-rule-source-notice.js` |
 | 21.189.0 | `core/rules-text.js` (Scope Preservation, Common Sense), `shared-context.js` (checklist line, worker contract), `best-answer.js` (item 6); new `core/user-words.js`, `core/user-quote.js`, `core/claude-config-dir.js`, `rule-source-notice.js` and fixture `hook-payloads/user-words/claude-transcript-human-words.json`; `adapters/claude/pre-tool-use.js` (`user-quote-guard`), `adapters/claude/post-tool-use.js` (`rule-source-notice`); `core/prompt-origin.js` (exports, `SUGGESTION_SOURCE`), `core/doc-lookup.js` (.md files only), `core/project-memory.js` (`readableProjectMemoryPath`), `core/execution-lifecycle.js`, `core/session-intent.js`, `web-guard.js` (configuration folder); skills discussing, investigating; tests `_test-user-quote-guard.js`, `_test-rule-source-notice.js` (new), `_test-best-answer.js`, `_test-rule-wording.js` |

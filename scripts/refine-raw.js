@@ -60,24 +60,26 @@ async function refineRaw(inputPath, outputPath) {
   return output.length;
 }
 
-// The latest ts among the last lines of an existing L1 file, or null.
+// The latest ts among the last lines of an existing L1 file, or null. Reads the end of the
+// file, twice as much each time no whole line with a ts is in it (one long line), up to all of it.
 function latestTs(l1Path) {
   let fd;
   try {
     fd = fs.openSync(l1Path, 'r');
     const size = fs.fstatSync(fd).size;
-    const length = Math.min(size, L1_TAIL_BYTES);
-    if (length === 0) return null;
-    const buffer = Buffer.alloc(length);
-    fs.readSync(fd, buffer, 0, length, size - length);
-    let latest = null;
-    for (const line of buffer.toString('utf8').split('\n')) {
-      try {
-        const ts = JSON.parse(line).ts;
-        if (typeof ts === 'string' && (!latest || ts > latest)) latest = ts;
-      } catch (_) {} // the first line may start inside a line
+    for (let length = Math.min(size, L1_TAIL_BYTES); length > 0; length = Math.min(size, length * 2)) {
+      const buffer = Buffer.alloc(length);
+      fs.readSync(fd, buffer, 0, length, size - length);
+      let latest = null;
+      for (const line of buffer.toString('utf8').split('\n')) {
+        try {
+          const ts = JSON.parse(line).ts;
+          if (typeof ts === 'string' && (!latest || ts > latest)) latest = ts;
+        } catch (_) {} // the first line may start inside a line
+      }
+      if (latest || length === size) return latest;
     }
-    return latest;
+    return null;
   } catch (_) {
     return null;
   } finally {
@@ -413,8 +415,10 @@ function refineRawSync(inputPath, outputPath, startOffset) {
     const refined = processLine(line);
     if (refined) refinedLines.push(refined);
   }
-  // Appending: a delivered-late line goes after the file's latest time too.
-  const output = placeLateLines(refinedLines, useOffset ? latestTs(outputPath) : null).map(entry => JSON.stringify(entry));
+  // Appending: a delivered-late line goes after the file's latest time too (read only when
+  // this part has such a line).
+  const appendingLate = useOffset && refinedLines.some(entry => deliveredLate.has(entry));
+  const output = placeLateLines(refinedLines, appendingLate ? latestTs(outputPath) : null).map(entry => JSON.stringify(entry));
 
   if (useOffset) {
     // Append to existing output file (incremental mode)
