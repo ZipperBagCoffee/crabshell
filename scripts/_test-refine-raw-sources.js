@@ -184,5 +184,25 @@ test('a late-delivered message after a save still reaches the delta', () => {
   }
 });
 
+test('the latest time is found even when the L1 ends in one line longer than the end read first', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell-refine-late-long-'));
+  try {
+    const typed = HUMAN.queuedCommandHuman;
+    const earlier = new Date(Date.parse(typed.timestamp) + 5000).toISOString();
+    const latest = new Date(Date.parse(typed.timestamp) + 6000).toISOString();
+    const l1 = path.join(dir, 'session.l1.jsonl');
+    const longAnswer = { ts: latest, role: 'assistant', text: 'x'.repeat(200 * 1024) };
+    fs.writeFileSync(l1, JSON.stringify({ ts: earlier, role: 'tool', name: 'Bash', cmd: 'echo' }) + '\n' + JSON.stringify(longAnswer));
+    const transcript = path.join(dir, 'transcript.jsonl');
+    fs.writeFileSync(transcript, JSON.stringify(typed) + '\n');
+    require('./refine-raw').refineRawSync(transcript, l1, 0);
+    const queued = fs.readFileSync(l1, 'utf8').split('\n').map(line => JSON.parse(line)).find(line => line.role === 'user');
+    assert(queued.ts > latest, 'after the long last line: ' + queued.ts);
+    assert.strictEqual(queued.typedAt, typed.timestamp);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 console.log('\nResults: ' + passed + ' passed, ' + failed + ' failed out of ' + (passed + failed));
 process.exit(failed > 0 ? 1 : 0);
