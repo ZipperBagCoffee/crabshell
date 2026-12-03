@@ -74,6 +74,10 @@ try {
   }, null, 2));
   fs.writeFileSync(path.join(memoryDir, 'delta_temp.txt'), 'STALE_DELTA\n');
   fs.writeFileSync(path.join(memoryDir, 'skill-active.json'), '{"skill":"regressing"}\n');
+  // Claude Code creates the auto memory MEMORY.md; SessionStart only annotates an existing one (D192).
+  const builtInMemoryPath = path.join(claudeConfigRoot, 'projects', projectRoot.replace(/[^a-zA-Z0-9-]/g, '-'), 'memory', 'MEMORY.md');
+  fs.mkdirSync(path.dirname(builtInMemoryPath), { recursive: true });
+  fs.writeFileSync(builtInMemoryPath, '- [Topic](topic.md) — a note Claude keeps\n');
 
   const start = run(sessionStart, { hook_event_name: 'SessionStart', source: 'startup', session_id: 'preservation-session-1' });
   const prompt = run(userPrompt, { hook_event_name: 'UserPromptSubmit', prompt: 'Implement the requested change.', session_id: 'preservation-session-1' });
@@ -97,10 +101,9 @@ try {
   });
 
   test('execution session preserves the Claude built-in memory distinction warning', () => {
-    const sanitized = projectRoot.replace(/[^a-zA-Z0-9-]/g, '-');
-    const memoryPath = path.join(claudeConfigRoot, 'projects', sanitized, 'memory', 'MEMORY.md');
-    const content = fs.readFileSync(memoryPath, 'utf8');
+    const content = fs.readFileSync(builtInMemoryPath, 'utf8');
     if (!content.includes('These are SEPARATE systems')) throw new Error('built-in memory warning missing');
+    if (!content.includes('a note Claude keeps')) throw new Error('existing built-in memory line was lost');
   });
 
   test('session marker is stored outside the project under Claude plugin data', () => {

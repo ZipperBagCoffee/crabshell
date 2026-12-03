@@ -26,6 +26,15 @@ const MEMORY_MD_WARNING = `## Crabshell Plugin
 - These are SEPARATE systems. Do NOT apply 200-line limit to plugin logbook.md
 - Do NOT confuse rotation/archival rules between them`;
 
+// Earlier texts of MEMORY_MD_WARNING (a8361c2, v20.0.0; logbook.md was memory.md then). A block that
+// still matches one of these exactly is Crabshell's own stale text and is replaced; any other block is
+// left as it is, since the user may have edited it (D192).
+const LEGACY_MEMORY_MD_WARNINGS = [`## Crabshell Plugin
+- This MEMORY.md = Claude Code built-in auto memory (200-line limit, auto-loaded in system prompt)
+- .crabshell/memory/memory.md = Crabshell plugin memory (25K token rotation, loaded via hooks)
+- These are SEPARATE systems. Do NOT apply 200-line limit to plugin memory.md
+- Do NOT confuse rotation/archival rules between them`];
+
 function resolvePluginDataDir(host, explicitDir) {
   if (explicitDir) return path.resolve(explicitDir);
   if (host === 'claude' && process.env.CLAUDE_PLUGIN_DATA) return path.resolve(process.env.CLAUDE_PLUGIN_DATA);
@@ -49,12 +58,39 @@ function ensureClaudeMemoryWarning(projectDir, options = {}) {
     || path.join(os.homedir(), '.claude');
   const sanitized = projectDir.replace(/[^a-zA-Z0-9-]/g, '-');
   const memoryPath = path.join(configRoot, 'projects', sanitized, 'memory', 'MEMORY.md');
-  let current = '';
-  try { current = fs.readFileSync(memoryPath, 'utf8'); } catch {}
-  if (current.includes('## Crabshell Plugin')) return { changed: false, memoryPath };
-  fs.mkdirSync(path.dirname(memoryPath), { recursive: true });
-  fs.writeFileSync(memoryPath, MEMORY_MD_WARNING + (current ? `\n\n${current}` : '\n'));
+  // Claude Code creates the auto memory folder and MEMORY.md itself. Crabshell only annotates an
+  // existing one: creating it here left a folder for every directory a session started in (D192).
+  let current;
+  try { current = fs.readFileSync(memoryPath, 'utf8'); } catch { return { changed: false, memoryPath: null }; }
+  const next = memoryWarningUpdate(current);
+  if (next === null) return { changed: false, memoryPath };
+  // Another session may write MEMORY.md at the same time: write only over the text that was read.
+  if (fs.readFileSync(memoryPath, 'utf8') !== current) return { changed: false, memoryPath };
+  const tmpPath = `${memoryPath}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tmpPath, next);
+    fs.renameSync(tmpPath, memoryPath);
+  } finally {
+    try { fs.unlinkSync(tmpPath); } catch {}
+  }
   return { changed: true, memoryPath };
+}
+
+// The new MEMORY.md text, or null when it stays as it is: no block yet → the block goes on top;
+// a block that is exactly an earlier Crabshell text → replaced in the file's own line endings.
+function memoryWarningUpdate(current) {
+  if (!current.includes('## Crabshell Plugin')) {
+    return MEMORY_MD_WARNING + (current ? `\n\n${current}` : '\n');
+  }
+  const eol = current.includes('\r\n') ? '\r\n' : '\n';
+  for (const legacy of LEGACY_MEMORY_MD_WARNINGS) {
+    const old = legacy.split('\n').join(eol);
+    const rest = current.slice(old.length);
+    if (current.startsWith(old) && (rest === '' || rest.startsWith(eol))) {
+      return MEMORY_MD_WARNING.split('\n').join(eol) + rest;
+    }
+  }
+  return null;
 }
 
 function staleRegressingDiagnostic(memoryDir, now = Date.now()) {
@@ -157,6 +193,7 @@ function runExecutionLifecycle(projectDir, hookData = {}, options = {}) {
 }
 
 module.exports = {
+  LEGACY_MEMORY_MD_WARNINGS,
   MEMORY_MD_WARNING,
   ensureClaudeMemoryWarning,
   lifecycleMarkerPath,
