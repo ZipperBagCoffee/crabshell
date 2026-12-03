@@ -1,4 +1,4 @@
-# Crabshell User Manual (v21.195.0)
+# Crabshell User Manual (v21.196.0)
 
 ## Why Do You Need This?
 
@@ -25,13 +25,15 @@ In Claude Code:
 
 ### Antigravity CLI (agy) Installation
 
-From a local clone of this repository:
+After installing Crabshell in Claude Code, run `/crabshell:install-agy` in Claude Code. Without Claude Code, from a clone of this repository:
 
 ```bash
 git clone https://github.com/ZipperBagCoffee/crabshell
 agy plugin install crabshell
 agy plugin list
 ```
+
+Do not use `agy plugin import claude`: it brings Claude's hook file, which agy cannot run, so memory, the turn rules and the document guard stay off. Run `/crabshell:install-agy` again after each Crabshell update.
 
 agy reads `.antigravity-plugin/plugin.json`, the root `hooks.json` and `skills/`. Its hooks (`scripts/adapters/agy/`):
 
@@ -188,6 +190,7 @@ All available skills (slash commands):
 | Command | What It Does |
 |---------|-------------|
 | `/crabshell:setup-project` | Initialize project configuration (project.md, config) |
+| `/crabshell:install-agy` | Install this Crabshell into Antigravity CLI (agy) with its memory, rules and document guard; run again after each update |
 | `/crabshell:install-codex` | Legacy/development bridge into Codex locations; prefer native Codex marketplace installation |
 
 > **Tip:** For basic memory operations, you can also just ask Claude directly (e.g., "save memory now", "search memory for auth").
