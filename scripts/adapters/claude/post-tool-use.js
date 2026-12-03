@@ -11,14 +11,7 @@ const { runChecks } = require('../../core/dispatch');
 const { isFileWrite, isShellCall } = require('../../core/tool-shape');
 
 const shellOrWrite = payload => isShellCall(payload) || isFileWrite(payload);
-
-// A declared check that moved to the background is never observed; its notice goes to the
-// model's context (D188_T004), the stderr line only to the user.
-function recordVerification(payload, projectDir) {
-  const notices = [];
-  require('../../verification-sequence').recordVerification(payload, projectDir, { onNotice: text => notices.push(text) });
-  return notices.length ? { context: notices.join('\n') } : null;
-}
+const isInterrupted = payload => Boolean(payload && (payload.is_interrupt === true || payload.tool_response?.interrupted === true));
 
 function controllerResult(payload, projectDir) {
   const handled = require('../../completion-controller').handlePayload(payload, { host: 'claude', projectDir });
@@ -34,18 +27,7 @@ const POST_CHECKS = [
       return notices && notices.length ? { log: notices.join('\n') } : null;
     },
   },
-  { name: 'verification-record', accepts: isShellCall, run: recordVerification },
-  { name: 'completion-controller', accepts: shellOrWrite, run: controllerResult },
-  {
-    // What to declare after a shell run (D143_T015): inputs, slow or outputs for a declared
-    // entry; the manifest for an undeclared slow command that repeated on the same files.
-    name: 'declaration-after',
-    accepts: isShellCall,
-    run: (payload, projectDir) => {
-      const hint = require('../../core/declaration-guidance').afterRun(payload, projectDir, { host: 'claude' });
-      return hint ? { context: hint } : null;
-    },
-  },
+  { name: 'completion-controller', accepts: isInterrupted, run: controllerResult },
   { name: 'doc-watchdog', accepts: isFileWrite, run: (payload, projectDir) => { require('../../doc-watchdog').recordEdit(payload, projectDir); return null; } },
   {
     // D193: lines added to a rule file, Claude's auto memory or a document's [Project] lines
@@ -95,8 +77,7 @@ const POST_CHECKS = [
 ];
 
 const FAILURE_CHECKS = [
-  { name: 'verification-record', accepts: isShellCall, run: recordVerification },
-  { name: 'completion-controller', accepts: isShellCall, run: controllerResult },
+  { name: 'completion-controller', accepts: isInterrupted, run: controllerResult },
 ];
 
 async function main() {

@@ -15,7 +15,6 @@ const ticketing = read('skills/ticketing/SKILL.md');
 const template = read('skills/ticketing/references/ticket-template.md');
 const regressing = read('skills/regressing/SKILL.md');
 const cycleVerification = read('skills/regressing/references/cycle-verification.md');
-const verifying = read('skills/verifying/SKILL.md');
 const codex = name => read(`codex-skills/${name}/SKILL.md`);
 
 const PLAN_FIELDS = ['Approach', 'Changes (file → what)', 'Order', 'Rejected alternatives', 'Risks', 'Reader Structure', 'Analysis', 'Intent Check', 'User confirmation'];
@@ -46,8 +45,6 @@ report.check('PF6 the ticket template says how to fill Intent Fidelity and block
 report.check('PF7 regressing compares each cycle\'s result with the discussion and carries deviations into the next cycle',
   /Intent Fidelity/.test(cycleVerification) && /next cycle/i.test(cycleVerification.slice(cycleVerification.indexOf('Intent Fidelity')))
   && /Intent Fidelity/.test(regressing) && /deviation/i.test(regressing.slice(regressing.indexOf('#### Step 4d'), regressing.indexOf('### Step 5'))));
-report.check('PF8 verifying run mode groups results by the discussion\'s IA items and names items with no evidence',
-  /IA-n[^\n]*\|[^\n]*evidence/i.test(verifying) && /no evidence/i.test(verifying));
 report.check('PF9 no skill on either host tells the model to build first and record later',
   [discussing, ticketing, regressing, read('skills/hotfix/SKILL.md'), read('skills/planning/SKILL.md'),
     ...['discussing', 'ticketing', 'planning', 'hotfix', 'regressing'].map(codex), read('scripts/init.js')]

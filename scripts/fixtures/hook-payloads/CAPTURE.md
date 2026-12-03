@@ -1,6 +1,6 @@
 # Capturing actual hook input
 
-Set `CRABSHELL_HOOK_CAPTURE_DIR` to a path inside the active project's `.crabshell/`, for example `.crabshell/verification/captures`, when starting a diagnostic host session. Leave it unset for ordinary use.
+Set `CRABSHELL_HOOK_CAPTURE_DIR` to a path inside the active project's `.crabshell/`, for example `.crabshell/memory/hook-capture`, when starting a diagnostic host session. Leave it unset for ordinary use.
 
 Crabshell's stdin reader stores the original UTF-8 input in a unique `*.input.json` file and a separate `*.meta.json` record. The record identifies Claude/Codex, stdin versus legacy `HOOK_DATA`, whether input ended or timed out, byte count, and SHA-256. Codex adapters supply the host explicitly. A timed-out or malformed input is retained as received; it is not a fabricated complete hook envelope.
 

@@ -7,7 +7,7 @@ const FIRST_TURN_RULES = `
 ## Crabshell Turn Contract
 
 - Follow the latest user request and correction. A question authorizes an answer and read-only inspection, not unrequested edits; a request to act, even phrased as a question, authorizes that scoped work. A status question keeps an already authorized task; an explicit stop or correction wins.
-- Open named references before changing code. On an app, use it first the way the user does: play it, press the buttons, listen to the sound, look at the pictures, and find the problem there; then read the code; after the fix, use it again the same way. Keep every requested item, quantity, host and named reference.
+- Open named references before changing code. When the request is to fix a problem, make it happen yourself the way its user would before reading the code; after the fix, use it again the same way. Keep every requested item, quantity, host and named reference.
 - The parent owns scope, the final diff and the completion decision; a worker's done/PASS claim is not completion evidence.
 ${COMPRESSED_CHECKLIST}`;
 

@@ -154,7 +154,7 @@ try {
   test('Codex hooks contain the supported synchronous native lifecycle events', () => {
     const config = JSON.parse(fs.readFileSync(path.join(repoRoot, 'hooks', 'codex-hooks.json'), 'utf8'));
     assert.strictEqual(validateCodexHookConfig(config), true);
-    assert.deepStrictEqual(Object.keys(config.hooks).sort(), ['Interrupt', 'PostCompact', 'PostToolUse', 'PreCompact', 'PreToolUse', 'SessionStart', 'Stop', 'SubagentStart', 'SubagentStop', 'UserPromptSubmit']);
+    assert.deepStrictEqual(Object.keys(config.hooks).sort(), ['Interrupt', 'PostCompact', 'PostToolUse', 'PreCompact', 'PreToolUse', 'SessionStart', 'Stop', 'SubagentStart', 'UserPromptSubmit']);
     const handlers = Object.values(config.hooks).flatMap(groups => groups.flatMap(group => group.hooks));
     assert.ok(handlers.length > 0);
     assert.ok(handlers.every(handler => handler.type === 'command' && handler.async !== true));
@@ -179,15 +179,15 @@ try {
     assert.throws(() => validateCodexHookConfig(mutate(config => { delete config.hooks.SubagentStart; })), /exactly/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { delete config.hooks.PostToolUse; })), /exactly/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { delete config.hooks.Stop; })), /exactly/);
-    assert.throws(() => validateCodexHookConfig(mutate(config => { delete config.hooks.SubagentStop; })), /exactly/);
+    assert.throws(() => validateCodexHookConfig(mutate(config => { delete config.hooks.Stop; })), /exactly/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.UserPromptSubmit[0].hooks[0].command = divergentCommand; })), /shared Codex user-prompt adapter/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.SessionStart[0].hooks[0].command = divergentCommand; })), /shared Codex memory adapter/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.PreCompact[0].hooks[0].command = divergentCommand; })), /pre-compact/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.PostCompact[0].hooks[0].command = divergentCommand; })), /post-compact/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.SubagentStart[0].hooks[0].command = divergentCommand; })), /subagent adapter/);
-    assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.PostToolUse[0].hooks[0].command = divergentCommand; })), /parent-evidence adapter/);
+    assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.PostToolUse[0].hooks[0].command = divergentCommand; })), /workflow-continuation adapter/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.Stop[0].hooks[0].command = divergentCommand; })), /completion adapter/);
-    assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.SubagentStop[0].hooks.push({ ...config.hooks.SubagentStop[0].hooks[0] }); })), /one shared Codex completion adapter/);
+    assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.Stop[0].hooks.push({ ...config.hooks.Stop[0].hooks[0] }); })), /one shared Codex completion adapter/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.PreCompact[0].matcher = 'manual'; })), /manual\|auto/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.PreToolUse[0].hooks[0].async = true; })), /Async/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.PreToolUse[0].hooks[0].type = 'prompt'; })), /handler type/);

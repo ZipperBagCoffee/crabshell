@@ -41,10 +41,10 @@ test('COMPRESSED_CHECKLIST is a non-empty string', function() {
   assert(COMPRESSED_CHECKLIST.length > 0, 'should not be empty');
 });
 
-// D188_T002, D198_T001: parent and subagent checklists share the same heading and keep shared
+// D188_T002, D199_T001: parent and subagent checklists share the same heading and keep shared
 // lines in the same order, while parent-only lines (e.g. Verification) stay out of
-// SUBAGENT_CHECKLIST and worker-only lines (e.g. Checks) stay out of COMPRESSED_CHECKLIST.
-test('SUBAGENT_CHECKLIST shares heading and order with COMPRESSED_CHECKLIST, with parent-only and worker-only lines', function() {
+// SUBAGENT_CHECKLIST.
+test('SUBAGENT_CHECKLIST shares heading and order with COMPRESSED_CHECKLIST, without parent-only lines', function() {
   const full = COMPRESSED_CHECKLIST.trim().split('\n');
   const worker = SUBAGENT_CHECKLIST.trim().split('\n');
   assert(worker[0] === full[0], 'heading differs: ' + worker[0]);
@@ -54,9 +54,7 @@ test('SUBAGENT_CHECKLIST shares heading and order with COMPRESSED_CHECKLIST, wit
   const outOfOrder = shared.filter(line => { const found = full.indexOf(line, at); if (found < 0) return true; at = found + 1; return false; });
   assert(outOfOrder.length === 0, 'shared lines out of order in SUBAGENT_CHECKLIST: ' + outOfOrder.slice(0, 2).join(' | '));
   const parentOnly = full.filter(line => line.startsWith('- ') && !worker.includes(line));
-  const workerOnly = worker.filter(line => line.startsWith('- ') && !full.includes(line));
   assert(parentOnly.some(line => line.startsWith('- Verification:')), 'Verification should be parent-only');
-  assert(workerOnly.some(line => line.startsWith('- Checks:')), 'Checks should be worker-only');
 });
 
 test('D198_T005: best-answer quick-check line is parent-only and omitted from NON_USER_CHECKLIST and SUBAGENT_CHECKLIST', function() {

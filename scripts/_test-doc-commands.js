@@ -361,7 +361,7 @@ function resolveScriptPath(scriptToken, repoRoot, skillScriptsByName) {
     }
   }
 
-  // 3. Copied skill script path (e.g. .crabshell/verification/run-verify.js -> skills/verifying/scripts/run-verify.js).
+  // 3. Copied skill script path (matches a unique script under skills/<name>/scripts/).
   const baseName = path.posix.basename(norm);
   const skillMatches = skillScriptsByName.get(baseName) || [];
   if (skillMatches.length === 1) {
@@ -511,11 +511,6 @@ function checkCommand(cmd, repoRoot, skillScriptsByName, parserCache) {
 
 function runControls(repoRoot, skillScriptsByName, parserCache) {
   const cases = [
-    {
-      label: 'control (parser)',
-      expectedMode: 'parser',
-      line: 'node .crabshell/verification/run-verify.js --nonexistent-control-flag',
-    },
     {
       label: 'control (static)',
       expectedMode: 'static',

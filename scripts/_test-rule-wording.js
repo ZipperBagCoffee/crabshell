@@ -93,8 +93,11 @@ report.check('W3 the checklist runs common sense, the questions before every ans
 // user's plan worded them (rules 844 characters, checklist 202: the Verification line).
 // D198_T005: File-changing work line batch-done clause (checklist 23 characters).
 // D198 review F4: ORCHESTRATION_DEFAULTS runner-record reuse wording (rules 58 characters).
+// D199_T001: check wording replaced by using what was built the way its user would (verifying
+// skill), removing --changed directives and extra VERIFICATION bullets (rules -1530 characters,
+// checklist -459 characters).
 {
-  const budgets = [['W6 the rules block', RULES, 12759],['W7 the per-prompt checklist', COMPRESSED_CHECKLIST, 3699]];
+  const budgets = [['W6 the rules block', RULES, 11229],['W7 the per-prompt checklist', COMPRESSED_CHECKLIST, 3240]];
   for (const [name, text, limit] of budgets) {
     report.check(`${name} stays within ${limit.toLocaleString('en-US')} characters`, text.length <= limit, String(text.length));
   }

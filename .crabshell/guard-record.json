@@ -115,25 +115,7 @@
           "text": "Running by hand a declared check that already passed on the same inputs, which turned one changed line into hours of repeated checking."
         }
       ],
-      "predicts": [
-        {
-          "case": "A manifest entry that passed with the same inputs is answered from the runner record before any start is recorded.",
-          "source": "_test-declared-commands.js: \"a manifest entry passed with the same inputs is answered from the record, before any start is recorded\""
-        },
-        {
-          "case": "The Codex adapter answers such a rerun from the record the same way.",
-          "source": "_test-declared-commands.js: \"Codex answers from the record the same way\""
-        },
-        {
-          "case": "An undeclared wrapper in front of a declared check gets a one-line hint instead of a block.",
-          "source": "_test-declared-commands.js: \"an undeclared wrapper before a declared check gets a one-line hint and is not blocked\""
-        },
-        {
-          "case": "Same answers as before; the manifest is read and expanded once per PreToolUse call (measured per check before caching).",
-          "source": "D194 Plan (2026-12-02 22:38): predicted before measuring",
-          "observed": "D194_T004 (2026-12-03): _test-hook-manifest-cache.js 14/14 — a declared check reads the manifest 9 → 2 times and expands it 3 → 2 times per call (one pair is the runner entryUpToDate's own); undeclared 8/2 → 1/1; related rerun-guard tests pass. Same answers: no test changed its expected decision."
-        }
-      ],
+      "predicts": [],
       "misses": [
         {
           "date": "2026-11-15",
@@ -146,6 +128,11 @@
           "version": "v21.153.0",
           "change": "added",
           "ref": "60851de"
+        },
+        {
+          "version": "D199",
+          "change": "deleted: D199: the check is using what was built the way its user would; these guards watched automatic check runs on every shell command and did not help",
+          "ref": "D199_T003"
         }
       ]
     },
@@ -159,29 +146,7 @@
           "text": "Starting by hand a check that a live runner run is executing right now, so the same check runs twice at once."
         }
       ],
-      "predicts": [
-        {
-          "case": "A check started by hand behind a pipe while a live run executes it is refused.",
-          "source": "_test-overlap-guard.js: \"a running check started by hand behind a pipe is refused\""
-        },
-        {
-          "case": "The PowerShell call-operator form of the same command is refused.",
-          "source": "_test-overlap-guard.js: \"PowerShell call-operator form is refused\""
-        },
-        {
-          "case": "A cd before the command is followed to the same check.",
-          "source": "_test-overlap-guard.js: \"a cd first is followed to the same check\""
-        },
-        {
-          "case": "The Codex adapter refuses it too.",
-          "source": "_test-overlap-guard.js: \"the Codex adapter refuses it too\""
-        },
-        {
-          "case": "Same refusals as before; shares the per-call manifest cache.",
-          "source": "D194 Plan (2026-12-02 22:38): predicted before measuring",
-          "observed": "D194_T004: reads the manifest through core/manifest-cache; _test-overlap-guard.js passes with expectations unchanged; frozen values checked against every consumer by grep (no in-place change)."
-        }
-      ],
+      "predicts": [],
       "misses": [
         {
           "date": "2026-11-15",
@@ -199,6 +164,11 @@
           "version": "v21.177.1",
           "change": "changed",
           "ref": "5bdd477"
+        },
+        {
+          "version": "D199",
+          "change": "deleted: D199: the check is using what was built the way its user would; these guards watched automatic check runs on every shell command and did not help",
+          "ref": "D199_T003"
         }
       ]
     },
@@ -212,29 +182,7 @@
           "text": "A launch that fails at once because another job already holds a declared lock, and a timing measurement taken beside heavy work that produces unusable numbers."
         }
       ],
-      "predicts": [
-        {
-          "case": "A launch that uses a resource held by a live runner check is refused.",
-          "source": "_test-overlap-resources.js: \"a runner check using the resource refuses a launch that uses it\""
-        },
-        {
-          "case": "A live process named in the resource lock file refuses the launch and is named.",
-          "source": "_test-overlap-resources.js: \"a live lock holder refuses the launch and is named\""
-        },
-        {
-          "case": "A time measurement is refused while a runner run executes in another worktree.",
-          "source": "_test-overlap-resources.js: \"a runner run in another worktree refuses a time measurement\""
-        },
-        {
-          "case": "Heavy work is refused while a declared measurement runs.",
-          "source": "_test-overlap-resources.js: \"heavy work is refused while a declared measurement runs\""
-        },
-        {
-          "case": "Same refusals as before; shares the per-call manifest cache keyed by manifest path and root.",
-          "source": "D194 Plan (2026-12-02 22:38): predicted before measuring",
-          "observed": "D194_T004: reads the manifest through core/manifest-cache keyed by real path; _test-overlap-resources.js passes unchanged; another worktree's manifest is read on its own (AC2 twin)."
-        }
-      ],
+      "predicts": [],
       "misses": [
         {
           "date": "2026-11-14",
@@ -262,6 +210,11 @@
           "version": "v21.177.1",
           "change": "changed",
           "ref": "5bdd477"
+        },
+        {
+          "version": "D199",
+          "change": "deleted: D199: the check is using what was built the way its user would; these guards watched automatic check runs on every shell command and did not help",
+          "ref": "D199_T003"
         }
       ]
     },
@@ -275,29 +228,7 @@
           "text": "Remaking a sealed output while another git worktree has uncommitted or unmerged changes to its inputs, so the output goes stale at once."
         }
       ],
-      "predicts": [
-        {
-          "case": "By default a command that makes declared outputs gets a warning, not a refusal, when another worktree changed its inputs.",
-          "source": "_test-pending-inputs.js: \"AC1: warns, not refuses, by default\""
-        },
-        {
-          "case": "With pendingInputs set to refuse, the same command is refused.",
-          "source": "_test-pending-inputs.js: AC1 label 'pendingInputs \"refuse\" refuses'"
-        },
-        {
-          "case": "A changed script named on the command line is caught as an input.",
-          "source": "_test-pending-inputs.js: \"AC3: a changed script named on the command line is caught\""
-        },
-        {
-          "case": "A commit in the other worktree that this worktree lacks is reported as committed there.",
-          "source": "_test-pending-inputs.js: AC2 label 'a commit there that this worktree lacks is \"committed there\"'"
-        },
-        {
-          "case": "Same notices as before; shares the per-call manifest cache keyed by manifest path and root.",
-          "source": "D194 Plan (2026-12-02 22:38): predicted before measuring",
-          "observed": "D194_T004: producersOf takes the cached expansion per (manifest, root); _test-pending-inputs.js passes unchanged."
-        }
-      ],
+      "predicts": [],
       "misses": [
         {
           "date": "2026-11-14",
@@ -320,6 +251,11 @@
           "version": "v21.177.1",
           "change": "changed",
           "ref": "5bdd477"
+        },
+        {
+          "version": "D199",
+          "change": "deleted: D199: the check is using what was built the way its user would; these guards watched automatic check runs on every shell command and did not help",
+          "ref": "D199_T003"
         }
       ]
     },
@@ -338,16 +274,7 @@
           "text": "The gate itself forced a check before every commit; since then it only records that a declared check started, as pending completion evidence."
         }
       ],
-      "predicts": [
-        {
-          "case": "A declared check starting is recorded as pending.",
-          "source": "_test-verification-sequence.js: \"Gate: a declared check starting is recorded as pending\""
-        },
-        {
-          "case": "File edits pass through with exit 0 and write nothing.",
-          "source": "_test-verification-sequence.js: \"Gate: edits pass through with exit 0 and write nothing\""
-        }
-      ],
+      "predicts": [],
       "misses": [
         {
           "date": "2026-09-24",
@@ -380,6 +307,11 @@
           "version": "I047",
           "change": "audit baseline: keep, deterministic; audit on the next model change",
           "ref": "I047 AG2"
+        },
+        {
+          "version": "D199",
+          "change": "deleted: D199: the check is using what was built the way its user would; these guards watched automatic check runs on every shell command and did not help",
+          "ref": "D199_T003"
         }
       ]
     },
@@ -405,37 +337,12 @@
       ],
       "predicts": [
         {
-          "case": "A child agent's false done claim is rejected by the same parent-run failure on Claude and Codex.",
-          "source": "_test-cross-runtime-parent-completion.js: \"child false-done is rejected by the same parent-executed failure on both hosts\""
-        },
-        {
           "case": "A question or synthetic hook text cannot authorize continuation.",
           "source": "_test-cross-runtime-parent-completion.js: \"question and synthetic hook text cannot authorize continuation\""
         },
         {
           "case": "An execution request alone keeps the demand to continue unfinished work.",
           "source": "_test-stop-latest-user.js: \"an execution request alone keeps the continue demand (unchanged)\""
-        },
-        {
-          "case": "Identical direct failures reach the same bounded report state on both hosts.",
-          "source": "_test-cross-runtime-parent-completion.js: \"identical direct failures reach the same bounded report state on both hosts\""
-        },
-        {
-          "case": "Parent evidence cannot be recorded before a child claim by reordering events.",
-          "source": "_test-cross-runtime-parent-completion.js: \"wrong-order mutation cannot record parent evidence before a child claim\""
-        },
-        {
-          "case": "A different passing check cannot erase an unresolved failed check.",
-          "source": "_test-native-result-evidence.js: \"a different passing check cannot erase an unresolved failed check\""
-        },
-        {
-          "case": "After a child claim, a check result from a subagent's own tool call (agent_id on PostToolUse) is not recorded as parent evidence; the same result from the parent is.",
-          "source": "_test-cross-runtime-parent-completion.js: \"D188_T011: a subagent's own check result is not parent evidence; the parent's is\""
-        },
-        {
-          "case": "A stop of this plugin's own summarizer agent (<plugin name>:<agent name>) no longer sets pendingParentEvidence or clears the parent's observation; a normal worker's stop still does.",
-          "source": "D194 Plan (2026-12-02 22:38): predicted before measuring",
-          "observed": "D194_T001 (2026-12-03): _test-plugin-agents.js 8/8 — a crabshell:delta-summarizer stop leaves completion-control.json byte for byte; a general-purpose worker, a bare \"delta-summarizer\" and \"other-plugin:delta-summarizer\" are handled as before. agent_type recorded from a real claude -p session (Claude Code 2.1.335)."
         }
       ],
       "misses": [
@@ -515,6 +422,11 @@
           "version": "v21.187.1",
           "change": "changed",
           "ref": "D188_T011"
+        },
+        {
+          "version": "D199",
+          "change": "changed (parent-evidence Stop gate and SubagentStop/PreToolUse/PostToolUse observation removed; active-workflow continuation kept): D199: the check is using what was built the way its user would; the Stop gate no longer asks for a recorded check run",
+          "ref": "D199_T002"
         }
       ]
     },
@@ -528,16 +440,7 @@
           "text": "Committing with files changed since the checks last passed without running the changed-file check, after the blocking commit gate was removed."
         }
       ],
-      "predicts": [
-        {
-          "case": "A commit after files changed since the checks passed gets one reminder; right after a check run or for a change no check reads, none.",
-          "source": "_test-declaration-guidance.js: \"a commit after files changed since the checks passed gets one reminder; right after a check run, none; a change no check reads, no\""
-        },
-        {
-          "case": "When --changed would pick a wide selection (manifest wideSelectionShare/wideSelectionMinChecks), the reminder says how many of how many checks and to ask the user first or read --explain, instead of asking to run --changed once when the batch is done; otherwise it names the manifest tools.changed command when declared and asks to run it once when the batch is done (this commit or a later one).",
-          "source": "_test-declaration-guidance.js: \"a commit whose pending checks are a wide selection asks before --changed and names them with N of M\", \"D189: checks that never passed (a first run) past the share and floor also ask before --changed\""
-        }
-      ],
+      "predicts": [],
       "misses": [],
       "history": [
         {
@@ -554,6 +457,16 @@
           "version": "v21.188.0",
           "change": "changed",
           "ref": "D189_T002"
+        },
+        {
+          "version": "D199",
+          "change": "unwired: D199: the check is using what was built the way its user would; the Stop gate no longer asks for a recorded check run",
+          "ref": "D199_T002"
+        },
+        {
+          "version": "D199",
+          "change": "deleted: D199: its module read the removed check records",
+          "ref": "D199_T003"
         }
       ]
     },
@@ -567,23 +480,18 @@
           "text": "Records the project files before an allowed declared run so the after-run hint can name the files that run wrote."
         }
       ],
-      "predicts": [
-        {
-          "case": "A rerun blocked by its record leaves no before-run record.",
-          "source": "_test-declaration-guidance.js: \"a rerun blocked by its record leaves no before-run record\""
-        },
-        {
-          "case": "Same hints as before; an entry already hinted for outputs takes no file snapshot.",
-          "source": "D194 Plan (2026-12-02 22:38): predicted before measuring",
-          "observed": "D194_T004: _test-hook-manifest-cache.js AC4 — an entry with its outputs hint shown gets no snapshot file; one without, or with only another hint, or with an unreadable hint record, still gets one."
-        }
-      ],
+      "predicts": [],
       "misses": [],
       "history": [
         {
           "version": "v21.153.0",
           "change": "added",
           "ref": "60851de"
+        },
+        {
+          "version": "D199",
+          "change": "deleted: D199: the check is using what was built the way its user would; these guards watched automatic check runs on every shell command and did not help",
+          "ref": "D199_T003"
         }
       ]
     },
@@ -602,20 +510,7 @@
           "text": "A declared check run by hand, whose pass the runner does not record."
         }
       ],
-      "predicts": [
-        {
-          "case": "A non-Node entry run by hand gets the inputs hint once.",
-          "source": "_test-declaration-guidance.js: \"a non-Node entry run by hand gets the inputs hint once\""
-        },
-        {
-          "case": "An undeclared long command run twice on the same files gets one hint.",
-          "source": "_test-declaration-guidance.js: \"an undeclared long command run twice on the same files gets one hint; a file change or a short run gets none\""
-        },
-        {
-          "case": "A declared, fast, non-writing entry gets only the run-it-through-the-runner hint, once.",
-          "source": "_test-declaration-guidance.js: \"a declared, fast, non-writing entry gets only the run-it-through-the-runner hint, once\""
-        }
-      ],
+      "predicts": [],
       "misses": [
         {
           "date": "2026-11-14",
@@ -633,6 +528,11 @@
           "version": "v21.158.0",
           "change": "changed",
           "ref": "56c0998"
+        },
+        {
+          "version": "D199",
+          "change": "deleted: D199: the check is using what was built the way its user would; these guards watched automatic check runs on every shell command and did not help",
+          "ref": "D199_T003"
         }
       ]
     },
@@ -1265,29 +1165,7 @@
           "text": "A declared check's result going unrecorded, leaving completion and commit decisions without evidence of a passing run."
         }
       ],
-      "predicts": [
-        {
-          "case": "A declared check without a real exit code and success evidence records no pass.",
-          "source": "_test-verification-sequence.js: \"A declared check without a result records no pass: real exit and success evidence are required\""
-        },
-        {
-          "case": "A pass after a failure replaces it as the last check.",
-          "source": "_test-verification-sequence.js: \"A pass after a failure replaces it as the last check\""
-        },
-        {
-          "case": "A check started in the background is not recorded as passing.",
-          "source": "_test-session-isolation.js: \"S7 a check started in the background is not recorded as passing\""
-        },
-        {
-          "case": "A declared check that moved to the background (a Code Mode command past its timeout, or run_in_background) tells the model in its context, at once, that its pass will not count and to run it once more in the foreground after it ends.",
-          "source": "_test-session-isolation.js: \"S7d\""
-        },
-        {
-          "case": "Same recorded checks as before; Read/Grep/Glob/Edit/Write and undeclared Bash calls no longer take the verification-state lock; an interrupt still invalidates the interrupted session's checks.",
-          "source": "D194 Plan (2026-12-02 22:38): predicted before measuring",
-          "observed": "D194_T003: _test-post-tool-hot-path.js — Read, Edit and undeclared Bash take 0 locks and write nothing; a declared check takes 1 lock and is recorded; is_interrupt and tool_response.interrupted still invalidate. Read in-process 3.9 → 0.1 ms."
-        }
-      ],
+      "predicts": [],
       "misses": [
         {
           "date": "2026-11-28",
@@ -1320,6 +1198,11 @@
           "version": "v21.186.0",
           "change": "changed",
           "ref": "D188"
+        },
+        {
+          "version": "D199",
+          "change": "deleted: D199: the check is using what was built the way its user would; these guards watched automatic check runs on every shell command and did not help",
+          "ref": "D199_T003"
         }
       ]
     },

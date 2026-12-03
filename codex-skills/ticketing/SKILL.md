@@ -17,8 +17,6 @@ A discussion `--parent` such as `D001` makes the ticket ID `D001_T001`. A ticket
 
 A ticket under a discussion needs the discussion's `## Plan` first. The command refuses a discussion with no plan, no `**Reader Structure:**` line, or empty design lines: **Values:**, **Structure:**, **Start state:**, **User burden:**, **Design review:**. `none: <reason>` counts as filled. It also needs `--details` with this ticket's part of the plan: each file → function/section → what changes, specific enough to build from the ticket alone.
 
-After the discussion's last edit (with several tickets, the last ticket runs it; in regressing, after the cycle's last edit), run the project's checks once (`node .crabshell/verification/run-verify.js --changed` or the project's equivalent) and record the command and result. Later steps read that result instead of running the checks again.
-
 For heavy paths, add a `Cost (heavy paths only)` verification line recording each step's time on a real input (before/after on the same input when changing existing code). When reviewing heavy paths, check for check-only steps left on the normal path, spawning a process per item, repeating work or discarding results, recomputing everything when nothing changed, and fixed sleeps instead of waiting on events.
 
 Before setting the ticket to verified, fill:

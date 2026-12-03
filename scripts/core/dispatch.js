@@ -63,14 +63,4 @@ async function runChecks(checks, hookData, projectDir, options = {}) {
   return collected;
 }
 
-// fn (a host adapter's runChecks call) run as one hook call: its checks share one read of the
-// verification manifest and one expansion of its entries (core/manifest-cache, D194_T004).
-// Loaded here, not at the top: without that module the checks run as before, each reading
-// on its own, and the other guards still decide.
-function oneHookCall(fn) {
-  let withHookCache = null;
-  try { ({ withHookCache } = require('./manifest-cache')); } catch (_) {}
-  return withHookCache ? withHookCache(fn) : fn();
-}
-
-module.exports = { appliesTo, oneHookCall, runChecks, withStdoutToStderr };
+module.exports = { appliesTo, runChecks, withStdoutToStderr };

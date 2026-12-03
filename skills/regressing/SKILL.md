@@ -7,7 +7,7 @@ description: "Runs convergence-based iterative optimization cycles wrapped by a 
 
 ## Core Philosophy: Result Improvement Through Iteration
 
-Follow the RULES' VERIFICATION-FIRST principle: predict, execute, compare. When the project has no verification tool, invoke the 'verifying' skill.
+Follow the RULES' VERIFICATION-FIRST principle: predict, execute, compare.
 
 Each cycle produces a complete result and verifies it. The next cycle improves that result from the verified gaps. Cycles are not steps through a work queue.
 
@@ -81,7 +81,7 @@ After each /ticketing invocation, update the regressing state. Append the new ti
 - **Ticket execution ordering:** The parent sets the dependency order before execution begins. Dependent tickets MUST run in order: if T002 needs T001's file changes, T001 completes before T002 starts. Independent tickets MAY run in parallel.
 - The parent owns each phase, executes in-scope work and appends execution evidence to the T document. Work given to a worker follows the ticket contract.
   - **Framing:** Every delegated prompt (worker or reviewer) follows ticketing framing and verification standards, names exact scope and non-goals, and forbids fan-out.
-- Before each ticket's final verification, read and follow `references/cycle-verification.md`. It covers optional independent review, the check run, and the parent's final verification: Correctness, Coherence, Improvement Opportunities, the evidence record, Intent Fidelity (the result against D's IA and the cycle plan) and Next Direction. Default posture: skepticism. A worker's or reviewer's claim is never the completion condition.
+- Before each ticket's final verification, read and follow `references/cycle-verification.md`. It covers optional independent review and the parent's final verification: Correctness, Coherence, Improvement Opportunities, the evidence record, Intent Fidelity (the result against D's IA and the cycle plan) and Next Direction. Default posture: skepticism. A worker's or reviewer's claim is never the completion condition.
 
 After ticket execution, update the regressing state. Set `"phase": "feedback"` and `"lastUpdatedAt": "{ISO}"` with: `"{NODE_PATH}" -e "const f='{PROJECT_DIR}/.crabshell/memory/regressing-state.json';const s=JSON.parse(require('fs').readFileSync(f,'utf8'));s.phase='feedback';s.lastUpdatedAt=new Date().toISOString();require('fs').writeFileSync(f,JSON.stringify(s,null,2))"`
 

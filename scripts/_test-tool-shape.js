@@ -131,20 +131,20 @@ function routed(checks, payload) {
 test('Claude PreToolUse routes PowerShell to the shell checks and NotebookEdit to the write checks', () => {
   const { CHECKS } = require('./adapters/claude/pre-tool-use');
   const shellChecks = routed(CHECKS, call(transcript['powershell-success'], { hook_event_name: 'PreToolUse' }));
-  for (const name of ['completion-controller', 'path-guard', 'verification-gate']) assert.ok(shellChecks.includes(name), `${name} in ${shellChecks}`);
+  assert.ok(shellChecks.includes('path-guard'), `path-guard in ${shellChecks}`);
   assert.ok(!shellChecks.includes('docs-guard'), shellChecks.join(','));
   const writeChecks = routed(CHECKS, call(transcript['notebook-edit'], { hook_event_name: 'PreToolUse' }));
   for (const name of ['path-guard', 'regressing-guard', 'docs-guard', 'log-guard', 'doc-watchdog']) assert.ok(writeChecks.includes(name), `${name} in ${writeChecks}`);
-  assert.ok(!writeChecks.includes('verification-gate'), writeChecks.join(','));
   assert.deepStrictEqual(routed(CHECKS, { tool_name: 'Read', tool_input: { file_path: 'a.js' } }), []);
   assert.deepStrictEqual(routed(CHECKS, { tool_name: 'WebFetch', tool_input: { url: 'https://example.com', prompt: 'x' } }), ['web-guard']);
 });
 
 test('Claude PostToolUse and PostToolUseFailure route PowerShell results to the recorders', () => {
   const { POST_CHECKS, FAILURE_CHECKS } = require('./adapters/claude/post-tool-use');
-  assert.ok(routed(POST_CHECKS, powershellPost).includes('completion-controller'));
+  assert.ok(routed(POST_CHECKS, powershellPost).includes('home-path-notice'));
   assert.ok(routed(POST_CHECKS, call(transcript['notebook-edit'], { tool_response: transcript['notebook-edit'].toolUseResult })).includes('doc-watchdog'));
-  assert.deepStrictEqual(routed(FAILURE_CHECKS, powershellFailure), ['verification-record', 'completion-controller']);
+  assert.deepStrictEqual(routed(FAILURE_CHECKS, powershellFailure), []);
+  assert.deepStrictEqual(routed(FAILURE_CHECKS, { ...powershellFailure, is_interrupt: true }), ['completion-controller']);
 });
 
 test('a payload that is neither a shell call nor a write loads no guard module', () => {
@@ -158,7 +158,7 @@ test('a payload that is neither a shell call nor a write loads no guard module',
   const result = spawnSync(process.execPath, ['-e', probe], { encoding: 'utf8', windowsHide: true, timeout: 20000 });
   assert.strictEqual(result.status, 0, result.stderr);
   const loaded = JSON.parse(result.stdout.trim().split(/\r?\n/).pop());
-  for (const guard of ['path-policy.js', 'docs-guard.js', 'log-guard.js', 'regressing-guard.js', 'doc-watchdog.js', 'verification-sequence.js', 'completion-controller.js']) {
+  for (const guard of ['path-policy.js', 'docs-guard.js', 'log-guard.js', 'regressing-guard.js', 'doc-watchdog.js', 'completion-controller.js']) {
     assert.ok(!loaded.includes(guard), `${guard} was loaded for a Read payload`);
   }
 });
@@ -205,22 +205,6 @@ function runHook(script, root, payload) {
   assert.strictEqual(result.status, 0, result.stderr);
   return result;
 }
-// The last declared check on record (D143_T013: the record keeps checks, not edits).
-function lastCheck(root) {
-  const state = JSON.parse(fs.readFileSync(path.join(root, '.crabshell', 'memory', 'verification-state.json'), 'utf8'));
-  return require('./core/check-history').currentCheck(state);
-}
-
-test('a declared check run through PowerShell is recorded as passing; its failure as failed', () => {
-  const root = tempProject('powershell');
-  fs.writeFileSync(path.join(root, '.crabshell', 'verification', 'manifest.json'), JSON.stringify({ tools: { test: 'node acceptance.js' } }));
-  fs.writeFileSync(path.join(root, 'app.js'), 'module.exports = 1;\n');
-  const common = { session_id: 'shape-session', cwd: root, tool_use_id: 'toolu_shape_1' };
-  runHook(['adapters', 'claude', 'post-tool-use.js'], root, { ...powershellPost, ...common, tool_input: { ...powershellPost.tool_input, command: 'node acceptance.js' } });
-  assert.strictEqual(lastCheck(root).passed, true);
-  runHook(['adapters', 'claude', 'post-tool-use.js'], root, { ...powershellFailure, ...common, tool_use_id: 'toolu_shape_2', tool_input: { ...powershellFailure.tool_input, command: 'node acceptance.js' } });
-  assert.strictEqual(lastCheck(root).passed, false);
-});
 
 test('a notebook cell edit, a renamed patch tool and an MCP write each count as a code edit', () => {
   const root = tempProject('edits');
@@ -237,24 +221,6 @@ test('a notebook cell edit, a renamed patch tool and an MCP write each count as 
   const watchdog = require('./core/session-state').readSessionState(root, 'shape-session', require('./doc-watchdog').STATE_NAME, {});
   assert.strictEqual(watchdog.editsSinceDocUpdate, 3, JSON.stringify(watchdog));
   assert.ok(String(watchdog.lastCodeEditFile).replace(/\\/g, '/').endsWith('tool.js'), JSON.stringify(watchdog));
-});
-
-test('Codex: a renamed patch tool drops parent evidence through the completion controller', () => {
-  const completion = require('./core/completion-control');
-  const root = tempProject('codex');
-  fs.writeFileSync(path.join(root, '.crabshell', 'verification', 'manifest.json'), JSON.stringify({ tools: { test: 'node acceptance.js' } }));
-  fs.writeFileSync(path.join(root, '.crabshell', 'memory', 'regressing-state.json'), JSON.stringify({ active: true }));
-  const auth = { session_id: 'codex-shape', prompt: 'Implement and verify the active task.' };
-  assert.strictEqual(completion.noteExecutionAuthorization(root, auth).recorded, true);
-  assert.strictEqual(completion.noteSubagentStop(root, { ...auth, last_assistant_message: 'Ready.' }).recorded, true);
-  const check = { ...auth, hook_event_name: 'PostToolUse', tool_use_id: 'c1', tool_name: 'Bash', tool_input: { command: 'node acceptance.js' },
-    tool_response: { stdout: 'ok', stderr: '', interrupted: false, isImage: false } };
-  assert.strictEqual(completion.recordParentObservation(root, check).recorded, true);
-  assert.strictEqual(completion.loadState(root, auth).observation.passed, true);
-  fs.writeFileSync(path.join(root, 'added.js'), 'module.exports = 1;\n'); // what the patch wrote
-  require('./completion-controller').handlePayload({ hook_event_name: 'PostToolUse', ...auth, cwd: root,
-    tool_name: 'renamed_patch', tool_input: { command: '*** Begin Patch\n*** Add File: added.js\n+module.exports = 1;\n*** End Patch' } }, { host: 'codex', projectDir: root });
-  assert.strictEqual(completion.loadState(root, auth).observation, null, 'the patch did not drop the evidence');
 });
 
 test('path guard reads shapes: a PowerShell write into another project\'s .crabshell is blocked, an MCP read only advised', () => {

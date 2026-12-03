@@ -9,7 +9,6 @@ if (process.env.CRABSHELL_BACKGROUND === '1') { process.exit(0); }
 
 const { getProjectDir, readJsonOrDefault } = require('./utils');
 const { docDirsPattern } = require('./core/doc-types');
-const { isProjectInput } = require('./core/project-state');
 const { writtenPaths } = require('./core/tool-shape');
 const { readSessionState, writeSessionState } = require('./core/session-state');
 const { sessionId } = require('./core/turn-id');
@@ -45,10 +44,13 @@ function projectRelative(projectDir, filePath) {
   return normalizePath(relative);
 }
 
-// A project file as the runner sees it (core/project-state): inside the project, not
-// excluded by the manifest, not Crabshell's own storage — no extension list.
+// A project file: inside the project, outside .git/ and .crabshell/.
 function isCodeFile(projectDir, filePath) {
-  return projectRelative(projectDir, filePath) !== null && isProjectInput(projectDir, filePath);
+  const relative = projectRelative(projectDir, filePath);
+  if (relative === null) return false;
+  const first = relative.split('/')[0];
+  const lower = process.platform === 'win32' ? first.toLowerCase() : first;
+  return lower !== '.git' && lower !== STORAGE_ROOT.toLowerCase();
 }
 
 // A D/P/T/I/H document of this project, excluding INDEX.md.
@@ -74,8 +76,7 @@ function recordEdit(hookData, projectDir) {
   if (!filePaths.length) return;
   const state = readState(projectDir, hookData);
   const doc = filePaths.find(filePath => isDocFile(projectDir, filePath));
-  // A call that is a document never asks the runner whether it is code; one that is neither
-  // changes nothing, so no state is written.
+  // A call that is neither a document nor a project file changes nothing, so no state is written.
   const code = doc ? null : filePaths.find(filePath => isCodeFile(projectDir, filePath));
   if (!doc && !code) return;
   const now = new Date().toISOString();
@@ -95,8 +96,6 @@ function recordEdit(hookData, projectDir) {
 // PreToolUse: a soft warning (never a block) after too many code edits during regressing.
 // Returns { context, log } or null.
 function gateEdit(hookData, projectDir) {
-  // The regressing state is one small file; the code-file check loads the runner, so it
-  // runs only while regressing is active.
   const regressing = readRegressingState(projectDir);
   if (!regressing || regressing.active !== true) return null;
   // Only gate code files (doc files are the solution, not the problem)
