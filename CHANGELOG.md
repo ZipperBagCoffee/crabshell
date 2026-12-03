@@ -1,5 +1,11 @@
 # Changelog
 
+## [21.198.0] - 2026-12-03
+
+### feat: short Stop question, checks defined in the per-prompt checklist
+
+- The question after every answer is one short line that points to the per-prompt checklist ("Best answer? Check it against the 'Before every answer' line of the checklist; if one fails, rewrite the whole answer; if none does, reply only ✓.", with the bestAnswer.language in parentheses when set). The checklist's "Before every answer" line now defines the seven checks (understood, best, checked, whole, thought through, skill, concise) and says a failed check means rewriting the whole answer once, never a correction note added after it.
+
 ## [21.197.0] - 2026-12-03
 
 ### feat: UNDERSTANDING-FIRST rule restored
