@@ -1,5 +1,13 @@
 # Changelog
 
+## [21.191.2] - 2026-12-03
+
+### fix: the memory summarizers get what each tool call was for instead of empty lines, and a task notification's own result instead of the host's standing note (D195)
+
+- **Tool lines** (`refine-raw.js` `processToolUse`, `extract-delta.js`): a call whose input has a description (a Code Mode script, an agent) keeps that text as `desc` and the delta shows it ("Tool(REPL): Rerun only the failed checks through the runner"), where it showed only the key names ("code,description"); a call with no input at all (a wait for events) makes no line. Other calls keep their key names as before. On this repository's session transcript, 683 delta lines that said nothing went to 0; the 6,740 user, Claude, command, file and result lines are the same.
+- **Notice lines** (`refine-raw.js` `noticeText`): the note Claude Code adds to every task notification is left out, so the 200 characters hold the task's name and the start of its result ("Agent \"…\" finished D194_T003 is done and committed …") instead of the same standing sentence in every notice.
+- This adds content, not savings: the session's delta grew 1.6% (423,882 to 430,826 characters) because the descriptions replace empty lines. Shell commands (about half of the delta) are unchanged.
+
 ## [21.191.1] - 2026-12-03
 
 ### fix: a message typed mid-turn keeps its place after an L1 that ends in one very long line; the L1 end is read only when needed

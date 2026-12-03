@@ -1,4 +1,4 @@
-# Crabshell User Manual (v21.191.1)
+# Crabshell User Manual (v21.191.2)
 
 ## Why Do You Need This?
 
@@ -58,7 +58,7 @@ Both hosts copy the whole plugin folder into their plugin cache (Claude Code: `~
 **2. During Work:**
 - Auto-save triggers every 15 tool uses (configurable)
 - Delta extracted from L1 session log, summarized by the memory-delta skill, which Claude must run when the pending notice appears (since v21.188.0, once the session has loaded the skill the notice says to follow its steps without a new Skill call; after compaction it asks for the call again) (its delta-summarizer agents run on Haiku in the background; since v21.156.0 the notice comes once per turn — on a question Claude answers first and runs it in the same response, on a work request or after a skipped save it runs first), appended to `logbook.md`
-- Since v21.191.0 the L1 record leaves out compact summaries and meta text (skill bodies, command caveats, scheduled prompts), records a task notification as one `notice` line of its first worded text (200 characters at most), keeps messages you type while a turn runs (with a time just after the line before them, the typed time in `typedAt`, so a save in between does not skip them), and names the skill of each Skill call. Extraction rereads only the part of a session's L1 after the prefix its last save already covered (`memory-index.json` `sessionDelta.<key>.committedL1`: file, offset, hash and time); a changed or rewritten file is read from the start.
+- Since v21.191.0 the L1 record leaves out compact summaries and meta text (skill bodies, command caveats, scheduled prompts), records a task notification as one `notice` line of its first worded text (200 characters at most), keeps messages you type while a turn runs (with a time just after the line before them, the typed time in `typedAt`, so a save in between does not skip them), and names the skill of each Skill call. Since v21.191.2 a tool call with a description (a Code Mode script, an agent) is recorded by that description, a call with no input (a wait for events) is not recorded, and a task notice leaves out the note the host adds to every notification. Extraction rereads only the part of a session's L1 after the prefix its last save already covered (`memory-index.json` `sessionDelta.<key>.committedL1`: file, offset, hash and time); a changed or rewritten file is read from the start.
 - Auto-rotation when `logbook.md` exceeds ~23,750 tokens
 - Rules re-added once per turn (on its first prompt) via COMPRESSED_CHECKLIST
 - CLAUDE.md rules section kept in sync automatically

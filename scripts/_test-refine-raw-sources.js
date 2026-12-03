@@ -104,7 +104,9 @@ test('a skill call keeps the skill name; another generic tool call does not get 
   assert.strictEqual(skill.skill, L1.skillToolUse.message.content[0].input.skill);
   const other = refine({ ...L1.skillToolUse, message: { ...L1.skillToolUse.message, content: [{ type: 'tool_use', id: 'toolu_1', name: 'Agent', input: { prompt: 'generic', description: 'generic' } }] } });
   assert.strictEqual(other.skill, undefined);
-  assert.strictEqual(other.params, 'prompt,description');
+  // D195: a described call keeps its description instead of its key names.
+  assert.strictEqual(other.desc, 'generic');
+  assert.strictEqual(other.params, undefined);
 });
 
 test('extract-delta shows the notice, the queued prompt and the skill name', () => {
@@ -200,6 +202,45 @@ test('the latest time is found even when the L1 ends in one line longer than the
     assert(queued.ts > latest, 'after the long last line: ' + queued.ts);
     assert.strictEqual(queued.typedAt, typed.timestamp);
   } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the host note every notification carries is left out of the notice; the result shows', () => {
+  const line = refine(L1.taskNotification);
+  assert(!line.text.includes('generic note'), 'host note left out: ' + line.text);
+  assert(line.text.includes('generic report line one'), 'result kept: ' + line.text);
+});
+
+test('a call with a description keeps it; a call with no input makes no line; other calls keep key names', () => {
+  const call = input => ({ type: 'assistant', timestamp: '2026-12-01T11:02:00.000Z', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_generic', name: 'GenericTool', input }] } });
+  const described = refine(call({ code: 'run()', description: 'Run the generic tests' }));
+  assert.strictEqual(described.desc, 'Run the generic tests');
+  assert.strictEqual(described.params, undefined);
+  assert.strictEqual(refine(call({})), null, 'no input: no line');
+  const named = refine(call({ name: 'generic' }));
+  assert.strictEqual(named.params, 'name');
+  assert.strictEqual(named.desc, undefined);
+  const blank = refine(call({ description: '   ' }));
+  assert.strictEqual(blank.params, 'description', 'a blank description is not text');
+});
+
+test('the delta shows a described call by its description', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell-refine-desc-'));
+  const previous = process.env.CLAUDE_PROJECT_DIR;
+  try {
+    const memory = path.join(dir, '.crabshell', 'memory');
+    fs.mkdirSync(path.join(memory, 'sessions'), { recursive: true });
+    fs.writeFileSync(path.join(memory, 'memory-index.json'), JSON.stringify({ version: 1, current: 'logbook.md', rotatedFiles: [], stats: {}, lastMemoryUpdateTs: '2000-01-01T00:00:00.000Z' }));
+    const entry = { type: 'assistant', timestamp: '2026-12-01T11:02:00.000Z', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_generic', name: 'GenericTool', input: { code: 'run()', description: 'Run the generic tests' } }] } };
+    fs.writeFileSync(path.join(memory, 'sessions', '20261201_100000_generic2.l1.jsonl'), JSON.stringify(refine(entry)));
+    process.env.CLAUDE_PROJECT_DIR = dir;
+    const result = require('./extract-delta').extractDelta();
+    assert.strictEqual(result.success, true, JSON.stringify(result));
+    const delta = fs.readFileSync(path.join(memory, 'delta_temp.txt'), 'utf8');
+    assert(delta.includes(BULLET + ' Tool(GenericTool): Run the generic tests'), delta);
+  } finally {
+    if (previous === undefined) delete process.env.CLAUDE_PROJECT_DIR; else process.env.CLAUDE_PROJECT_DIR = previous;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

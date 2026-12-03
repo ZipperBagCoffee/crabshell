@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.191.1)
+# Crabshell Architecture (v21.191.2)
 
 ## Overview
 
@@ -584,6 +584,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.191.2 | D195: `refine-raw.js` `processToolUse` keeps a call's description as `desc` and drops calls with no input; `noticeText` leaves out host elements (`NOTICE_HOST_ELEMENTS`); `extract-delta.js` shows `desc` |
 | 21.191.1 | `refine-raw.js` `latestTs` doubles its read of the L1 end until a whole line with a time is in it; `refineRawSync` reads it only when the appended part holds a delivered-late line |
 | 21.191.0 | D194 (audit I100): `refine-raw.js` `processUser` drops `hidden` entries and turns other senders' entries into `notice` lines, `processAttachment` keeps queued human messages, `tool.skill`; `extract-delta.js` `readSessionL1` with `sessionDelta[key].committedL1`; `counter.js` duplicate scan on new L1 only; `core/file-lock.js` `_contendedHolds`; `core/subagent-context.js` `pluginAgentTypes`/`isPluginAgent`, `core/completion-control.js` `isPluginAgentStop`; `inject-rules.js` `countKeyword` and pronoun stop words, `core/turn-state.js` `filterRepeatedSections`, no index lock at frequency 1; `verification-sequence.js` `recordVerification` decides before the lock, `verification-record` accepts shell calls, `doc-watchdog.js` `gateEdit`/`recordEdit`; `core/manifest-cache.js` `withHookCache`/`readManifest`/`expandedEntries`, `core/dispatch.js` `oneHookCall`, Codex `withCommand` WeakMap, `declaration-guidance.js` `hintShown` |
 | 21.190.0 | `core/user-words.js` `findUserQuotes` (in-order quotes, index `user-words-index`, sources b-d) with `findUserWords` kept; `core/user-quote.js` `readQuotes`, `quoteForms`, `holdsInOrder`, `tagBody`, deadline shared by `lookUp`; `rule-source-notice.js` `plain`, `lineForms` (D193 T005-T007) |

@@ -197,6 +197,8 @@ function extractDeltaUnlocked(sessionId) {
             if (entry.path) toolInfo += ` in ${entry.path}`;
           } else if (entry.skill) {
             toolInfo = entry.skill;
+          } else if (entry.desc) {
+            toolInfo = entry.desc;
           } else if (entry.params) {
             toolInfo = entry.params;
           }
