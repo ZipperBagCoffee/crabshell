@@ -17,7 +17,7 @@ const { withStateLock } = require('./core/state-lock');
 
 // The checks in the order asked; each number comes from its position, so an added item
 // (the language one) is numbered with the rest.
-const ITEMS = ['not your best', 'agreed without checking', 'cut corners', 'ad hoc, not thought through', 'skipped a skill that covers it'];
+const ITEMS = ['not your best', 'agreed without checking', 'cut corners', 'ad hoc, not thought through', 'skipped a skill that covers it', 'left out, changed or added something against the request without listing it'];
 const PASS_MARK = '✓';
 
 function questionOf(items) {
@@ -149,4 +149,4 @@ function stopStep(payload, projectDir, othersBlocked) {
   return questionFor(settingsOf(projectDir));
 }
 
-module.exports = { QUESTION, STATE_FILE, enabled, questionFor, statePath, othersMayRun, stopStep };
+module.exports = { ITEMS, QUESTION, STATE_FILE, enabled, questionFor, statePath, othersMayRun, stopStep };

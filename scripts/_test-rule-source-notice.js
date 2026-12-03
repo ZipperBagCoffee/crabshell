@@ -1,0 +1,154 @@
+'use strict';
+// D193_T002: rule-source-notice. A write that adds lines to a rule file (CLAUDE.md and the
+// other instruction and skill files, .claude/rules|agents|commands, .crabshell/project.md) or
+// to Claude's auto memory gets one notice per file and prompt; a second write of the file in
+// the same prompt, and a write that only removes lines, stay silent. A document's new
+// [Project] line is noticed only when its sources (project.md ## Constraints, the project
+// instruction files outside Crabshell's managed block) do not hold it. The real hook path is
+// checked through post-tool-use.js.
+
+const fs = require('fs');
+const path = require('path');
+const h = require('./testlib/hook-harness');
+const { MARKER_END, MARKER_START } = require('./core/claude-md-rules');
+const { PROJECT_NOTICE, RULE_NOTICE, ruleSourceNotice } = require('./rule-source-notice');
+
+const report = h.createReporter('rule-source-notice');
+const check = (name, fn) => {
+  let ok = false;
+  let detail = '';
+  try { const result = fn(); ok = result === true; if (!ok) detail = String(result); } catch (error) { detail = error.message; }
+  report.check(name, ok, detail);
+};
+
+const root = h.makeWorkRoot('rule-source');
+const project = h.makeProject(root, 'project');
+const configDir = path.join(root, '_claude-config');
+const env = { ...process.env, CLAUDE_CONFIG_DIR: configDir };
+const SESSION = '0a1b2c3d-0000-4000-8000-000000000000';
+const memoryFile = path.join(configDir, 'projects', 'project-key', 'memory', 'notes.md');
+fs.mkdirSync(path.dirname(memoryFile), { recursive: true });
+const rel = file => path.relative(project, file).replace(/\\/g, '/');
+const forward = file => file.replace(/\\/g, '/');
+
+let prompt = 0;
+const nextPrompt = () => `prompt-${++prompt}`;
+const base = promptId => ({ hook_event_name: 'PostToolUse', session_id: SESSION, prompt_id: promptId, cwd: project });
+// A Write as Claude Code reports it after the call (transcript toolUseResult shape).
+const created = (file, content, promptId) => ({ ...base(promptId), tool_name: 'Write', tool_input: { file_path: file, content },
+  tool_response: { type: 'create', filePath: file, content, structuredPatch: [], originalFile: null } });
+const patched = (file, lines, promptId, kind = 'Edit') => ({ ...base(promptId), tool_name: kind,
+  tool_input: kind === 'Edit' ? { file_path: file, old_string: 'x', new_string: 'y' } : { file_path: file, content: 'y' },
+  tool_response: { filePath: file, ...(kind === 'Write' ? { type: 'update' } : {}), structuredPatch: lines === null ? [] : [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 2, lines }] } });
+const edited = (file, oldString, newString, promptId) => ({ ...base(promptId), tool_name: 'Edit', tool_input: { file_path: file, old_string: oldString, new_string: newString } });
+const notice = payload => ruleSourceNotice(payload, project, { env });
+
+// AC5 -------------------------------------------------------------------------------------
+check('AC5 a new file in Claude\'s auto memory folder gets the rule-source notice once', () => {
+  const promptId = nextPrompt();
+  const first = notice(created(memoryFile, '- always use tabs\n', promptId));
+  if (first !== RULE_NOTICE(forward(memoryFile))) return `unexpected: ${first}`;
+  const second = notice(patched(memoryFile, [' - always use tabs', '+- and spaces in YAML'], promptId));
+  return second === null || `second write noticed: ${second}`;
+});
+check('AC5 the same file in the next prompt is noticed again', () => notice(patched(memoryFile, ['+- one more'], nextPrompt())) !== null || 'silent');
+for (const [label, file] of [
+  ['CLAUDE.md', path.join(project, 'CLAUDE.md')],
+  ['CLAUDE.local.md', path.join(project, 'CLAUDE.local.md')],
+  ['AGENTS.md', path.join(project, 'AGENTS.md')],
+  ['GEMINI.md', path.join(project, 'GEMINI.md')],
+  ['a skill\'s SKILL.md', path.join(project, 'skills', 'demo', 'SKILL.md')],
+  ['.claude/rules/*.md', path.join(project, '.claude', 'rules', 'style.md')],
+  ['.claude/agents/*.md', path.join(project, '.claude', 'agents', 'helper.md')],
+  ['.claude/commands/*.md', path.join(project, '.claude', 'commands', 'ship.md')],
+  ['rules/*.md in the configuration folder', path.join(configDir, 'rules', 'global.md')],
+  ['.crabshell/project.md', path.join(project, '.crabshell', 'project.md')],
+  ['.crabshell/memory/project.md (the earlier place)', path.join(project, '.crabshell', 'memory', 'project.md')],
+]) {
+  check(`AC5 a line added to ${label} gets the rule-source notice`, () => {
+    const text = notice(patched(file, [' kept', '+- a new rule'], nextPrompt()));
+    return text === RULE_NOTICE(file.startsWith(project) ? rel(file) : forward(file)) || `unexpected: ${text}`;
+  });
+}
+check('AC5 a write that only removes lines is silent', () => notice(patched(path.join(project, 'CLAUDE.md'), [' kept', '-- an old rule'], nextPrompt())) === null || 'noticed');
+check('AC5 a Write that changed nothing (an update with an empty patch) is silent', () => notice(patched(path.join(project, 'AGENTS.md'), null, nextPrompt(), 'Write')) === null || 'noticed');
+check('AC5 without a patch, an Edit is judged by the lines only in its new text', () => {
+  const file = path.join(project, 'CLAUDE.md');
+  const removal = notice(edited(file, '- rule A\n- rule B', '- rule A', nextPrompt()));
+  const addition = notice(edited(file, '- rule A', '- rule A\n- rule B', nextPrompt()));
+  return (removal === null && addition === RULE_NOTICE('CLAUDE.md')) || `removal ${removal} / addition ${addition}`;
+});
+check('AC5 files that are not rule files are silent: a script, a .txt under .claude/rules, a memory file of another folder', () => {
+  const files = [path.join(project, 'src', 'app.js'), path.join(project, '.claude', 'rules', 'notes.txt'), path.join(configDir, 'projects', 'project-key', 'other', 'a.md')];
+  const texts = files.map(file => notice(patched(file, ['+- a line'], nextPrompt())));
+  return texts.every(text => text === null) || JSON.stringify(texts);
+});
+if (process.platform === 'win32') {
+  check('AC5 on Windows, backslashes and another letter case still name a rule file and the memory folder', () => {
+    const upper = notice(patched(path.join(project, 'Claude.MD').replace(/\//g, '\\'), ['+- a rule'], nextPrompt()));
+    const memory = notice(patched(memoryFile.toUpperCase(), ['+- a memory line'], nextPrompt()));
+    return (upper !== null && memory !== null) || `${upper} / ${memory}`;
+  });
+}
+
+// AC6 -------------------------------------------------------------------------------------
+const discussion = path.join(project, '.crabshell', 'discussion', 'D001-topic.md');
+fs.mkdirSync(path.dirname(discussion), { recursive: true });
+fs.writeFileSync(path.join(project, '.crabshell', 'project.md'), ['# Project', '', '## Constraints', '- Never call a paid API.', '', '## Notes', '- notes only'].join('\n'));
+fs.writeFileSync(path.join(project, 'CLAUDE.md'), ['# fixture', MARKER_START, '- a rule Crabshell ships', MARKER_END, '- keep every reply short'].join('\n'));
+fs.writeFileSync(path.join(project, 'AGENTS.md'), '- run the linter before a commit\n');
+const projectLine = (text, promptId = nextPrompt()) => notice(patched(discussion, ['+- [Project] ' + text], promptId));
+check('AC6 a [Project] line found in project.md ## Constraints is silent (whitespace aside)', () => projectLine('Never  call a paid API.') === null || 'noticed');
+check('AC6 a [Project] line found in CLAUDE.md below the managed block, or in AGENTS.md, is silent', () => {
+  const texts = [projectLine('keep every reply short'), projectLine('run the linter before a commit')];
+  return texts.every(text => text === null) || JSON.stringify(texts);
+});
+check('AC6 a [Project] line not in the sources gets the [Project] notice', () => {
+  const text = projectLine('always write tests first');
+  return text === PROJECT_NOTICE(rel(discussion), '.crabshell/project.md') || `unexpected: ${text}`;
+});
+check('AC6 twins: words only in the managed block or in another section of project.md are not sources', () => {
+  const texts = [projectLine('a rule Crabshell ships'), projectLine('notes only')];
+  return texts.every(text => text !== null) || JSON.stringify(texts);
+});
+check('AC6 the skills\' template line "[Project] none declared" is silent; a line that only starts with it is not', () => {
+  const none = projectLine('none declared');
+  const more = projectLine('none declared, but always lint first');
+  return (none === null && more !== null) || `${none} / ${more}`;
+});
+check('AC6 another project in the earlier layout (memory/project.md only): its constraints are read and nothing is written there', () => {
+  const other = h.makeProject(root, 'legacy-project');
+  fs.mkdirSync(path.join(other, '.crabshell', 'memory'), { recursive: true });
+  fs.writeFileSync(path.join(other, '.crabshell', 'memory', 'project.md'), ['# Project', '', '## Constraints', '- Keep files under 300 lines.'].join('\n'));
+  const otherDoc = path.join(other, '.crabshell', 'discussion', 'D001-topic.md');
+  const found = notice(patched(otherDoc, ['+- [Project] Keep files under 300 lines.'], nextPrompt()));
+  const missing = notice(patched(otherDoc, ['+- [Project] always write tests first'], nextPrompt()));
+  if (fs.existsSync(path.join(other, '.crabshell', 'project.md'))) return 'the hook copied memory/project.md into the other project';
+  return (found === null && missing !== null) || `${found} / ${missing}`;
+});
+check('AC6 a document write with no added [Project] line is silent', () => notice(patched(discussion, ['+- [Inferred] my own reading'], nextPrompt())) === null || 'noticed');
+
+// The real hook path ---------------------------------------------------------------------
+const runPost = payload => h.runHook(root, 'adapters/claude/post-tool-use.js', [], payload, project);
+const contextOf = run => {
+  const out = run.stdout.trim();
+  if (!out) return '';
+  try { const parsed = JSON.parse(out); return (parsed.hookSpecificOutput && parsed.hookSpecificOutput.additionalContext) || ''; } catch { return out; }
+};
+check('real path: post-tool-use.js gives the notice for a memory write once per prompt', () => {
+  const promptId = 'hook-prompt-1';
+  const first = runPost(created(memoryFile, '- prefer short names\n', promptId));
+  const second = runPost(patched(memoryFile, ['+- and short files'], promptId));
+  if (/rule-source-notice skipped/.test(first.stderr + second.stderr)) return first.stderr + second.stderr;
+  const expected = RULE_NOTICE(forward(memoryFile));
+  if (!contextOf(first).includes(expected)) return `first: ${first.stdout} ${first.stderr}`;
+  return !contextOf(second).includes('is read by later sessions as rules') || `second: ${second.stdout}`;
+});
+
+// Fails open --------------------------------------------------------------------------------
+check('fail-open: a payload of the wrong shape gives no notice', () => {
+  const results = [null, {}, { tool_input: 'text' }, { tool_name: 'Write', tool_input: { file_path: 7, content: 'x' } }].map(payload => ruleSourceNotice(payload, project, { env }));
+  return results.every(result => result === null) || JSON.stringify(results);
+});
+
+report.finish();

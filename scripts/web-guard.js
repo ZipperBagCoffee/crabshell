@@ -10,6 +10,7 @@ const path = require('path');
 const os = require('os');
 const { getStorageRoot, getProjectDir, readJsonOrDefault } = require('./utils');
 const { currentTurn } = require('./core/transcript');
+const { claudeConfigDir } = require('./core/claude-config-dir');
 
 // Web search providers, matched as whole words of a server name ("brave-search",
 // "mcp-exa"). A bare "search" is not enough: "codebase-search" searches local code.
@@ -64,7 +65,7 @@ function sameProjectPath(a, b) {
 // Claude Code's configuration folder (settings.json, plugins/, and .claude.json when set):
 // CLAUDE_CONFIG_DIR, else ~/.claude (D171).
 function claudeDir(overrides) {
-  return (overrides && overrides.claudeDir) || process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+  return (overrides && overrides.claudeDir) || claudeConfigDir();
 }
 
 // The user config Claude Code reads: .claude.json in the configuration folder when one is set

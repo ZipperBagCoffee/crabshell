@@ -90,6 +90,14 @@ const CHECKS = [
   },
   { name: 'regressing-guard', accepts: isFileWrite, run: (payload, projectDir) => require('../../regressing-guard').evaluateRegressingGuard(payload, projectDir) },
   { name: 'docs-guard', accepts: isFileWrite, run: (payload, projectDir) => require('../../docs-guard').evaluateDocsGuard(payload, projectDir) },
+  {
+    // D193: a new [User] line in a Crabshell document holds only the user's quoted words,
+    // found in this session's transcript or a cited source. Its own check, so it can be
+    // switched off and measured alone.
+    name: 'user-quote-guard',
+    accepts: isFileWrite,
+    run: (payload, projectDir) => require('../../core/user-quote').userQuoteDecision(payload, projectDir),
+  },
   { name: 'log-guard', accepts: isFileWrite, run: (payload, projectDir) => require('../../log-guard').evaluateLogGuard(payload, projectDir) },
   {
     // Declared-check start (recorded as completion evidence). Nothing is blocked.

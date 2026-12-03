@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.188.1)
+# Crabshell Architecture (v21.189.0)
 
 ## Overview
 
@@ -263,6 +263,9 @@ Claude `PostToolUseFailure` is wired to both verification-state and parent-evide
    │   ├─> regressing active + phase=ticketing + target is .crabshell/ticket/ → deny: use /ticketing
    │   └─> ticket doc while the parent plan has empty agent sections (v21.41.0) → deny
    ├─> docs-guard (Write|Edit) — deny D/P/T/I/H writes without this session's document-skill flag; a new discussion ticket needs the Plan and its Implementation Details (v21.135.0)
+   ├─> user-quote-guard (Write|Edit) — v21.189.0: deny a new [User] line in a document that is not the user's quoted words
+   │   └─> core/user-quote.js: quotes only (+ source note); each piece found in the person's transcript messages (core/user-words.js),
+   │       the file's earlier [User] lines, a cited document or a cited session; unknown transcript → allow
    ├─> log-guard (Write|Edit) — v21.4.0+, narrowed v21.131.0
    │   ├─> Deny a ticket → done while Execution Results is still template text
    │   └─> Deny a ticket → verified while any result section is still template text
@@ -299,6 +302,8 @@ Claude `PostToolUseFailure` is wired to both verification-state and parent-evide
    │   └─> Track source file edits and test executions in verification-state.json
    ├─> completion-controller (Bash|Write|Edit) — declared evidence and content invalidation
    ├─> doc-watchdog record (Write|Edit) — in-project code edits (increment) and D/P/T doc edits (reset) in this session's session-state record (v21.154.0)
+   ├─> rule-source-notice (Write|Edit) — v21.189.0: lines added to a rule file, Claude's memory or a document's [Project] line
+   │   not in the project's sources → additionalContext once per file and prompt; never blocks
    ├─> skill-tracker (Skill) — set this session's skill flag before the next tool call (was an async hook)
    ├─> skill-check record (Skill) — the skill opened in this prompt, read by the batch check (v21.184.0)
    └─> path notice (Read|Grep|Glob) — reading another project's .crabshell: additionalContext says it is not this project's
@@ -396,6 +401,8 @@ Regressing retains document-cycle continuation but has no parallel-worker count 
 | `counter.js` | PostToolUse, SessionEnd | Main engine: counter, L1 creation, rotation, regressing phase detection |
 | `regressing-guard.js` | PreToolUse (Write\|Edit) | Block direct plan/ticket writes during active regressing; force Skill tool; validate P doc agent sections before ticketing (v21.41.0) |
 | `docs-guard.js` | PreToolUse (Write\|Edit) | Block writes to .crabshell/ D/P/T/I/H subdirectories without active skill flag; block a new `D###_T###` ticket whose discussion has no plan or whose Implementation Details is empty (`core/plan-entry.js`, v21.135.0) |
+| `core/user-quote.js` (+ `core/user-words.js`) | PreToolUse (Write\|Edit), CHECKS `user-quote-guard` (v21.189.0) | Deny a write that adds a [User] line to a Crabshell document unless the line is the user's words in 「」/“” quotes plus an optional source note, each quote found in the person's own messages of the session transcript (typed, queued, accepted suggestion, desktop prompt, queued_command human; read backwards, 64 MiB cap), the file's earlier [User] lines, a cited document or a cited session; a transcript with no person's message or not read whole → allow; fail-open |
+| `rule-source-notice.js` | PostToolUse (Write\|Edit), POST_CHECKS `rule-source-notice` (v21.189.0) | After a write adds lines to a rule file (CLAUDE.md, CLAUDE.local.md, AGENTS.md, GEMINI.md, SKILL.md, .claude/rules\|agents\|commands, .crabshell/project.md), Claude's auto memory or a document's [Project] line not in the project's sources: one notice per file and prompt (session state `rule-source-notice`); reads another project's description without writing (`readableProjectMemoryPath`) |
 | `log-guard.js` | PreToolUse (Write\|Edit) | Block a ticket marked done (Execution Results) or verified (every result section, Intent Fidelity included since v21.135.0) in INDEX.md while those sections still hold template text; rows read with `core/index-rows.js` |
 | `verify-guard.js` | deleted (v21.171.0; unwired v21.153.0) | Formerly blocked Final Verification writes until the declared checks ran; unwired because it re-ran the check the work had just run |
 | `path-guard.js` | PreToolUse via `adapters/claude/pre-tool-use.js` (Bash\|Write\|Edit); Read\|Grep\|Glob notice via `post-tool-use.js` | Block Bash writes into another project's .crabshell (v21.125.0: reads get a notice; prose, patterns, heredoc text, temp folders and unknown variables are not blocked); block Edit on logbook.md; block Write shrink on logbook.md (v20.6.0); block direct skill-flag writes. Runs alone too |
@@ -576,6 +583,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.189.0 | `core/rules-text.js` Scope Preservation and Common Sense (D193); `shared-context.js` checklist line and `WORKER_PROMPT_CONTRACT` gap; `best-answer.js` ITEMS item 6; `core/user-quote.js` `userQuoteDecision` (CHECKS `user-quote-guard`) over `core/user-words.js` `findUserWords`; `rule-source-notice.js` `ruleSourceNotice` (POST_CHECKS); `core/claude-config-dir.js`; `core/doc-lookup.js` `findDocument` returns .md files only; `core/project-memory.js` `projectMemoryLocations`, `readableProjectMemoryPath` |
 | 21.188.1 | `core/execution-lifecycle.js` `ensureClaudeMemoryWarning`: no folder or MEMORY.md is created; `LEGACY_MEMORY_MD_WARNINGS` exact match → current block in the file's line endings, written over the read text only (temp + rename); `_test-claude-memory-warning.js` |
 | 21.188.0 | `core/prompt-origin.js` `promptOrigin` ('typed' / 'other' / 'unknown', saved per prompt_id); `skill-check.js` skips 'other'; `best-answer.js` builds the question from items, no summary, ✓, skips an empty last answer; runner `pendingSummary` ({ pending, total, wide, most }) behind `core/project-state.js`, used by `commit-reminder.js`; `core/skill-flag.js` session record of opened skills (filled by `skill-tracker.js`, cleared at compaction) read by `memory-notice.js`; `load-memory.js` passes the cleared document skill to `getPostCompactWarning` |
 | 21.187.1 | `core/completion-control.js` `isExecutionAuthorized`: PreToolUse, PostToolUse and PostToolUseFailure payloads with `agent_id` (a subagent's own call) are not parent evidence; `TOOL_EVENTS` |

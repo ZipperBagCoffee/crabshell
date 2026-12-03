@@ -2201,6 +2201,167 @@
           "ref": "D188"
         }
       ]
+    },
+    {
+      "guard": "user-quote-guard",
+      "kind": "guard",
+      "why": [
+        {
+          "version": "v21.189.0",
+          "ref": "D193",
+          "text": "Claude recorded standards it set itself as the user's in a Crabshell document's [User] line, and later sessions followed them as the user's constraints (D193 IA-4). The rule text alone did not stop it; the user asked for it to be solved with instructions or hooks. A new [User] line now holds only the user's quoted words, found in this session's transcript (typed, queued, an accepted suggestion, a prompt typed in the desktop app, queued_command human), the file's earlier [User] lines, a cited document or a cited earlier session."
+        }
+      ],
+      "predicts": [
+        {
+          "case": "A new [User] line with no quote in 「」 or “” is blocked, and the reason says it has no quote.",
+          "source": "_test-user-quote-guard.js: \"AC1 a new [User] line with no quote is blocked and the reason says it has no quote\""
+        },
+        {
+          "case": "A quote followed by Claude's own reading (words outside the quotes and the source note) is blocked.",
+          "source": "_test-user-quote-guard.js: \"AC1 a quote with Claude's reading after it is blocked as words outside the quotes\""
+        },
+        {
+          "case": "A quote that is not in this session's human words or a cited source is blocked and named.",
+          "source": "_test-user-quote-guard.js: \"AC1 a quote that is not in this session's messages is blocked and the quote is named\""
+        },
+        {
+          "case": "Words only in a compact summary, a worker's or another session's message (queued_command peer) or a claude -p prompt beside the person's messages are not a source; a suggestion the person accepted and sent, and a prompt typed in the desktop app (promptSource sdk, turnOrigin human), are.",
+          "source": "_test-user-quote-guard.js: the three \"AC3 words only in ...\" steps, \"AC2 a quote of a suggestion the person accepted and sent passes\" and \"AC2 a quote of a prompt typed in the desktop app (promptSource sdk, turnOrigin human) passes\""
+        },
+        {
+          "case": "A write with no [User] line, an Edit that leaves old [User] lines as they are, and a quote looked up in a missing or over-limit transcript pass.",
+          "source": "_test-user-quote-guard.js: the AC4 steps"
+        },
+        {
+          "case": "A transcript with no person's message (a claude -p session, an older desktop session) cannot tell whose words a quote is, so the quote passes; the same transcript with one typed message is read strictly.",
+          "source": "_test-user-quote-guard.js: \"AC3 a transcript with no person's message ...\" and its twin"
+        },
+        {
+          "case": "A cited document is its .md file, not a folder that shares its ID prefix (D193-attachments).",
+          "source": "_test-user-quote-guard.js: \"AC2 a quote from a cited document that has an attachments folder beside it passes\""
+        },
+        {
+          "case": "Replayed on this repository's real [User] lines, lines without the user's quoted words are blocked and quoted lines found in the transcripts pass.",
+          "source": "D193_T003 replay (D193-attachments/user-line-replay.md), observed: 79 real [User] lines judged as the rule says; it found one false block, an accepted suggestion (the user's plan approval), fixed before release. The T002 review found two more false blocks, a desktop-app prompt and a document with an attachments folder, both fixed before release."
+        },
+        {
+          "case": "After a block the model rewrites the line as the user's quote with its reading on an [Inferred] line, or leaves it out.",
+          "source": "D193: not measured yet (needs sessions after Update now)"
+        }
+      ],
+      "misses": [
+        {
+          "date": "2026-12-02",
+          "text": "Claude only: no Codex hook runs it.",
+          "source": "D193 Plan, Risks"
+        },
+        {
+          "date": "2026-12-02",
+          "text": "MultiEdit, notebook edits and shell or script writes are not seen; only calls with a Write or Edit input shape (core/tool-shape whole and edit).",
+          "source": "D193 Plan, Risks"
+        },
+        {
+          "date": "2026-12-02",
+          "text": "A transcript that is missing, or cannot be read whole within 64 MiB from its end, lets the quote pass ('unknown'); the no-quote and outside-words checks still block.",
+          "source": "D193 Plan, Values"
+        },
+        {
+          "date": "2026-12-02",
+          "text": "A prose bullet that starts with the tag counts as a [User] line (write the tag in backticks to mention it); a [User] line inside a fenced code block is not checked.",
+          "source": "D193_T002 build"
+        },
+        {
+          "date": "2026-12-02",
+          "text": "A user message that itself holds the quote marks (「…」 inside 「…」) cannot be quoted whole in 「」; “” works unless the message holds both kinds (2 and 1 of 984 of this user's messages).",
+          "source": "D193_T002 independent review (2026-12-03)"
+        },
+        {
+          "date": "2026-12-02",
+          "text": "Words are compared as written, whitespace aside: a changed apostrophe, full-width letters, a markdown escape, an added final period, '(…)' or '[…]' for a skipped part, lines joined by '/' without spaces, or a source note with a time or a capital 'Session' are blocked; the block text says how to write the line.",
+          "source": "D193_T002 independent review (2026-12-03)"
+        },
+        {
+          "date": "2026-12-02",
+          "text": "Each piece is looked up anywhere in the person's messages, in any order, as part of a message: pieces rearranged to flip the meaning, or a part cut from a longer sentence, pass. Table rows (| [User] |) and bold **[User]** lines are not checked.",
+          "source": "D193_T002 independent review (2026-12-03)"
+        },
+        {
+          "date": "2026-12-02",
+          "text": "Not counted as the person's words: a slash command's arguments, feedback typed when denying a permission, an answer typed into AskUserQuestion (tool results). None seen in this project's transcripts; a quote of one is blocked.",
+          "source": "D193_T002 independent review (2026-12-03)"
+        },
+        {
+          "date": "2026-12-02",
+          "text": "The 64 MiB read limit means sessions longer than that never block a quote as not found: this user's game projects hold 10 transcripts over 100 MB, the largest 3.7 GB.",
+          "source": "D193_T002 independent review (2026-12-03)"
+        }
+      ],
+      "history": [
+        {
+          "version": "v21.189.0",
+          "change": "added",
+          "ref": "D193"
+        }
+      ]
+    },
+    {
+      "guard": "rule-source-notice",
+      "kind": "guard",
+      "why": [
+        {
+          "version": "v21.189.0",
+          "ref": "D193",
+          "text": "Rule files (CLAUDE.md, AGENTS.md, SKILL.md and the like, .claude/rules|agents|commands, .crabshell/project.md), Claude's auto memory and a document's [Project] lines are read by later sessions as rules, and Claude wrote standards of its own into them as if the user or the project had set them (D193 IA-4). Those files have no format for the user's words, so the write cannot be judged; after lines are added, the model is told once per file and prompt where a rule must come from."
+        }
+      ],
+      "predicts": [
+        {
+          "case": "Adding lines to a file in Claude's auto memory folder, a rule file or .crabshell/project.md gives one notice.",
+          "source": "_test-rule-source-notice.js: \"AC5 a new file in Claude's auto memory folder gets the rule-source notice once\" and the \"AC5 a line added to ...\" steps"
+        },
+        {
+          "case": "A second write of the same file in the same prompt, and a write that only removes lines, are silent.",
+          "source": "_test-rule-source-notice.js: \"AC5 a new file in Claude's auto memory folder gets the rule-source notice once\", \"AC5 a write that only removes lines is silent\""
+        },
+        {
+          "case": "A document's new [Project] line that is in project.md ## Constraints (or memory/project.md in the earlier layout, read without writing to it) or the project instruction files outside the managed block is silent; the skills' template line \"none declared\" is silent; any other gets the [Project] notice.",
+          "source": "_test-rule-source-notice.js: the AC6 steps, including \"none declared\" and the earlier layout"
+        },
+        {
+          "case": "After the notice the model marks its own standard as its judgment, removes it, or names the user's words it came from.",
+          "source": "D193: not measured yet (needs sessions after Update now)"
+        }
+      ],
+      "misses": [
+        {
+          "date": "2026-12-02",
+          "text": "Claude only: no Codex hook runs it.",
+          "source": "D193 Plan, Risks"
+        },
+        {
+          "date": "2026-12-02",
+          "text": "MultiEdit, notebook edits and shell or script writes are not seen.",
+          "source": "D193 Plan, Risks"
+        },
+        {
+          "date": "2026-12-02",
+          "text": "The added lines come from PostToolUse tool_response.structuredPatch, whose shape was read from transcript toolUseResult entries, not from a raw hook capture; without it, an Edit's new-only lines or a Write's content are used.",
+          "source": "D193_T002 build"
+        },
+        {
+          "date": "2026-12-02",
+          "text": "Replayed on this repository's 357 real [Project] lines in D/I/T documents, 320 would get the [Project] notice: most reword or translate their source, which a whitespace-aside text match cannot accept. The plan expected the notice to be rare; this is mostly noise until [Project] lines are copied word for word (a decision left to the user).",
+          "source": "D193_T002 independent review (2026-12-03)"
+        }
+      ],
+      "history": [
+        {
+          "version": "v21.189.0",
+          "change": "added",
+          "ref": "D193"
+        }
+      ]
     }
   ]
 }

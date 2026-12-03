@@ -25,6 +25,15 @@ const STATE_NAME = 'prompt-origin';
 // The recorded values that mean a person started the prompt.
 const TYPED_SOURCE = 'typed';
 const HUMAN_ORIGIN = 'human';
+// promptSource of a prompt the user typed while a turn was running (D193, core/user-words).
+// classify() below keeps reading only TYPED_SOURCE and HUMAN_ORIGIN.
+const QUEUED_SOURCE = 'queued';
+// promptSource of a prompt suggestion the person accepted and sent as their message: Claude
+// Code proposed the text, the person chose to send it (D193_T003: a user's plan approval
+// was recorded this way).
+const SUGGESTION_SOURCE = 'suggestion_accepted';
+// The promptSource values whose text a person sent as their own message.
+const HUMAN_SOURCES = [TYPED_SOURCE, QUEUED_SOURCE, SUGGESTION_SOURCE];
 // At most this much of the transcript's end is read (the same limit as currentTurn in
 // core/transcript.js), in steps of chunkBytes from the end backwards.
 const DEFAULT_MAX_BYTES = 1024 * 1024;
@@ -108,4 +117,4 @@ function promptOrigin(payload, projectDir, options = {}) {
   }
 }
 
-module.exports = { OTHER, STATE_NAME, TYPED, UNKNOWN, promptOrigin };
+module.exports = { HUMAN_ORIGIN, HUMAN_SOURCES, OTHER, QUEUED_SOURCE, STATE_NAME, SUGGESTION_SOURCE, TYPED, TYPED_SOURCE, UNKNOWN, promptOrigin, scanBackward };

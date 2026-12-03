@@ -48,6 +48,16 @@ const POST_CHECKS = [
   },
   { name: 'doc-watchdog', accepts: isFileWrite, run: (payload, projectDir) => { require('../../doc-watchdog').recordEdit(payload, projectDir); return null; } },
   {
+    // D193: lines added to a rule file, Claude's auto memory or a document's [Project] lines
+    // are read as rules later; one notice per file and prompt on where they must come from.
+    name: 'rule-source-notice',
+    accepts: isFileWrite,
+    run: (payload, projectDir) => {
+      const notice = require('../../rule-source-notice').ruleSourceNotice(payload, projectDir);
+      return notice ? { context: notice } : null;
+    },
+  },
+  {
     name: 'skill-tracker',
     tools: ['Skill'],
     run: (payload, projectDir) => {

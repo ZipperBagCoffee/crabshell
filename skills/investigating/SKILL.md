@@ -80,8 +80,8 @@ tags: []
 
 ## Constraints
 - [Project] {constraints from project.md or the project instruction file, or "none declared"}
-- [Inferred] {constraints from task context}
-- [User] {additional constraints from user, if any}
+- [Inferred] {your own reading of the task or of the user's words — Claude's judgment, not the user's}
+- [User] 「the user's own words」 (source, if from an earlier session) — only words the user said; leave the line out when there are none
 
 ## Questions
 1. {question 1}

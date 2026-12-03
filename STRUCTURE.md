@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.188.1)
+# Crabshell Plugin Structure (v21.189.0)
 
-**Version**: 21.188.1 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.189.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -179,10 +179,16 @@ crabshell/
 │   ├── skill-check.js                       # After the first batch of a prompt with no skill opened: one reminder (PostToolBatch, v21.184.0)
 │   ├── core/prompt-origin.js                # Whether the user typed this prompt, from its transcript entries (promptSource/turnOrigin; v21.188.0)
 │   ├── home-path-notice.js                  # After a successful git commit: added lines that hold the home folder path, named file:line (PostToolUse, v21.186.0)
+│   ├── core/user-words.js                   # The person's words in a session transcript: typed, queued, accepted suggestion, desktop prompt, queued_command human (v21.189.0)
+│   ├── core/user-quote.js                   # user-quote-guard: a new [User] line in a document holds only the user's quoted words (PreToolUse, v21.189.0)
+│   ├── core/claude-config-dir.js            # Claude Code's configuration folder: CLAUDE_CONFIG_DIR or ~/.claude (v21.189.0)
+│   ├── rule-source-notice.js                # After rules are added to a rule file, memory or a new [Project] line: where they must come from (PostToolUse, v21.189.0)
 │   ├── _test-path-guard.js                  # Path-guard unit tests + shell var resolution tests (v20.0.0, v21.8.0)
 │   ├── _test-best-answer.js                 # Question once per prompt, deferral, other checks after it, settings, -p skip (v21.178.0)
 │   ├── _test-skill-check.js                 # Reminder once per prompt, opened-skill records, subagents skipped, real payloads (v21.184.0)
 │   ├── _test-home-path-notice.js            # Spellings of the home path, added lines only, no git call off a finished commit, the Claude hook output (v21.186.0)
+│   ├── _test-user-quote-guard.js            # Quotes only, found in the person's words or a cited source; summaries, workers, -p prompts are not the user's (v21.189.0)
+│   ├── _test-rule-source-notice.js          # Rule files, memory and [Project] lines noticed once per file and prompt; none declared; earlier layout read only (v21.189.0)
 │   ├── _test-runner-dropped-checks.js       # Removed and weakened checks, exact-item approvals, quarantine expiry (v21.185.0)
 │   ├── _test-runner-committed.js            # Runner steps in a committed fixture: fail-before, manifest edits (split from _test-runner-reuse.js, v21.185.0)
 │   ├── _test-runner-coverage.js             # Runner coveredBy steps (split from _test-runner-reuse.js, v21.185.0)
@@ -541,6 +547,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.189.0 | `core/rules-text.js` (Scope Preservation, Common Sense), `shared-context.js` (checklist line, worker contract), `best-answer.js` (item 6); new `core/user-words.js`, `core/user-quote.js`, `core/claude-config-dir.js`, `rule-source-notice.js` and fixture `hook-payloads/user-words/claude-transcript-human-words.json`; `adapters/claude/pre-tool-use.js` (`user-quote-guard`), `adapters/claude/post-tool-use.js` (`rule-source-notice`); `core/prompt-origin.js` (exports, `SUGGESTION_SOURCE`), `core/doc-lookup.js` (.md files only), `core/project-memory.js` (`readableProjectMemoryPath`), `core/execution-lifecycle.js`, `core/session-intent.js`, `web-guard.js` (configuration folder); skills discussing, investigating; tests `_test-user-quote-guard.js`, `_test-rule-source-notice.js` (new), `_test-best-answer.js`, `_test-rule-wording.js` |
 | 21.188.1 | `core/execution-lifecycle.js` (no MEMORY.md creation, earlier block replaced), `_test-claude-memory-warning.js` (new), `_test-claude-lifecycle-preservation.js`, `_test-claude-native-install.js` |
 | 21.188.0 | `core/prompt-origin.js` and fixture `hook-payloads/skill-check/claude-transcript-prompt-origins.json` (new); `best-answer.js`, `skill-check.js`, `core/commit-reminder.js`, `core/project-state.js`, runner `project-state.js`, `core/memory-notice.js`, `core/skill-flag.js`, `skill-tracker.js`, `load-memory.js`, `core/first-turn-context.js`, `core/memory-context.js`, `docs-guard.js`, `core/rules-text.js`, `shared-context.js`, `inject-rules.js`, `core/plan-entry.js`; skills discussing, investigating, setup-project, memory-delta, memory-rotate, ticket template, regressing cycle-verification; codex-skills discussing, investigating, ticketing, regressing |
 | 21.187.1 | `core/completion-control.js` (`isExecutionAuthorized` refuses subagent tool events); test `_test-cross-runtime-parent-completion.js` |
