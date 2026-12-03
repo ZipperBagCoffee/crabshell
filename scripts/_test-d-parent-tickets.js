@@ -38,10 +38,7 @@ for (const parent of ['P001', 'D001']) {
     report.check(`R ${kind}: regressing-guard blocks writing a ticket directly in the ticketing phase`, Boolean(result && /ticketing/.test(result.reason || '')), JSON.stringify(result).slice(0, 160));
   }
   {
-    // L1 changed in D119 cycle 8: log-guard no longer matches ticket document paths
-    // (that served only the removed previous-cycle check); it reads INDEX rows.
-    const { extractIdFromRow, validatePendingSections } = require('./log-guard');
-    report.check(`L1 ${kind}: log-guard reads the ticket ID of a wikilink INDEX row`, extractIdFromRow(`| [[${id}-probe|${id}]] | Probe | todo | 2026-09-24 | [[${parent}-x|${parent}]] |`) === id);
+    const { validatePendingSections } = require('./log-guard');
     const pending = validatePendingSections('## Execution Results\n(placeholder — parent writes implementation evidence here)\n', id);
     report.check(`L2 ${kind}: log-guard flags a ticket whose result sections are still pending`, pending.valid === false, JSON.stringify(pending).slice(0, 160));
   }

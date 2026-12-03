@@ -1,10 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const os = require('os');
-const { STORAGE_ROOT, MEMORY_DIR } = require('./constants');
-
-// Subprocess marker — top-level guard for fail-open invariant. D106 IA-10.
-function isBackground() { return process.env.CRABSHELL_BACKGROUND === '1'; }
+const { STORAGE_ROOT } = require('./constants');
 
 function getProjectName() { return path.basename(getProjectDir()); }
 
@@ -22,10 +18,6 @@ function parseProjectDirArg(argv) {
 }
 
 function getStorageRoot(projectDir) { return path.join(projectDir || getProjectDir(), STORAGE_ROOT); }
-
-function getMemoryDir() { return path.join(getStorageRoot(), MEMORY_DIR); }
-
-const MEMORY_ROOT = path.join(os.homedir(), STORAGE_ROOT, 'projects');
 
 function ensureDir(dirPath) {
   if (!fs.existsSync(dirPath)) fs.mkdirSync(dirPath, { recursive: true });
@@ -82,4 +74,4 @@ function writeJson(filePath, data) {
   fs.writeFileSync(filePath, content, 'utf8');
 }
 
-module.exports = { MEMORY_ROOT, isBackground, getProjectName, getProjectDir, parseProjectDirArg, getStorageRoot, getMemoryDir, ensureDir, readFileOrDefault, readJsonOrDefault, writeFile, writeJson };
+module.exports = { getProjectName, getProjectDir, parseProjectDirArg, getStorageRoot, ensureDir, readFileOrDefault, readJsonOrDefault, writeFile, writeJson };

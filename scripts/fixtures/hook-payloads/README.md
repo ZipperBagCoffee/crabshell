@@ -13,11 +13,9 @@ with the first D117 bundle-1 implementation on 2026-09-05.
 
 The `native/` directory contains complete raw stdin captures from Claude Code
 2.1.261 and Codex CLI 0.153.3, driven by a deterministic local API endpoint on
-2026-09-05. `provenance.json` and the Interrupt sidecar record source paths and hashes.
+2026-09-05. `provenance.json` records source paths and hashes.
 Claude failure stdin has top-level `error` and `is_interrupt`; Codex PostToolUse has
-output text with no exit field. Its `codex-completed-*` companions were captured from
-the matching transcript record while the hook ran, where the explicit exit code was
-already available. This establishes real CLI execution and delivery, not model
+output text with no exit field. This establishes real CLI execution and delivery, not model
 reasoning quality. See [raw capture procedure](CAPTURE.md).
 
 ## Host facts (with sources)

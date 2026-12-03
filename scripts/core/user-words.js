@@ -449,19 +449,6 @@ function findUserQuotes(transcriptPath, quotes, options = {}) {
   }
 }
 
-// The one-piece form: pieces is a list of strings, each looked up on its own. Returns
-// { found: Set of the given pieces found, complete } or 'unknown', as findUserQuotes.
-function findUserWords(transcriptPath, pieces, options = {}) {
-  try {
-    const given = (Array.isArray(pieces) ? pieces : []).filter(piece => typeof piece === 'string');
-    const result = findUserQuotes(transcriptPath, given.map(piece => [piece]), options);
-    if (result === UNKNOWN) return UNKNOWN;
-    return { found: new Set(given.filter((piece, index) => result.found.has(index))), complete: result.complete };
-  } catch {
-    return UNKNOWN;
-  }
-}
-
 module.exports = {
   ASK_TOOL,
   DEFAULT_CHUNK_BYTES,
@@ -475,7 +462,6 @@ module.exports = {
   UNKNOWN,
   commandArgs,
   findUserQuotes,
-  findUserWords,
   hidden,
   humanText,
   squeeze,

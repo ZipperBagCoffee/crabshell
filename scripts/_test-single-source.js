@@ -1,7 +1,6 @@
 'use strict';
 // D119 P180: each shared value or helper has one definition in shipped code.
-// Scope: scripts/**/*.js that ship, minus tests, fixtures, and the Claude compaction
-// scripts that are no longer wired (tests still run them).
+// Scope: scripts/**/*.js that ship, minus tests and fixtures.
 const fs = require('fs');
 const path = require('path');
 const h = require('./testlib/hook-harness');
@@ -13,17 +12,15 @@ const SCRIPTS = __dirname;
 // select every check that reads constants.js.
 const VALUE_MODULES = ['constants.js', 'core/doc-types.js', 'core/limits.js', 'core/memory-budgets.js'];
 const values = new Map(VALUE_MODULES.map(file => [file, require(path.join(SCRIPTS, file))]));
-const RETIRED = new Set(['post-compact.js', 'pre-compact.js']);
 const rel = file => path.relative(SCRIPTS, file).replace(/\\/g, '/');
 
-function shipped({ includeRetired = false } = {}) {
+function shipped() {
   const files = [];
   const walk = dir => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) { if (!['fixtures', 'testlib', 'node_modules'].includes(entry.name)) walk(full); continue; }
       if (!/\.js$/.test(entry.name) || /^_test-|^_v0/.test(entry.name)) continue;
-      if (!includeRetired && dir === SCRIPTS && RETIRED.has(entry.name)) continue;
       files.push(full);
     }
   };
@@ -44,17 +41,16 @@ function hits(test, { except = [] } = {}) {
 const show = list => `${list.length} — ${list.slice(0, 40).join(" ")}`;
 const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// Scope evidence (AC-3): retired scripts are out, skill-facing scripts are in.
+// Scope evidence (AC-3): skill-facing scripts are in.
 const names = new Set(files.map(rel));
-report.check('S0 scan scope excludes the retired scripts and includes the document tools',
-  [...RETIRED].every(name => !names.has(name)) && ['codex-docs.js', 'search-docs.js', 'lint-obsidian.js'].every(name => names.has(name)),
+report.check('S0 scan scope includes the document tools',
+  ['codex-docs.js', 'search-docs.js', 'lint-obsidian.js'].every(name => names.has(name)),
   `scanned files=${files.length}`);
 console.log(`scanned files: ${[...names].sort().join(' ')}`);
 
-// S1: every value-module key is read outside its module (retired scripts count as
-// readers so removing a key never breaks a file that is still on disk).
+// S1: every value-module key is read outside its module.
 {
-  const all = shipped({ includeRetired: true });
+  const all = files;
   const unused = [];
   for (const [owner, exported] of values) {
     const readers = all.filter(file => rel(file) !== owner).map(file => fs.readFileSync(file, 'utf8'));

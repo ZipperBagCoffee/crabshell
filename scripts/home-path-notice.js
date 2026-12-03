@@ -62,15 +62,6 @@ function homePathPattern(home = os.homedir()) {
   return new RegExp(`(?:${forms.join('|')})(?!${WORD})`, 'iu');
 }
 
-// 1-based numbers of the lines of a text that hold the home folder path.
-function homePathLines(text, options = {}) {
-  const pattern = options.pattern || homePathPattern(options.home === undefined ? os.homedir() : options.home);
-  if (!pattern || typeof text !== 'string') return [];
-  const found = [];
-  text.split('\n').forEach((line, index) => { if (pattern.test(line)) found.push(index + 1); });
-  return found;
-}
-
 // A diff file name as git printed it: quoted when it holds a quote, a backslash or a
 // control character (core.quotePath=false keeps other characters as they are), and
 // followed by a tab when it holds a space.
@@ -200,6 +191,6 @@ function homePathNotice(payload, projectDir, options = {}) {
 }
 
 module.exports = {
-  DEFAULTS, SHOW_ARGS, addedLines, commitDir, finishedCommit, homePathHits, homePathLines,
+  DEFAULTS, SHOW_ARGS, addedLines, commitDir, finishedCommit, homePathHits,
   homePathNotice, homePathPattern, noticeText,
 };

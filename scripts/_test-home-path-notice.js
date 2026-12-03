@@ -108,8 +108,16 @@ const expectedPlaces = [
   `${KOREAN_FILE}:2`,
 ];
 
+// 1-based numbers of the lines of a text that the home's pattern matches.
+function homePathLines(text, { home }) {
+  const pattern = need('homePathPattern')(home);
+  if (!pattern) return [];
+  const found = [];
+  text.split('\n').forEach((line, index) => { if (pattern.test(line)) found.push(index + 1); });
+  return found;
+}
+
 test('each spelling of a home is found: this machine, a Windows, a POSIX and a Korean home', () => {
-  const homePathLines = need('homePathLines');
   for (const home of [HOME, WINDOWS_HOME, POSIX_HOME, KOREAN_HOME]) {
     for (const [name, form] of Object.entries(spellings(home))) {
       const text = ['plain line', `path = "${form}/Documents/x"`, `cd ${form}`].join('\n');
@@ -119,7 +127,6 @@ test('each spelling of a home is found: this machine, a Windows, a POSIX and a K
 });
 
 test('a longer name, a path that only ends in the home, and a flag are not the home', () => {
-  const homePathLines = need('homePathLines');
   const cases = [
     [WINDOWS_HOME, [
       [WINDOWS_HOME + 's' + path.win32.sep + 'x', false],
@@ -154,7 +161,6 @@ test('a home that names no folder below a root gives no pattern', () => {
   for (const home of ['', path.posix.sep, 'C:' + path.win32.sep, 'C:/', null]) {
     assert.strictEqual(homePathPattern(home), null, JSON.stringify(home));
   }
-  assert.deepStrictEqual(need('homePathLines')('cd ' + path.posix.sep + 'x', { home: path.posix.sep }), []);
 });
 
 test('added lines are read by the hunk counts, not by a leading +', () => {

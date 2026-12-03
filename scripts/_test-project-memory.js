@@ -35,7 +35,7 @@ function assertReaders(root, expected) {
     const result = run(root, script, [], { hook_event_name: 'UserPromptSubmit', prompt: 'What is the project?' });
     assert.ok(!result.includes('Project Concept') && !result.includes(expected), script);
   }
-  for (const script of ['pre-compact.js', 'adapters/codex/pre-compact.js', 'adapters/codex/post-compact.js']) {
+  for (const script of ['adapters/codex/pre-compact.js', 'adapters/codex/post-compact.js']) {
     assert.ok(run(root, script, [], { hook_event_name: script.includes('post-compact') ? 'PostCompact' : 'PreCompact' }).includes(expected), script);
   }
   assert.ok(run(root, 'codex-memory.js', ['load', `--project-dir=${root}`]).includes(expected));

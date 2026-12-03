@@ -598,7 +598,6 @@ function generateMOC() {
   console.log(`  Documents scanned with frontmatter: ${allEntries.length}`);
 
   // Type filter helpers
-  const byType = (type) => allEntries.filter(e => e.type === type || (type === 'ticket' && e.type === 'ticket'));
 
   const discussions   = allEntries.filter(e => e.type === 'discussion');
   const investigations = allEntries.filter(e => e.type === 'investigation');

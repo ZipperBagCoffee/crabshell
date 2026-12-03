@@ -471,7 +471,7 @@ runTest('Shell: Bash $(pwd)/.crabshell/memory/ (subshell cannot be judged — al
 
 const {
   checkPath, hasShellVariable, resolveShellVariables, hasUnresolvedVariables,
-  resolveDotsInPath, extractMemoryPathsFromCommand
+  resolveDotsInPath
 } = require('./path-guard');
 
 console.log('\n--- Unit: hasShellVariable ---');
@@ -731,33 +731,6 @@ unitTest('resolveDotsInPath: no dots', () => {
   assertEq(resolveDotsInPath('a/b/c'), 'a/b/c');
 });
 
-console.log('\n--- Unit: extractMemoryPathsFromCommand ---');
-
-unitTest('extractMemoryPathsFromCommand: simple unquoted', () => {
-  const r = extractMemoryPathsFromCommand('cat /project/.crabshell/memory/file.md');
-  assert(r.some(p => p.includes('.crabshell')), 'should find .crabshell path');
-});
-
-unitTest('extractMemoryPathsFromCommand: double-quoted', () => {
-  const r = extractMemoryPathsFromCommand('cat "D:/My Project/.crabshell/memory/file.md"');
-  assert(r.some(p => p.includes('.crabshell')), 'should find .crabshell in quotes');
-});
-
-unitTest('extractMemoryPathsFromCommand: no .crabshell', () => {
-  const r = extractMemoryPathsFromCommand('ls -la /tmp');
-  assertEq(r.length, 0, 'no .crabshell paths');
-});
-
-unitTest('extractMemoryPathsFromCommand: $VAR path', () => {
-  const r = extractMemoryPathsFromCommand('cat $HOME/.crabshell/memory/logbook.md');
-  assert(r.some(p => p.includes('.crabshell')), 'should find $VAR/.crabshell path');
-});
-
-unitTest('extractMemoryPathsFromCommand: multiple paths', () => {
-  const r = extractMemoryPathsFromCommand('cat /a/.crabshell/x && cat /b/.crabshell/y');
-  assert(r.length >= 2, 'should find multiple .crabshell paths');
-});
-
 console.log('\n--- Unit: module.exports structure ---');
 
 unitTest('path-guard exports checkPath', () => {
@@ -778,10 +751,6 @@ unitTest('path-guard exports hasUnresolvedVariables', () => {
 
 unitTest('path-guard exports resolveDotsInPath', () => {
   assert(typeof resolveDotsInPath === 'function');
-});
-
-unitTest('path-guard exports extractMemoryPathsFromCommand', () => {
-  assert(typeof extractMemoryPathsFromCommand === 'function');
 });
 
 // ============================================================

@@ -56,7 +56,7 @@ test('EXPORT: all functions present', function() {
 test('EXPORT: all constants present', function() {
   const consts = [
     'RULES', 'MARKER_START', 'MARKER_END', 'COMPRESSED_CHECKLIST',
-    'EMERGENCY_STOP_CONTEXT', 'ROTATION_INSTRUCTION',
+    'EMERGENCY_STOP_CONTEXT',
     'EMERGENCY_KEYWORDS',
   ];
   for (const c of consts) {
@@ -811,17 +811,6 @@ test('CONSTANTS: EMERGENCY_STOP_CONTEXT contains DIAGNOSTIC RESET', function() {
 
 test('CONSTANTS: COMPRESSED_CHECKLIST contains Rules Quick-Check', function() {
   assert(mod.COMPRESSED_CHECKLIST.includes('Rules Quick-Check'));
-});
-
-// DELTA_INSTRUCTION constant test removed (AC-4: constant deleted from inject-rules.js)
-
-// Contract change (v21.133.0): the rotation notice is a directive again, not an
-// option — the optional wording from v21.123.0 let memory maintenance be skipped.
-test('CONSTANTS: pending rotation is a directive that keeps the archives when it cannot run', function() {
-  assert(mod.ROTATION_INSTRUCTION.includes('skill="memory-rotate"'));
-  assert(/Invoke the Skill tool now/.test(mod.ROTATION_INSTRUCTION));
-  assert(!/when compatible/.test(mod.ROTATION_INSTRUCTION));
-  assert(mod.ROTATION_INSTRUCTION.includes('keep the archives'));
 });
 
 // ============================================================

@@ -14,8 +14,6 @@ for (const dir of ['ticket', 'discussion', 'plan', 'memory']) {
 
 // --- Unit test imports (direct function testing) ---
 const {
-  extractStatusFromRow,
-  extractIdFromRow,
   detectStatusChanges,
   detectStatusChangesWrite,
   isExemptTransition,
@@ -101,66 +99,6 @@ function cleanupTempDoc() {
 function cleanupTempDisc() {
   try { fs.unlinkSync(tmpDiscFile); } catch {}
 }
-
-// ============================================================
-// UNIT TESTS: extractStatusFromRow
-// ============================================================
-
-test('extractStatusFromRow: valid ticket row', () => {
-  assertEqual(extractStatusFromRow('| P001_T001 | Some title | done | 2026-03-15 | P001 |'), 'done', 'status');
-});
-
-test('extractStatusFromRow: valid discussion row', () => {
-  assertEqual(extractStatusFromRow('| D001 | Discussion title | concluded | 2026-03-15 | P001 |'), 'concluded', 'status');
-});
-
-test('extractStatusFromRow: status with extra spaces', () => {
-  assertEqual(extractStatusFromRow('|  P001_T001  |  Title  |  in-progress  |  2026-03-15  |  P001  |'), 'in-progress', 'status');
-});
-
-test('extractStatusFromRow: invalid — not a table row', () => {
-  assertEqual(extractStatusFromRow('Some random text'), null, 'status');
-});
-
-test('extractStatusFromRow: invalid — header separator', () => {
-  assertEqual(extractStatusFromRow('|----|-------|--------|---------|------|'), null, 'status');
-});
-
-test('extractStatusFromRow: invalid — too few columns', () => {
-  assertEqual(extractStatusFromRow('| P001 | Title |'), null, 'status');
-});
-
-test('extractStatusFromRow: null input', () => {
-  assertEqual(extractStatusFromRow(null), null, 'status');
-});
-
-test('extractStatusFromRow: non-status in column 3', () => {
-  assertEqual(extractStatusFromRow('| P001 | Title | 2026-03-15 | done |'), null, 'status');
-});
-
-// ============================================================
-// UNIT TESTS: extractIdFromRow
-// ============================================================
-
-test('extractIdFromRow: ticket ID', () => {
-  assertEqual(extractIdFromRow('| P001_T001 | Title | done | 2026 | P001 |'), 'P001_T001', 'id');
-});
-
-test('extractIdFromRow: discussion ID', () => {
-  assertEqual(extractIdFromRow('| D052 | Title | open | 2026 | |'), 'D052', 'id');
-});
-
-test('extractIdFromRow: investigation ID', () => {
-  assertEqual(extractIdFromRow('| I033 | Title | concluded | 2026 | |'), 'I033', 'id');
-});
-
-test('extractIdFromRow: plan ID', () => {
-  assertEqual(extractIdFromRow('| P075 | Title | draft | 2026 | |'), 'P075', 'id');
-});
-
-test('extractIdFromRow: invalid ID format', () => {
-  assertEqual(extractIdFromRow('| X999 | Title | done | 2026 |'), null, 'id');
-});
 
 // ============================================================
 // UNIT TESTS: detectStatusChanges

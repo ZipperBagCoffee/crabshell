@@ -1,5 +1,11 @@
 # Changelog
 
+## [21.194.1] - 2026-12-03
+
+### refactor: dead code removed
+
+- Dead code removed (found with the finding-dead-code skill): the unwired Claude `pre-compact.js` and `post-compact.js` and their tests, the test-only `core/orchestration-policy.js`, uncalled functions and constants (`collectMcpServerNames`, `findL1ForTimestamp`, `listSessionStates`, `legacyClaudeStopReasons`, `isBackground`, `getMemoryDir`, `MEMORY_ROOT`, `DELTA_INSTRUCTION`, `ROTATION_INSTRUCTION`, `findSearchMcp`, `extractStatusFromRow`, `extractIdFromRow`, `extractMemoryPathsFromCommand`, `homePathLines`, `findUserWords`), the never-set `deltaProcessing` flag and its `extract-delta.js mark-processing` command, and fixtures and test lines left from the removed verification runner (about 1,500 lines). Hook behavior is unchanged, except that a leftover `deltaProcessing: true` in an old memory index no longer hides the memory-save notice. Codex keeps its own `adapters/codex/pre-compact.js` and `post-compact.js`. Test-output validators and the documented `counter.js` commands (`check`, `reset`, `dedupe-l1`) stay.
+
 ## [21.194.0] - 2026-12-03
 
 ### feat: finding-dead-code skill (D201)
