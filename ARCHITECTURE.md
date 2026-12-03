@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.194.1)
+# Crabshell Architecture (v21.195.0)
 
 ## Overview
 
@@ -148,6 +148,10 @@ Two meta-principles guide Claude's approach to obstacles:
 |  +---------------------------------+  +--------------------------------+ |
 +--------------------------------------------------------------------------+
 ```
+
+## Antigravity CLI (agy) Runtime (v21.195.0)
+
+`agy plugin install` reads `.antigravity-plugin/plugin.json`, the root `hooks.json` and `skills/`. `scripts/adapters/agy/hook-contract.js` maps agy's camelCase payloads (`conversationId`, `workspacePaths`, `transcriptPath`, `lastUserInput`, `toolCall`) to the shared hook shape, and the adapters call the same cores as Codex: memory context at SessionStart, `inject-rules.js` at the first PreInvocation of a prompt, path policy and docs guard at PreToolUse (`{"decision":"deny"}`; `{"decision":"ask"}` otherwise, because agy denies a tool on `{}`), skill tracking at PostToolUse, and completion control plus memory capture at Stop. agy has no summarizer agents, so Stop writes a plain summary of the session's new L1 entries to `logbook.md`. `core/agy-transcript.js` lets `refine-raw.js`, `core/transcript.js` and `core/session-intent.js` read agy transcripts. Claude's summarizer agents live in `claude-agents/`, declared in `.claude-plugin/plugin.json`, because agy reads `agents/` and rejects `model: haiku`.
 
 ## Codex Native Runtime
 
@@ -564,6 +568,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.195.0 | D202: Crabshell runs in Antigravity CLI (`agy`, Gemini): `agy plugin install <crabshell folder>` loads project memory at session start, the turn contract on each prompt, the 20 skills, the `.crabshell` path and document guards, and saves each working session to `logbook.md` at Stop (a plain summary of the request, tools and outcome; agy has no summarizer agents). New `.antigravity-plugin/plugin.json`, root `hooks.json`, `scripts/adapters/agy/`, `scripts/core/agy-transcript.js`; the Claude summarizer agents moved to `claude-agents/` (declared in `.claude-plugin/plugin.json`) so agy does not reject their `model: haiku`. Claude and Codex hook output is unchanged |
 | 21.194.1 | Dead code removed (found with the finding-dead-code skill): the unwired Claude `pre-compact.js` and `post-compact.js` and their tests, the test-only `core/orchestration-policy.js`, uncalled functions and constants (`collectMcpServerNames`, `findL1ForTimestamp`, `listSessionStates`, `legacyClaudeStopReasons`, `isBackground`, `getMemoryDir`, `MEMORY_ROOT`, `DELTA_INSTRUCTION`, `ROTATION_INSTRUCTION`, `findSearchMcp`, `extractStatusFromRow`, `extractIdFromRow`, `extractMemoryPathsFromCommand`, `homePathLines`, `findUserWords`), the never-set `deltaProcessing` flag and its `extract-delta.js mark-processing` command, and fixtures and test lines left from the removed verification runner (about 1,500 lines). Hook behavior is unchanged, except that a leftover `deltaProcessing: true` in an old memory index no longer hides the memory-save notice |
 | 21.194.0 | D201: new `skills/finding-dead-code/SKILL.md` and `codex-skills/finding-dead-code/SKILL.md`. New `finding-dead-code` skill (Claude and Codex): finds what a project no longer uses in any language or layout — files, functions, exports, branches, fields, config keys, check code (tests, check scripts, fixtures, CI steps) and docs — from the entry points the project declares, with evidence per item |
 | 21.193.0 | D199: `core/rules-text.js`, `CLAUDE.md`, `shared-context.js`, `core/first-turn-context.js`, `inject-rules.js` `DELEGATION_REMINDER` (one direct-use VERIFICATION line pointing to the verifying skill; "Match method", "Predict -> run -> compare" and `run-verify`/`--changed` removed); `skills/verifying/SKILL.md` rewritten (direct-use by kind); deleted `skills/verifying/{references,scripts}/**`, `.crabshell/verification/**`, `scripts/build-released-launchers.js`, `scripts/testlib/runner-project.js`, runner tests; `core/completion-control.js` (`noteSubagentStart`/`Stop`, `prepareParentCheck`, `recordParentObservation`, `adoptRecordedPass` removed; active-workflow block kept), `completion-controller.js`, `subagent-context.js`, `hooks/hooks.json`, `hooks/codex-hooks.json` (`SubagentStop` unwired); removed `verification-sequence.js`, `core/{rerun-guard,overlap-guard,resource-guard,pending-inputs,commit-reminder,runner-sync,command-observation,check-history,project-state,manifest-cache,declaration-guidance,overlap-text}.js`; `isGitCommit`/`isToolFailure` moved to `core/tool-shape.js`; `doc-watchdog.js` `isCodeFile`; removed `dispatch.oneHookCall`, `limits.RUN_SNAPSHOT_MAX_AGE_MS`, `memory-budgets.RECOVERY_CHECK_COMMAND_CHARS`; `skills/status/SKILL.md`; `codex-skills/{ticketing,regressing}/SKILL.md`; `.crabshell/guard-record.json` |

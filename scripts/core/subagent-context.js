@@ -8,7 +8,7 @@ const { WORKER_PROMPT_CONTRACT, SUBAGENT_CHECKLIST } = require('../shared-contex
 const { readProjectConcept, readModelRouting } = require('./project-memory');
 const { findDocument, readSection } = require('./doc-lookup');
 
-// This plugin's own agents (agents/*.md: the memory summarizers), as the host names them in
+// This plugin's own agents (the memory summarizers, the files .claude-plugin/plugin.json declares), as the host names them in
 // the SubagentStart and SubagentStop agent_type field: "<plugin name>:<agent name>" (recorded
 // on Claude Code 2.1.335, scripts/fixtures/hook-payloads/subagent/). They run a fixed memory
 // job for the plugin, not a task of the user's: they get no worker rules, and their stop is
@@ -17,20 +17,38 @@ const { findDocument, readSection } = require('./doc-lookup');
 // script's location; any read error gives no names, so every agent is treated as before.
 const PLUGIN_ROOT = path.join(__dirname, '..', '..');
 const PLUGIN_MANIFEST = path.join('.claude-plugin', 'plugin.json');
-const AGENTS_DIR = 'agents';
+const DEFAULT_AGENTS_DIR = 'agents';
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---/;
 const FRONTMATTER_NAME = /^name:\s*["']?([^"'\r\n]+?)["']?\s*$/m;
 const pluginAgentCache = new Map(); // plugin root -> Set of agent types
+
+// The agent files the manifest declares ("agents": a path or a list of paths, files or
+// folders), else the host's default agents/ folder.
+function pluginAgentFiles(root, manifest) {
+  const declared = manifest.agents === undefined ? [DEFAULT_AGENTS_DIR]
+    : (Array.isArray(manifest.agents) ? manifest.agents : [manifest.agents]);
+  const files = [];
+  for (const entry of declared) {
+    if (typeof entry !== 'string' || !entry) continue;
+    const target = path.join(root, entry);
+    if (fs.statSync(target).isDirectory()) {
+      for (const name of fs.readdirSync(target).filter(n => n.endsWith('.md'))) files.push(path.join(target, name));
+    } else {
+      files.push(target);
+    }
+  }
+  return files;
+}
 
 function pluginAgentTypes(root = PLUGIN_ROOT) {
   if (pluginAgentCache.has(root)) return pluginAgentCache.get(root);
   const types = new Set();
   try {
-    const plugin = JSON.parse(fs.readFileSync(path.join(root, PLUGIN_MANIFEST), 'utf8')).name;
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, PLUGIN_MANIFEST), 'utf8'));
+    const plugin = manifest.name;
     if (typeof plugin === 'string' && plugin) {
-      const directory = path.join(root, AGENTS_DIR);
-      for (const file of fs.readdirSync(directory).filter(name => name.endsWith('.md'))) {
-        const head = FRONTMATTER.exec(fs.readFileSync(path.join(directory, file), 'utf8'));
+      for (const file of pluginAgentFiles(root, manifest)) {
+        const head = FRONTMATTER.exec(fs.readFileSync(file, 'utf8'));
         const name = head && FRONTMATTER_NAME.exec(head[1]);
         if (name) types.add(`${plugin}:${name[1].trim()}`);
       }

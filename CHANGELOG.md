@@ -1,5 +1,12 @@
 # Changelog
 
+## [21.195.0] - 2026-12-03
+
+### feat: Crabshell runs in Antigravity CLI (agy) (D202)
+
+- Crabshell runs in Antigravity CLI (`agy`, Gemini): `agy plugin install <crabshell folder>` loads project memory at session start, the turn contract on each prompt, the 20 skills, the `.crabshell` path and document guards, and saves each working session to `logbook.md` at Stop (a plain summary of the request, tools and outcome; agy has no summarizer agents). New `.antigravity-plugin/plugin.json`, root `hooks.json`, `scripts/adapters/agy/`, `scripts/core/agy-transcript.js`; the Claude summarizer agents moved to `claude-agents/` (declared in `.claude-plugin/plugin.json`) so agy does not reject their `model: haiku`. Claude and Codex hook output is unchanged.
+- agy has no compaction, subagent or session-end hooks, so those Claude/Codex features have no agy counterpart; PreToolUse advisories (non-blocking notices) go to stderr because agy's PreToolUse output has no context field.
+
 ## [21.194.1] - 2026-12-03
 
 ### refactor: dead code removed
