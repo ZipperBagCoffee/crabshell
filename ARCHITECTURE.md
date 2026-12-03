@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.193.0)
+# Crabshell Architecture (v21.194.0)
 
 ## Overview
 
@@ -347,6 +347,7 @@ Each document type has an INDEX.md for tracking. Status cascades upward on compl
 | search-docs | BM25 full-text search across D/P/T/I/W documents with field boosting (title 3x, tags 2x, id 1.5x). |
 | regressing | Iterative D->P->T loop. Each cycle targets the current verified gap; an explicit user count is a cap, not a partition target. |
 | verifying | Direct-use verification: run, operate and inspect what you built the way its user would and report what you saw (rewritten v21.193.0). |
+| finding-dead-code | Find code nothing reaches from the project's declared entry points (check code and docs included), any language, with evidence per item (v21.194.0) |
 
 ### Memory Skills
 
@@ -565,6 +566,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.194.0 | D201: new `skills/finding-dead-code/SKILL.md` and `codex-skills/finding-dead-code/SKILL.md`. New `finding-dead-code` skill (Claude and Codex): finds what a project no longer uses in any language or layout — files, functions, exports, branches, fields, config keys, check code (tests, check scripts, fixtures, CI steps) and docs — from the entry points the project declares, with evidence per item |
 | 21.193.0 | D199: `core/rules-text.js`, `CLAUDE.md`, `shared-context.js`, `core/first-turn-context.js`, `inject-rules.js` `DELEGATION_REMINDER` (one direct-use VERIFICATION line pointing to the verifying skill; "Match method", "Predict -> run -> compare" and `run-verify`/`--changed` removed); `skills/verifying/SKILL.md` rewritten (direct-use by kind); deleted `skills/verifying/{references,scripts}/**`, `.crabshell/verification/**`, `scripts/build-released-launchers.js`, `scripts/testlib/runner-project.js`, runner tests; `core/completion-control.js` (`noteSubagentStart`/`Stop`, `prepareParentCheck`, `recordParentObservation`, `adoptRecordedPass` removed; active-workflow block kept), `completion-controller.js`, `subagent-context.js`, `hooks/hooks.json`, `hooks/codex-hooks.json` (`SubagentStop` unwired); removed `verification-sequence.js`, `core/{rerun-guard,overlap-guard,resource-guard,pending-inputs,commit-reminder,runner-sync,command-observation,check-history,project-state,manifest-cache,declaration-guidance,overlap-text}.js`; `isGitCommit`/`isToolFailure` moved to `core/tool-shape.js`; `doc-watchdog.js` `isCodeFile`; removed `dispatch.oneHookCall`, `limits.RUN_SNAPSHOT_MAX_AGE_MS`, `memory-budgets.RECOVERY_CHECK_COMMAND_CHARS`; `skills/status/SKILL.md`; `codex-skills/{ticketing,regressing}/SKILL.md`; `.crabshell/guard-record.json` |
 | 21.192.0 | D198: `core/rules-text.js` VERIFICATION/Anti-Deception/Workflows (once per finished batch, use the app first); `shared-context.js` `CHECKLIST_LINES` (`parentOnly` Verification, `workerOnly` Checks, `userTypedOnly` self-question, `NON_USER_CHECKLIST`), `ORCHESTRATION_DEFAULTS`, `WORKER_PROMPT_CONTRACT`; `core/first-turn-context.js` app-first line; `inject-rules.js` `isUserTypedPrompt` swaps to `NON_USER_CHECKLIST` and updates `DELEGATION_REMINDER`; `core/declaration-guidance.js`, `core/commit-reminder.js` and runner `main.js` reminder/failure lines; `core/completion-control.js` `noteSubagentStart`/`subagentStarts` (unchanged content identity keeps parent evidence, Claude via `subagent-context.js`) and failure Stop message; `best-answer.js` `isUserStartedTurn` (`core/prompt-origin.js` + `userAuthoredText`); ticket template, verifying and regressing docs |
 | 21.191.3 | D196 (I102): runner `ignored.js` `ignoredFolders({ keepFile, keepFolder })` records ignored files and a name hash per walked folder (`listings`), asks `git check-ignore` only for a changed folder's new names, `learn()` at restat; `snapshot.js` `walk` skip for files, `listUnder`, `leftOut` in `changedFiles`/`projectChanges`; `project-state.js` `declaredReads`; `manifest.js` discovery copies a boolean `exclusive` |

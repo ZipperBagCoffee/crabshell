@@ -1,4 +1,4 @@
-# Crabshell User Manual (v21.193.0)
+# Crabshell User Manual (v21.194.0)
 
 ## Why Do You Need This?
 
@@ -155,6 +155,7 @@ All available skills (slash commands):
 |---------|-------------|
 | `/crabshell:regressing "topic"` | Iterative current-gap Plan→Ticket→Verify cycles until convergence; an explicit count is only a maximum |
 | `/crabshell:verifying` | Direct-use verification: run, operate and inspect what you built the way its user would and report what you saw (rewritten v21.193.0) |
+| `/crabshell:finding-dead-code` | Find what the project no longer uses — files, functions, exports, branches, fields, config keys, tests, check scripts, fixtures, CI steps and docs — from the entry points it declares, in any language, with evidence per item; removes them with their tests and doc mentions when you say so (v21.194.0) |
 | `/crabshell:status` | Live host/plugin state: installed, activated, trusted, behavior-verified, degraded, drifted, unsupported |
 | `/crabshell:lint` | Run Obsidian document lint checks (orphans, broken wikilinks, stale status, missing frontmatter, INDEX inconsistencies) |
 | `/crabshell:search-docs query` | BM25 full-text search across all D/P/T/I/W/K documents — ranked results with title/tags/id/body field boosts |
