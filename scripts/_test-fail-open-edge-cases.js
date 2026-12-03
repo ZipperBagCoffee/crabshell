@@ -2,8 +2,7 @@
 /**
  * Fail-open regressions retained after D110 legacy orchestration retirement.
  *
- * 3 cases:
- *  1) retired verifier state is ignored while normal rules still inject.
+ * 2 cases (case 1, the retired verifier state, was removed with that state):
  *  2) utils.js load failure remains fail-open for every retained hook module.
  *  3) lock-contention instrumentation failure preserves lock semantics; the
  *     instrumentation writes only on real contention (D194_T001).
@@ -18,7 +17,6 @@ const path = require('path');
 const os = require('os');
 
 const SCRIPTS_DIR = __dirname;
-const INJECT_SCRIPT = path.join(SCRIPTS_DIR, 'inject-rules.js');
 const NODE = process.execPath;
 
 let passed = 0;
@@ -36,84 +34,6 @@ function makeSandbox(prefix) {
   tmpDirs.push(dir);
   return dir;
 }
-
-function statePath(sandbox) {
-  return path.join(sandbox, '.crabshell', 'memory', 'behavior-verifier-state.json');
-}
-
-// ---------- Case 1 — retired verifier state is ignored without breaking rules injection ----------
-//
-// We craft an entry whose `ts` is an object — when `new Date(e.ts)` is called
-// the date is Invalid; `pad(d.getUTCHours())` returns NaN-padded; non-fatal.
-// To FORCE a throw we instead poison `e.reason` to be an object with a getter
-// that throws when String() coerces it.
-(function() {
-  const sb = makeSandbox('c1');
-  // Build a state with a poisoned ringBuffer entry.
-  // The reader does: `String(e.reason || '').slice(0, 80)`. If e.reason is an
-  // object whose toString throws, the historical per-entry renderer would throw.
-  // The retired consumer must ignore the entire state instead.
-  // We can't write a function/getter through JSON, so we instead use a value
-  // that triggers a real throw chain inside the render path. The most reliable:
-  // make the ENTIRE ringBuffer not an array (Array.isArray check fails first,
-  // so render is skipped — that doesn't exercise the catch). Instead, make
-  // the entry an array (truthy) but its rendering path throws.
-  //
-  // Concretely, set ringBuffer to an array where one entry is `e` such that
-  // `String(e.reason || '')` triggers a TypeError. JSON cannot encode getters,
-  // so we pass `e` as a literal that the JS engine will coerce normally and
-  // NOT throw on. Pure JSON cannot represent a throwing toString.
-  //
-  // Adjusted approach: instead of forcing a render throw, we verify the
-  // STRUCTURAL fail-open guarantees by passing a non-array ringBuffer (which
-  // is the most common runtime corruption — sub-agent wrote a string instead
-  // of preserving the array). The Array.isArray guard at L769 ensures the
-  // ring buffer section is skipped, and dispatch instruction still emits.
-  // This exercises the type-guard fail-open path.
-  const state = {
-    taskId: 'verify-c5',
-    lastResponseId: 'sess-c5',
-    status: 'pending',
-    launchedAt: new Date().toISOString(),
-    verdicts: null,
-    dispatchOverdue: false,
-    triggerReason: 'stop',
-    lastFiredAt: new Date().toISOString(),
-    lastFiredTurn: 0,
-    missedCount: 0,
-    escalationLevel: 0,
-    // POISON: ringBuffer is a string, not an array — Array.isArray guard fails,
-    // ring buffer section skipped, but dispatch still emits.
-    ringBuffer: 'corrupted-not-an-array',
-    turnType: 'user-facing',
-    lastUpdatedAt: new Date().toISOString()
-  };
-  fs.writeFileSync(statePath(sb), JSON.stringify(state, null, 2), 'utf8');
-
-  const env = Object.assign({}, process.env, { CLAUDE_PROJECT_DIR: sb });
-  delete env.CRABSHELL_BACKGROUND;
-  delete env.CRABSHELL_AGENT;
-  const r = spawnSync(NODE, [INJECT_SCRIPT], {
-    input: JSON.stringify({ prompt: 'test prompt' }),
-    timeout: 10000, encoding: 'utf8',
-    stdio: ['pipe', 'pipe', 'pipe'], env
-  });
-  let parsed = null;
-  try { parsed = JSON.parse(r.stdout || '{}'); } catch { parsed = null; }
-  const ctx = (parsed && parsed.hookSpecificOutput && parsed.hookSpecificOutput.additionalContext) || '';
-
-  // Expected: exit 0; retired ring-buffer and dispatch surfaces are both absent,
-  // while the normal quick-check remains available.
-  const noRingBuffer = !ctx.includes('## Watcher Recent Verdicts');
-  const noDispatch = !ctx.includes('(Behavior Verifier) Dispatch Required');
-  const normalRules = ctx.includes('## Rules Quick-Check');
-  const condition = r.status === 0 && noRingBuffer && noDispatch && normalRules;
-  ok('1 retired verifier state → no ring buffer/dispatch + normal rules preserved',
-     condition,
-     'exit=' + r.status + ' noRingBuffer=' + noRingBuffer + ' noDispatch=' + noDispatch
-     + ' normalRules=' + normalRules
-     + ' ctx=' + JSON.stringify(ctx.slice(0, 200)));
-})();
 
 // ---------- Case 2 — utils.js load failure → all hooks fail-open via inline check ----------
 //
@@ -151,8 +71,6 @@ function statePath(sandbox) {
     'load-memory.js',
     'log-guard.js',
     'path-guard.js',
-    'post-compact.js',
-    'pre-compact.js',
     'regressing-guard.js',
     'skill-tracker.js',
     'subagent-context.js'
@@ -167,7 +85,6 @@ function statePath(sandbox) {
     fs.unlinkSync(copiedUtils);
 
     const env = Object.assign({}, process.env, { CRABSHELL_BACKGROUND: '1', CLAUDE_PROJECT_DIR: copyRoot });
-    delete env.CRABSHELL_AGENT;
 
     const failures = [];
     for (const hookName of HOOK_FILES) {

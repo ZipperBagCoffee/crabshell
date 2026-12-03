@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.194.0)
+# Crabshell Architecture (v21.194.1)
 
 ## Overview
 
@@ -228,7 +228,7 @@ Locks carry an owner token and are taken over only from a dead or stale owner, o
        ├─> Inject prompt-aware memory snippets (keyword-match top 3 sections; whole words except Hangul/Han/kana/Thai, pronouns skipped, v21.191.0)
        ├─> A message queued in the same turn: workflow, ticket-status and snippet sections only when their text changed (core/turn-state.js, v21.191.0)
        ├─> Check for pending rotation (summaryGenerated: false)
-       │   └─> If yes: Inject ROTATION_INSTRUCTION → Claude executes memory-rotate skill
+       │   └─> If yes: Inject the rotation notice → Claude executes memory-rotate skill
        ├─> Check for active regressing session (regressing-state.json)
        │   └─> If yes: Inject phase-specific reminder (MANDATORY SKILL TOOL CALL)
        ├─> Check ticket statuses for active regressing (ticket/INDEX.md) — v21.12.0
@@ -405,7 +405,6 @@ Regressing retains document-cycle continuation but has no parallel-worker count 
 | `completion-controller.js` | Claude Stop; called in-process by PostToolUse/PostToolUseFailure on interrupted calls | Single completion owner; runs the retained Claude Stop check (doc-watchdog) and best-answer question in the same process |
 | `codex-doctor.js` | shared status skill | Query live Claude/Codex CLI, plugin/cache, skills, hook trust/hash, direct behavior, degradation, and drift; keep Codex app separate |
 | `codex-memory.js` | Codex skills | Explicit load/save/search/status against the active project's shared `.crabshell/` store |
-| `core/orchestration-policy.js` | shared library | Build the 8-field task contract, apply question boundaries, resolve named references, and evaluate parent-owned completion evidence |
 | `run-orchestration-corpus.js` | regression CLI | Run baseline/current Codex conversation fixtures, reference perturbation, false-done rejection, and workspace side-effect checks |
 | `_test-cross-platform-native-hosts.js` | release smoke | Isolated Windows/Linux Claude Code CLI and Codex CLI install/activation matrix; app reported separately |
 | `best-answer.js` | Stop (in completion-controller) | v21.178.0 (D177): answers sent without the review the user kept asking for by hand ("그게 최선임?"). Once per prompt, interactive Claude only; user-started turns only since v21.192.0 (`core/prompt-origin.js` + `userAuthoredText` fallback; task notifications, subagent hand-backs, scheduled prompts and subagents skipped); deferred while another Stop check blocks; the other checks run once more after it. |
@@ -548,7 +547,6 @@ Separated from memory-index.json to eliminate Write race condition during delta 
 - The Stop hook's `stop_response` field contains only the **last text block** of multi-block responses. When Claude produces text, then calls a tool, then produces more text, only the final text block is visible to the Stop hook.
 - **Impact on sycophancy detection** (historical; sycophancy-guard was removed in v21.180.0): Sycophancy patterns in early text blocks (before tool calls) are invisible to the Stop hook. A response that agrees without evidence in block 1, calls Write in block 2, and writes a summary in block 3 would only have block 3 checked by the Stop hook.
 - **Partial mitigation (historical, before v21.113.0)**: The PreToolUse layer of `sycophancy-guard.js` parsed mid-turn transcript text before each Write|Edit call. This catches sycophancy that precedes file writes, but only for Write|Edit — not for Read, Grep, Glob, or Bash tool calls.
-- **Since v21.166.0**: the restored guard reads the whole current turn from the transcript (`currentTurn`), so agreement in an early text block counts at Stop too, and any tool call earlier in the turn counts as the check.
 
 ### Guard Consolidation (IA-6 Analysis, revised v21.125.0)
 Until v21.124.0 each guard was its own hook process; one Edit started 10 synchronous processes. v21.125.0 runs each Claude event's guards in one process. The four reasons for keeping them separate were checked against measurements:
@@ -566,6 +564,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.194.1 | Dead code removed (found with the finding-dead-code skill): the unwired Claude `pre-compact.js` and `post-compact.js` and their tests, the test-only `core/orchestration-policy.js`, uncalled functions and constants (`collectMcpServerNames`, `findL1ForTimestamp`, `listSessionStates`, `legacyClaudeStopReasons`, `isBackground`, `getMemoryDir`, `MEMORY_ROOT`, `DELTA_INSTRUCTION`, `ROTATION_INSTRUCTION`, `findSearchMcp`, `extractStatusFromRow`, `extractIdFromRow`, `extractMemoryPathsFromCommand`, `homePathLines`, `findUserWords`), the never-set `deltaProcessing` flag and its `extract-delta.js mark-processing` command, and fixtures and test lines left from the removed verification runner (about 1,500 lines). Hook behavior is unchanged, except that a leftover `deltaProcessing: true` in an old memory index no longer hides the memory-save notice |
 | 21.194.0 | D201: new `skills/finding-dead-code/SKILL.md` and `codex-skills/finding-dead-code/SKILL.md`. New `finding-dead-code` skill (Claude and Codex): finds what a project no longer uses in any language or layout — files, functions, exports, branches, fields, config keys, check code (tests, check scripts, fixtures, CI steps) and docs — from the entry points the project declares, with evidence per item |
 | 21.193.0 | D199: `core/rules-text.js`, `CLAUDE.md`, `shared-context.js`, `core/first-turn-context.js`, `inject-rules.js` `DELEGATION_REMINDER` (one direct-use VERIFICATION line pointing to the verifying skill; "Match method", "Predict -> run -> compare" and `run-verify`/`--changed` removed); `skills/verifying/SKILL.md` rewritten (direct-use by kind); deleted `skills/verifying/{references,scripts}/**`, `.crabshell/verification/**`, `scripts/build-released-launchers.js`, `scripts/testlib/runner-project.js`, runner tests; `core/completion-control.js` (`noteSubagentStart`/`Stop`, `prepareParentCheck`, `recordParentObservation`, `adoptRecordedPass` removed; active-workflow block kept), `completion-controller.js`, `subagent-context.js`, `hooks/hooks.json`, `hooks/codex-hooks.json` (`SubagentStop` unwired); removed `verification-sequence.js`, `core/{rerun-guard,overlap-guard,resource-guard,pending-inputs,commit-reminder,runner-sync,command-observation,check-history,project-state,manifest-cache,declaration-guidance,overlap-text}.js`; `isGitCommit`/`isToolFailure` moved to `core/tool-shape.js`; `doc-watchdog.js` `isCodeFile`; removed `dispatch.oneHookCall`, `limits.RUN_SNAPSHOT_MAX_AGE_MS`, `memory-budgets.RECOVERY_CHECK_COMMAND_CHARS`; `skills/status/SKILL.md`; `codex-skills/{ticketing,regressing}/SKILL.md`; `.crabshell/guard-record.json` |
 | 21.192.0 | D198: `core/rules-text.js` VERIFICATION/Anti-Deception/Workflows (once per finished batch, use the app first); `shared-context.js` `CHECKLIST_LINES` (`parentOnly` Verification, `workerOnly` Checks, `userTypedOnly` self-question, `NON_USER_CHECKLIST`), `ORCHESTRATION_DEFAULTS`, `WORKER_PROMPT_CONTRACT`; `core/first-turn-context.js` app-first line; `inject-rules.js` `isUserTypedPrompt` swaps to `NON_USER_CHECKLIST` and updates `DELEGATION_REMINDER`; `core/declaration-guidance.js`, `core/commit-reminder.js` and runner `main.js` reminder/failure lines; `core/completion-control.js` `noteSubagentStart`/`subagentStarts` (unchanged content identity keeps parent evidence, Claude via `subagent-context.js`) and failure Stop message; `best-answer.js` `isUserStartedTurn` (`core/prompt-origin.js` + `userAuthoredText`); ticket template, verifying and regressing docs |

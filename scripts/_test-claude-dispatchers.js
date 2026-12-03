@@ -58,9 +58,6 @@ const OTHER = fwd(path.join(os.homedir(), 'crabshell-test-other-project'));
   // D147_T004: the edit record is per session.
   const watchdog = require('./core/session-state').readSessionState(project, A, require('./doc-watchdog').STATE_NAME, null);
   report.check('D3 a source edit is counted by doc-watchdog', watchdog && watchdog.editsSinceDocUpdate === 1, JSON.stringify(watchdog));
-  const verification = h.readJson(h.memoryPath(project, 'verification-state.json'));
-  // D143_T013: an edit writes no verification record; which checks it needs comes from the runner.
-  report.check('D3 ...and writes no verification record', verification === null, JSON.stringify(verification).slice(0, 120));
 }
 
 // D2b: a module that prints to stdout inside the dispatcher does not corrupt its one

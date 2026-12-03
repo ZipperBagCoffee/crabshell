@@ -1,7 +1,7 @@
 // web-guard.js test suite
 // Tests: subprocess block/warn/off behavior for WebFetch and WebSearch,
 // conditional WebSearch blocking (search MCP present vs absent), fail-open,
-// and unit-level exports (sanitizeUrl, findSearchMcp, evaluateWebGuard).
+// and unit-level exports (sanitizeUrl, evaluateWebGuard).
 const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -206,18 +206,6 @@ const guard = require('./web-guard.js');
     passed++;
   } else {
     console.log(`FAIL: sanitizeUrl left dangerous characters: ${dirty}`);
-    failed++;
-  }
-})();
-
-(function () {
-  const found = guard.findSearchMcp('C:/nonexistent-project', { userConfigPath: TAVILY_USER_CONFIG, projectMcpJsonPath: 'C:/nonexistent-project/.mcp.json' });
-  const notFound = guard.findSearchMcp('C:/nonexistent-project', { userConfigPath: EMPTY_USER_CONFIG, projectMcpJsonPath: 'C:/nonexistent-project/.mcp.json' });
-  if (found === 'tavily' && notFound === null) {
-    console.log('PASS: findSearchMcp detects tavily and returns null when absent');
-    passed++;
-  } else {
-    console.log(`FAIL: findSearchMcp found=${found} notFound=${notFound}`);
     failed++;
   }
 })();

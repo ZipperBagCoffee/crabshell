@@ -45,10 +45,6 @@ function claudeStopBlocks(payload, projectDir = getProjectDir()) {
   return blocks;
 }
 
-function legacyClaudeStopReasons(payload, projectDir = getProjectDir()) {
-  return claudeStopBlocks(payload, projectDir).map(block => block.text);
-}
-
 // One feature's failure leaves the others running (D143_T018: hooks are fail-open).
 function attempt(feature, fallback = null) {
   try { return feature(); } catch (error) {
@@ -123,4 +119,4 @@ const STOP_CHECK_NAMES = CLAUDE_STOP_CHECKS.map(([name]) => name);
 // Every name this controller writes into the guard-fire record besides the Stop checks.
 const RECORDED_NAMES = [SELF, BEST_ANSWER];
 
-module.exports = { handlePayload, claudeStopBlocks, legacyClaudeStopReasons, main, STOP_CHECK_NAMES, RECORDED_NAMES };
+module.exports = { handlePayload, claudeStopBlocks, main, STOP_CHECK_NAMES, RECORDED_NAMES };

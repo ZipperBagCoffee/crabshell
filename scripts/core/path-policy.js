@@ -113,27 +113,6 @@ function checkPath(filePath, projectDir) {
   return { targets: true, valid: false };
 }
 
-function extractMemoryPathsFromCommand(command) {
-  const paths = [];
-  let match;
-  const quotedRegex = /(["'])((?:(?!\1).)*)\1/g;
-  while ((match = quotedRegex.exec(command)) !== null) {
-    const content = match[2];
-    const pathMatch = content.match(/(?:[A-Za-z]:[/\\]|[/\\~$.])[^"']*?\.crabshell[/\\]?[^"']*/);
-    if (pathMatch) paths.push(pathMatch[0]);
-  }
-
-  const stripped = command.replace(/(["'])(?:(?!\1).)*\1/g, ' ');
-  const unquotedRegex = /([^\s"']*\.crabshell[/\\][^\s"']*)/g;
-  while ((match = unquotedRegex.exec(stripped)) !== null) paths.push(match[1]);
-
-  const unquotedSimple = /([^\s"']*\.crabshell)\b/g;
-  while ((match = unquotedSimple.exec(stripped)) !== null) {
-    if (!paths.some(candidate => candidate.startsWith(match[1]))) paths.push(match[1] + '/');
-  }
-  return paths;
-}
-
 function deny(reason, diagnostic) {
   return { reason, diagnostic };
 }
@@ -240,7 +219,6 @@ module.exports = {
   analyzeBashCommand, // re-exported from core/shell-writes
   checkPath,
   evaluatePathPolicy,
-  extractMemoryPathsFromCommand,
   hasShellVariable,
   hasUnresolvedVariables,
   resolveDotsInPath,

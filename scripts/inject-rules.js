@@ -25,7 +25,7 @@ const {
 const { classifyUserIntent, userAuthoredText } = require('./core/turn-intent');
 const { OTHER, TYPED, promptOrigin } = require('./core/prompt-origin');
 const { notePrompt, latestUserIntent, filterRepeatedSections } = require('./core/turn-state');
-const { memoryNotices, noticeText, checkDeltaPending, checkRotationPending } = require('./core/memory-notice');
+const { memoryNotices, checkDeltaPending, checkRotationPending } = require('./core/memory-notice');
 const { runExecutionLifecycle } = require('./core/execution-lifecycle');
 const { buildWorkflowContext } = require('./core/workflow-context');
 const { noteExecutionAuthorization, interruptWork } = require('./core/completion-control');
@@ -59,8 +59,6 @@ This context REPLACES all normal rules. Your ONLY job now is steps 1-5.
 
 // The memory-save and archive-summary notices live in core/memory-notice (D149): once per
 // turn, answer-first on non-execution turns. These names keep the before-other-work text.
-const DELTA_INSTRUCTION = noticeText('delta', { firm: true });
-const ROTATION_INSTRUCTION = noticeText('rotate', { firm: true });
 
 const COMPRESSED_CHECKLIST = COMPRESSED_CHECKLIST_SHARED;
 
@@ -509,8 +507,6 @@ module.exports = {
   MARKER_END,
   RULES,
   EMERGENCY_STOP_CONTEXT,
-  DELTA_INSTRUCTION,
-  ROTATION_INSTRUCTION,
   COMPRESSED_CHECKLIST,
   DELEGATION_REMINDER,
   CODEX_DELEGATION,

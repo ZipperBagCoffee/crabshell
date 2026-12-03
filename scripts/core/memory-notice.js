@@ -75,7 +75,7 @@ function pendingMemoryNotices(projectDir, index = {}) {
   const pending = [];
   const job = index.deltaJob || null;
   const deltaPending = preparedInputExists(memoryDir(projectDir), job)
-    || (checkDeltaPending(projectDir) && index.deltaReady === true && !index.deltaProcessing);
+    || (checkDeltaPending(projectDir) && index.deltaReady === true);
   if (deltaPending) {
     pending.push({
       name: 'delta',

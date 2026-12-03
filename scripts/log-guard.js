@@ -68,23 +68,6 @@ function isExemptTransition(fromStatus, toStatus) {
   return exempt.some(([f, t]) => f === fromStatus && t === toStatus);
 }
 
-/**
- * Status of an INDEX.md row (third column: | ID | Title | Status | ... |),
- * or null when the row is not a document row or the cell is not a status.
- */
-function extractStatusFromRow(row) {
-  const parsed = parseIndexRow(row);
-  return parsed && ALL_STATUSES.has(parsed.status) ? parsed.status : null;
-}
-
-/**
- * Document ID of an INDEX.md row — bare (D052) or wikilinked ([[D052-slug|D052]]).
- */
-function extractIdFromRow(row) {
-  const parsed = parseIndexRow(row);
-  return parsed ? parsed.id : null;
-}
-
 // Status changes between two versions of INDEX rows:
 // [{ docId, fromStatus, toStatus, target }] (target = the row's link target).
 function compareRows(oldText, newText) {
@@ -267,8 +250,6 @@ if (require.main === module) {
 // Exports for testing
 module.exports = {
   evaluateLogGuard,
-  extractStatusFromRow,
-  extractIdFromRow,
   detectStatusChanges,
   detectStatusChangesWrite,
   isExemptTransition,
