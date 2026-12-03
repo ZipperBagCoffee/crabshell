@@ -1,5 +1,14 @@
 # Changelog
 
+## [21.188.1] - 2026-12-02
+
+### fix: Crabshell no longer creates Claude auto memory folders; its stale MEMORY.md block is refreshed (D192)
+
+- **No new folders.** On the first execution prompt of a Claude session, `ensureClaudeMemoryWarning` (`scripts/core/execution-lifecycle.js`) used to create `~/.claude/projects/<project>/memory/MEMORY.md` for any folder a session started in. On one machine that left 3,704 folders holding only Crabshell's block, 3,686 of them from test runs in temporary folders. It now only adds the block to a MEMORY.md that Claude Code already created; with none, it writes nothing.
+- **Stale block refreshed.** A block that is exactly an earlier Crabshell text (v20.0.0, which still named `.crabshell/memory/memory.md`) is replaced with the current one in the file's own line endings; every other line stays byte for byte. A block that differs from every Crabshell text is left as the user keeps it. The write goes only over the text that was read (temporary file, then rename).
+- Tests: `_test-claude-memory-warning.js` (new: nothing created, block added on top, current block untouched, earlier block replaced in LF and CRLF, user line kept, edited block kept, no temporary file left); `_test-claude-lifecycle-preservation.js` and `_test-claude-native-install.js` now start from an existing MEMORY.md and check that its line survives.
+- Cleanup on this machine (not part of the plugin): the 3,699 folders whose only file was a MEMORY.md exactly equal to a Crabshell block were removed.
+
 ## [21.188.0] - 2026-11-28
 
 ### feat: each feature keeps its purpose with less noise; heavy-work cost in rules, briefs and reviews (D189)

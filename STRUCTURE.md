@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.188.0)
+# Crabshell Plugin Structure (v21.188.1)
 
-**Version**: 21.188.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.188.1 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -393,7 +393,7 @@ Session start loader:
 - Load hierarchical memory files
 - Load L3 summaries
 - Load rolling memory tail
-- `ensureAutoMemoryWarning()`: Write distinction warning to Claude Code's built-in MEMORY.md
+- Distinction warning in Claude Code's built-in MEMORY.md: `core/execution-lifecycle.js` `ensureClaudeMemoryWarning()` adds it to an existing MEMORY.md only and replaces an earlier Crabshell block text (v21.188.1)
 
 ### scripts/inject-rules.js
 UserPromptSubmit hook:
@@ -541,6 +541,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.188.1 | `core/execution-lifecycle.js` (no MEMORY.md creation, earlier block replaced), `_test-claude-memory-warning.js` (new), `_test-claude-lifecycle-preservation.js`, `_test-claude-native-install.js` |
 | 21.188.0 | `core/prompt-origin.js` and fixture `hook-payloads/skill-check/claude-transcript-prompt-origins.json` (new); `best-answer.js`, `skill-check.js`, `core/commit-reminder.js`, `core/project-state.js`, runner `project-state.js`, `core/memory-notice.js`, `core/skill-flag.js`, `skill-tracker.js`, `load-memory.js`, `core/first-turn-context.js`, `core/memory-context.js`, `docs-guard.js`, `core/rules-text.js`, `shared-context.js`, `inject-rules.js`, `core/plan-entry.js`; skills discussing, investigating, setup-project, memory-delta, memory-rotate, ticket template, regressing cycle-verification; codex-skills discussing, investigating, ticketing, regressing |
 | 21.187.1 | `core/completion-control.js` (`isExecutionAuthorized` refuses subagent tool events); test `_test-cross-runtime-parent-completion.js` |
 | 21.187.0 | `best-answer.js` (`questionFor`, `bestAnswer.language`); `core/regressing-reminder.js` removed with its import and re-export in `inject-rules.js`; tests `_test-best-answer.js`, `_test-inject-rules.js`, `_test-regressing-stale.js` |

@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.188.0)
+# Crabshell Architecture (v21.188.1)
 
 ## Overview
 
@@ -229,7 +229,7 @@ Claude `PostToolUseFailure` is wired to both verification-state and parent-evide
    └─> inject-rules.js
        ├─> Classify question vs execution through core/turn-intent.js
        ├─> Other questions: inject read-only shared contract, perform no lifecycle writes
-       ├─> First execution prompt: cleanup/reset + MEMORY.md warning
+       ├─> First execution prompt: cleanup/reset + MEMORY.md warning (existing MEMORY.md only; earlier block text replaced, v21.188.1)
        ├─> Every execution prompt: CLAUDE.md managed block rewritten when it differs (v21.155.0; not in the plugin's own source checkout)
        ├─> Inject COMPRESSED_CHECKLIST (~380 tokens measured) via additionalContext
        │   (Full RULES ~2,530 tokens only on error fallback)
@@ -576,6 +576,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.188.1 | `core/execution-lifecycle.js` `ensureClaudeMemoryWarning`: no folder or MEMORY.md is created; `LEGACY_MEMORY_MD_WARNINGS` exact match → current block in the file's line endings, written over the read text only (temp + rename); `_test-claude-memory-warning.js` |
 | 21.188.0 | `core/prompt-origin.js` `promptOrigin` ('typed' / 'other' / 'unknown', saved per prompt_id); `skill-check.js` skips 'other'; `best-answer.js` builds the question from items, no summary, ✓, skips an empty last answer; runner `pendingSummary` ({ pending, total, wide, most }) behind `core/project-state.js`, used by `commit-reminder.js`; `core/skill-flag.js` session record of opened skills (filled by `skill-tracker.js`, cleared at compaction) read by `memory-notice.js`; `load-memory.js` passes the cleared document skill to `getPostCompactWarning` |
 | 21.187.1 | `core/completion-control.js` `isExecutionAuthorized`: PreToolUse, PostToolUse and PostToolUseFailure payloads with `agent_id` (a subagent's own call) are not parent evidence; `TOOL_EVENTS` |
 | 21.187.0 | `best-answer.js` `questionFor(settings)`: the question plus a language item when `bestAnswer.language` is set; `stopStep` returns it. `core/regressing-reminder.js` removed (no caller since v21.107.0) |

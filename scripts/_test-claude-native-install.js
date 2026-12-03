@@ -158,6 +158,10 @@ try {
   }, null, 2));
   fs.writeFileSync(path.join(memoryDir, 'delta_temp.txt'), 'STALE_EXECUTION_DELTA_MARKER\n');
   fs.writeFileSync(path.join(memoryDir, 'skill-active.json'), '{"skill":"STALE_EXECUTION_SKILL_MARKER"}\n');
+  // Claude Code creates the auto memory MEMORY.md; SessionStart only annotates an existing one (D192).
+  const builtInMemoryPath = path.join(claudeConfigDir, 'projects', projectRoot.replace(/[^a-zA-Z0-9-]/g, '-'), 'memory', 'MEMORY.md');
+  fs.mkdirSync(path.dirname(builtInMemoryPath), { recursive: true });
+  fs.writeFileSync(builtInMemoryPath, '- [Topic](topic.md) — a note Claude keeps\n');
 
   const executionRun = runClaude([
     '--print',
@@ -184,9 +188,9 @@ try {
   });
 
   test('installed Claude execution preserves the built-in/plugin memory distinction warning', () => {
-    const sanitized = projectRoot.replace(/[^a-zA-Z0-9-]/g, '-');
-    const memoryPath = path.join(claudeConfigDir, 'projects', sanitized, 'memory', 'MEMORY.md');
-    assert.match(fs.readFileSync(memoryPath, 'utf8'), /These are SEPARATE systems/);
+    const content = fs.readFileSync(builtInMemoryPath, 'utf8');
+    assert.match(content, /These are SEPARATE systems/);
+    assert.match(content, /a note Claude keeps/);
   });
 
   console.log(`RESULT: ${passed} passed, 0 failed`);
