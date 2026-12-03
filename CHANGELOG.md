@@ -1,5 +1,11 @@
 # Changelog
 
+## [21.194.0] - 2026-12-03
+
+### feat: finding-dead-code skill (D201)
+
+- **New skill** (`skills/finding-dead-code/SKILL.md`, `codex-skills/finding-dead-code/SKILL.md`): finds code a project no longer uses, in any language or layout. Entry points come from what the project declares (package and build files, plugin/hook/route/scene registrations, CI, scripts, docs); references are followed through code, configs, docs, string paths and dynamic loads, using the language's own unused-code tool when it is already installed and rg otherwise. Kinds: unreached files, uncalled exports and functions, never-true branches, write-only fields, unread config keys, check code (tests of removed code, check scripts and fixtures nothing runs, CI steps pointing at missing files) and docs describing removed things. Each item carries its evidence (searches, `git log -S` for the commit that removed its last caller) or is marked "dynamic use possible". Removal happens when the user says so, with the item's imports, tests, fixtures, registrations and doc mentions together.
+
 ## [21.193.0] - 2026-12-03
 
 ### feat: verification is using what you built the way its user would; runner, manifest and check-watching hooks removed (D199)

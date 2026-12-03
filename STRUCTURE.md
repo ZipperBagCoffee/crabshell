@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.193.0)
+# Crabshell Plugin Structure (v21.194.0)
 
-**Version**: 21.193.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.194.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -239,6 +239,7 @@ crabshell/
 │   ├── lint/SKILL.md                 # /crabshell:lint (Obsidian document lint checks) (v21.70.0)
 │   ├── search-docs/SKILL.md          # /crabshell:search-docs (BM25 document search) (v21.72.0)
 │   ├── knowledge/SKILL.md            # /crabshell:knowledge (K-page creation + view) (v21.74.0)
+│   ├── finding-dead-code/SKILL.md    # /crabshell:finding-dead-code (find code nothing reaches, check code included) (v21.194.0)
 │   ├── structuring/SKILL.md          # /crabshell:structuring (structure for the person who receives the result) (v21.144.0)
 │   └── hotfix/SKILL.md              # /crabshell:hotfix (H-page lightweight fix recording) (v21.75.0)
 │
@@ -493,6 +494,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.194.0 | D201: new `skills/finding-dead-code/SKILL.md` and `codex-skills/finding-dead-code/SKILL.md`. New `finding-dead-code` skill (Claude and Codex): finds what a project no longer uses in any language or layout — files, functions, exports, branches, fields, config keys, check code (tests, check scripts, fixtures, CI steps) and docs — from the entry points the project declares, with evidence per item |
 | 21.193.0 | `core/rules-text.js`, `CLAUDE.md`, `shared-context.js`, `core/first-turn-context.js`, `inject-rules.js` (`DELEGATION_REMINDER`); `skills/verifying/SKILL.md` rewritten (direct-use); deleted `skills/verifying/{references,scripts}/**`, `.crabshell/verification/**`, `scripts/build-released-launchers.js`, `scripts/testlib/runner-project.js`, runner tests; `core/completion-control.js`, `completion-controller.js`, `subagent-context.js`, `hooks/hooks.json`, `hooks/codex-hooks.json` (`SubagentStop` and parent check-evidence gate removed); deleted `verification-sequence.js`, `core/{rerun-guard,overlap-guard,resource-guard,pending-inputs,commit-reminder,runner-sync,command-observation,check-history,project-state,manifest-cache,declaration-guidance,overlap-text}.js`; `isGitCommit`/`isToolFailure` moved to `core/tool-shape.js`; `doc-watchdog.js`; `core/{dispatch,limits,memory-budgets}.js`; `skills/status/SKILL.md`; `codex-skills/{ticketing,regressing}/SKILL.md`; `.crabshell/guard-record.json` (D199) |
 | 21.192.0 | `core/rules-text.js`, `shared-context.js` (`NON_USER_CHECKLIST`, `workerOnly`/`userTypedOnly`), `core/first-turn-context.js`, `inject-rules.js` (`isUserTypedPrompt`, `DELEGATION_REMINDER`), `best-answer.js` (`isUserStartedTurn`), `core/declaration-guidance.js`, `core/commit-reminder.js`, `core/completion-control.js` (`noteSubagentStart`, `subagentStarts`, Stop failure message), `subagent-context.js`, runner `main.js`; `skills/ticketing/references/ticket-template.md`, `skills/verifying/SKILL.md`, `skills/verifying/references/runner-reuse-output.md`, `skills/regressing/references/cycle-verification.md`; `CLAUDE.md`; tests `_test-best-answer.js`, `_test-inject-rules.js`, `_test-shared-context.js`, `_test-rule-wording.js`, `_test-declaration-guidance.js`, `_test-cross-runtime-parent-completion.js` and runner tests |
 | 21.191.3 | runner `ignored.js` (ignored files, per-folder name hashes `listings`, `checkIgnore`, `learn`, `keepFile`/`keepFolder`), `snapshot.js` (`walk` skips files, `listUnder`, left-out paths are not changes, restat learns new ignored files), `project-state.js` (`declaredReads`, `ignoredFor`), `main.js` and `select.js` (`listUnder`), `manifest.js` (discovery copies `exclusive: false`); tests `_test-runner-ignored-folders.js`, `_test-overlap-resources.js` |
