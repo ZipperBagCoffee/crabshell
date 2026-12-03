@@ -23,7 +23,7 @@ const {
   createContextOutput,
 } = require('./core/first-turn-context');
 const { classifyUserIntent, userAuthoredText } = require('./core/turn-intent');
-const { notePrompt, latestUserIntent } = require('./core/turn-state');
+const { notePrompt, latestUserIntent, filterRepeatedSections } = require('./core/turn-state');
 const { memoryNotices, noticeText, checkDeltaPending, checkRotationPending } = require('./core/memory-notice');
 const { runExecutionLifecycle } = require('./core/execution-lifecycle');
 const { buildWorkflowContext } = require('./core/workflow-context');
@@ -103,8 +103,47 @@ const ENGLISH_STOP_WORDS = new Set([
   'also', 'because', 'before', 'between', 'during', 'into', 'through',
   'under', 'until', 'while', 'out', 'up', 'down', 'off', 'over', 'own',
   'here', 'there', 'once', 'use', 'used', 'using', 'file', 'files',
-  'please', 'want', 'need', 'like', 'make', 'get', 'let', 'see', 'try'
+  'please', 'want', 'need', 'like', 'make', 'get', 'let', 'see', 'try',
+  // Personal pronouns of three letters or more: they are in every request ("can you ...")
+  // and matched any memory section that held them, alone or inside another word (D194_T002).
+  'you', 'yours', 'yourself', 'yourselves', 'she', 'him', 'hers', 'himself', 'herself',
+  'they', 'them', 'theirs', 'themselves', 'mine', 'ours', 'myself', 'ourselves', 'itself'
 ]);
+
+// Scripts written without spaces between words (and Korean, whose particles attach to the
+// word): a keyword in them is found as a part of a longer text. Every other keyword must
+// stand as a whole word, so "add" does not match "address" (D194_T002).
+const PART_MATCH_SCRIPTS = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+function isWordCharAt(text, index, backward) {
+  if (index < 0 || index >= text.length) return false;
+  let start = index;
+  if (backward && start > 0) {
+    const low = text.charCodeAt(start);
+    const high = text.charCodeAt(start - 1);
+    if (low >= 0xDC00 && low <= 0xDFFF && high >= 0xD800 && high <= 0xDBFF) start -= 1;
+  }
+  return WORD_CHAR.test(String.fromCodePoint(text.codePointAt(start)));
+}
+
+// How many times a keyword occurs in lowercased text: as part of any text for the scripts
+// above, as a whole word (no letter or digit directly before or after) for the rest.
+function countKeyword(textLower, keyword) {
+  const whole = !PART_MATCH_SCRIPTS.test(keyword);
+  let count = 0;
+  let idx = 0;
+  while ((idx = textLower.indexOf(keyword, idx)) !== -1) {
+    const end = idx + keyword.length;
+    if (!whole || (!isWordCharAt(textLower, idx - 1, true) && !isWordCharAt(textLower, end, false))) {
+      count++;
+      idx = end;
+    } else {
+      idx += 1;
+    }
+  }
+  return count;
+}
 
 function parseMemorySections(content) {
   const sections = [];
@@ -178,14 +217,7 @@ function getRelevantMemorySnippets(projectDir, userPrompt) {
   const scored = sections.map(section => {
     const bodyLower = section.body.toLowerCase();
     let score = 0;
-    for (const kw of keywords) {
-      // Count occurrences of keyword in body
-      let idx = 0;
-      while ((idx = bodyLower.indexOf(kw, idx)) !== -1) {
-        score++;
-        idx += kw.length;
-      }
-    }
+    for (const kw of keywords) score += countKeyword(bodyLower, kw);
     return { ...section, score };
   });
 
@@ -332,6 +364,9 @@ async function main(options = {}) {
     // and compute in-memory state so context injection proceeds, but SKIP the write
     // (prevents lost-update race when another process is mid-write). Warn to stderr.
     const mayMutateState = intent === 'execution';
+    // The counter is written (under the index lock) only when the block is injected every
+    // Nth prompt; with frequency 1 there is nothing to write, so the lock is not taken.
+    const needsIndexWrite = mayMutateState && frequency > 1;
     let index;
     let count;
     const readAndUpdate = idxLocked => {
@@ -350,7 +385,7 @@ async function main(options = {}) {
         count = frequency;
       }
     };
-    if (!mayMutateState || !tryWithMemoryIndex(memoryDir, () => readAndUpdate(true)).ran) readAndUpdate(false);
+    if (!needsIndexWrite || !tryWithMemoryIndex(memoryDir, () => readAndUpdate(true)).ran) readAndUpdate(false);
 
     // Check if should inject. The turn record is kept for every prompt (the Stop hooks read
     // the latest user intent); the fixed rule block is added once per host turn (D147_T002).
@@ -380,28 +415,24 @@ async function main(options = {}) {
 
       context += memory.context;
 
-      // Check for active regressing session
+      // Active regressing session, ticket statuses and prompt-aware memory snippets: a later
+      // prompt of the same turn gets only the ones whose text changed since the turn last
+      // received them (core/turn-state filterRepeatedSections).
       const workflowReminder = intent === 'execution' ? buildWorkflowContext(projectDir, { purpose: 'execution' }) : null;
-      if (workflowReminder) {
-        context += `\n${workflowReminder}\n`;
-      }
-
-      // Check ticket statuses for active regressing
-      const ticketWarning = checkTicketStatuses(projectDir);
-      if (ticketWarning) {
-        context += ticketWarning;
-      }
+      const added = filterRepeatedSections(projectDir, hookData, {
+        workflow: workflowReminder ? `\n${workflowReminder}\n` : null,
+        tickets: checkTicketStatuses(projectDir),
+        snippets: getRelevantMemorySnippets(projectDir, userPrompt),
+      }, { sameTurn });
+      if (added.workflow) context += added.workflow;
+      if (added.tickets) context += added.tickets;
 
       // Risk-based delegation reminder (after regressing reminder, before memory snippets)
       if (!sameTurn && shouldInjectDelegationReminder(userPrompt, !!workflowReminder)) {
         context += DELEGATION_REMINDER;
       }
 
-      // Prompt-aware memory loading
-      const memorySnippets = getRelevantMemorySnippets(projectDir, userPrompt);
-      if (memorySnippets) {
-        context += memorySnippets;
-      }
+      if (added.snippets) context += added.snippets;
 
       // Pressure levels are tracked for telemetry only — no model-visible
       // injection (I083 R4, retired v21.113.0).

@@ -1,0 +1,39 @@
+{
+  "_captured": {
+    "host": "Claude Code",
+    "version": "2.1.335",
+    "platform": "win32",
+    "date": "2026-12-03",
+    "source": "a claude -p session (core/experiment-session.js) with this plugin loaded by --plugin-dir and a settings hook that saved each SubagentStart and SubagentStop stdin; the session ran the agent crabshell:delta-summarizer once",
+    "note": "Hook stdin. Session, prompt and agent ids, paths and the agent's last message replaced with generic values; the capture cut strings over 200 characters (agent_transcript_path), here a generic path; every other field and value kept as recorded. agent_type names a plugin's agent as '<plugin.json name>:<agents/*.md frontmatter name>'. No agent_name or subagent_type field was sent."
+  },
+  "records": {
+    "start": {
+      "session_id": "00000000-1111-4222-8333-444444444444",
+      "transcript_path": "C:\\Users\\user\\.claude\\projects\\C--Users-user-project\\00000000-1111-4222-8333-444444444444.jsonl",
+      "cwd": "C:\\Users\\user\\project",
+      "prompt_id": "00000000-0000-4000-8000-000000000100",
+      "agent_id": "a0000000000000001",
+      "agent_type": "crabshell:delta-summarizer",
+      "hook_event_name": "SubagentStart"
+    },
+    "stop": {
+      "session_id": "00000000-1111-4222-8333-444444444444",
+      "transcript_path": "C:\\Users\\user\\.claude\\projects\\C--Users-user-project\\00000000-1111-4222-8333-444444444444.jsonl",
+      "cwd": "C:\\Users\\user\\project",
+      "prompt_id": "00000000-0000-4000-8000-000000000100",
+      "permission_mode": "default",
+      "agent_id": "a0000000000000001",
+      "agent_type": "crabshell:delta-summarizer",
+      "effort": {
+        "level": "medium"
+      },
+      "hook_event_name": "SubagentStop",
+      "stop_hook_active": false,
+      "agent_transcript_path": "C:\\Users\\user\\.claude\\projects\\C--Users-user-project\\00000000-1111-4222-8333-444444444444\\subagents\\agent-a0000000000000001.jsonl",
+      "last_assistant_message": "generic summary of the delta file",
+      "background_tasks": [],
+      "session_crons": []
+    }
+  }
+}

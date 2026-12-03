@@ -10,7 +10,7 @@ if (process.env.CRABSHELL_BACKGROUND === '1') process.exit(0);
 
 const { readStdin } = require('../../transcript-utils');
 const { emit } = require('./dispatch');
-const { runChecks } = require('../../core/dispatch');
+const { runChecks, oneHookCall } = require('../../core/dispatch');
 const { isFileWrite, isShellCall } = require('../../core/tool-shape');
 
 const shellOrWrite = payload => isShellCall(payload) || isFileWrite(payload);
@@ -125,7 +125,7 @@ async function main() {
   const payload = await readStdin();
   if (!payload || !payload.tool_name) return;
   const projectDir = require('../../utils').getProjectDir();
-  emit('PreToolUse', await runChecks(CHECKS, payload, projectDir), { payload, projectDir });
+  emit('PreToolUse', await oneHookCall(() => runChecks(CHECKS, payload, projectDir)), { payload, projectDir });
 }
 
 if (require.main === module) {

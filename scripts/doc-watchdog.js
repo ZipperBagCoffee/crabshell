@@ -74,7 +74,10 @@ function recordEdit(hookData, projectDir) {
   if (!filePaths.length) return;
   const state = readState(projectDir, hookData);
   const doc = filePaths.find(filePath => isDocFile(projectDir, filePath));
-  const code = filePaths.find(filePath => isCodeFile(projectDir, filePath));
+  // A call that is a document never asks the runner whether it is code; one that is neither
+  // changes nothing, so no state is written.
+  const code = doc ? null : filePaths.find(filePath => isCodeFile(projectDir, filePath));
+  if (!doc && !code) return;
   const now = new Date().toISOString();
   if (doc) {
     state.editsSinceDocUpdate = 0;
@@ -92,10 +95,12 @@ function recordEdit(hookData, projectDir) {
 // PreToolUse: a soft warning (never a block) after too many code edits during regressing.
 // Returns { context, log } or null.
 function gateEdit(hookData, projectDir) {
-  // Only gate code files (doc files are the solution, not the problem)
-  if (!editedFiles(hookData).some(filePath => isCodeFile(projectDir, filePath))) return null;
+  // The regressing state is one small file; the code-file check loads the runner, so it
+  // runs only while regressing is active.
   const regressing = readRegressingState(projectDir);
   if (!regressing || regressing.active !== true) return null;
+  // Only gate code files (doc files are the solution, not the problem)
+  if (!editedFiles(hookData).some(filePath => isCodeFile(projectDir, filePath))) return null;
   const threshold = DOC_WATCHDOG_THRESHOLD;
   if (threshold <= 0) return null; // 0 = disabled
   const state = readState(projectDir, hookData);

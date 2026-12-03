@@ -12,7 +12,8 @@ const path = require('path');
 const { STORAGE_ROOT } = require('../constants');
 const { shellCommand } = require('./tool-shape');
 const { localTime } = require('./rerun-guard');
-const { overrideSyntax, readJsonObject } = require('./overlap-text');
+const { overrideSyntax } = require('./overlap-text');
+const { readManifest, expandedEntries } = require('./manifest-cache');
 
 const RUNNER_DIR = '../../skills/verifying/scripts/runner';
 const LAUNCHER = 'run-verify.js';
@@ -32,7 +33,7 @@ function overlapDecision(payload, projectDir) {
     const runRecord = runner('run-record');
     const live = runRecord.liveRecords(manifestPath);
     if (live.length === 0) return null;
-    const manifest = readJsonObject(manifestPath);
+    const manifest = readManifest(manifestPath);
     if (!manifest) return null;
     const { shellSegments, matchesCommand } = runner('command-match');
     const cwd = (payload.tool_input && payload.tool_input.workdir) || payload.cwd || projectDir;
@@ -50,8 +51,7 @@ function overlapDecision(payload, projectDir) {
     const runnerParts = segments.filter(segment => matchesCommand(launcher, segment, { declaredCwd: root, rootOf }));
     const others = segments.filter(segment => !runnerParts.includes(segment));
 
-    let entries = Array.isArray(manifest.entries) ? manifest.entries : [];
-    try { entries = runner('manifest').expandEntries(manifest, projectDir); } catch (_) {}
+    const entries = expandedEntries(manifestPath, manifest, projectDir) || (Array.isArray(manifest.entries) ? manifest.entries : []);
     let defaultTimeout = 0;
     try { defaultTimeout = runner('execute').DEFAULT_TIMEOUT_MS || 0; } catch (_) {}
     const byId = new Map(entries.filter(entry => entry && entry.id).map(entry => [entry.id, entry]));

@@ -1,0 +1,84 @@
+{
+  "_captured": {
+    "host": "Claude Code",
+    "version": "2.1.334",
+    "platform": "win32",
+    "date": "2026-12-03",
+    "source": "a session transcript of this repository: a user entry started by a task notification and an assistant entry calling the Skill tool",
+    "note": "Transcript evidence, not hook stdin. Ids, session, cwd, slug and message text replaced with generic values; the notification keeps its recorded tag layout with generic values inside; every other field and value kept as recorded. The task notification carries origin.kind \"task-notification\", promptSource \"system\" and turnOrigin \"task_notification\"; the Skill call names its skill in input.skill. The person's entries, the compact summary, the skill body (isMeta) and queued_command attachments are in ../user-words/."
+  },
+  "records": {
+    "taskNotification": {
+      "parentUuid": "00000000-0000-4000-8000-000000000200",
+      "isSidechain": false,
+      "promptId": "00000000-0000-4000-8000-000000000201",
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "<task-notification>\n<task-id>a0000000000000002</task-id>\n<tool-use-id>toolu_00000000000000000000000009</tool-use-id>\n<output-file>C:\\Users\\user\\AppData\\Local\\Temp\\tasks\\a0000000000000002.output</output-file>\n<status>completed</status>\n<summary>Agent \"generic worker\" completed</summary>\n<note>generic note</note>\n<result>generic report line one\ngeneric report line two</result>\n</task-notification>"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000202",
+      "timestamp": "2026-12-01T11:00:00.000Z",
+      "permissionMode": "auto",
+      "origin": {
+        "kind": "task-notification",
+        "producer": "session-task",
+        "runId": "generic-run-1"
+      },
+      "promptSource": "system",
+      "sentAtMs": 1796263155974,
+      "rowSource": "recorded",
+      "turnOrigin": "task_notification",
+      "turnPromptId": "00000000-0000-4000-8000-000000000201",
+      "turnPosition": {
+        "promptIndex": 5,
+        "turnIndex": 6
+      },
+      "queueSkipAttachments": true,
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.334",
+      "gitBranch": "master",
+      "slug": "generic-slug",
+      "dataFlowOn": true
+    },
+    "skillToolUse": {
+      "parentUuid": "00000000-0000-4000-8000-000000000210",
+      "isSidechain": false,
+      "type": "assistant",
+      "uuid": "00000000-0000-4000-8000-000000000211",
+      "timestamp": "2026-12-01T11:01:00.000Z",
+      "message": {
+        "id": "00000000-0000-4000-8000-000000000212",
+        "model": "<synthetic>",
+        "role": "assistant",
+        "stop_reason": "stop_sequence",
+        "stop_sequence": "",
+        "type": "message",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_0000000000000000000000000A",
+            "name": "Skill",
+            "input": {
+              "skill": "generic-plugin:generic-skill"
+            }
+          }
+        ]
+      },
+      "isApiErrorMessage": false,
+      "isVirtual": true,
+      "session_id": "00000000-1111-4222-8333-444444444444",
+      "madeBy": "other",
+      "userType": "external",
+      "entrypoint": "cli",
+      "cwd": "C:\\Users\\user\\project",
+      "sessionId": "00000000-1111-4222-8333-444444444444",
+      "version": "2.1.334",
+      "gitBranch": "master",
+      "dataFlowOn": true
+    }
+  }
+}

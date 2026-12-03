@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.190.0)
+# Crabshell Plugin Structure (v21.191.0)
 
-**Version**: 21.190.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.191.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -25,7 +25,7 @@ crabshell/
 │   │   ├── project-index.json        # Hooks' content-hash cache for the project identity (v21.153.0)
 │   │   ├── runner-sync.json          # The edited launcher already named once (v21.153.0)
 │   │   ├── runner-unavailable.json   # Runner modules could not be loaded — named once (v21.153.0)
-│   │   ├── hook-hints.json, command-repeats.json, output-candidates.json, run-snapshots/ # Declaration hints, each shown once (v21.153.0)
+│   │   ├── hook-hints.json, command-repeats.json, output-candidates.json, run-snapshots/ # Declaration hints, each shown once (v21.153.0); no snapshot once an entry got its outputs hint (v21.191.0)
 │   │   ├── counter.json              # Legacy PostToolUse counter for payloads without a session id
 │   │   ├── session-state/<sid8>/     # Per-session counter, L1 read position, skill flag (v21.124.0); turn record and doc-watchdog edits (v21.154.0)
 │   │   ├── project.md                # Preserved legacy description; copied to ../project.md only when absent
@@ -125,14 +125,15 @@ crabshell/
 │   ├── core/command-observation.js          # Declared checks only (manifest tools/entries, wrappers, environment prefixes) and host-specific results (v21.153.0)
 │   ├── core/completion-control.js           # Current-content parent evidence; identities compared only when both are known (v21.153.0)
 │   ├── core/tool-shape.js                   # Shell calls and file writes known by payload shape, whatever the tool is named (v21.153.0)
-│   ├── core/dispatch.js                     # One check runner for Claude and Codex hooks: lazy load and try per check (v21.153.0)
+│   ├── core/dispatch.js                     # One check runner for Claude and Codex hooks: lazy load and try per check (v21.153.0); oneHookCall shares one manifest read per call (v21.191.0)
 │   ├── core/guard-fires.js                  # One line per guard block or notice a hook sent, after the output (v21.179.0)
 │   ├── core/project-state.js                # The runner's project view for hooks, loaded on first use; null = no judgment (v21.153.0)
 │   ├── core/rerun-guard.js                  # A hand rerun of a check that passed on the same files is answered from its record (v21.153.0)
 │   ├── core/overlap-guard.js                # A check a live runner run is running now is not started again by hand (v21.177.0)
 │   ├── core/resource-guard.js               # Declared resources held elsewhere; timing beside heavy work and the reverse (v21.177.0)
 │   ├── core/pending-inputs.js               # A command that makes files while another worktree changes its inputs (v21.177.0)
-│   ├── core/overlap-text.js                 # The override syntax and JSON reading the three overlap guards share (v21.177.0)
+│   ├── core/overlap-text.js                 # The override syntax the three overlap guards share (v21.177.0); they read the manifest through core/manifest-cache.js (v21.191.0)
+│   ├── core/manifest-cache.js               # One read of the verification manifest and one expansion of its entries per PreToolUse hook call, frozen; nothing kept outside a call (v21.191.0)
 │   ├── core/declaration-guidance.js         # Hints to declare inputs/slow/outputs and repeated undeclared commands; a declared check run by hand → run it through the runner (v21.153.0, v21.158.0)
 │   ├── core/commit-reminder.js              # A git commit with files changed since the checks last passed gets one reminder to run --changed (v21.158.0)
 │   ├── core/rules-text.js                   # RULES and the CLAUDE.md sync wrapper, so load-memory does not load the prompt hook (v21.158.0)
@@ -204,9 +205,13 @@ crabshell/
 │   ├── _test-verification-sequence.js       # Verification-sequence unit/integration tests (v21.0.0)
 │   ├── _test-log-guard.js                   # Log-guard unit/integration tests (v21.4.0, v21.11.0)
 │   ├── _test-inject-rules.js                # inject-rules.js export + behavioral tests (v21.6.0)
+│   ├── _test-inject-per-turn.js             # Memory snippets match whole words (Latin scripts) and skip pronouns; a same-turn message gets only changed sections; no index lock at frequency 1 (v21.191.0)
 │   ├── _test-counter.js                     # counter.js export + subprocess + lock + pruning + offset tests (v21.10.0)
+│   ├── _test-extract-delta-skip.js          # Skipping the committed L1 prefix equals reading from the start: renamed, shrunk, rewritten, mid-line, abandoned job, earlier baseline (v21.191.0)
+│   ├── _test-refine-raw-sources.js          # L1 keeps typed and queued messages, notes task notifications, drops compact and meta text, names skills (v21.191.0)
 │   ├── doc-watchdog.js                      # Doc-update omission checks: recordEdit/gateEdit/stopReason, in-project files only, per-session record and unfinished INDEX tickets (v21.18.0, v21.125.0, v21.154.0)
 │   ├── _test-doc-watchdog.js                # doc-watchdog.js integration suite: per-session record, INDEX status, owner, execution turn (v21.18.0, v21.154.0)
+│   ├── _test-post-tool-hot-path.js          # Reads, edits and undeclared shell calls take no verification lock; no runner load while regressing is off (v21.191.0)
 │   ├── _test-restriction-controls.js        # Lifted restrictions paired with writes that stay blocked (v21.125.0)
 │   ├── _test-changed-runner.js              # Discovery and --changed selection on fixtures (git-ignored files, same-content rewrites); the real-records case moved to V060 (v21.153.0)
 │   ├── _test-gate-required-checks.js        # Only manifest tools commands are required checks; git commit is never blocked (v21.126.0, v21.153.0)
@@ -231,6 +236,7 @@ crabshell/
 │   ├── _test-tool-shape.js                  # Shell calls and file writes known by shape; hook routing (v21.153.0)
 │   ├── _test-declared-commands.js           # Manifest-only check recognition, wrappers, environment prefixes, rerun answered from the record (v21.153.0)
 │   ├── _test-declaration-guidance.js        # Hints to declare inputs/slow/outputs; repeated undeclared commands; --explain (v21.153.0)
+│   ├── _test-hook-manifest-cache.js         # One manifest read and expansion per hook call, per worktree and root; Codex one walk per call; no snapshot after the outputs hint (v21.191.0)
 │   ├── _test-hook-fail-open.js              # Hooks without the runner's modules: path guard still decides, null is no evidence (v21.153.0)
 │   ├── _test-skill-text-contract.js         # Skill texts match the plugin: removed steps absent, design lines, every manifest setting documented (v21.153.0)
 │   ├── _test-turn-state.js                  # One rule block per host turn; latest user intent (real captured payloads) (v21.154.0)
@@ -262,6 +268,7 @@ crabshell/
 │   ├── _test-pre-compact.js                 # pre-compact.js test suite (v21.21.0)
 │   ├── _test-post-compact.js                # post-compact.js test suite (v21.21.0)
 │   ├── _test-subagent-context.js            # subagent-context.js test suite (v21.21.0)
+│   ├── _test-plugin-agents.js               # This plugin's summarizer agents get no worker context and their stop leaves the parent's evidence alone; other agents unchanged (v21.191.0)
 │   ├── _test-regressing-guard.js            # regressing-guard.js 7-test suite — phase gates + IA-2 agent section validation (v21.41.0)
 │   ├── _test-regressing-guard-edge-cases.js # regressing-guard.js 14 edge-case tests — absent heading, fail-open paths (v21.41.0)
 │   ├── _test-inject-rules-classification.js
@@ -378,6 +385,7 @@ Main automation engine with commands:
 L1 generation:
 - `refineRaw()`: Async raw.jsonl to l1.jsonl conversion
 - `refineRawSync(inputPath, outputPath, startOffset)`: Sync version for PostToolUse hook, optional byte offset for incremental reads (v14.0.0, v21.10.0)
+- Line kinds (v21.191.0): `user` (the person's text, and a message typed while a turn ran: a `queued_command` attachment, timed just after the latest line before it with its typed time in `typedAt`), `assistant`, `tool` (a Skill call keeps `skill`), `notice` (a user entry another sender started, such as a task notification: `kind` and its first worded text); compact summaries and meta text (`core/user-words.js` `hidden`) are left out
 
 ### scripts/constants.js
 Centralized configuration:
@@ -458,6 +466,7 @@ PreToolUse ticket status check (v21.4.0; narrowed v21.131.0):
 ### scripts/extract-delta.js
 L1 delta extraction:
 - `extractDelta()`: Extract changes since last logbook.md update
+- Rereads only the part of a session's L1 after the prefix its last save covered (`sessionDelta.<key>.committedL1` = {file, offset, sha1, ts}; another file, a changed prefix or an earlier baseline reads from the start, v21.191.0)
 - `markMemoryUpdated()`: Update timestamp watermark
 - `cleanupDeltaTemp()`: Remove temp file after processing
 
@@ -465,6 +474,7 @@ L1 delta extraction:
 L1 generation:
 - `refineRaw()`: Async raw.jsonl to l1.jsonl conversion
 - `refineRawSync(inputPath, outputPath, startOffset)`: Sync version with optional byte offset for incremental reads
+- Line kinds (v21.191.0): `user` (the person's text, and a message typed while a turn ran: a `queued_command` attachment, timed just after the latest line before it with its typed time in `typedAt`), `assistant`, `tool` (a Skill call keeps `skill`), `notice` (a user entry another sender started, such as a task notification: `kind` and its first worded text); compact summaries and meta text (`core/user-words.js` `hidden`) are left out
 
 ## Memory Hierarchy (v13.0.0)
 
@@ -548,6 +558,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.191.0 | `refine-raw.js` (hidden entries out, `notice` lines, queued messages, skill names), `extract-delta.js` (`committedL1` skip, `readSessionL1`), `counter.js`, `core/file-lock.js`, `subagent-context.js`, `core/subagent-context.js` (`isPluginAgent`), `core/completion-control.js`, `core/user-words.js` (`hidden` export); `inject-rules.js`, `core/turn-state.js` (`filterRepeatedSections`); `verification-sequence.js`, `adapters/claude/post-tool-use.js`, `doc-watchdog.js`; new `core/manifest-cache.js`, `core/dispatch.js` (`oneHookCall`), `core/command-observation.js`, `overlap-guard.js`, `resource-guard.js`, `pending-inputs.js`, `declaration-guidance.js`, `project-state.js`, `overlap-text.js`, Claude and Codex PreToolUse adapters; new tests `_test-refine-raw-sources.js`, `_test-extract-delta-skip.js`, `_test-plugin-agents.js`, `_test-inject-per-turn.js`, `_test-post-tool-hot-path.js`, `_test-hook-manifest-cache.js`; fixtures `hook-payloads/refine-raw/`, `hook-payloads/subagent/` |
 | 21.190.0 | `core/user-words.js` (`findUserQuotes`, new sources, index `user-words-index`), `core/user-quote.js` (quote pairs, written forms, order within one message, table and bold lines, one time budget per call), `rule-source-notice.js` (word for word, source note); skills discussing, investigating; codex-skills investigating; new test `_test-user-words.js` and fixture `hook-payloads/user-words/claude-transcript-new-sources.json`; tests `_test-user-quote-guard.js`, `_test-rule-source-notice.js` |
 | 21.189.0 | `core/rules-text.js` (Scope Preservation, Common Sense), `shared-context.js` (checklist line, worker contract), `best-answer.js` (item 6); new `core/user-words.js`, `core/user-quote.js`, `core/claude-config-dir.js`, `rule-source-notice.js` and fixture `hook-payloads/user-words/claude-transcript-human-words.json`; `adapters/claude/pre-tool-use.js` (`user-quote-guard`), `adapters/claude/post-tool-use.js` (`rule-source-notice`); `core/prompt-origin.js` (exports, `SUGGESTION_SOURCE`), `core/doc-lookup.js` (.md files only), `core/project-memory.js` (`readableProjectMemoryPath`), `core/execution-lifecycle.js`, `core/session-intent.js`, `web-guard.js` (configuration folder); skills discussing, investigating; tests `_test-user-quote-guard.js`, `_test-rule-source-notice.js` (new), `_test-best-answer.js`, `_test-rule-wording.js` |
 | 21.188.1 | `core/execution-lifecycle.js` (no MEMORY.md creation, earlier block replaced), `_test-claude-memory-warning.js` (new), `_test-claude-lifecycle-preservation.js`, `_test-claude-native-install.js` |

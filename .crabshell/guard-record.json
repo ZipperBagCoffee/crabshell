@@ -127,6 +127,11 @@
         {
           "case": "An undeclared wrapper in front of a declared check gets a one-line hint instead of a block.",
           "source": "_test-declared-commands.js: \"an undeclared wrapper before a declared check gets a one-line hint and is not blocked\""
+        },
+        {
+          "case": "Same answers as before; the manifest is read and expanded once per PreToolUse call (measured per check before caching).",
+          "source": "D194 Plan (2026-12-02 22:38): predicted before measuring",
+          "observed": "D194_T004 (2026-12-03): _test-hook-manifest-cache.js 14/14 — a declared check reads the manifest 9 → 2 times and expands it 3 → 2 times per call (one pair is the runner entryUpToDate's own); undeclared 8/2 → 1/1; related rerun-guard tests pass. Same answers: no test changed its expected decision."
         }
       ],
       "misses": [
@@ -170,6 +175,11 @@
         {
           "case": "The Codex adapter refuses it too.",
           "source": "_test-overlap-guard.js: \"the Codex adapter refuses it too\""
+        },
+        {
+          "case": "Same refusals as before; shares the per-call manifest cache.",
+          "source": "D194 Plan (2026-12-02 22:38): predicted before measuring",
+          "observed": "D194_T004: reads the manifest through core/manifest-cache; _test-overlap-guard.js passes with expectations unchanged; frozen values checked against every consumer by grep (no in-place change)."
         }
       ],
       "misses": [
@@ -218,6 +228,11 @@
         {
           "case": "Heavy work is refused while a declared measurement runs.",
           "source": "_test-overlap-resources.js: \"heavy work is refused while a declared measurement runs\""
+        },
+        {
+          "case": "Same refusals as before; shares the per-call manifest cache keyed by manifest path and root.",
+          "source": "D194 Plan (2026-12-02 22:38): predicted before measuring",
+          "observed": "D194_T004: reads the manifest through core/manifest-cache keyed by real path; _test-overlap-resources.js passes unchanged; another worktree's manifest is read on its own (AC2 twin)."
         }
       ],
       "misses": [
@@ -276,6 +291,11 @@
         {
           "case": "A commit in the other worktree that this worktree lacks is reported as committed there.",
           "source": "_test-pending-inputs.js: AC2 label 'a commit there that this worktree lacks is \"committed there\"'"
+        },
+        {
+          "case": "Same notices as before; shares the per-call manifest cache keyed by manifest path and root.",
+          "source": "D194 Plan (2026-12-02 22:38): predicted before measuring",
+          "observed": "D194_T004: producersOf takes the cached expansion per (manifest, root); _test-pending-inputs.js passes unchanged."
         }
       ],
       "misses": [
@@ -411,6 +431,11 @@
         {
           "case": "After a child claim, a check result from a subagent's own tool call (agent_id on PostToolUse) is not recorded as parent evidence; the same result from the parent is.",
           "source": "_test-cross-runtime-parent-completion.js: \"D188_T011: a subagent's own check result is not parent evidence; the parent's is\""
+        },
+        {
+          "case": "A stop of this plugin's own summarizer agent (<plugin name>:<agent name>) no longer sets pendingParentEvidence or clears the parent's observation; a normal worker's stop still does.",
+          "source": "D194 Plan (2026-12-02 22:38): predicted before measuring",
+          "observed": "D194_T001 (2026-12-03): _test-plugin-agents.js 8/8 — a crabshell:delta-summarizer stop leaves completion-control.json byte for byte; a general-purpose worker, a bare \"delta-summarizer\" and \"other-plugin:delta-summarizer\" are handled as before. agent_type recorded from a real claude -p session (Claude Code 2.1.335)."
         }
       ],
       "misses": [
@@ -546,6 +571,11 @@
         {
           "case": "A rerun blocked by its record leaves no before-run record.",
           "source": "_test-declaration-guidance.js: \"a rerun blocked by its record leaves no before-run record\""
+        },
+        {
+          "case": "Same hints as before; an entry already hinted for outputs takes no file snapshot.",
+          "source": "D194 Plan (2026-12-02 22:38): predicted before measuring",
+          "observed": "D194_T004: _test-hook-manifest-cache.js AC4 — an entry with its outputs hint shown gets no snapshot file; one without, or with only another hint, or with an unreadable hint record, still gets one."
         }
       ],
       "misses": [],
@@ -1079,6 +1109,11 @@
         {
           "case": "An unfinished ticket with no log entry after the code edit is named.",
           "source": "_test-doc-watchdog.js: \"T004: an unfinished ticket with several log entries but none after the code edit is named\""
+        },
+        {
+          "case": "Same blocks and notices as before (existing tests, and a twin where regressing turns on mid-session after edits); gateEdit no longer loads the runner modules when regressing is off, so an Edit/Write hook call is faster.",
+          "source": "D194 Plan (2026-12-02 22:38): predicted before measuring",
+          "observed": "D194_T003 (2026-12-03): _test-post-tool-hot-path.js 12/12 — the runner module is not loaded by a gate or a document write while regressing is off; 5 code edits made before regressing turns on still give the warning afterwards; _test-doc-watchdog.js passes unchanged. Gate in-process 35.7 → 0.2 ms; whole PreToolUse Edit 216 → 177 ms (21 alternating runs)."
         }
       ],
       "misses": [
@@ -1148,6 +1183,11 @@
         {
           "case": "A transcript smaller than the stored offset resets the offset to 0.",
           "source": "_test-counter.js: \"OFFSET EDGE: file truncated smaller than previous offset resets to 0\""
+        },
+        {
+          "case": "L1 lines for a person's words and Claude's replies stay; compact summaries, meta and transcript-only entries leave L1; task notifications become one line; queued messages a person typed enter L1; extract-delta reads only lines after a validated offset with the same delta input as a full read.",
+          "source": "D194 Plan (2026-12-02 22:38): predicted before measuring",
+          "observed": "D194_T001 (2026-12-03): on this repository's session transcript the same 122 typed and answered lines, 68 compact/meta/skill-body lines gone, 3 task notifications one line each, 11 typed-mid-turn messages added; L1 1,462,713 → 1,070,224 bytes. _test-extract-delta-skip.js 14/14 and an independent fuzz of 3,318 runs (254 skipping) found no difference from a full read. The independent review found mid-turn messages carried their typed time and a save between typing and delivery skipped about 9% of them for good; fixed by timing such a line just after the latest line before it (_test-refine-raw-sources.js 15/15; the two new steps fail on the code before the fix)."
         }
       ],
       "misses": [
@@ -1241,6 +1281,11 @@
         {
           "case": "A declared check that moved to the background (a Code Mode command past its timeout, or run_in_background) tells the model in its context, at once, that its pass will not count and to run it once more in the foreground after it ends.",
           "source": "_test-session-isolation.js: \"S7d\""
+        },
+        {
+          "case": "Same recorded checks as before; Read/Grep/Glob/Edit/Write and undeclared Bash calls no longer take the verification-state lock; an interrupt still invalidates the interrupted session's checks.",
+          "source": "D194 Plan (2026-12-02 22:38): predicted before measuring",
+          "observed": "D194_T003: _test-post-tool-hot-path.js — Read, Edit and undeclared Bash take 0 locks and write nothing; a declared check takes 1 lock and is recorded; is_interrupt and tool_response.interrupted still invalidate. Read in-process 3.9 → 0.1 ms."
         }
       ],
       "misses": [
@@ -1540,6 +1585,11 @@
         {
           "case": "An active regressing execution phase produces a reminder with its ticket ids.",
           "source": "_test-inject-rules.js: \"REGRESSING: execution phase with ticketIds\""
+        },
+        {
+          "case": "Memory snippets no longer match \"you\" or a Latin keyword inside another word; Korean keywords match as before; a queued message of the same turn does not repeat a section whose text is unchanged; frequency 1 takes no lock.",
+          "source": "D194 Plan (2026-12-02 22:38): predicted before measuring",
+          "observed": "D194_T002 (2026-12-03): _test-inject-per-turn.js 14/14 — \"you\"/\"add\" inside other words no longer match, whole words do, \"메모리\" matches \"메모리를\"; same-turn unchanged sections left out, changed ones added; acquireIndexLock not called at frequency 1 from the second execution turn (the first execution turn's one-time lifecycle lock remains). Whole-process time within noise."
         }
       ],
       "misses": [
@@ -1717,6 +1767,11 @@
         {
           "case": "Claude and Codex inject the same task-specific worker context.",
           "source": "_test-cross-runtime-subagent-context.js: \"both hosts inject the exact same task-specific worker context\""
+        },
+        {
+          "case": "This plugin's own summarizer agents get no worker rules at SubagentStart; every other subagent gets the same context as before.",
+          "source": "D194 Plan (2026-12-02 22:38): predicted before measuring",
+          "observed": "D194_T001: _test-plugin-agents.js — crabshell:delta-summarizer gets an empty context (hook output 3,101 → 79 bytes in the side-by-side run); general-purpose gets the same 3,101 bytes as before."
         }
       ],
       "misses": [

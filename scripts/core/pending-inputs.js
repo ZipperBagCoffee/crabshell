@@ -17,7 +17,8 @@ const fs = require('fs');
 const path = require('path');
 const { STORAGE_ROOT } = require('../constants');
 const { shellCommand } = require('./tool-shape');
-const { overrideSyntax, readJsonObject } = require('./overlap-text');
+const { overrideSyntax } = require('./overlap-text');
+const { readManifest, expandedEntries } = require('./manifest-cache');
 
 const RUNNER_DIR = '../../skills/verifying/scripts/runner';
 const MANIFEST = path.join(STORAGE_ROOT, 'verification', 'manifest.json');
@@ -85,14 +86,13 @@ function pendingChanges(here, there) {
 }
 
 // The declarations whose command makes files: check entries (discovered ones expanded) and
-// launches, each with `outputs`.
-function producersOf(manifest, projectRoot, patternList) {
+// launches, each with `outputs`. manifestPath: the file manifest was read from.
+function producersOf(manifestPath, manifest, projectRoot, patternList) {
   const raw = Array.isArray(manifest.entries) ? manifest.entries : [];
   const launches = Array.isArray(manifest.launches) ? manifest.launches : [];
   // No declaration makes files: nothing to expand (discovery walks the files on every shell call).
   if (![...raw, ...launches].some(item => item && patternList(item.outputs).length > 0)) return [];
-  let entries = raw;
-  try { entries = runner('manifest').expandEntries(manifest, projectRoot); } catch (_) {}
+  const entries = expandedEntries(manifestPath, manifest, projectRoot) || raw;
   return [...entries.filter(entry => entry && entry.type !== 'manual'), ...launches]
     .filter(item => item && typeof item === 'object' && item.command && patternList(item.outputs).length > 0);
 }
@@ -181,10 +181,10 @@ function pendingInputsDecision(payload, projectDir) {
       projectRoot = place.root;
       manifestPath = resources.manifestPathFor(projectRoot, MANIFEST);
     }
-    const manifest = manifestPath ? readJsonObject(manifestPath) : null;
+    const manifest = readManifest(manifestPath);
     if (!manifest) return null;
     const select = runner('select');
-    const producers = producersOf(manifest, projectRoot, select.patternList);
+    const producers = producersOf(manifestPath, manifest, projectRoot, select.patternList);
     if (producers.length === 0) return null;
 
     const { shellSegments, matchesCommand } = runner('command-match');

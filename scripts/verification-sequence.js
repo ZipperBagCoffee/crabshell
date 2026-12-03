@@ -126,7 +126,13 @@ function recordVerification(hookData, projectDir, options = {}) {
     interruptVerification(projectDir, hookData);
     return 0;
   }
-  return withStateLock(getStatePath(projectDir), () => handleRecord(hookData, projectDir, options));
+  // Only a declared check's result is recorded. Whether this call is one needs the manifest,
+  // not the state file, so it is decided before the lock: edits, reads and undeclared shell
+  // calls take no lock and write nothing.
+  if (!shellCommand(hookData)) return 0;
+  const observation = Object.hasOwn(options, 'observation') ? options.observation : commandObservation(hookData, projectDir, options);
+  if (!observation) return 0;
+  return withStateLock(getStatePath(projectDir), () => handleRecord(hookData, projectDir, { ...options, observation }));
 }
 
 // An interrupt invalidates the interrupted session's own running and recorded

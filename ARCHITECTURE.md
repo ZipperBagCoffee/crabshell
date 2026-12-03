@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.190.0)
+# Crabshell Architecture (v21.191.0)
 
 ## Overview
 
@@ -182,7 +182,7 @@ Codex marketplace -> installed cache -> .codex-plugin/plugin.json
 
 Several host sessions may work in one project. State is split by what it describes:
 
-- Per session: the save counter, L1 read position, document skill flag, turn record (rule block added, latest user intent; v21.154.0), doc-watchdog edit record (v21.154.0) and memory-notice record (notices given answer-first; v21.156.0) (`memory/session-state/<sid8>/`, sid8 = first 8 characters of session_id, the L1 file key), the delta watermark (`memory-index.json` `sessionDelta[sid8]`), and the completion-control entry (`completion-control.json` `sessions[session_id]`, full id because JSON keys need no file-name form and Codex ids share time-ordered prefixes). Payloads without a session id use the legacy project-wide fields or the `_` entry.
+- Per session: the save counter, L1 read position, document skill flag, turn record (rule block added, latest user intent; v21.154.0), doc-watchdog edit record (v21.154.0) and memory-notice record (notices given answer-first; v21.156.0) (`memory/session-state/<sid8>/`, sid8 = first 8 characters of session_id, the L1 file key), the delta watermark (`memory-index.json` `sessionDelta[sid8]`; since v21.191.0 also `committedL1`, the L1 prefix the last save covered, so extraction rereads only what follows), and the completion-control entry (`completion-control.json` `sessions[session_id]`, full id because JSON keys need no file-name form and Codex ids share time-ordered prefixes). Payloads without a session id use the legacy project-wide fields or the `_` entry.
 - Per working tree: the check record (`verification-state.json`) — since v21.153.0 only declared check runs (a start and its result per check); edits write nothing and nothing blocks a commit. Whether evidence is current is the project's content identity as the runner sees it (`core/project-state.js` over the runner's snapshot). A manifest `tools` command is a required check; a single entry is evidence only for itself; package.json is not read.
 - Per workflow: `regressing-state.json` records the owning session; the session that runs the workflow's next skill takes ownership.
 
@@ -233,7 +233,8 @@ Claude `PostToolUseFailure` is wired to both verification-state and parent-evide
        ├─> Every execution prompt: CLAUDE.md managed block rewritten when it differs (v21.155.0; not in the plugin's own source checkout)
        ├─> Inject COMPRESSED_CHECKLIST (~380 tokens measured) via additionalContext
        │   (Full RULES ~2,530 tokens only on error fallback)
-       ├─> Inject prompt-aware memory snippets (keyword-match top 3 sections)
+       ├─> Inject prompt-aware memory snippets (keyword-match top 3 sections; whole words except Hangul/Han/kana/Thai, pronouns skipped, v21.191.0)
+       ├─> A message queued in the same turn: workflow, ticket-status and snippet sections only when their text changed (core/turn-state.js, v21.191.0)
        ├─> Check for pending rotation (summaryGenerated: false)
        │   └─> If yes: Inject ROTATION_INSTRUCTION → Claude executes memory-rotate skill
        ├─> Check for active regressing session (regressing-state.json)
@@ -298,10 +299,10 @@ Claude `PostToolUseFailure` is wired to both verification-state and parent-evide
    │   └─> At this session's threshold, under the memory-index lock: checkAndRotate() — archive if > 23,750 tokens →
    │       create/update this session's L1 from its own read position (session-state/<sid8>/l1-cursor.json) →
    │       extractDelta(sid8) — this session's L1 only, after its own watermark → appends a "session=<sid8>" block to delta_temp.txt
-   ├─> verification record — v21.0.0+
-   │   └─> Track source file edits and test executions in verification-state.json
+   ├─> verification record (shell calls) — v21.0.0+
+   │   └─> Record declared check results in verification-state.json; whether a call is a declared check is decided before the state lock, so undeclared commands take no lock (v21.191.0)
    ├─> completion-controller (Bash|Write|Edit) — declared evidence and content invalidation
-   ├─> doc-watchdog record (Write|Edit) — in-project code edits (increment) and D/P/T doc edits (reset) in this session's session-state record (v21.154.0)
+   ├─> doc-watchdog record (Write|Edit) — in-project code edits (increment) and D/P/T doc edits (reset) in this session's session-state record (v21.154.0); other files write nothing (v21.191.0)
    ├─> rule-source-notice (Write|Edit) — v21.189.0: lines added to a rule file, Claude's memory or a document's [Project] line
    │   not in the project's sources → additionalContext once per file and prompt; never blocks
    ├─> skill-tracker (Skill) — set this session's skill flag before the next tool call (was an async hook)
@@ -414,7 +415,7 @@ Regressing retains document-cycle continuation but has no parallel-worker count 
 | `core/first-turn-context.js`, `core/memory-context.js`, `core/workflow-context.js` | shared libraries | Shared compact turn contract, memory with preserving legacy-description copy, and restart-safe workflow context |
 | `core/compaction-context.js`, `core/subagent-context.js` | shared libraries | Recovery context and bounded task-specific child context for both hosts |
 | `core/overlap-guard.js`, `core/resource-guard.js`, `core/pending-inputs.js` (+ `core/overlap-text.js`) | PreToolUse (Claude, Codex) | Overlapping work (v21.177.0): a check a live runner run is running now; a declared resource held elsewhere; a `timing` command beside heavy work or heavy work beside a measurement; a command that makes files while another worktree changes its inputs. Judgments shared with the runner in `runner/overlap.js`; fail-open; `CRABSHELL_OVERLAP=1` / `pid:<pids>` |
-| `core/command-observation.js`, `core/completion-control.js`, `core/project-state.js`, `core/rerun-guard.js`, `core/declaration-guidance.js` | shared libraries | Declared checks only (manifest `tools`, entries, `wrappers`, environment prefixes) and host-specific results; current-content parent evidence (identity compared only when both sides are known); the runner's project view for hooks, loaded on first use (no runner modules → no judgment: blocking checks do not block, evidence is none); a hand rerun of a check that passed on the same files answered from its record; hints to declare `inputs`/`slow`/`outputs` and repeated undeclared commands (v21.153.0) |
+| `core/command-observation.js`, `core/completion-control.js`, `core/project-state.js`, `core/rerun-guard.js`, `core/declaration-guidance.js`, `core/manifest-cache.js` | shared libraries | Inside one PreToolUse hook call (`core/dispatch.js` `oneHookCall`) the manifest is read once per path and its entries expanded once per (manifest, root), frozen, nothing kept between calls (v21.191.0); Declared checks only (manifest `tools`, entries, `wrappers`, environment prefixes) and host-specific results; current-content parent evidence (identity compared only when both sides are known); the runner's project view for hooks, loaded on first use (no runner modules → no judgment: blocking checks do not block, evidence is none); a hand rerun of a check that passed on the same files answered from its record; hints to declare `inputs`/`slow`/`outputs` and repeated undeclared commands (v21.153.0) |
 | `core/support-state.js` | shared library | Derive the seven live doctor states without a version compatibility table |
 | `adapters/codex/*` | Codex native lifecycle | Normalize native lifecycle/Interrupt payloads and emit Codex-native results without Claude exit-code semantics |
 | `completion-controller.js` | Claude Stop/SubagentStop; called in-process by the Pre/PostToolUse dispatchers | Single completion owner; runs the retained Claude Stop check (doc-watchdog) in the same process |
@@ -583,6 +584,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.191.0 | D194 (audit I100): `refine-raw.js` `processUser` drops `hidden` entries and turns other senders' entries into `notice` lines, `processAttachment` keeps queued human messages, `tool.skill`; `extract-delta.js` `readSessionL1` with `sessionDelta[key].committedL1`; `counter.js` duplicate scan on new L1 only; `core/file-lock.js` `_contendedHolds`; `core/subagent-context.js` `pluginAgentTypes`/`isPluginAgent`, `core/completion-control.js` `isPluginAgentStop`; `inject-rules.js` `countKeyword` and pronoun stop words, `core/turn-state.js` `filterRepeatedSections`, no index lock at frequency 1; `verification-sequence.js` `recordVerification` decides before the lock, `verification-record` accepts shell calls, `doc-watchdog.js` `gateEdit`/`recordEdit`; `core/manifest-cache.js` `withHookCache`/`readManifest`/`expandedEntries`, `core/dispatch.js` `oneHookCall`, Codex `withCommand` WeakMap, `declaration-guidance.js` `hintShown` |
 | 21.190.0 | `core/user-words.js` `findUserQuotes` (in-order quotes, index `user-words-index`, sources b-d) with `findUserWords` kept; `core/user-quote.js` `readQuotes`, `quoteForms`, `holdsInOrder`, `tagBody`, deadline shared by `lookUp`; `rule-source-notice.js` `plain`, `lineForms` (D193 T005-T007) |
 | 21.189.0 | `core/rules-text.js` Scope Preservation and Common Sense (D193); `shared-context.js` checklist line and `WORKER_PROMPT_CONTRACT` gap; `best-answer.js` ITEMS item 6; `core/user-quote.js` `userQuoteDecision` (CHECKS `user-quote-guard`) over `core/user-words.js` `findUserWords`; `rule-source-notice.js` `ruleSourceNotice` (POST_CHECKS); `core/claude-config-dir.js`; `core/doc-lookup.js` `findDocument` returns .md files only; `core/project-memory.js` `projectMemoryLocations`, `readableProjectMemoryPath` |
 | 21.188.1 | `core/execution-lifecycle.js` `ensureClaudeMemoryWarning`: no folder or MEMORY.md is created; `LEGACY_MEMORY_MD_WARNINGS` exact match → current block in the file's line endings, written over the read text only (temp + rename); `_test-claude-memory-warning.js` |

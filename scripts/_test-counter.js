@@ -1664,6 +1664,49 @@ test('INTEGRATION: offset cleared in final() lock block', function() {
   assert(clearPos < unlockPos, 'offset clear before unlock');
 });
 
+// D194_T001: cleanupDuplicateL1 runs only when the save creates this session's L1; appending
+// to the session's own L1 skips the scan of every L1 file. Twins: the same smaller duplicate
+// (an L1 with the same first line) is removed on create and kept on append.
+function cleanupBranchProject() {
+  const { tmpDir, memDir, sessDir } = setupProject();
+  fs.writeFileSync(path.join(memDir, 'config.json'), JSON.stringify({ saveInterval: 1 }));
+  const transcript = path.join(tmpDir, 'transcript.jsonl');
+  const first = '2026-01-01T00:00:01.000Z';
+  fs.writeFileSync(transcript, [
+    JSON.stringify({ type: 'user', timestamp: first, message: { role: 'user', content: 'generic first prompt' } }),
+    JSON.stringify({ type: 'assistant', timestamp: '2026-01-01T00:00:02.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'generic reply' }] } }),
+  ].join('\n') + '\n');
+  // A smaller L1 of the same session start (same first-line ts), under a legacy name.
+  const duplicate = path.join(sessDir, '20250101_000000.l1.jsonl');
+  fs.writeFileSync(duplicate, JSON.stringify({ ts: first, role: 'user', text: 'x' }));
+  return { tmpDir, sessDir, transcript, first, duplicate };
+}
+
+test('L1 CLEANUP: a save that creates the session L1 removes a smaller duplicate', function() {
+  const { tmpDir, sessDir, transcript, duplicate } = cleanupBranchProject();
+  try {
+    runCheck(tmpDir, { tool_name: 'Read', session_id: 'test1234abcd', transcript_path: transcript });
+    const own = fs.readdirSync(sessDir).filter(f => f.endsWith('_test1234.l1.jsonl'));
+    assertEqual(own.length, 1, 'session L1 created');
+    assert(!fs.existsSync(duplicate), 'duplicate removed on create');
+  } finally {
+    cleanupDir(tmpDir);
+  }
+});
+
+test('L1 CLEANUP: a save that appends to the session L1 leaves other L1 files alone', function() {
+  const { tmpDir, sessDir, transcript, first, duplicate } = cleanupBranchProject();
+  try {
+    const own = path.join(sessDir, '2026-01-01_0000_test1234.l1.jsonl');
+    fs.writeFileSync(own, JSON.stringify({ ts: first, role: 'user', text: 'generic first prompt' }));
+    runCheck(tmpDir, { tool_name: 'Read', session_id: 'test1234abcd', transcript_path: transcript });
+    assert(fs.statSync(own).size > Buffer.byteLength(JSON.stringify({ ts: first, role: 'user', text: 'generic first prompt' })), 'session L1 appended');
+    assert(fs.existsSync(duplicate), 'duplicate kept on append');
+  } finally {
+    cleanupDir(tmpDir);
+  }
+});
+
 // ============================================================
 // Summary
 // ============================================================

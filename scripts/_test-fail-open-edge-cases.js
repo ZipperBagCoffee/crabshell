@@ -5,7 +5,8 @@
  * 3 cases:
  *  1) retired verifier state is ignored while normal rules still inject.
  *  2) utils.js load failure remains fail-open for every retained hook module.
- *  3) lock-contention instrumentation failure preserves lock semantics.
+ *  3) lock-contention instrumentation failure preserves lock semantics; the
+ *     instrumentation writes only on real contention (D194_T001).
  *
  * Spawn-based per case, sandbox CLAUDE_PROJECT_DIR. No case mutates the live
  * repository: Case 2 removes utils.js from a temporary copy of scripts/.
@@ -238,6 +239,58 @@ function statePath(sandbox) {
   ok('3 lock-contention.json as directory → instrumentation silent skip + lock semantics preserved',
      condition,
      'r1=' + r1 + ' r2=' + r2 + ' releaseThrew=' + releaseThrew + ' r3=' + r3);
+})();
+
+// Case 3, recording: an uncontended acquire and release write no lock-contention.json; forced
+// contention writes it as before — a skip while another holder has the lock, and an acquire
+// that had to take over a stale lock (contended) with its release.
+(function() {
+  const sb = makeSandbox('c3-record');
+  const memoryDir = path.join(sb, '.crabshell', 'memory');
+  const contentionFile = path.join(memoryDir, 'lock-contention.json');
+  const lockModulePath = path.join(SCRIPTS_DIR, 'core', 'file-lock.js');
+  delete require.cache[lockModulePath];
+  const { acquireIndexLock, releaseIndexLock } = require(lockModulePath);
+  const { INDEX_LOCK_FILE } = require(path.join(SCRIPTS_DIR, 'constants.js'));
+  const read = () => JSON.parse(fs.readFileSync(contentionFile, 'utf8'))[INDEX_LOCK_FILE];
+
+  const quietAcquired = acquireIndexLock(memoryDir);
+  releaseIndexLock(memoryDir);
+  ok('3 uncontended acquire and release write no lock-contention.json',
+     quietAcquired === true && !fs.existsSync(contentionFile),
+     'acquired=' + quietAcquired + ' fileExists=' + fs.existsSync(contentionFile));
+
+  const held = acquireIndexLock(memoryDir);
+  const skipped = acquireIndexLock(memoryDir, 50);
+  releaseIndexLock(memoryDir);
+  let afterSkip = null;
+  try { afterSkip = read(); } catch {}
+  ok('3 a skip while another holder has the lock is recorded',
+     held === true && skipped === false && afterSkip && afterSkip.skipCount === 1
+       && !afterSkip.acquireCount && !afterSkip.releaseCount,
+     'held=' + held + ' skipped=' + skipped + ' record=' + JSON.stringify(afterSkip));
+
+  // A stale lock (older than the stale threshold) left by another holder: taking it over is
+  // a contended acquire, recorded with its release.
+  const lockPath = path.join(memoryDir, INDEX_LOCK_FILE);
+  fs.writeFileSync(lockPath, '1:stale-holder');
+  const old = new Date(Date.now() - 10 * 60 * 1000);
+  fs.utimesSync(lockPath, old, old);
+  const tookOver = acquireIndexLock(memoryDir);
+  releaseIndexLock(memoryDir);
+  let afterTakeover = null;
+  try { afterTakeover = read(); } catch {}
+  ok('3 a contended acquire and its release are recorded',
+     tookOver === true && afterTakeover && afterTakeover.acquireCount === 1 && afterTakeover.contendedCount === 1
+       && afterTakeover.releaseCount === 1 && afterTakeover.skipCount === 1,
+     'tookOver=' + tookOver + ' record=' + JSON.stringify(afterTakeover));
+
+  const quietAgain = acquireIndexLock(memoryDir);
+  const before = fs.readFileSync(contentionFile, 'utf8');
+  releaseIndexLock(memoryDir);
+  ok('3 a later uncontended use leaves the record unchanged',
+     quietAgain === true && fs.readFileSync(contentionFile, 'utf8') === before,
+     'acquired=' + quietAgain);
 })();
 
 // Cleanup
