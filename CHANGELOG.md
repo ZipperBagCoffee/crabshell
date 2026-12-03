@@ -1,5 +1,14 @@
 # Changelog
 
+## [21.190.0] - 2026-12-03
+
+### feat: [Project] lines copy the rule word for word; [User] quotes are checked in order within one message, across more of the person's words and in a transcript of any size (D193)
+
+- **[Project] lines** (skills discussing and investigating, Codex investigating, `rule-source-notice.js`): a [Project] line copies a rule word for word — a whole sentence or a clause, optionally followed by its source in parentheses; a reworded, summarized or translated rule goes on an [Inferred] line. rule-source-notice compares with whitespace and `*`/backticks aside and accepts a trailing note that names the source file; its notice says what to do instead. Two real `claude -p` sessions copied every [Project] line word for word (4 and 9 lines) with no notice.
+- **[User] quotes** (`core/user-quote.js`): quote marks are read in matched pairs, so quote marks inside the user's words no longer cut a quote; a final period, a part skipped with (…) or […], parts joined with '/' and markdown escapes are differences of written form; `Session` in any case and a time after the date are accepted in the source note. The parts of one quote must stand in one message of the user in the order written, and the same holds for the file's earlier [User] lines and a cited document. Table rows whose first cell starts with [User] and `**[User]**` lines are checked.
+- **The person's words** (`core/user-words.js`): compared after Unicode NFKC with quote and apostrophe marks unified and whitespace removed. New sources: the answers to an AskUserQuestion call, the note a person types when denying a tool call (Claude Code's `userFeedback`), and the arguments of a slash command the person typed; none of them counts in a session a program runs (`claude -p`, Agent SDK). The 64 MiB cap is gone: the transcript is read forward into an index in session state (`user-words-index`) and later calls read only new bytes; every transcript one hook call reads shares one time budget (default 20 s, under the 90 s hook timeout). A 47 MB transcript: 144 ms, 79 MB peak; a 3.91 GB transcript: 11.3 s the first time, 4 ms after.
+- Replaying every [User] line of this repository's documents (83) through the old and the new check changed no verdict. Known limit: a part cut from a longer sentence of the user still passes.
+
 ## [21.189.0] - 2026-12-03
 
 ### feat: Claude builds what was asked and lists every difference; [User] lines hold the user's own words (D193)

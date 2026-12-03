@@ -11,11 +11,17 @@
 //   (b) Claude's auto memory: any file under <configuration folder>/projects/<project>/memory/
 //       (core/claude-config-dir);
 //   (c) a document (core/doc-types folders, core/user-quote documentPath) whose added
-//       [Project] line is not, whitespace aside, in its sources: the ## Constraints section of
+//       [Project] line is not, word for word, in its sources: the ## Constraints section of
 //       the project description file, or the project instruction files outside Crabshell's
-//       managed rules block (core/claude-md-rules MARKER_START..MARKER_END). The discussing and
-//       investigating skills' line for a project with no constraints (NONE_DECLARED) has no
-//       source to be in and is not noticed.
+//       managed rules block (core/claude-md-rules MARKER_START..MARKER_END). Compared in
+//       core/user-words squeeze form with markdown emphasis marks (EMPHASIS) removed on both
+//       sides; a trailing note in parentheses that names a source file (SOURCE_NOTE_NAMES) is
+//       a source note and is left out of the comparison (D193 Plan revision: a [Project] line
+//       copies a sentence or clause of the rule, optionally followed by its source). A note
+//       that names no source file is compared as part of the line, so a constraint of
+//       Claude's own in parentheses is noticed. The discussing and investigating skills' line
+//       for a project with no constraints (NONE_DECLARED) has no source to be in and is not
+//       noticed.
 // Added lines: the '+' lines of tool_response.structuredPatch; without a patch, the lines
 // only in an Edit's new text, or a Write's content (a create, whose patch is empty). Blank
 // lines do not count, so a write that only removes lines is silent. Paths compare with
@@ -49,6 +55,10 @@ const MEMORY_FOLDER = 'memory';
 const PROJECT_INSTRUCTION_FILES = ['CLAUDE.md', 'AGENTS.md'];
 const CONSTRAINTS_SECTION = 'Constraints';
 const PROJECT_TAG = '[Project]';
+// Markdown emphasis marks a copied rule may keep or drop: bold or italic asterisks, backticks.
+const EMPHASIS = /[*`]/g;
+// A trailing note in parentheses at the end of a line, without nested parentheses.
+const TRAILING_NOTE = /\s*\(([^()]*)\)\s*$/u;
 // What the discussing and investigating skills' template writes when a project declares no
 // constraint ("- [Project] none declared"); compared without punctuation and case.
 const NONE_DECLARED = 'none declared';
@@ -64,7 +74,7 @@ const linesOf = text => String(text == null ? '' : text).replace(/\r\n?/g, '\n')
 const readText = file => { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } };
 
 const RULE_NOTICE = file => `[CRABSHELL] ${file} is read by later sessions as rules. Each rule you added there must come from the user's words or a decision they confirmed; a standard of your own is written as yours ("Claude's judgment, not the user's") or left out.`;
-const PROJECT_NOTICE = (file, projectFile) => `[CRABSHELL] The new [Project] line in ${file} is not in ${projectFile} or the project instruction file: a constraint of your own is [Inferred], not [Project].`;
+const PROJECT_NOTICE = (file, projectFile) => `[CRABSHELL] The new [Project] line in ${file} is not word for word in ${projectFile} or the project instruction file. A [Project] line copies the rule's own words (a whole sentence or a clause of it, optionally followed by its source in parentheses); a reworded, summarized or translated rule, or a constraint of your own, goes on an [Inferred] line.`;
 
 // The lines a write added (blank lines left out).
 function addedLines(payload, write) {
@@ -121,7 +131,27 @@ function projectSources(projectRoot) {
     const end = start === -1 ? -1 : text.indexOf(MARKER_END, start);
     sources.push(end === -1 ? text : text.slice(0, start) + text.slice(end + MARKER_END.length));
   }
-  return sources.map(squeeze).filter(Boolean);
+  return sources.map(plain).filter(Boolean);
+}
+
+// The comparison form of a [Project] line or a source: squeeze form, emphasis marks removed.
+function plain(text) {
+  return squeeze(text).replace(EMPHASIS, '');
+}
+
+// The names a source note may carry: the project description file's name and the project
+// instruction files (compared without case).
+function sourceNoteNames(projectRoot) {
+  return [path.basename(projectMemoryLocations(projectRoot).canonical), ...PROJECT_INSTRUCTION_FILES].map(name => name.toLowerCase());
+}
+
+// The forms of a [Project] line body to look up: the whole body, and the body without a
+// trailing note that names a source file.
+function lineForms(body, noteNames) {
+  const forms = [plain(body)];
+  const note = TRAILING_NOTE.exec(body);
+  if (note && noteNames.some(name => note[1].toLowerCase().includes(name))) forms.push(plain(body.slice(0, note.index)));
+  return forms.filter(form => WORDY.test(form));
 }
 
 // The added [Project] lines whose words are in none of the sources.
@@ -130,12 +160,13 @@ function unsourcedProjectLines(lines, projectRoot) {
   for (const line of lines) {
     const start = LINE_START.exec(line)[0].length;
     if (!line.startsWith(PROJECT_TAG, start)) continue;
-    const body = squeeze(line.slice(start + PROJECT_TAG.length));
+    const body = line.slice(start + PROJECT_TAG.length);
     if (WORDY.test(body) && bare(body) !== bare(NONE_DECLARED)) bodies.push(body);
   }
   if (!bodies.length) return [];
   const sources = projectSources(projectRoot);
-  return bodies.filter(body => !sources.some(source => source.includes(body)));
+  const noteNames = sourceNoteNames(projectRoot);
+  return bodies.filter(body => !lineForms(body, noteNames).some(form => sources.some(source => source.includes(form))));
 }
 
 function displayPath(file, projectDir) {
