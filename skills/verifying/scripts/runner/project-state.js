@@ -7,7 +7,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { runnerLayout } = require('./layout');
-const { coverable, exclusion, patternList, planRun, reasonGroup } = require('./select');
+const { coverable, exclusion, inputPatterns, matchesInput, patternList, planRun, reasonGroup } = require('./select');
 const { routineChoice } = require('./routine');
 const { wideSelection, DEFAULT_SHARE, DEFAULT_MIN_CHECKS } = require('./wide-selection');
 const { expandEntries } = require('./manifest');
@@ -15,6 +15,28 @@ const { takeSnapshot } = require('./snapshot');
 const { ignoredFolders } = require('./ignored');
 const { mapPath, readMap, currentRecords } = require('./store');
 const { insideRoot } = require('./trace');
+
+// The git-ignored files that stay in the walk (D196): those a check declares it reads — its
+// `inputs` and `reportScope` patterns and the manifest's `changed.global` — and the ignored folders that hold the start of such
+// a pattern ("data/" for "data/*.csv"), walked for those files only. A pattern that starts
+// with a wildcard keeps no folder (it would walk every ignored folder). A file a check reads
+// without declaring it is still its input through its trace (the snapshot reads a file it
+// does not list from disk), and so is a plain path it declares.
+function declaredReads(manifest) {
+  const entries = manifest && Array.isArray(manifest.entries) ? manifest.entries : [];
+  const global = patternList(manifest && manifest.changed && manifest.changed.global);
+  const patterns = [...new Set([...global, ...entries.flatMap(entry => [...inputPatterns(entry), ...patternList(entry && entry.reportScope)])])];
+  const starts = [...new Set(patterns.map(pattern => {
+    if (pattern.endsWith('/')) return pattern;
+    const wildcard = pattern.search(/[*?]/);
+    return wildcard < 0 ? '' : pattern.slice(0, pattern.lastIndexOf('/', wildcard) + 1);
+  }).filter(Boolean))];
+  return {
+    keepFile: rel => patterns.some(pattern => matchesInput(pattern, rel)),
+    keepFolder: rel => starts.some(start => start.startsWith(rel)),
+  };
+}
+const ignoredFor = (projectRoot, layout, manifest) => ignoredFolders({ projectRoot, layout, ...declaredReads(manifest) });
 
 // The runner's view for a run or a question about one check, built the same way for the
 // runner (main.js) and the hooks: the last records (only this schema's count), the
@@ -28,7 +50,7 @@ function selectionView({ projectRoot, layout, manifestPath, manifest, runCommand
     projectRoot,
     previous: trusted ? previousMap.snapshot : null,
     isExcluded: exclusion({ projectRoot, layout, manifestPath, manifest }),
-    ignored: ignoredFolders({ projectRoot, layout }),
+    ignored: ignoredFor(projectRoot, layout, manifest),
   });
   const ctx = { projectRoot, snapshot, decision: layout.decisionHash(), globals: patternList(manifest.changed && manifest.changed.global),
     runCommands, itemIdentity: manifest.itemIdentity || null };
@@ -118,7 +140,7 @@ function projectState(projectRoot, launcherDir) {
     manifest,
     isExcluded,
     // One walk of the project's files (sizes and times), taken when first asked for.
-    snapshot: () => snapshot || (snapshot = takeSnapshot({ projectRoot: root, isExcluded, ignored: ignoredFolders({ projectRoot: root, layout }) })),
+    snapshot: () => snapshot || (snapshot = takeSnapshot({ projectRoot: root, isExcluded, ignored: ignoredFor(root, layout, manifest) })),
     // The runner's records of this schema, or null (none yet, or an older runner's).
     records: () => (records === undefined ? (records = currentRecords(readMap(layout.manifestPath))) : records),
   };
@@ -139,7 +161,7 @@ function contentIdentity(projectRoot, launcherDir, cacheFile) {
   const state = projectState(projectRoot, launcherDir);
   let previous = null;
   try { previous = JSON.parse(fs.readFileSync(cacheFile, 'utf8')); } catch (_) {}
-  const snapshot = takeSnapshot({ projectRoot: state.root, previous, isExcluded: state.isExcluded, ignored: ignoredFolders({ projectRoot: state.root, layout: state.layout }) });
+  const snapshot = takeSnapshot({ projectRoot: state.root, previous, isExcluded: state.isExcluded, ignored: ignoredFor(state.root, state.layout, state.manifest) });
   const digest = crypto.createHash('sha256');
   for (const rel of snapshot.list().sort()) digest.update(`${rel}\0${snapshot.hash(rel)}\n`);
   const identity = digest.digest('hex');

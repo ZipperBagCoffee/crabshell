@@ -257,7 +257,8 @@ function expandEntries(manifest, projectRoot) {
         timeout: entry.timeout,
         always: entry.always,
         ...(typeof entry.slow === 'boolean' ? { slow: entry.slow } : {}),
-        ...(entry.exclusive === true ? { exclusive: true } : {}),
+        // D196: `exclusive: false` (may share with other checks) is a setting too, not only true.
+        ...(typeof entry.exclusive === 'boolean' ? { exclusive: entry.exclusive } : {}),
         ...(typeof entry.group === 'string' ? { group: entry.group } : {}),
         ...(Array.isArray(entry.inputs) ? { inputs: entry.inputs } : {}),
         ...(Array.isArray(entry.outputs) ? { outputs: entry.outputs } : {}),

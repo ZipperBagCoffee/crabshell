@@ -1,5 +1,15 @@
 # Changelog
 
+## [21.191.3] - 2026-12-03
+
+### fix: checks no longer rerun because of files git ignores that a check or a tool writes; ignored files a check declares or reads stay its inputs; discovery keeps `exclusive: false` (D196, from I102)
+
+- **Snapshot** (runner `ignored.js`, `snapshot.js`): the walk skipped only the folders git ignores. An ignored file in a walked folder (a test report such as `junit.xml`, a log) stayed in the snapshot, and a check that rewrote it on each run made it "changed and no check reads or declares it", which reran every declared-input check on the next `--changed`, and again after that (reproduced: 2 of 2 checks on six runs in a row; now 0 of 2 after the first). Ignored files now leave the walk too. The kept list holds them with a hash of each walked folder's names; when a folder's names change, only the files new to it are asked with one `git check-ignore` call, and a failed call asks again next time. A file that appears while checks run and that git ignores (a timestamped log) is added to the list at the end of the run and does not count as written into the project. A folder git lists only because file rules match everything in it (`data/*.csv`) is walked with those files left out, so a new file there that git does not ignore is seen; before, the whole folder was skipped.
+- **Ignored files that stay inputs** (runner `project-state.js` `declaredReads`, `snapshot.js` `listUnder`, `main.js`, `select.js`): an ignored file that matches an entry's `inputs` or `reportScope` or the manifest's `changed.global` stays in the walk, also inside an ignored folder that holds the fixed part of such a pattern; a check that read a folder recursively keeps the ignored files under it as inputs. An ignored file a Node check reads without declaring it is still traced, but its content is hashed again on each run.
+- **After the update:** the first run makes the list again once (one `git ls-files` over the project; 3.9 s on a project with about 88,000 files). Ignored files the last snapshot held are not counted as gone, so traced and declared checks keep their passes; a check with unknown inputs runs once, because the project's identity no longer includes ignored files (measured from a 21.191.2 record: 1 of 3 checks ran, then 0).
+- **Discovery** (runner `manifest.js`): `exclusive: false` on a discovery entry now reaches every check it finds; only `true` was copied.
+- Tests: `_test-runner-ignored-folders.js` (11 new cases), `_test-overlap-resources.js` (1 new case).
+
 ## [21.191.2] - 2026-12-03
 
 ### fix: the memory summarizers get what each tool call was for instead of empty lines, and a task notification's own result instead of the host's standing note (D195)

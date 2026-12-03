@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.191.2)
+# Crabshell Plugin Structure (v21.191.3)
 
-**Version**: 21.191.2 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.191.3 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -558,6 +558,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.191.3 | runner `ignored.js` (ignored files, per-folder name hashes `listings`, `checkIgnore`, `learn`, `keepFile`/`keepFolder`), `snapshot.js` (`walk` skips files, `listUnder`, left-out paths are not changes, restat learns new ignored files), `project-state.js` (`declaredReads`, `ignoredFor`), `main.js` and `select.js` (`listUnder`), `manifest.js` (discovery copies `exclusive: false`); tests `_test-runner-ignored-folders.js`, `_test-overlap-resources.js` |
 | 21.191.2 | `refine-raw.js` (`processToolUse` keeps `desc`, no line for a call without input; `noticeText` leaves out `NOTICE_HOST_ELEMENTS`), `extract-delta.js` (`desc` in tool lines), `_test-refine-raw-sources.js` |
 | 21.191.1 | `refine-raw.js` (`latestTs` reads more of the L1 end until it holds a whole line; read only when a mid-turn message is appended), `_test-refine-raw-sources.js` |
 | 21.191.0 | `refine-raw.js` (hidden entries out, `notice` lines, queued messages, skill names), `extract-delta.js` (`committedL1` skip, `readSessionL1`), `counter.js`, `core/file-lock.js`, `subagent-context.js`, `core/subagent-context.js` (`isPluginAgent`), `core/completion-control.js`, `core/user-words.js` (`hidden` export); `inject-rules.js`, `core/turn-state.js` (`filterRepeatedSections`); `verification-sequence.js`, `adapters/claude/post-tool-use.js`, `doc-watchdog.js`; new `core/manifest-cache.js`, `core/dispatch.js` (`oneHookCall`), `core/command-observation.js`, `overlap-guard.js`, `resource-guard.js`, `pending-inputs.js`, `declaration-guidance.js`, `project-state.js`, `overlap-text.js`, Claude and Codex PreToolUse adapters; new tests `_test-refine-raw-sources.js`, `_test-extract-delta-skip.js`, `_test-plugin-agents.js`, `_test-inject-per-turn.js`, `_test-post-tool-hot-path.js`, `_test-hook-manifest-cache.js`; fixtures `hook-payloads/refine-raw/`, `hook-payloads/subagent/` |

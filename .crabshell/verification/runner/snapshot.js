@@ -23,9 +23,9 @@ function sameStat(a, b) {
 // Every file under the project, repo-relative with '/' separators, plus each visited
 // folder's names. Folders named .git (git's own data) and excluded paths are skipped;
 // symbolic links are not followed.
-// skipFolder: folders not walked at all (git-ignored ones — D143_T021); their names still
-// appear in their parent's listing.
-function walk(projectRoot, isExcluded, skipFolder = () => false) {
+// skip: folders not walked at all and files left out (git-ignored ones — D143_T021, D196);
+// their names still appear in their parent's listing.
+function walk(projectRoot, isExcluded, skip = () => false) {
   const files = new Map();
   const folders = new Map();
   const visit = (absolute, relative) => {
@@ -36,9 +36,9 @@ function walk(projectRoot, isExcluded, skipFolder = () => false) {
       const rel = relative + dirent.name;
       if (dirent.isSymbolicLink()) continue;
       if (dirent.isDirectory()) {
-        if (dirent.name === '.git' || isExcluded(`${rel}/`) || skipFolder(`${rel}/`)) continue;
+        if (dirent.name === '.git' || isExcluded(`${rel}/`) || skip(`${rel}/`)) continue;
         visit(path.join(absolute, dirent.name), `${rel}/`);
-      } else if (dirent.isFile() && !isExcluded(rel)) {
+      } else if (dirent.isFile() && !isExcluded(rel) && !skip(rel)) {
         try { files.set(rel, statOf(fs.statSync(path.join(absolute, dirent.name)))); } catch (_) {}
       }
     }
@@ -47,17 +47,22 @@ function walk(projectRoot, isExcluded, skipFolder = () => false) {
   return { files, folders };
 }
 
-// ignored: the git-ignored folders to skip (runner/ignored.js), or none.
+// ignored: the git-ignored folders and files to skip (runner/ignored.js), or none.
 function takeSnapshot({ projectRoot, previous = null, isExcluded = () => false, ignored = null }) {
   const takenAt = Date.now();
   let { files, folders } = walk(projectRoot, isExcluded, ignored ? ignored.skip : undefined);
   if (ignored) {
-    // The kept list no longer holds (a rule file changed, a folder is new): git was asked
-    // again; walk once more when the folders to skip changed.
+    // The kept list no longer holds (a rule file changed, a folder is new or its names
+    // changed): git was asked again and the files it ignores left the walk's list; walk once
+    // more when the folders to skip changed.
     if (ignored.refresh(files, folders)) ({ files, folders } = walk(projectRoot, isExcluded, ignored.skip));
     ignored.remember(folders);
   }
   const prior = previous && previous.files && typeof previous.files === 'object' ? previous.files : {};
+  // A path of the last snapshot that the walk now leaves out on purpose (git ignores it) did
+  // not go away: it is not a change (D196: the first run after files git ignores were left
+  // out would otherwise count each one as gone).
+  const leftOut = rel => Boolean(ignored) && ignored.skip(rel);
   const priorTakenAt = previous && Number.isFinite(previous.takenAt) ? previous.takenAt : 0;
   const hashes = new Map();
   // Files a check of this run wrote before later checks read them (D164): how each looked
@@ -116,7 +121,7 @@ function takeSnapshot({ projectRoot, previous = null, isExcluded = () => false, 
       const old = prior[rel];
       if (!old || old[0] !== stat[0] || old[1] !== stat[1]) changed.push(rel);
     }
-    for (const rel of Object.keys(prior)) if (!files.has(rel)) changed.push(rel);
+    for (const rel of Object.keys(prior)) if (!files.has(rel) && !leftOut(rel)) changed.push(rel);
     return changed.sort();
   };
   return {
@@ -137,8 +142,23 @@ function takeSnapshot({ projectRoot, previous = null, isExcluded = () => false, 
         if (sameStat(stat, old) && stat[1] < priorTakenAt) continue;
         if (typeof old[4] !== 'string' || hash(rel) !== old[4]) changed.push(rel);
       }
-      for (const rel of Object.keys(prior)) if (!files.has(rel)) changed.push(rel);
+      for (const rel of Object.keys(prior)) if (!files.has(rel) && !leftOut(rel)) changed.push(rel);
       return changed.sort();
+    },
+    // Files under these folders ("x/"): the walk's, and the ones in walked folders it left out
+    // because git ignores them — a check that copied or read a folder recursively read those
+    // too. A folder the walk skipped stays out, as the walk leaves it out (D143_T021).
+    listUnder(dirs) {
+      const out = [...files.keys()].filter(rel => dirs.some(dir => rel.startsWith(dir)));
+      for (const [folder, names] of folders) {
+        if (!dirs.some(dir => folder.startsWith(dir))) continue;
+        for (const name of names) {
+          const rel = folder + name;
+          if (files.has(rel) || folders.has(`${rel}/`) || isExcluded(rel)) continue;
+          try { if (fs.statSync(absolute(rel)).isFile()) out.push(rel); } catch (_) {}
+        }
+      }
+      return out;
     },
     // Files whose size or times differ now from this snapshot (written while checks ran):
     // the given files only, or — with no list — the whole project.
@@ -173,7 +193,11 @@ function takeSnapshot({ projectRoot, previous = null, isExcluded = () => false, 
         return changed;
       }
       const now = walk(projectRoot, isExcluded, ignored ? ignored.skip : undefined).files;
-      for (const [rel, stat] of now) if (!sameStat(stat, files.get(rel))) changed.add(rel);
+      // A file that appeared while checks ran and that git ignores (a report a check wrote)
+      // was not written into the project (D196).
+      const appeared = [...now.keys()].filter(rel => !files.has(rel));
+      const ignoredNow = new Set(ignored && appeared.length ? ignored.learn(appeared) : []);
+      for (const [rel, stat] of now) if (!ignoredNow.has(rel) && !sameStat(stat, files.get(rel))) changed.add(rel);
       for (const rel of files.keys()) if (!now.has(rel)) changed.add(rel);
       return changed;
     },

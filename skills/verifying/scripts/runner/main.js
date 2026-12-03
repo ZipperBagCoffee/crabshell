@@ -527,7 +527,7 @@ function main(argv = process.argv.slice(2), options = {}) {
       // A folder it copied or listed recursively stands for every file under it; one it only
       // listed or probed, for its names (D151_T007) — `folders: 'names'` marks the format.
       const deepFolders = [...readDeep(trace.file, projectRoot)].filter(item => item.endsWith('/'));
-      const files = new Set([...readTrace(trace.file, projectRoot), ...filesUnder(deepFolders, () => snapshot.list()),
+      const files = new Set([...readTrace(trace.file, projectRoot), ...filesUnder(deepFolders, () => snapshot.listUnder(deepFolders)),
         ...contractPaths(entry), ...filesMatching(inputPatterns(entry), snapshot)]);
       record.folders = 'names';
       record.files = [...files].filter(file => !generated.has(file) && !outputs.some(pattern => matchesInput(pattern, file))).sort();
