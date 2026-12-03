@@ -93,7 +93,7 @@ function codexMatcherReaches(matcher, tool) {
 function validateCodexHookConfig(config) {
   if (!config || !config.hooks || typeof config.hooks !== 'object') throw new Error('Codex hook config must contain hooks.');
   const events = Object.keys(config.hooks).sort();
-  const requiredEvents = ['Interrupt', 'PostCompact', 'PostToolUse', 'PreCompact', 'PreToolUse', 'SessionStart', 'Stop', 'SubagentStart', 'SubagentStop', 'UserPromptSubmit'];
+  const requiredEvents = ['Interrupt', 'PostCompact', 'PostToolUse', 'PreCompact', 'PreToolUse', 'SessionStart', 'Stop', 'SubagentStart', 'UserPromptSubmit'];
   if (events.length !== requiredEvents.length || events.some((event, index) => event !== requiredEvents[index])) {
     throw new Error(`Codex hooks must contain exactly ${requiredEvents.join(' and ')}; found ${events.join(', ') || '<none>'}.`);
   }
@@ -136,9 +136,9 @@ function validateCodexHookConfig(config) {
   // only has to reach Codex's canonical shell and patch tool names (D143 §6).
   if (!['Bash', 'apply_patch'].every(tool => config.hooks.PostToolUse.some(group => codexMatcherReaches(group.matcher, tool)))
       || !postToolHandlers.every(handler => /adapters[\/]codex[\/]post-tool-use\.js/.test(String(handler.command)))) {
-    throw new Error('PostToolUse must use the shared Codex parent-evidence adapter for commands and edits.');
+    throw new Error('PostToolUse must use the shared Codex workflow-continuation adapter for commands and edits.');
   }
-  for (const eventName of ['Interrupt', 'Stop', 'SubagentStop']) {
+  for (const eventName of ['Interrupt', 'Stop']) {
     const handlers = config.hooks[eventName].flatMap(group => group.hooks);
     if (handlers.length !== 1 || !handlers.every(handler => /adapters[\/]codex[\/]stop\.js/.test(String(handler.command)))) {
       throw new Error(`${eventName} must have one shared Codex completion adapter.`);

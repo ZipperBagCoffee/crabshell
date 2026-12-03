@@ -38,11 +38,8 @@ async function main(options = {}) {
     // run here: the compaction is logged.
     try { require('./core/post-compact-effects').runPostCompactEffects(projectDir); } catch {}
   }
-  // The project's runner copy follows the installed plugin (D143_T016); only a
-  // SessionStart event does it, not a /load-memory call.
-  let notices = [];
+  const notices = [];
   if (hookData.hook_event_name === 'SessionStart') {
-    try { notices = [require('./core/runner-sync').runnerSyncNotice(projectDir)]; } catch {}
     // D187_T004: a session started with guards switched off says so in one line.
     try { notices.push(require('./core/guards-off').guardsOffNotice()); } catch {}
     // The managed rules block of an existing CLAUDE.md follows the installed

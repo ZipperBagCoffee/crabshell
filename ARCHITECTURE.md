@@ -1,23 +1,21 @@
-# Crabshell Architecture (v21.192.0)
+# Crabshell Architecture (v21.193.0)
 
 ## Overview
 
-Crabshell is a dual-runtime Claude Code/Codex plugin. Both hosts use native hook manifests backed by shared first-turn, memory, workflow, compaction, subagent, command-observation, and parent-completion cores. Claude Code retains automatic SessionEnd capture and deterministic guards; behavioral pressure/sycophancy/scope hooks are unwired. Codex uses synchronous native lifecycle/Interrupt events and explicit memory/document skills. Both runtimes share `.crabshell/` storage without launching or requiring each other. Version 21.126.0 lets verification run only the checks the changed files touch and lets only the project's own check commands unlock commits; version 21.125.0 runs each Claude hook event in one process and blocks only writes into another project's memory folder; version 21.124.0 keeps memory, verification, completion and skill-flag state per session so concurrent sessions do not interfere, and fits SessionStart memory within the host limit.
+Crabshell is a dual-runtime Claude Code/Codex plugin. Both hosts use native hook manifests backed by shared first-turn, memory, workflow, compaction, subagent, and completion cores. Claude Code retains automatic SessionEnd capture and deterministic guards; behavioral pressure/sycophancy/scope hooks and check-watching hooks are removed. Codex uses synchronous native lifecycle/Interrupt events and explicit memory/document skills. Both runtimes share `.crabshell/` storage without launching or requiring each other. Version 21.193.0 replaces the verification runner, manifest and check-watching hooks with direct-use verification (`skills/verifying/SKILL.md`); one-process Claude event dispatchers (v21.125.0), write-only path guarding, per-session memory/completion/skill-flag state (v21.124.0), and the SessionStart memory budget remain.
 
 ## Core Philosophy
 
 ### Understanding-First
 Before changing code, identify the user's scope and inspect named references. Resolve routine choices from evidence; ask only when a material unresolved choice requires user input. A polite request to act authorizes that scoped work. A status question does not discard an already authorized task, and an explicit stop takes precedence.
 
-### Verification-First
-Before claiming any result verified, Claude must:
-1. **Predict** — write expected observation BEFORE looking
-2. **Execute** — run code, trigger behavior, use tools
-3. **Compare** — prediction vs observation; the gap is where findings live
-
-The document record holds, per acceptance criterion, the command run or file read, its output line, and pass/fail; a behavior claim is backed by an execution result, a structure claim by what was read (v21.158.0, replacing the Prediction/Observation/Gap table). The chat report says in plain words whether the checks passed and what failed (v21.180.1; it was `"M of N passed"`) — no table, no passing-item list, no raw observations (v21.115.0/.1, I085 — screen output only, verification depth unchanged). "File contains X" is never verification. "Can verify but didn't" is a violation.
-
-Observation resolution levels (v21.2.0): L1 (direct execution) > L2 (indirect execution) > L3 (structural check) > L4 (claim without evidence, prohibited). L3 alone is insufficient when L1 is possible.
+### Direct-Use Verification
+Verification is using what you built the way its user would (`skills/verifying/SKILL.md`):
+- Try everything the request says must work, the way its user would use it (app or web page, game, command-line tool/hook/script, library/module, document/message).
+- When the request is to fix a problem, make the problem happen yourself before reading the code.
+- When something is wrong, see when it happens, read that part's code, fix it and use it again; after three fixes that did not remove a problem, report it and stop.
+- Do it when the requested changes are done, not after each edit; stop when everything the request asks for works and nothing looks wrong, with no fine-tuning nobody asked for.
+- Report what you tried and what you saw (screenshots, output, and what only a person can judge).
 
 ### SCOPE DEFINITIONS
 The plugin's RULES section includes Scope Definitions that reframe Claude's built-in system prompt directives (conciseness, efficiency, directness) so they do not conflict with verification requirements:
@@ -45,18 +43,19 @@ Two meta-principles guide Claude's approach to obstacles:
 |  Hooks (hooks.json) — one process per event (v21.125.0)                  |
 |  +---------------+  +-------------------+  +------------------------------+|
 |  | SessionStart  |  | UserPromptSubmit  |  | PreToolUse                   ||
-|  | load-memory   |  | inject-rules      |  | (Bash|Write|Edit|WebFetch|   ||
-|  | (compact:     |  |                   |  |  WebSearch)                  ||
-|  |  post-compact |  +-------------------+  | adapters/claude/pre-tool-use ||
-|  |  effects)     |                         | path·web·regressing·docs·log·||
-|  +---------------+  +-------------------+  | verification gate·watchdog·  ||
-|  | Stop/SubStop  |  | PostToolUse(.*) + |  |                              ||
-|  | completion-   |  | PostToolUseFailure|  +------------------------------+|
-|  | controller    |  | adapters/claude/  |  +------------+  +--------------+|
-|  | (doc-watchdog |  | post-tool-use     |  | SessionEnd |  | PostToolBatch||
-|  |  in-process)  |  | counter·record·   |  | counter    |  | skill-check  ||
-|  |               |  | skill·watchdog    |  |  final     |  |              ||
-|  +-------+-------+  +--------+----------+  +-----+------+  +--------+-----+|
+|  | load-memory   |  | inject-rules      |  | (not Read|Grep|Glob)         ||
+|  | (compact:     |  |                   |  | adapters/claude/pre-tool-use ||
+|  |  post-compact |  +-------------------+  | path·web·regressing·docs·    ||
+|  |  effects)     |                         | user-quote·log·watchdog      ||
+|  +---------------+  +-------------------+  +------------------------------+|
+|  | Stop          |  | PostToolUse(.*) + |                                  |
+|  | completion-   |  | PostToolUseFailure|  +------------+  +--------------+|
+|  | controller    |  | adapters/claude/  |  | SessionEnd |  | PostToolBatch||
+|  | (doc-watchdog |  | post-tool-use     |  | counter    |  | skill-check  ||
+|  |  + best-answer|  | counter·interrupt·|  |  final     |  |              ||
+|  |  in-process)  |  | watchdog·notices· |  +-----+------+  +--------+-----+|
+|  |               |  | skill             |        |                  |      |
+|  +-------+-------+  +--------+----------+        |                  |      |
 +----------+-+------------------------+----------------+--------------+-----+
              |                        |                |              |
              v                        v                v              v
@@ -170,10 +169,10 @@ Codex marketplace -> installed cache -> .codex-plugin/plugin.json
 ```
 
 - The explicit manifest hook path is a runtime boundary: Codex does not default-discover Claude's `hooks/hooks.json`.
-- Codex exposes synchronous events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PreCompact`, `PostCompact`, `SubagentStart`, `SubagentStop`, `Stop`, and `Interrupt`.
+- Codex exposes synchronous events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PreCompact`, `PostCompact`, `SubagentStart`, `Stop`, and `Interrupt`.
 - Every Codex hook command resolves its adapter inside a Promise fail-open boundary; synchronous module-load errors and rejected adapter `main()` calls are absorbed with exit 0.
 - SessionStart reads shared memory/workflow context; `getProjectMemoryPath()` may copy a legacy-only description into `.crabshell/project.md` without deleting or overwriting existing files. Explicit memory and document skills execute from installed launchers against the active project. Document launchers require absolute `--project-dir`. Claude's automatic SessionEnd transcript/delta save remains Claude-only.
-- One shared completion state owner requires parent-executed command evidence after a child claim, rejects ambiguous/false-done evidence, and bounds identical automatic failures. Claude retains the doc-watchdog Stop check behind `completion-controller.js`; the behavioral sycophancy/scope checks are unwired. Codex emits the native block decision through its adapter.
+- One shared completion state owner preserves active D/P/T/W workflow continuation on execution-authorized turns and suspends active work on interruptions (the parent check-evidence gate and `SubagentStop` handling were removed in v21.193.0). Claude retains the doc-watchdog Stop check and the best-answer question behind `completion-controller.js`; the behavioral sycophancy/scope checks are removed. Codex emits the native block decision through its adapter.
 - The pressure counters were removed in v21.172.0 (nothing read them); behavioral pressure/scope hooks, fixed-count, role-collapse, and behavior-verifier surfaces remain retired from both runtimes. Claude's sycophancy guard was restored in v21.166.0 (Stop send-back and file-write block for agreement with nothing checked in the turn) and removed again in v21.180.0 (D179, false alarms); the best-answer question asks "agree without checking?" instead.
 - `codex-doctor.js` probes both CLIs and derives installed, activated, trusted, behavior-verified, degraded, drifted, and unsupported states. Codex desktop app remains a separate unexercised row.
 - `scripts/install-codex.js` remains a legacy/development bridge and is not part of the native default path.
@@ -183,20 +182,13 @@ Codex marketplace -> installed cache -> .codex-plugin/plugin.json
 Several host sessions may work in one project. State is split by what it describes:
 
 - Per session: the save counter, L1 read position, document skill flag, turn record (rule block added, latest user intent; v21.154.0), doc-watchdog edit record (v21.154.0) and memory-notice record (notices given answer-first; v21.156.0) (`memory/session-state/<sid8>/`, sid8 = first 8 characters of session_id, the L1 file key), the delta watermark (`memory-index.json` `sessionDelta[sid8]`; since v21.191.0 also `committedL1`, the L1 prefix the last save covered, so extraction rereads only what follows), and the completion-control entry (`completion-control.json` `sessions[session_id]`, full id because JSON keys need no file-name form and Codex ids share time-ordered prefixes). Payloads without a session id use the legacy project-wide fields or the `_` entry.
-- Per working tree: the check record (`verification-state.json`) — since v21.153.0 only declared check runs (a start and its result per check); edits write nothing and nothing blocks a commit. Whether evidence is current is the project's content identity as the runner sees it (`core/project-state.js` over the runner's snapshot). A manifest `tools` command is a required check; a single entry is evidence only for itself; package.json is not read.
 - Per workflow: `regressing-state.json` records the owning session; the session that runs the workflow's next skill takes ownership.
 
 Locks carry an owner token and are taken over only from a dead or stale owner, one process at a time. SessionStart memory is assembled within `SESSION_START_MAX_CHARS` (9,500) by priority, below Claude Code's 10,000-character inline limit.
 
-### Verification evidence and content identity (v21.123.0)
+### Completion Control, Interruptions, and Recovery
 
-`command-observation.js` matches a single parsed invocation against project manifest declarations or package test configuration. It rejects command-name lookalikes and compound shell invocations, interprets explicit failure/running/interruption signals, and checks applicable entry assertions. Claude's captured successful PostToolUse object can imply exit zero when no explicit code exists; Codex requires explicit result codes. Fixture provenance is kept under `scripts/fixtures/hook-payloads/`.
-
-Both completion adapters receive `Bash|Write|Edit`; the Codex adapter normalizes `cmd` to `command`. Content changes invalidate parent evidence. A result event reuses one source fingerprint for invalidation and replacement; future events and Stop rescan. The fingerprint excludes `.git`, `.crabshell`, `node_modules`, `dist`, `build`, symlinks and (v21.124.0) prose, stylesheet and image files, then includes the verification manifest, runner and `package.json` separately. It does not follow `.gitignore` or provide an atomic snapshot of concurrent external writes.
-
-Claude `PostToolUseFailure` is wired to both verification-state and parent-evidence recording. Its captured failure is a top-level `error` with `is_interrupt`; success remains a different envelope. Codex `PostToolUse.tool_response` is output text in the captured CLI. `host-tool-result.js` reads a bounded transcript tail and requires a matching command ID, session, turn and project cwd before using `exit_code`. Unsupported/missing/ambiguous records remain inconclusive.
-
-`check-history.js` distinguishes a duplicate notification from a new invocation, preserves independent failed checks, and rejects late superseded results. `state-lock.js` serializes state writes; since v21.183.2 a writer waits while the lock keeps changing hands (up to 3 s per holder, 7 s per process) and a lock file Windows is still deleting (EPERM) counts as the lock changing hands, so writers queued behind others are no longer dropped. An ordinary non-check shell event does not scan all source files. Content hashes, not size/mtime, still govern decisive validation. Codex `Interrupt`, Claude interruption results and recognized explicit stop requests suspend owned work and invalidate that session's own check results (v21.124.0: another session's passing check on the shared tree stays valid). The bounded `recovery` projection in existing completion state is read at SessionStart and compaction; it carries excerpts and historical evidence, never fresh permission or proof of current success. No new SessionEnd summarization is required.
+`completion-controller.js` and `core/completion-control.js` track execution authorization per session, keep active D/P/T/W workflows continuing at `Stop` on execution-authorized turns, and suspend active work on Codex `Interrupt`, Claude interruption results (`PostToolUse` / `PostToolUseFailure` with `is_interrupt` or `tool_response.interrupted`), or recognized explicit stop requests. The former parent check-evidence gate, `SubagentStop` handling, `command-observation.js`, `check-history.js`, and `verification-state.json` were removed in v21.193.0. `state-lock.js` serializes completion state writes; since v21.183.2 a writer waits while the lock keeps changing hands (up to 3 s per holder, 7 s per process) and retries Windows EPERM lock-file deletions. The bounded `recovery` projection in `completion-control.json` is read at SessionStart and compaction (`core/recovery-context.js`); it carries request excerpts and paused/unfinished status, never fresh permission or proof of current success. No new SessionEnd summarization is required.
 
 ## Memory Hierarchy (v13.0.0+)
 
@@ -223,7 +215,7 @@ Claude `PostToolUseFailure` is wired to both verification-state and parent-evide
        ├─> Read logbook.md + summaries + project files through core/memory-context.js
        ├─> Recover current active D/P/T/W context through core/workflow-context.js
        ├─> CLAUDE.md managed block rewritten when it differs (existing marked block only; core/claude-md-rules.js, v21.155.0)
-       └─> Return native SessionStart context (other project writes: the runner copy, v21.153.0)
+       └─> Return native SessionStart context
 
 2. UserPromptSubmit (every prompt)
    └─> inject-rules.js
@@ -245,13 +237,12 @@ Claude `PostToolUseFailure` is wired to both verification-state and parent-evide
        └─> Output indicator: [rules injected], [rules + rotation pending], [REGRESSING ACTIVE]
            (Claude pending notices are directives, once per turn on its first prompt: run memory-delta / memory-rotate before other work on a work request or after a skipped save, otherwise after the answer in the same response (v21.156.0); summarizers in the background; a denied tool leaves the input pending and is reported. Codex emits a pending notice without invoking missing skills.)
 
-3. PreToolUse (Bash|Write|Edit|WebFetch|WebSearch) — one process: adapters/claude/pre-tool-use.js (v21.125.0)
+3. PreToolUse (every tool except Read|Grep|Glob) — one process: adapters/claude/pre-tool-use.js (v21.125.0)
    Each guard loads and runs inside its own try/catch (a failing guard is skipped, the rest decide).
-   All guards run even after one denies (side effects such as a declared check's start are kept);
+   All guards run even after one denies;
    stdout printed by any module while the guards run goes to stderr, so the host reads one JSON object.
    Deny = exit 0 + hookSpecificOutput.permissionDecision "deny" with every reason; notices = additionalContext.
-   ├─> completion-controller (Bash) — prepare the parent's check
-   ├─> path-guard (Bash|Write|Edit) — core/path-policy.js + core/shell-writes.js
+   ├─> path-guard (shell calls & file writes) — core/path-policy.js + core/shell-writes.js
    │   ├─> Bash: deny only a write into another project's .crabshell (redirect, rm/mv/mkdir/tee, cp/rsync/ln destination,
    │   │   sed -i, find -delete, xargs rm, tar/curl/dd, powershell/cmd, $(…), writing code in node -e/python/heredocs)
    │   ├─> Bash reads of another project's .crabshell: notice only; mentions, temp folders, unknown variables: nothing
@@ -259,32 +250,26 @@ Claude `PostToolUseFailure` is wired to both verification-state and parent-evide
    │   ├─> Block Write shrink on logbook.md — line count decrease detection (v20.6.0)
    │   └─> Block direct Write/Edit of the skill flag
    ├─> web-guard (WebFetch|WebSearch) — this project's search MCP servers only (user-wide, projects[this project], .mcp.json)
-   ├─> regressing-guard (Write|Edit) — v19.23.0+
+   ├─> regressing-guard (file writes) — v19.23.0+
    │   ├─> regressing active + phase=planning + target is .crabshell/plan/ → deny: use /planning
    │   ├─> regressing active + phase=ticketing + target is .crabshell/ticket/ → deny: use /ticketing
    │   └─> ticket doc while the parent plan has empty agent sections (v21.41.0) → deny
-   ├─> docs-guard (Write|Edit) — deny D/P/T/I/H writes without this session's document-skill flag; a new discussion ticket needs the Plan and its Implementation Details (v21.135.0)
-   ├─> user-quote-guard (Write|Edit) — v21.189.0: deny a new [User] line in a document that is not the user's quoted words
+   ├─> docs-guard (file writes) — deny D/P/T/I/H writes without this session's document-skill flag; a new discussion ticket needs the Plan and its Implementation Details (v21.135.0)
+   ├─> user-quote-guard (file writes) — v21.189.0: deny a new [User] line in a document that is not the user's quoted words
    │   └─> core/user-quote.js: quotes only (+ source note); each piece found in the person's transcript messages (core/user-words.js),
    │       the file's earlier [User] lines, a cited document or a cited session; unknown transcript → allow
-   ├─> log-guard (Write|Edit) — v21.4.0+, narrowed v21.131.0
+   ├─> log-guard (file writes) — v21.4.0+, narrowed v21.131.0
    │   ├─> Deny a ticket → done while Execution Results is still template text
    │   └─> Deny a ticket → verified while any result section is still template text
-   ├─> verification gate (Bash) — v21.0.0+
-   │   ├─> (git commit no longer denied since v21.153.0)
-   │   └─> Record the start of a declared check
-   ├─> doc-watchdog gate (Write|Edit) — soft notice when in-project code edits >= 5 without a D/P/T doc update (regressing only)
-   (pressure-guard unwired from PreToolUse in v21.113.0 — I083 R4/R5; deleted v21.130.0; sycophancy-guard restored for file writes v21.166.0, removed v21.180.0)
+   └─> doc-watchdog gate (file writes) — soft notice when in-project code edits (any file outside .git/ and .crabshell/) >= 5 without a D/P/T doc update (regressing only)
+   (pressure-guard unwired from PreToolUse in v21.113.0 — I083 R4/R5; deleted v21.130.0; sycophancy-guard restored for file writes v21.166.0, removed v21.180.0; check-watching guards and commit reminder removed v21.193.0)
    Read|Grep|Glob have no PreToolUse hook since v21.125.0; the other-project notice comes from PostToolUse.
 
-3.5. Stop / SubagentStop — v21.107.0 single owner
+3.5. Stop — v21.107.0 single owner (SubagentStop unwired v21.193.0)
    └─> completion-controller.js
-       ├─> Record child completion as a claim, never as proof (Claude: a subagent whose SubagentStart/SubagentStop content identity is unchanged keeps the parent's evidence, v21.192.0)
-       ├─> Require decisive parent command evidence recorded by PostToolUse
-       ├─> Bound identical actual failures, then require a concrete report instead of looping (first failure asks to rerun only the failed check once and report failures that also fail on unchanged code, v21.192.0)
-       ├─> Preserve active D/P/T/W workflow continuation
+       ├─> Preserve active D/P/T/W workflow continuation on execution-authorized turns (parent check-evidence gate removed v21.193.0)
        └─> Claude Stop checks in the same process: doc-watchdog stopReason (sycophancy-guard restored v21.166.0, removed v21.180.0; scope retired v21.113.0)
-       └─> then best-answer stopStep: the best-answer question once per prompt when nothing blocked (v21.178.0; yes/no checks, then a concise summary, since v21.181.0; "ad hoc, not thought through?" since v21.183.1, defined in the checklist; "skipped a skill that covers it?" since v21.184.0; user-started turns only — task notifications, subagent hand-backs, scheduled prompts and subagents skipped since v21.192.0)
+       └─> then best-answer stopStep: the best-answer question once per prompt when nothing blocked (v21.178.0; user-started turns only — task notifications, subagent hand-backs, scheduled prompts and subagents skipped since v21.192.0)
        └─> after the output: core/guard-fires records what was sent — each blocking check by name, the question as a best-answer notice (v21.179.0)
 
    Guard fire record (v21.179.0): core/dispatch.js runChecks keeps collected.fired ({guard: check.name, channel, text}) and writes nothing;
@@ -299,19 +284,18 @@ Claude `PostToolUseFailure` is wired to both verification-state and parent-evide
    │   └─> At this session's threshold, under the memory-index lock: checkAndRotate() — archive if > 23,750 tokens →
    │       create/update this session's L1 from its own read position (session-state/<sid8>/l1-cursor.json) →
    │       extractDelta(sid8) — this session's L1 only, after its own watermark → appends a "session=<sid8>" block to delta_temp.txt
-   ├─> verification record (shell calls) — v21.0.0+
-   │   └─> Record declared check results in verification-state.json; whether a call is a declared check is decided before the state lock, so undeclared commands take no lock (v21.191.0)
-   ├─> completion-controller (Bash|Write|Edit) — declared evidence and content invalidation
-   ├─> doc-watchdog record (Write|Edit) — in-project code edits (increment) and D/P/T doc edits (reset) in this session's session-state record (v21.154.0); other files write nothing (v21.191.0)
-   ├─> rule-source-notice (Write|Edit) — v21.189.0: lines added to a rule file, Claude's memory or a document's [Project] line
+   ├─> completion-controller (interrupted calls) — suspend active work on interruption
+   ├─> doc-watchdog record (file writes) — in-project code edits (any file outside .git/ and .crabshell/) and D/P/T doc edits in this session's session-state record (v21.154.0); other files write nothing (v21.191.0)
+   ├─> rule-source-notice (file writes) — v21.189.0: lines added to a rule file, Claude's memory or a document's [Project] line
    │   not in the project's sources → additionalContext once per file and prompt; never blocks
    ├─> skill-tracker (Skill) — set this session's skill flag before the next tool call (was an async hook)
    ├─> skill-check record (Skill) — the skill opened in this prompt, read by the batch check (v21.184.0)
-   └─> path notice (Read|Grep|Glob) — reading another project's .crabshell: additionalContext says it is not this project's
+   ├─> path notice (non-write, non-shell calls) — reading another project's .crabshell: additionalContext says it is not this project's
+   └─> home-path-notice (shell calls) — after a successful git commit, name added lines holding the home folder path (v21.186.0)
 
-4.5. PostToolUseFailure (Claude Bash) — same process script
-   └─> verification record + completion-controller
-       └─> Record failure/interruption; commit and Stop remain the decision points
+4.5. PostToolUseFailure (every tool except Read|Grep|Glob) — same process script
+   └─> completion-controller (interrupted calls)
+       └─> Suspend active work on interruption
 
 4.6. PostToolBatch (Claude) — one process: adapters/claude/post-tool-batch.js (v21.184.0)
    └─> skill-check — the prompt's first batch, main agent only: no skill opened in the prompt (Skill call recorded at PostToolUse,
@@ -334,7 +318,7 @@ Claude `PostToolUseFailure` is wired to both verification-state and parent-evide
 
 8. SubagentStart — v21.21.0
    └─> subagent-context.js
-       └─> Inject project constraints + rules into sub-agents; Part 3: model routing table via readModelRouting() (T1/T2/T3 tiers from project.md); record start content identity per agent_id for completion-control so unchanged-file subagents keep parent evidence (v21.192.0)
+       └─> Inject project constraints + rules into sub-agents; Part 3: model routing table via readModelRouting() (T1/T2/T3 tiers from project.md)
 ```
 
 ## Skills Architecture
@@ -362,7 +346,7 @@ Each document type has an INDEX.md for tracking. Status cascades upward on compl
 | lint | Obsidian document linter — 5 checks (orphans, broken wikilinks, stale status, missing frontmatter, INDEX inconsistencies). |
 | search-docs | BM25 full-text search across D/P/T/I/W documents with field boosting (title 3x, tags 2x, id 1.5x). |
 | regressing | Iterative D->P->T loop. Each cycle targets the current verified gap; an explicit user count is a cap, not a partition target. |
-| verifying | Create/run project-specific verification tools. Invoked as procedural step in ticketing/regressing. |
+| verifying | Direct-use verification: run, operate and inspect what you built the way its user would and report what you saw (rewritten v21.193.0). |
 
 ### Memory Skills
 
@@ -414,18 +398,15 @@ Regressing retains document-cycle continuation but has no parallel-worker count 
 | `core/post-compact-effects.js` | shared library | Post-compaction effects: compaction log and regressing-state note; Claude runs it at SessionStart(compact), Codex from its PostCompact hook |
 | `core/first-turn-context.js`, `core/memory-context.js`, `core/workflow-context.js` | shared libraries | Shared compact turn contract, memory with preserving legacy-description copy, and restart-safe workflow context |
 | `core/compaction-context.js`, `core/subagent-context.js` | shared libraries | Recovery context and bounded task-specific child context for both hosts |
-| `core/overlap-guard.js`, `core/resource-guard.js`, `core/pending-inputs.js` (+ `core/overlap-text.js`) | PreToolUse (Claude, Codex) | Overlapping work (v21.177.0): a check a live runner run is running now; a declared resource held elsewhere; a `timing` command beside heavy work or heavy work beside a measurement; a command that makes files while another worktree changes its inputs. Judgments shared with the runner in `runner/overlap.js`; fail-open; `CRABSHELL_OVERLAP=1` / `pid:<pids>` |
-| `core/command-observation.js`, `core/completion-control.js`, `core/project-state.js`, `core/rerun-guard.js`, `core/declaration-guidance.js`, `core/manifest-cache.js` | shared libraries | Inside one PreToolUse hook call (`core/dispatch.js` `oneHookCall`) the manifest is read once per path and its entries expanded once per (manifest, root), frozen, nothing kept between calls (v21.191.0); Declared checks only (manifest `tools`, entries, `wrappers`, environment prefixes) and host-specific results; current-content parent evidence (identity compared only when both sides are known); the runner's project view for hooks, loaded on first use (no runner modules → no judgment: blocking checks do not block, evidence is none); a hand rerun of a check that passed on the same files answered from its record; hints to declare `inputs`/`slow`/`outputs` and repeated undeclared commands (v21.153.0) |
+| `core/completion-control.js` | shared library | Execution authorization per session, active-workflow Stop continuation, interruption suspension, and bounded recovery projection (parent check-evidence gate removed v21.193.0) |
 | `core/support-state.js` | shared library | Derive the seven live doctor states without a version compatibility table |
 | `adapters/codex/*` | Codex native lifecycle | Normalize native lifecycle/Interrupt payloads and emit Codex-native results without Claude exit-code semantics |
-| `completion-controller.js` | Claude Stop/SubagentStop; called in-process by the Pre/PostToolUse dispatchers | Single completion owner; runs the retained Claude Stop check (doc-watchdog) in the same process |
+| `completion-controller.js` | Claude Stop; called in-process by PostToolUse/PostToolUseFailure on interrupted calls | Single completion owner; runs the retained Claude Stop check (doc-watchdog) and best-answer question in the same process |
 | `codex-doctor.js` | shared status skill | Query live Claude/Codex CLI, plugin/cache, skills, hook trust/hash, direct behavior, degradation, and drift; keep Codex app separate |
 | `codex-memory.js` | Codex skills | Explicit load/save/search/status against the active project's shared `.crabshell/` store |
 | `core/orchestration-policy.js` | shared library | Build the 8-field task contract, apply question boundaries, resolve named references, and evaluate parent-owned completion evidence |
 | `run-orchestration-corpus.js` | regression CLI | Run baseline/current Codex conversation fixtures, reference perturbation, false-done rejection, and workspace side-effect checks |
 | `_test-cross-platform-native-hosts.js` | release smoke | Isolated Windows/Linux Claude Code CLI and Codex CLI install/activation matrix; app reported separately |
-| `skills/verifying/scripts/run-verify.js`, `skills/verifying/scripts/runner/` | verification source | A small launcher and the runner modules (v21.153.0): manifest and its settings tables, fingerprint (entry run fields, program, decision code without comment lines, platform, input contents; since v21.159.0 the decision code is `contract.js`, `execute.js` and the tracer source only), snapshot (one walk; git-ignored folders and, since v21.191.3, files skipped via a kept list, `ignored.js`, except the ones a check declares or read recursively), select (pass history, change reasons; record kinds `reported`, `traced`, `declared`, `project` since v21.159.0), schedule (order, retries, `jobs`), store (`test-map.json` schema 4 since v21.159.0), trace (NODE_OPTIONS tracer across child processes), used-report (a check's report of what it used through `CRABSHELL_USED_REPORT`, the project's `itemIdentity` command, `{cases}`; v21.159.0), output, install (copy with temp file + rename) |
-| `.crabshell/verification/run-verify.js`, `.crabshell/verification/runner/` | project runner copy | Copied from the skill runner; kept current at each session start (`core/runner-sync.js`: changed modules copied, a released launcher replaced — the list is `skills/verifying/scripts/released-launchers.json`, built by `scripts/build-released-launchers.js` — an edited launcher kept and named once); stdout text is diagnostic, not a pass oracle |
 | `best-answer.js` | Stop (in completion-controller) | v21.178.0 (D177): answers sent without the review the user kept asking for by hand ("그게 최선임?"). Once per prompt, interactive Claude only; user-started turns only since v21.192.0 (`core/prompt-origin.js` + `userAuthoredText` fallback; task notifications, subagent hand-backs, scheduled prompts and subagents skipped); deferred while another Stop check blocks; the other checks run once more after it. |
 | `sycophancy-guard.js` | — | Removed v21.180.0 (D179): its keyword blocks were mostly false alarms; the best-answer question asks "agree without checking?" instead. |
 | (deleted v21.130.0) | — | `pressure-guard.js`, `scope-guard.js` (unwired v21.113.0, I083 R4/R5) and `regressing-loop-guard.js` (unwired v21.107.0) were removed with their tests; git history keeps them. Regressing continuation is goal-driven (v21.110.0) with `completion-controller.js` bounded continuation. |
@@ -576,7 +557,7 @@ Until v21.124.0 each guard was its own hook process; one Edit started 10 synchro
 - **Parallel is faster** — measured false for this workload: node start-up dominates. Medians on a 16-core machine: Edit 240 → 189 ms, Bash 188 → 186 ms, Read 153 → 96 ms (old = separate processes started in parallel, new = one dispatcher).
 
 Invariants of the one-process dispatchers:
-- All guards run even after one denies, because some record state (a declared check's start).
+- All guards run even after one denies, so every blocking reason is returned in one pass.
 - stdout printed by any module while guards run goes to stderr: the host reads stdout as one JSON object, and any other leading line turns the whole output into plain text (found by independent review when memory rotation printed during a concurrent session's lock).
 - Each guard script keeps a standalone entry point for tests and audits.
 
@@ -584,6 +565,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.193.0 | D199: `core/rules-text.js`, `CLAUDE.md`, `shared-context.js`, `core/first-turn-context.js`, `inject-rules.js` `DELEGATION_REMINDER` (one direct-use VERIFICATION line pointing to the verifying skill; "Match method", "Predict -> run -> compare" and `run-verify`/`--changed` removed); `skills/verifying/SKILL.md` rewritten (direct-use by kind); deleted `skills/verifying/{references,scripts}/**`, `.crabshell/verification/**`, `scripts/build-released-launchers.js`, `scripts/testlib/runner-project.js`, runner tests; `core/completion-control.js` (`noteSubagentStart`/`Stop`, `prepareParentCheck`, `recordParentObservation`, `adoptRecordedPass` removed; active-workflow block kept), `completion-controller.js`, `subagent-context.js`, `hooks/hooks.json`, `hooks/codex-hooks.json` (`SubagentStop` unwired); removed `verification-sequence.js`, `core/{rerun-guard,overlap-guard,resource-guard,pending-inputs,commit-reminder,runner-sync,command-observation,check-history,project-state,manifest-cache,declaration-guidance,overlap-text}.js`; `isGitCommit`/`isToolFailure` moved to `core/tool-shape.js`; `doc-watchdog.js` `isCodeFile`; removed `dispatch.oneHookCall`, `limits.RUN_SNAPSHOT_MAX_AGE_MS`, `memory-budgets.RECOVERY_CHECK_COMMAND_CHARS`; `skills/status/SKILL.md`; `codex-skills/{ticketing,regressing}/SKILL.md`; `.crabshell/guard-record.json` |
 | 21.192.0 | D198: `core/rules-text.js` VERIFICATION/Anti-Deception/Workflows (once per finished batch, use the app first); `shared-context.js` `CHECKLIST_LINES` (`parentOnly` Verification, `workerOnly` Checks, `userTypedOnly` self-question, `NON_USER_CHECKLIST`), `ORCHESTRATION_DEFAULTS`, `WORKER_PROMPT_CONTRACT`; `core/first-turn-context.js` app-first line; `inject-rules.js` `isUserTypedPrompt` swaps to `NON_USER_CHECKLIST` and updates `DELEGATION_REMINDER`; `core/declaration-guidance.js`, `core/commit-reminder.js` and runner `main.js` reminder/failure lines; `core/completion-control.js` `noteSubagentStart`/`subagentStarts` (unchanged content identity keeps parent evidence, Claude via `subagent-context.js`) and failure Stop message; `best-answer.js` `isUserStartedTurn` (`core/prompt-origin.js` + `userAuthoredText`); ticket template, verifying and regressing docs |
 | 21.191.3 | D196 (I102): runner `ignored.js` `ignoredFolders({ keepFile, keepFolder })` records ignored files and a name hash per walked folder (`listings`), asks `git check-ignore` only for a changed folder's new names, `learn()` at restat; `snapshot.js` `walk` skip for files, `listUnder`, `leftOut` in `changedFiles`/`projectChanges`; `project-state.js` `declaredReads`; `manifest.js` discovery copies a boolean `exclusive` |
 | 21.191.2 | D195: `refine-raw.js` `processToolUse` keeps a call's description as `desc` and drops calls with no input; `noticeText` leaves out host elements (`NOTICE_HOST_ELEMENTS`); `extract-delta.js` shows `desc` |

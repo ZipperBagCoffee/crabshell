@@ -385,7 +385,7 @@ test('SNIPPETS: parses ## YYYY-MM-DD date headers', function() {
     ensureDir(memDir);
     fs.writeFileSync(path.join(memDir, 'logbook.md'),
       '## 2026-03-28\n\n' +
-      'Worked on verification-sequence guard feature.\n' +
+      'Worked on verification guard feature.\n' +
       'Added transcript-utils.js shared utilities.\n\n' +
       '## 2026-03-27\n\n' +
       'Implemented sycophancy-guard dual-layer detection.\n\n' +
@@ -469,7 +469,7 @@ test('KEYWORDS: English tokens extracted', function() {
 });
 
 test('KEYWORDS: mixed Korean+English input', function() {
-  const kws = mod.extractKeywords('verification-sequence 가드를 확인해줘 guard feature');
+  const kws = mod.extractKeywords('path-guard 가드를 확인해줘 guard feature');
   assert(kws.length > 0, 'has keywords');
   const hasKorean = kws.some(k => /[\uAC00-\uD7A3]/.test(k));
   const hasEnglish = kws.some(k => /[a-z]/.test(k));

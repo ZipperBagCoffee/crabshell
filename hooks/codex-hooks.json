@@ -51,7 +51,7 @@
             "command": "node -e \"Promise.resolve().then(() => require(process.env.PLUGIN_ROOT + '/scripts/adapters/codex/post-tool-use.js').main({ host: 'codex' })).catch(() => {})\"",
             "commandWindows": "node -e \"Promise.resolve().then(() => require(process.env.PLUGIN_ROOT + '/scripts/adapters/codex/post-tool-use.js').main({ host: 'codex' })).catch(() => {})\"",
             "timeout": 10,
-            "statusMessage": "Recording parent verification evidence"
+            "statusMessage": "Tracking active Crabshell workflow"
           }
         ]
       }
@@ -65,19 +65,6 @@
             "commandWindows": "node -e \"Promise.resolve().then(() => require(process.env.PLUGIN_ROOT + '/scripts/adapters/codex/subagent-start.js').main()).catch(() => {})\"",
             "timeout": 10,
             "statusMessage": "Loading Crabshell worker scope"
-          }
-        ]
-      }
-    ],
-    "SubagentStop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node -e \"Promise.resolve().then(() => require(process.env.PLUGIN_ROOT + '/scripts/adapters/codex/stop.js').main({ host: 'codex' })).catch(() => {})\"",
-            "commandWindows": "node -e \"Promise.resolve().then(() => require(process.env.PLUGIN_ROOT + '/scripts/adapters/codex/stop.js').main({ host: 'codex' })).catch(() => {})\"",
-            "timeout": 10,
-            "statusMessage": "Recording Crabshell child completion claim"
           }
         ]
       }
@@ -117,7 +104,7 @@
             "command": "node -e \"Promise.resolve().then(() => require(process.env.PLUGIN_ROOT + '/scripts/adapters/codex/stop.js').main({ host: 'codex' })).catch(() => {})\"",
             "commandWindows": "node -e \"Promise.resolve().then(() => require(process.env.PLUGIN_ROOT + '/scripts/adapters/codex/stop.js').main({ host: 'codex' })).catch(() => {})\"",
             "timeout": 10,
-            "statusMessage": "Checking Crabshell completion evidence"
+            "statusMessage": "Checking Crabshell completion"
           }
         ]
       }

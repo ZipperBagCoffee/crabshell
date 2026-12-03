@@ -27,7 +27,6 @@ module.exports = {
   // Memory context pieces (core/memory-context.js, recovery-context.js)
   UNREFLECTED_SCAN_ENTRIES: 50, // newest L1 lines checked for unreflected assistant text
   UNREFLECTED_TEXT_CHARS: 200,  // each unreflected assistant text
-  RECOVERY_CHECK_COMMAND_CHARS: 400,  // last observed check command
   RECOVERY_CONTEXT_CHARS: 3500, // the whole last-work-record block
 
   // Relevant memory snippets added to a prompt (inject-rules.js)

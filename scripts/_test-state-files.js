@@ -130,12 +130,9 @@ try {
     const long = 'x'.repeat(5000);
     control.saveState(dir, {
       requestExcerpt: 'r',
-      observation: { command: long, passed: true, exitCode: 0, observedAt: 'now' },
       lastStop: { action: 'block', reason: long },
     }, 's1');
     const entry = JSON.parse(fs.readFileSync(path.join(mem, control.STATE_FILE), 'utf8')).sessions.s1;
-    assert.ok(/\[… \d+ chars cut\]$/.test(entry.recovery.lastCheck.command));
-    assert.ok(entry.recovery.lastCheck.command.length <= 400);
     assert.ok(/\[… \d+ chars cut\]$/.test(entry.recovery.remaining));
     assert.ok(entry.recovery.remaining.length <= 700);
     const started = control.noteExecutionAuthorization(dir, { session_id: 's2', prompt: '구현해줘 ' + long, hook_event_name: 'UserPromptSubmit' });

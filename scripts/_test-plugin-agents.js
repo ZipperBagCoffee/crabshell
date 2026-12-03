@@ -1,7 +1,7 @@
 'use strict';
 // D194_T001: this plugin's own agents (agents/*.md, named "<plugin.json name>:<agent name>" in
 // the hook payload's agent_type, recorded in fixtures/hook-payloads/subagent/) get no worker
-// context at SubagentStart, and their SubagentStop leaves the parent's completion state alone.
+// context at SubagentStart.
 // Twins: a generic worker, the bare agent name and the same name under another plugin behave
 // as before.
 
@@ -11,7 +11,6 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { isPluginAgent, pluginAgentTypes } = require('./core/subagent-context');
-const completion = require('./core/completion-control');
 
 const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'hook-payloads', 'subagent', 'claude-subagent-plugin-agent.json'), 'utf8')).records;
 const SCRIPT = path.join(__dirname, 'subagent-context.js');
@@ -89,48 +88,6 @@ test('SubagentStart: a generic worker, the bare name and another plugin\'s agent
     const output = startContext({ ...fixture.start, agent_type: type });
     assert(output.additionalContext.includes('## Worker Contract'), type);
     assert(output.additionalContext.includes('## Project Root Anchor'), type);
-  }
-});
-
-// A project where the parent was authorized, a worker reported, and the parent's evidence
-// state holds an observation: the state a summarizer's stop must not touch.
-function completionProject(name) {
-  const root = path.join(temp, name);
-  fs.mkdirSync(path.join(root, '.crabshell', 'memory'), { recursive: true });
-  fs.writeFileSync(path.join(root, '.crabshell', 'memory', 'regressing-state.json'), JSON.stringify({ active: true }));
-  const auth = { session_id: fixture.stop.session_id, prompt: 'Implement and verify the active task.' };
-  assert.strictEqual(completion.noteExecutionAuthorization(root, auth).recorded, true);
-  assert.strictEqual(completion.noteSubagentStop(root, { ...auth, agent_type: 'general-purpose', last_assistant_message: 'Ready.' }).recorded, true);
-  const file = path.join(root, '.crabshell', 'memory', completion.STATE_FILE);
-  const state = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const holder = (function find(value) {
-    if (!value || typeof value !== 'object') return null;
-    if (Object.hasOwn(value, 'pendingParentEvidence')) return value;
-    for (const child of Object.values(value)) { const found = find(child); if (found) return found; }
-    return null;
-  })(state);
-  holder.observation = { checkKey: 'generic', passed: true, conclusive: true, observedAt: '2026-12-01T10:00:00.000Z' };
-  holder.checkHistory = { pending: {}, latestStarted: {}, results: { generic: { observation: holder.observation } } };
-  fs.writeFileSync(file, JSON.stringify(state, null, 2));
-  return { root, file, auth };
-}
-
-test('SubagentStop: this plugin\'s agent records nothing and leaves the state file byte for byte', () => {
-  const { root, file, auth } = completionProject('stop-summarizer');
-  const before = fs.readFileSync(file);
-  const result = completion.noteSubagentStop(root, { ...fixture.stop, session_id: auth.session_id, prompt: auth.prompt });
-  assert.deepStrictEqual(result, { recorded: false, reason: 'plugin-agent' });
-  assert(fs.readFileSync(file).equals(before), 'state file unchanged');
-});
-
-test('SubagentStop: a generic worker, the bare name and another plugin\'s agent are recorded as before', () => {
-  for (const type of ['general-purpose', bareName, otherPlugin]) {
-    const { root, file, auth } = completionProject('stop-' + type.replace(/[^a-z]/gi, '-'));
-    const result = completion.noteSubagentStop(root, { ...fixture.stop, agent_type: type, session_id: auth.session_id, prompt: auth.prompt });
-    assert.strictEqual(result.recorded, true, type);
-    assert.strictEqual(result.state.pendingParentEvidence, true, type);
-    assert.strictEqual(result.state.observation, null, type + ': a worker report clears the observation, as before');
-    assert.strictEqual(result.state.childClaim.agent, type);
   }
 });
 

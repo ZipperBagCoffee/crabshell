@@ -45,7 +45,6 @@ function payload(eventName) {
   if (eventName === 'SessionStart') return { ...common, source: 'startup' };
   if (eventName === 'PreCompact' || eventName === 'PostCompact') return { ...common, trigger: 'auto' };
   if (eventName === 'SubagentStart') return { ...common, agent_type: 'worker' };
-  if (eventName === 'SubagentStop') return { ...common, agent_type: 'worker', last_assistant_message: 'Done.' };
   if (eventName === 'Stop') return { ...common, last_assistant_message: 'Done.', stop_hook_active: false };
   return { ...common, prompt: 'What does applying this change mean?' };
 }
@@ -66,7 +65,7 @@ try {
   fs.mkdirSync(path.join(projectRoot, '.crabshell', 'memory'), { recursive: true });
 
   test('Windows hook commands use shell-independent Node env lookup', () => {
-    for (const eventName of ['PostCompact', 'PostToolUse', 'PreCompact', 'PreToolUse', 'SessionStart', 'Stop', 'SubagentStart', 'SubagentStop', 'UserPromptSubmit']) {
+    for (const eventName of ['PostCompact', 'PostToolUse', 'PreCompact', 'PreToolUse', 'SessionStart', 'Stop', 'SubagentStart', 'UserPromptSubmit']) {
       const command = handler(eventName).commandWindows;
       assert.match(command, /process\.env\.PLUGIN_ROOT/);
       assert.doesNotMatch(command, /%PLUGIN_ROOT%|\$\{PLUGIN_ROOT\}|\$env:PLUGIN_ROOT/i);
@@ -109,7 +108,7 @@ try {
     assert.strictEqual(validateSubagentOutput(JSON.parse(result.stdout.trim())), true);
   });
 
-  for (const eventName of ['PostToolUse', 'SubagentStop', 'Stop']) {
+  for (const eventName of ['PostToolUse', 'Stop']) {
     test(`PowerShell executes ${eventName} commandWindows without hook failure`, () => {
       const result = run(eventName);
       assert.strictEqual(result.status, 0, result.stderr || result.stdout);

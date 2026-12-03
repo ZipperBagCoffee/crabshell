@@ -1,6 +1,6 @@
 ---
 name: status
-description: "Runs a healthcheck of the Crabshell plugin state. Reports memory, regressing, verification, counter values, and plugin version with ✓/!/✗ indicators. Invoke with /status."
+description: "Runs a healthcheck of the Crabshell plugin state. Reports memory, regressing, counter values, and plugin version with ✓/!/✗ indicators. Invoke with /status."
 ---
 
 `{PROJECT_DIR}` is the path after `Project root:` in the Project Root Anchor section; without one, use the current working directory. `{PLUGIN_ROOT}` is this skill's base directory without `/skills/status`.
@@ -41,24 +41,9 @@ Read `{PROJECT_DIR}/.crabshell/memory/skill-active.json`.
 - If active: `! Skill: {skill} (TTL {ttl}ms)`
 - If missing: `✓ No skill active`
 
-## Step 6: Verification State
+## Step 6: Directory Structure
 
-The runner's records decide which checks the current changes need.
-- If `{PROJECT_DIR}/.crabshell/verification/run-verify.js` exists, run `node "{PROJECT_DIR}/.crabshell/verification/run-verify.js" --changed --dry-run` and read its JSON:
-  - `selected` empty: `✓ Verification: no check waiting for the current changes`
-  - otherwise: `! Verification: {selected.length} checks to rerun — {the distinct values of reasons}`
-- If it does not exist: `! Verification: no runner (run /verifying)`
-- Last observed check: in `{PROJECT_DIR}/.crabshell/memory/verification-state.json`, the `checkHistory.results` entry with the highest `order` → `  last check: {observation.command} — {observation.outcome}`; nothing recorded → `  last check: none recorded`
-
-## Step 7: Verification Manifest
-
-Read `{PROJECT_DIR}/.crabshell/verification/manifest.json`.
-- Found: `✓ Manifest: {entries.length} entries ({projectType})`
-- Missing: `! Manifest: not found (run /verifying)`
-
-## Step 8: Directory Structure
-
-Check that these exist under `.crabshell/`: memory/, verification/, discussion/, plan/, ticket/, investigation/
+Check that these exist under `.crabshell/`: memory/, discussion/, plan/, ticket/, investigation/
 
 For each: `✓ .crabshell/{dir}/` or `✗ .crabshell/{dir}/ MISSING`
 

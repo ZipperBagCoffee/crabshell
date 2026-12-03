@@ -18,8 +18,7 @@
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { shellCommand } = require('./core/tool-shape');
-const { isGitCommit, isToolFailure } = require('./core/command-observation');
+const { isGitCommit, isToolFailure, shellCommand } = require('./core/tool-shape');
 const { readCodexCommandResult } = require('./core/host-tool-result');
 
 const DEFAULTS = Object.freeze({

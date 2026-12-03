@@ -155,8 +155,7 @@ function statePath(sandbox) {
     'pre-compact.js',
     'regressing-guard.js',
     'skill-tracker.js',
-    'subagent-context.js',
-    'verification-sequence.js'
+    'subagent-context.js'
   ];
 
   {

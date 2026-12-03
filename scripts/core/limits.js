@@ -9,6 +9,4 @@ module.exports = {
   SKILL_ACTIVE_TTL_MS: 15 * 60 * 1000,
   // Regressing state not updated for this long is reported as possibly stale.
   REGRESSING_STALE_MS: 24 * 60 * 60 * 1000,
-  // A before-run file record (core/declaration-guidance) older than this is a run that never finished.
-  RUN_SNAPSHOT_MAX_AGE_MS: 24 * 60 * 60 * 1000,
 };

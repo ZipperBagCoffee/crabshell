@@ -28,7 +28,7 @@ const context = result => { try { return JSON.parse(result.stdout.trim().split('
     ['PG2 a grep pattern naming .crabshell folders is allowed',
       { command: `cd "${P}" && node -e "\nconst fs=require('fs');\nfor(const f of ['.claude-plugin/plugin.json']){let t=fs.readFileSync(f,'utf8');const n=(t.match(/\\"version\\": \\"21\\.123\\.0\\"/g)||[]).length;console.log(f,n)}\n" && grep -rn "21\\.123\\.0" --include=*.md --include=*.json . 2>/dev/null | grep -v "^./.crabshell/\\(discussion\\|plan\\|ticket\\|investigation\\|memory\\|hotfix\\|worklog\\)" | grep -v node_modules | cut -c1-150` }],
     ['PG3 a heredoc body that mentions a .crabshell path is allowed',
-      { command: `cat >> notes.md <<'EOF'\nran .crabshell/verification/run-verify.js in ${OTHER}/.crabshell/verification\nEOF` }],
+      { command: `cat >> notes.md <<'EOF'\nread .crabshell/memory/logbook.md in ${OTHER}/.crabshell/memory\nEOF` }],
     ['PG4 a path built from an unknown shell variable is allowed (cannot be judged)',
       { command: 'mkdir -p "$SNAPSHOT/copy/.crabshell/verification"' }],
     ['PG5 creating a .crabshell folder under the OS temp folder is allowed',
