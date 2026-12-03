@@ -20,7 +20,7 @@ Skipping the save drops this session from the memory the next session loads.
    `node "{PLUGIN_ROOT}/scripts/append-memory.js" --prepare-delta --project-dir="{PROJECT_DIR}"`
    Read the returned JSON. `{pending:false}` means nothing to save; stop. Otherwise keep `jobId`, `inputFile`, `summaryFile` and `parts` exactly.
    `reused:true` means an earlier attempt left this job open, possibly in a turn or session that ended before results arrived. If this session launched its workers and still waits on them, do not relaunch. Otherwise go on; this covers a new session and failed workers.
-2. Launch one `delta-summarizer` per entry of `parts`, all in one message, in the background. Pass `model: "haiku"` and `run_in_background: true` when the Agent tool offers them.
+2. Launch one `delta-summarizer` per entry of `parts`, all in one message, in the background. Pass `run_in_background: true` when the Agent tool offers it.
    Give each worker the exact `inputFile` path and only its range: "Read ONLY lines {offset} through
    {offset + limit - 1} of {inputFile} (Read with offset and limit); read no other file
    or range; summarize in your existing format."

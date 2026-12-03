@@ -1,4 +1,4 @@
-# Crabshell User Manual (v21.194.1)
+# Crabshell User Manual (v21.195.0)
 
 ## Why Do You Need This?
 
@@ -22,6 +22,28 @@ In Claude Code:
 ```
 
 **That's it.** It works automatically after installation.
+
+### Antigravity CLI (agy) Installation
+
+From a local clone of this repository:
+
+```bash
+git clone https://github.com/ZipperBagCoffee/crabshell
+agy plugin install crabshell
+agy plugin list
+```
+
+agy reads `.antigravity-plugin/plugin.json`, the root `hooks.json` and `skills/`. Its hooks (`scripts/adapters/agy/`):
+
+| agy event | Script | What it does |
+|-----------|--------|--------------|
+| `SessionStart` | `session-start.js` | Adds project memory to the session |
+| `PreInvocation` | `pre-invocation.js` | Adds the turn contract at the start of each prompt (not on later tool-loop calls) |
+| `PreToolUse` | `pre-tool-use.js` | Denies writes the path and document guards block; otherwise hands the call to agy's normal permission flow |
+| `PostToolUse` | `post-tool-use.js` | Counts a skill as opened when agy reads its `SKILL.md`; workflow tracking |
+| `Stop` | `stop.js` | Saves a working session to `logbook.md` as a plain summary (request, tools, outcome); question-only sessions are not saved |
+
+agy has no compaction, subagent or session-end hooks, and its PreToolUse output has no context field, so non-blocking notices go to stderr.
 
 ### Codex Native Installation
 
@@ -254,7 +276,7 @@ The plugin uses Claude Code hooks to run automatically:
 | `PostToolUseFailure` | `adapters/claude/post-tool-use.js` | After a failed call of every tool except Read, Grep and Glob | `completion-controller` (interrupted calls only): suspends active work on interruption |
 | `PostToolBatch` | `adapters/claude/post-tool-batch.js` | Once after each batch of tool calls, before the next model call | Skill check (v21.184.0): after the first batch of a prompt in which no skill was opened (no Skill call recorded, no typed /skill, no Skill call in the batch — calls inside a Code Mode script count), the main agent is told once: "[CRABSHELL] No skill opened for this prompt yet. If an installed skill covers this task, open it before the work; if none does, go on."; subagent batches are skipped; see `skill-check.js`. Since v21.188.0 a prompt the user did not type is skipped: its transcript entries carry `promptSource`/`turnOrigin` and none is "typed"/"human" (a scheduled heartbeat, for example); a prompt without those fields is treated as typed (`core/prompt-origin.js`). |
 | `Stop` | `completion-controller.js` | Turn completion boundary | One state owner: preserves active D/P/T/W workflow continuation on execution-authorized turns and runs the retained `doc-watchdog` Stop check in the same process (parent check-evidence gate and `SubagentStop` removed v21.193.0; scope/pressure guards unwired v21.113.0; sycophancy-guard removed v21.180.0). Since v21.154.0 a question or reprimand from the user after the request ends the turn without a continue demand; the authorization stays. Since v21.178.0, when nothing blocks, an interactive Claude session is asked once per prompt the best-answer question — not its best, agreed without checking, cutting corners, ad hoc (not thought through), skipped a skill that covers it, left out, changed or added something against the request without listing it (v21.189.0); only ✓ when nothing fails (v21.188.0); user-started turns only since v21.192.0 (task notifications, subagent hand-backs, scheduled prompts and subagents skipped) (Stop hook feedback); see `best-answer.js`. Since v21.179.0 every block and notice a hook sends is recorded after the output; see Guard fire record. |
-| `SubagentStart` | `subagent-context.js` | When subagent spawns | Injects project concept, the worker checklist (the per-prompt checklist without its parent-only lines, v21.186.0), regressing state, and project root anchor into subagent context. Since v21.191.0 this plugin's own agents (the memory summarizers, named `<plugin name>:<agent name>` from `.claude-plugin/plugin.json` and `agents/*.md`) get no context: they run a fixed memory job, not your task |
+| `SubagentStart` | `subagent-context.js` | When subagent spawns | Injects project concept, the worker checklist (the per-prompt checklist without its parent-only lines, v21.186.0), regressing state, and project root anchor into subagent context. Since v21.191.0 this plugin's own agents (the memory summarizers, named `<plugin name>:<agent name>` from `.claude-plugin/plugin.json` and `claude-agents/*.md`) get no context: they run a fixed memory job, not your task |
 | `SessionEnd` | `counter.js final` | Execution-authorized session ends | Creates final L1 backup and extracts remaining delta; question-only sessions remain read-only |
 
 Hook launchers invoke Node directly; `scripts/find-node.sh` is a fallback utility. Since v21.125.0 one tool call starts at most two Claude hook processes (Edit 10 → 2, Bash 6 → 2, Read 3 → 1); since v21.184.0 each batch of tool calls adds one more (PostToolBatch); each guard script still runs alone for tests. While the dispatchers run their checks, anything a module prints goes to stderr, so the host always reads one JSON object.

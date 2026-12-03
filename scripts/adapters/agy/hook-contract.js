@@ -174,59 +174,6 @@ function emptyOutput() {
   return {};
 }
 
-// Validate root hooks.json in agy's named-hook format.
-function validateAgyHookConfig(config) {
-  if (!config || typeof config !== 'object' || Array.isArray(config)) {
-    throw new Error('Agy hooks.json must be a JSON object keyed by hook name.');
-  }
-  const hookNames = Object.keys(config);
-  if (hookNames.length === 0) throw new Error('Agy hooks.json must define at least one named hook.');
-  const spec = config.crabshell;
-  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
-    throw new Error('Agy hooks.json must define a "crabshell" hook spec.');
-  }
-  const flatEvents = {
-    SessionStart: 'scripts/adapters/agy/session-start.js',
-    PreInvocation: 'scripts/adapters/agy/pre-invocation.js',
-    Stop: 'scripts/adapters/agy/stop.js',
-  };
-  for (const [eventName, expectedScript] of Object.entries(flatEvents)) {
-    const handlers = spec[eventName];
-    if (!Array.isArray(handlers) || handlers.length === 0) {
-      throw new Error(`${eventName} must be a non-empty flat list of handlers.`);
-    }
-    for (const handler of handlers) {
-      if (handler.type && handler.type !== 'command') throw new Error(`Unsupported handler type in ${eventName}: ${handler.type}`);
-      if (!String(handler.command || '').includes(expectedScript)) {
-        throw new Error(`${eventName} command must invoke ${expectedScript}.`);
-      }
-    }
-  }
-  const groupedEvents = {
-    PreToolUse: 'scripts/adapters/agy/pre-tool-use.js',
-    PostToolUse: 'scripts/adapters/agy/post-tool-use.js',
-  };
-  for (const [eventName, expectedScript] of Object.entries(groupedEvents)) {
-    const groups = spec[eventName];
-    if (!Array.isArray(groups) || groups.length === 0) {
-      throw new Error(`${eventName} must be a non-empty list of matcher groups.`);
-    }
-    for (const group of groups) {
-      if (typeof group.matcher !== 'string') throw new Error(`${eventName} group must specify a string matcher.`);
-      if (!Array.isArray(group.hooks) || group.hooks.length === 0) {
-        throw new Error(`${eventName} group must contain at least one handler.`);
-      }
-      for (const handler of group.hooks) {
-        if (handler.type && handler.type !== 'command') throw new Error(`Unsupported handler type in ${eventName}: ${handler.type}`);
-        if (!String(handler.command || '').includes(expectedScript)) {
-          throw new Error(`${eventName} command must invoke ${expectedScript}.`);
-        }
-      }
-    }
-  }
-  return true;
-}
-
 module.exports = {
   commonFields,
   emptyOutput,
@@ -242,5 +189,4 @@ module.exports = {
   resolveWorkspaceDir,
   stopAllowOutput,
   stopContinueOutput,
-  validateAgyHookConfig,
 };
