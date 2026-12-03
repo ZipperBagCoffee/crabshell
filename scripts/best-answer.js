@@ -22,11 +22,13 @@ const { promptUserTyped } = require('./core/turn-state');
 const ITEMS = ['not your best', 'agreed without checking', 'cut corners', 'ad hoc, not thought through', 'skipped a skill that covers it', 'left out, changed or added something against the request without listing it'];
 const PASS_MARK = '✓';
 
-function questionOf(items) {
-  return `Check: ${items.map((item, index) => `${index + 1}) ${item}`).join(' ')}. Fix what fails and say what changed; if nothing does, reply only ${PASS_MARK}.`;
+// The definitions live in the per-prompt checklist (shared-context.js, "Before every answer");
+// this only points to them, so the Stop text stays short.
+function questionOf(language) {
+  return `Best answer${language ? ` (in ${language})` : ''}? Check it against the "Before every answer" line of the checklist; if one fails, rewrite the whole answer; if none does, reply only ${PASS_MARK}.`;
 }
 
-const QUESTION = questionOf(ITEMS);
+const QUESTION = questionOf('');
 
 // bestAnswer.language (D188_T010): when set, the question also asks whether the answer is written
 // in that language. Off when unset; a longer value is cut to this many characters.
@@ -61,7 +63,7 @@ function settingsOf(projectDir) {
 // non-empty string (the user's reply language; off by default).
 function questionFor(settings = {}) {
   const language = typeof settings.language === 'string' ? settings.language.replace(/\s+/g, ' ').trim().slice(0, LANGUAGE_CHARS) : '';
-  return language ? questionOf([...ITEMS, `not written in ${language}`]) : QUESTION;
+  return language ? questionOf(language) : QUESTION;
 }
 
 // On unless bestAnswer.ask is false (user-wide or project config), or the run's entrypoint
