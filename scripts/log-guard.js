@@ -5,7 +5,7 @@
  *
  * Purpose: a ticket cannot be marked done while its Execution Results still
  * hold template text, or verified while any result section does (ticketing
- * Rule 10). Trigger: Edit OR Write on INDEX.md that changes a ticket's status
+ * Rule 8). Trigger: Edit OR Write on INDEX.md that changes a ticket's status
  * to done/verified. Rows are read with core/index-rows (wikilink ID cells
  * included).
  *
