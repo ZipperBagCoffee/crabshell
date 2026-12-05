@@ -20,7 +20,7 @@ Use when the arguments are a parent ID (D### or P###) and a title.
 
 ### Step 1: Validate the parent
 
-- **Discussion parent (`D{NNN}`):** find its row in `.crabshell/discussion/INDEX.md`. No row → error: "Discussion {ID} does not exist." Status `concluded` or `abandoned` → warn before creating. Then read the plan: the `## Plan` section, or in regressing the latest `Cycle {n} plan` log entry. STOP and tell the user the Plan comes first when any of these holds:
+- **Discussion parent (`D{NNN}`):** find its row in `.crabshell/discussion/INDEX.md`. No row → error: "Discussion {ID} does not exist." Status `concluded` or `abandoned` → warn before creating. Then read the plan: the `## Plan` section, or in regressing the latest `Cycle {n} plan` log entry. If any of these holds, stop and tell the user the Plan comes first:
   - The plan is missing or still `(placeholder`.
   - Outside regressing, **User confirmation** is missing or "pending".
   - One of the design lines is empty: **Values:**, **Structure:**, **Start state:**, **User burden:**, **Design review:**. `none: <reason>` counts as filled.
@@ -46,10 +46,6 @@ INDEX.md content:
 
 Glob `.crabshell/ticket/{PARENT}_T*.md`. The next number is the highest + 1, zero-padded to 3 digits. With no tickets for this parent, start at 001. Numbering continues across the regressing cycles of one discussion.
 
-### Step 4a: Line-number pre-flight (MANDATORY for Scope authoring)
-
-Before writing line numbers (such as `scripts/inject-rules.js:636`) in Scope or Acceptance Criteria, confirm each one with `grep -n '<phrase>' <file>` or Read. Write a line number only if confirmed. Otherwise name the section or function, such as "the `classifyAgent` function".
-
 ### Step 4: Create ticket document
 
 Ask the user:
@@ -59,6 +55,8 @@ Ask the user:
 4. **Verification:** How to verify each acceptance criterion? Rule 5 sets what counts.
 
 Then create `.crabshell/ticket/{PARENT}_T{NNN}-{slug}.md` from `references/ticket-template.md` (next to this file), filling every `{…}` field. Fill `## Implementation Details` with this ticket's part of the discussion's plan: each file → function/section → what changes, formats, order. Make it specific enough to build from the ticket alone. A new ticket with empty or "TBD" Implementation Details is blocked. The template carries the execution flow (Steps A, B, B.5, C).
+
+Before writing a line number (such as `<file>:<line>`) in Scope or Acceptance Criteria, confirm it with `grep -n '<phrase>' <file>` or Read. Without that, name the section or function instead.
 
 ### Step 5: Update ticket INDEX.md
 
@@ -145,11 +143,8 @@ When a ticket becomes `verified`:
 4. **Verification at creation:** Fill the Verification section when creating the ticket, before work starts.
 5. **"File contains X" is forbidden** in the Verification section. Describe runnable commands or observable behavior.
 6. **INDEX.md** is the only file whose existing content may change.
-7. **Plan propagation (plan parents only):** When all tickets of a plan are verified, update the plan status (Update Mode Step 4). Discussion parents are not propagated.
-8. **1 Ticket = 1 independent execution:** Run each ticket as its own independent execution. Never batch several tickets into one execution.
-9. **Mandatory work log:** After any work related to this ticket or its purpose, append a Log entry (`### [{YYYY-MM-DD HH:MM}] {entry_type}`), even when this skill was not explicitly invoked.
-10. **Mandatory append of results:** The parent must append execution, direct verification and final evaluation to their T sections. When workers or reviewers were used, record their evidence and the parent's disposition. Verification not recorded in the document counts as not performed. Before completion, the parent reads the T document and confirms that no result section from Rule 1 still contains `placeholder`; the log guard blocks `verified` otherwise. Optional review notes are not a completion gate.
-11. **Verification record:** Record each criterion in `## Verification Results` as the template's Step B says. Use direct evidence; if only indirect evidence exists, say why; otherwise write "unverified".
-12. **Regressing context transfer:** In regressing, the parent must explicitly copy this ticket's `## Final Verification > Next Direction` into the next cycle plan entry's Context in the D log. A session still using plans copies it into the next P document's Context.
-13. **Regressing state update:** When `.crabshell/memory/regressing-state.json` exists and is active, and the ticket's parent is the state's `discussion` or `planId`, update it after creating the ticket: `"{NODE_PATH}" -e "const f='{PROJECT_DIR}/.crabshell/memory/regressing-state.json';const s=JSON.parse(require('fs').readFileSync(f,'utf8'));s.ticketIds.push('{T-ID}');s.lastUpdatedAt=new Date().toISOString();require('fs').writeFileSync(f,JSON.stringify(s,null,2))"`. Tickets of other work are not added to the cycle. The PostToolUse hook handles the phase transition.
-14. **No autonomous code writes:** Every Write/Edit to a code file must trace to an explicit Acceptance Criterion of this ticket. When no AC covers a code write, stop: add an AC if it is in scope, or raise an Open Question.
+7. **1 Ticket = 1 independent execution:** Run each ticket as its own independent execution. Never batch several tickets into one execution.
+8. **Mandatory append of results:** The parent must append execution, direct verification and final evaluation to their T sections. When workers or reviewers were used, record their evidence and the parent's disposition. Verification not recorded in the document counts as not performed. Before completion, the parent reads the T document and confirms that no result section from Rule 1 still contains `placeholder`; the log guard blocks `verified` otherwise. Optional review notes are not a completion gate.
+9. **Verification record:** Record each criterion in `## Verification Results` as the template's Step B says. Use direct evidence; if only indirect evidence exists, say why; otherwise write "unverified".
+10. **Regressing state update:** When `.crabshell/memory/regressing-state.json` exists and is active, and the ticket's parent is the state's `discussion` or `planId`, update it after creating the ticket: `"{NODE_PATH}" -e "const f='{PROJECT_DIR}/.crabshell/memory/regressing-state.json';const s=JSON.parse(require('fs').readFileSync(f,'utf8'));s.ticketIds.push('{T-ID}');s.lastUpdatedAt=new Date().toISOString();require('fs').writeFileSync(f,JSON.stringify(s,null,2))"`. Tickets of other work are not added to the cycle. The PostToolUse hook handles the phase transition.
+11. **No autonomous code writes:** Every Write/Edit to a code file must trace to an explicit Acceptance Criterion of this ticket. When no AC covers a code write, stop: add an AC if it is in scope, or raise an Open Question.

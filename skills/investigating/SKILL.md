@@ -203,12 +203,9 @@ Update the status column in `.crabshell/investigation/INDEX.md`.
 
 1. Never modify existing content. During the investigation, you may replace template placeholders and update Synthesis and Conclusions; otherwise only append to the Log.
 2. INDEX.md is the only file whose existing content may change (status updates).
-3. When an investigation leads to a discussion or plan, log "→ See [[D{NNN}-{slug}|D{NNN}]]" or "→ See [[P{NNN}-{slug}|P{NNN}]]". Put the same wikilink in the INDEX.md Related column. Get `{slug}` by globbing `.crabshell/{discussion|plan}/{ID}-*.md` and taking the basename without `.md`. If the target document does not exist yet, use the bare ID for now: "→ See D{NNN}" or "→ See P{NNN}".
+3. When an investigation leads to a discussion, log "→ See [[D{NNN}-{slug}|D{NNN}]]". Put the same wikilink in the INDEX.md Related column. Get `{slug}` by globbing `.crabshell/discussion/{ID}-*.md` and taking the basename without `.md`. If the discussion does not exist yet, use the bare ID for now: "→ See D{NNN}".
 4. Write each result into its I-document section with the Edit tool before summarizing in chat. After each phase's document update, give the user a brief summary. The document is the primary output.
 5. Delegation is risk-based, not mandatory. Use independent workers when source breadth, contested claims or context volume call for them. A parent-led investigation is valid for narrow topics. Worker count is never completion evidence.
-6. Cross-review by risk. Use independent reviewers, without showing them the workers' findings, when conclusions are contested or high-impact. Otherwise the parent's own source check is enough. Record in the document which level you used and why.
+6. Cross-review by risk. Use independent reviewers when conclusions are contested or high-impact. Otherwise the parent's own source check is enough. Record in the document which level you used and why.
 7. Use at least 2 different source types, such as internet + local or internet + user-specified, unless the topic explicitly restricts sources.
-8. After any work that touches or advances this investigation, append a Log entry in the existing format (`### [{YYYY-MM-DD HH:MM}] {entry_type}`). This applies even when this skill was not invoked.
-9. I documents are independent. They take no part in the D → P → T hierarchy or status cascades and have no parent or child. Other documents may reference them.
-10. Conciseness applies to chat style, not to verification. Evidence citations are required work product. Verify by observation: predict, execute, compare.
-11. Whenever Conclusions change, they answer each Question individually, with evidence and a confidence level.
+8. I documents are independent. They take no part in the D → T hierarchy or status cascades and have no parent or child. Other documents may reference them.

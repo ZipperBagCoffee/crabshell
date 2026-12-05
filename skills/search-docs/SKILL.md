@@ -22,9 +22,3 @@ Usage: `/crabshell:search-docs [query]`
 ```
 
 The search covers discussion/, investigation/, plan/, ticket/, worklog/, knowledge/ and hotfix/ under `.crabshell/`. Only documents with YAML frontmatter are indexed. If `.crabshell/` does not exist, the script exits cleanly with a message.
-
-## After running
-
-1. Read the numbered results list.
-2. If the user wants to see a full document, Read the `filePath` shown in its result.
-3. If the user wants more detail, offer to read the top 1-3 documents.

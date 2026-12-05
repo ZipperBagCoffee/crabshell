@@ -9,7 +9,7 @@ After creating the Discussion document, write the regressing state file:
 
 ### Step 2.5: Parameter Recommendation
 
-Recommend session parameters once, at session start, before execution. They apply to ALL cycles.
+Recommend session parameters once, at session start, before execution. They apply to all cycles.
 
 | Parameter | How to determine | Default |
 |-----------|-----------------|---------|
@@ -30,17 +30,16 @@ Silence = proceed. Adjust any parameter by responding.
 
 **Inline parameter detection:** A bare number after the topic is the cycle cap, not the agent count. A number given as a count of agents, in any language, is the agent count. Example: `/regressing "topic" 5` → cap=5. `/regressing "topic" 3명` → agents=3, cap=10.
 
-Silence means proceed with the recommended parameters. The user may change any parameter before execution begins.
+Silence means proceed with the recommended parameters.
 
 ### Step 2.6: Goal-Mode Handoff (host continuation)
 
-On a host with a `/goal` command, goal mode keeps the session working until its evaluator confirms the Discussion is concluded. No hook forces continuation; `completion-controller.js` still enforces bounded continuation on execution-authorized turns.
-
+On a host with a `/goal` command, goal mode keeps the session working until its evaluator confirms the Discussion is concluded.
 Right after Step 2.5, print this ready-to-paste line for the user. Fill in the real D-ID, file name and cap:
 
 ```
 /goal Crabshell regressing {D-ID}: every item under "## Convergence Criteria" in .crabshell/discussion/{D-file}.md is met and its frontmatter status is "concluded", or the D Final Report records the cycle cap {N} as reached. Judge only by reading that document.
 ```
 
-- Starting goal mode is the user's choice; the skill cannot start it. Without it, cycles still continue autonomously per Rule 5.
-- The goal condition MUST point at the D document only. The evaluator judges by reading it, so cycle results must land in the D and T documents (document-first) for the evaluator to see progress.
+- Starting goal mode is the user's choice; the skill cannot start it. Without it, cycles still continue autonomously per Rule 1.
+- The goal condition points at the D document only. The evaluator judges by reading it, so cycle results must land in the D and T documents (document-first) for the evaluator to see progress.

@@ -5,7 +5,7 @@ description: "Find code a project no longer uses - files, functions, exports, br
 
 # Finding dead code
 
-Dead code is anything nothing reaches from the ways the project is actually started, run, built, tested or read. Check code counts too: a test, check script, fixture or CI step for something that no longer exists is dead.
+Dead code is anything nothing reaches from the ways the project is actually started, run, built, tested or read.
 
 ## 1. Collect the entry points the project declares
 Read them from the project, never assume a layout:

@@ -28,7 +28,7 @@ Archived files stay readable in `sessions/archive/`. Run `compress` monthly.
 
 ## Clear everything (manual)
 
-**WARNING: Destructive operation.** Before major changes, back up first.
+**Destructive:** the commands below delete the files for good.
 
 ```bash
 # Remove all session files (use Node to avoid sensitive file permission prompts)

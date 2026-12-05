@@ -3,7 +3,7 @@ name: status
 description: "Runs a healthcheck of the Crabshell plugin state. Reports memory, regressing, counter values, and plugin version with ✓/!/✗ indicators. Invoke with /status."
 ---
 
-`{PROJECT_DIR}` is the path after `Project root:` in the Project Root Anchor section; without one, use the current working directory. `{PLUGIN_ROOT}` is this skill's base directory without `/skills/status`.
+`{PROJECT_DIR}` is the path after `Project root:` in the Project Root Anchor section; without one, use the current working directory. `{PLUGIN_ROOT}` is this skill's base directory without `/skills/status`. `{SID8}` is the first 8 characters of this session's ID (environment variable `CLAUDE_CODE_SESSION_ID`); per-session state lives in `{PROJECT_DIR}/.crabshell/memory/session-state/{SID8}/`.
 
 # Crabshell Status Healthcheck
 
@@ -26,7 +26,7 @@ Read `{PROJECT_DIR}/.crabshell/memory/memory-index.json`. Report:
 
 ## Step 3: Tool Call Counter
 
-Read `{PROJECT_DIR}/.crabshell/memory/counter.json`. Report:
+Read `{PROJECT_DIR}/.crabshell/memory/session-state/{SID8}/counter.json`; without a session ID, the legacy `{PROJECT_DIR}/.crabshell/memory/counter.json`. Report:
 - `✓ Counter: {counter} tool calls` or `! counter.json: not found`
 
 ## Step 4: Regressing Session
@@ -37,8 +37,8 @@ Read `{PROJECT_DIR}/.crabshell/memory/regressing-state.json`.
 
 ## Step 5: Active Skill
 
-Read `{PROJECT_DIR}/.crabshell/memory/skill-active.json`.
-- If active: `! Skill: {skill} (TTL {ttl}ms)`
+Read `{PROJECT_DIR}/.crabshell/memory/session-state/{SID8}/skill-active.json`; without a session ID, the legacy `{PROJECT_DIR}/.crabshell/memory/skill-active.json`, whose `ttl` limits how long it counts.
+- If active: `! Skill: {skill} (since {activatedAt})`
 - If missing: `✓ No skill active`
 
 ## Step 6: Directory Structure
