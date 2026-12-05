@@ -821,6 +821,11 @@
           "version": "v21.153.0",
           "ref": "D145",
           "text": "A discussion plan reaching its first ticket without its design lines."
+        },
+        {
+          "version": "v21.200.0",
+          "ref": "D204",
+          "text": "A plan reaching its first ticket without saying which skills the work uses and how."
         }
       ],
       "predicts": [
@@ -835,6 +840,10 @@
         {
           "case": "A discussion edit during active regressing outside the discussing skill is blocked.",
           "source": "_test-docs-guard.js: \"TC_D3: Discussion Edit + regressing active=true → block (exit 2)\""
+        },
+        {
+          "case": "A new ticket is blocked while the discussion Plan has no **Skills:** line (\"none: <reason>\" counts) (D204: observed as predicted).",
+          "source": "D204_T001 Verification Results: source adapter pre-tool-use.js, real Write/Edit payloads in a scratch project"
         }
       ],
       "misses": [
@@ -904,6 +913,11 @@
           "version": "v21.188.0",
           "change": "changed",
           "ref": "D189_T003"
+        },
+        {
+          "version": "v21.200.0",
+          "change": "changed",
+          "ref": "D204"
         }
       ]
     },
@@ -920,6 +934,11 @@
           "version": "v21.11.0",
           "ref": "dcbc31e",
           "text": "Closing a ticket while its result sections still hold pending placeholders."
+        },
+        {
+          "version": "v21.200.0",
+          "ref": "D204",
+          "text": "Skills opened but not applied: a ticket closed with no record of what each planned skill produced and no check of that result against the skill."
         }
       ],
       "predicts": [
@@ -930,6 +949,18 @@
         {
           "case": "An active skill flag does not bypass the check.",
           "source": "_test-log-guard.js: \"EC-10: No skill-active bypass — blocks regardless of skill state\""
+        },
+        {
+          "case": "A ticket under a discussion whose Plan lists skills cannot move to done while a listed skill has no Result line in ## Skill Use (D204: observed as predicted).",
+          "source": "D204_T001 Verification Results: source adapter pre-tool-use.js, real Write/Edit payloads in a scratch project"
+        },
+        {
+          "case": "It cannot move to verified while a listed skill has no Check line or its last Check ends in mismatch (D204: observed as predicted).",
+          "source": "D204_T001 Verification Results: source adapter pre-tool-use.js, real Write/Edit payloads in a scratch project"
+        },
+        {
+          "case": "Tickets whose discussion has no **Skills:** line, or \"none: <reason>\", are not checked (D204: observed as predicted).",
+          "source": "D204_T001 Verification Results: source adapter pre-tool-use.js, real Write/Edit payloads in a scratch project"
         }
       ],
       "misses": [
@@ -984,6 +1015,11 @@
           "version": "I047",
           "change": "audit baseline: keep, deterministic; audit on the next model change",
           "ref": "I047 AG2"
+        },
+        {
+          "version": "v21.200.0",
+          "change": "changed",
+          "ref": "D204"
         }
       ]
     },

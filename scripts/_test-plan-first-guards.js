@@ -21,8 +21,8 @@ function project(name, discussion) {
 }
 const EMPTY_PLAN = '# D001 - topic\n\n## Intent\nx\n\n## Plan\n(placeholder — plan before tickets)\n\n## Discussion Log\n';
 const TEMPLATE_PLAN = '# D001 - topic\n\n## Plan\n{How it will be built}\n**Approach:** {how}\n**Changes (file → what):** {each file}\n**User confirmation:** {the user\'s words}\n\n## Discussion Log\n';
-const FILLED_PLAN = '# D001 - topic\n\n## Plan\n**Approach:** add a guard\n**Reader Structure:** none: no visible result\n**Values:** none: no new names or numbers\n**Structure:** one function\n**Start state:** old discussions keep their tickets\n**User burden:** none: nothing to do\n**Design review:** none: low risk\n**Changes (file → what):** scripts/a.js → check()\n**User confirmation:** "go" 2026-09-25\n\n## Discussion Log\n';
-const CYCLE_PLAN = '# D001 - topic\n\n## Discussion Log\n\n---\n### [2026-09-25 10:00] Cycle 1 plan\n**Approach:** x\n**Reader Structure:** none: no visible result\n**Values:** none: no new names or numbers\n**Structure:** one function\n**Start state:** old discussions keep their tickets\n**User burden:** none: nothing to do\n**Design review:** none: low risk\n';
+const FILLED_PLAN = '# D001 - topic\n\n## Plan\n**Approach:** add a guard\n**Reader Structure:** none: no visible result\n**Values:** none: no new names or numbers\n**Structure:** one function\n**Start state:** old discussions keep their tickets\n**User burden:** none: nothing to do\n**Skills:** none: no skill applies\n**Design review:** none: low risk\n**Changes (file → what):** scripts/a.js → check()\n**User confirmation:** "go" 2026-09-25\n\n## Discussion Log\n';
+const CYCLE_PLAN = '# D001 - topic\n\n## Discussion Log\n\n---\n### [2026-09-25 10:00] Cycle 1 plan\n**Approach:** x\n**Reader Structure:** none: no visible result\n**Values:** none: no new names or numbers\n**Structure:** one function\n**Start state:** old discussions keep their tickets\n**User burden:** none: nothing to do\n**Skills:** none: no skill applies\n**Design review:** none: low risk\n';
 const ticket = details => `# D001_T001 - t\n\n## Scope\nIncluded: a\n\n## Implementation Details\n${details}\n\n## Acceptance Criteria\n- AC-1\n`;
 
 // The docs guard runs with the ticketing skill active, as when the skill writes the ticket.
@@ -95,7 +95,7 @@ const { checkTicketPlan } = require('./docs-guard');
   const refused = run(['ticket', 'Too early', '--parent=D001', '--details=- a.js → f()']);
   report.check('X2 a Codex ticket under a discussion with no plan is refused and nothing is written',
     refused.status === 1 && /no plan yet/.test(refused.stderr) && !fs.readdirSync(path.join(dir, CRAB, 'ticket')).some(f => f.startsWith('D001_T')), refused.stderr.slice(0, 160));
-  const planned = run(['discussion', 'With plan', '--how=**Approach:** add a guard; scripts/a.js → check()\n**Reader Structure:** none: no visible result\n**Values:** none: no new names\n**Structure:** one function\n**Start state:** unchanged\n**User burden:** none: nothing\n**Design review:** none: low risk']);
+  const planned = run(['discussion', 'With plan', '--how=**Approach:** add a guard; scripts/a.js → check()\n**Reader Structure:** none: no visible result\n**Values:** none: no new names\n**Structure:** one function\n**Start state:** unchanged\n**User burden:** none: nothing\n**Skills:** none: no skill applies\n**Design review:** none: low risk']);
   const noDetails = run(['ticket', 'No details', '--parent=D002']);
   report.check('X3 --how fills the Plan; a ticket without --details is refused', planned.status === 0 && noDetails.status === 1 && /--details/.test(noDetails.stderr), noDetails.stderr.slice(0, 160));
   const made = run(['ticket', 'Made', '--parent=D002', '--details=scripts/a.js → check(): add the guard']);
@@ -118,7 +118,7 @@ const { checkTicketPlan } = require('./docs-guard');
 
 // D133: a plan names who reads the result; a ticket records who tried it and how a correction spread.
 {
-  const NO_READER = '# D001 - topic\n\n## Plan\n**Approach:** add a screen\n**Values:** none: no new names or numbers\n**Structure:** one function\n**Start state:** old discussions keep their tickets\n**User burden:** none: nothing to do\n**Design review:** none: low risk\n**Changes (file → what):** ui.js → menu()\n**User confirmation:** "go"\n\n## Discussion Log\n';
+  const NO_READER = '# D001 - topic\n\n## Plan\n**Approach:** add a screen\n**Values:** none: no new names or numbers\n**Structure:** one function\n**Start state:** old discussions keep their tickets\n**User burden:** none: nothing to do\n**Skills:** none: no skill applies\n**Design review:** none: low risk\n**Changes (file → what):** ui.js → menu()\n**User confirmation:** "go"\n\n## Discussion Log\n';
   const check = content => { const d = project('reader', content); return checkTicketPlan(path.join(d, CRAB, 'ticket', 'D001_T001-t.md').replace(/\\/g, '/'), 'whole', ticket('- a.js → f()'), d); };
   const withField = line => NO_READER.replace('**Changes', `${line}\n**Changes`);
   const blocked = check(NO_READER) || '';
@@ -144,9 +144,9 @@ const { checkTicketPlan } = require('./docs-guard');
   run(['discussion', 'No reader', '--how=**Approach:** add a screen']);
   const refused = run(['ticket', 'Too early', '--parent=D001', '--details=a.js → f()']);
   report.check('R8 Codex refuses a ticket when the plan has no Reader Structure line', refused.status === 1 && /Reader Structure/.test(refused.stderr), refused.stderr.slice(0, 160));
-  run(['discussion', 'Reader', '--how=**Approach:** x\n**Reader Structure:** none: no visible result\n**Values:** none: no new names\n**Structure:** one function\n**Start state:** unchanged\n**User burden:** none: nothing\n**Design review:** none: low risk']);
+  run(['discussion', 'Reader', '--how=**Approach:** x\n**Reader Structure:** none: no visible result\n**Values:** none: no new names\n**Structure:** one function\n**Start state:** unchanged\n**User burden:** none: nothing\n**Skills:** none: no skill applies\n**Design review:** none: low risk']);
   const made = run(['ticket', 'Made', '--parent=D002', '--details=a.js → f()']);
-  const viaFlag = run(['discussion', 'Flag', '--how=**Approach:** x\n**Values:** none: no new names\n**Structure:** one function\n**Start state:** unchanged\n**User burden:** none: nothing\n**Design review:** none: low risk', '--reader=none: no visible result']);
+  const viaFlag = run(['discussion', 'Flag', '--how=**Approach:** x\n**Values:** none: no new names\n**Structure:** one function\n**Start state:** unchanged\n**User burden:** none: nothing\n**Skills:** none: no skill applies\n**Design review:** none: low risk', '--reader=none: no visible result']);
   const flagTicket = run(['ticket', 'Via flag', '--parent=D003', '--details=a.js → f()']);
   report.check('R10 Codex --reader writes the line and the ticket goes through', viaFlag.status === 0 && flagTicket.status === 0, flagTicket.stderr.slice(0, 160));
   const file = fs.readdirSync(path.join(dir, CRAB, 'ticket')).find(f => f.startsWith('D002_T001-'));
@@ -159,8 +159,8 @@ const { checkTicketPlan } = require('./docs-guard');
   const FULL = FILLED_PLAN;
   const check = content => { const d = project('design', content); return checkTicketPlan(path.join(d, CRAB, 'ticket', 'D001_T001-t.md').replace(/\\/g, '/'), 'whole', ticket('- a.js → f()'), d); };
   const without = field => FULL.split('\n').filter(line => !line.startsWith(`**${field}:**`)).join('\n');
-  report.check('D0 plan-entry names the five design-check lines', Array.isArray(DESIGN_FIELDS) && DESIGN_FIELDS.join('|') === 'Values|Structure|Start state|User burden|Design review', String(DESIGN_FIELDS));
-  for (const field of ['Values', 'Structure', 'Start state', 'User burden', 'Design review']) {
+  report.check('D0 plan-entry names the six design-check lines', Array.isArray(DESIGN_FIELDS) && DESIGN_FIELDS.join('|') === 'Values|Structure|Start state|User burden|Skills|Design review', String(DESIGN_FIELDS));
+  for (const field of ['Values', 'Structure', 'Start state', 'User burden', 'Skills', 'Design review']) {
     const reason = check(without(field)) || '';
     report.check(`D1 a plan without **${field}:** blocks the ticket and the message names that line and the discussing skill`,
       reason.includes(`**${field}:**`) && /args="D001"/.test(reason), reason.slice(0, 160));
@@ -172,7 +172,7 @@ const { checkTicketPlan } = require('./docs-guard');
       (check(FULL.replace('**Design review:** none: low risk', line)) || '').includes('**Design review:**')));
   report.check('D4 "none: <reason>" on every line passes', check(FULL) === null);
   report.check('D5 the lines in a Plan revision log entry pass (a discussion that already has tickets)',
-    check(`${without('Values').split('\n').filter(l => !/^\*\*(Structure|Start state|User burden|Design review):\*\*/.test(l)).join('\n')}\n---\n### [2026-11-07 10:00] Plan revision\n**Values:** none: no new names or numbers\n**Structure:** one function\n**Start state:** old discussions keep their tickets\n**User burden:** none: nothing to do\n**Design review:** none: low risk\n`) === null);
+    check(`${without('Values').split('\n').filter(l => !/^\*\*(Structure|Start state|User burden|Skills|Design review):\*\*/.test(l)).join('\n')}\n---\n### [2026-11-07 10:00] Plan revision\n**Values:** none: no new names or numbers\n**Structure:** one function\n**Start state:** old discussions keep their tickets\n**User burden:** none: nothing to do\n**Skills:** none: no skill applies\n**Design review:** none: low risk\n`) === null);
   report.check('D6 a "**Reader Structure:**" line is not read as "**Structure:**"',
     (check(without('Structure')) || '').includes('**Structure:**'));
   const dir = project('codex-design', null);

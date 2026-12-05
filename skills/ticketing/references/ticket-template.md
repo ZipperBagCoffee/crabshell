@@ -40,6 +40,7 @@ Excluded: {excluded}
 
 ### Step A: Parent — Execution
 - Execute the tasks according to the plan and record the result of each work item in `## Execution Results`.
+- For each skill on the discussion's **Skills:** line, open it, use it as the plan says, and write its `Result:` line in `## Skill Use`.
 
 **Parallel workers:**
 - Every brief names the exact task, non-goals, authoritative references, allowed scope and expected observation.
@@ -49,6 +50,7 @@ Excluded: {excluded}
 - The parent runs the ticket's direct verification, whether or not workers were used.
 - **Deletion check (first):** Run `git diff` on all modified files before any other check. Use `git diff HEAD` when changes are staged or committed. Scan the deleted lines: a function, class or export deleted without mention in the Acceptance Criteria is a finding, and an unintended deletion of existing code fails the check. If the diff is empty, as with new files only or already-committed changes, use an available baseline diff. With no diff available, write "Deletion Check: N/A — {reason}" and proceed.
 - **Record in `## Verification Results`:** for each acceptance criterion, the command run (or the file read), its output line, and pass/fail. A behavior claim is backed by an execution result, a structure claim by what was read. Also record what you tried the way its user would, and what you saw.
+- **Skill check:** for each skill in `## Skill Use`, open the result its `Result:` line names (only that spot), compare it with the skill, and add a `Check:` line. The log guard blocks `done` without a Result and `verified` until each skill's last Check is `match`.
 - Verify each work item's runtime behavior (trigger → path → result), that existing functionality still works, and edge-case and exception handling.
 - Use independent review when change risk, shared contracts, security, data loss or user-visible behavior calls for it. Reviewer count never follows worker count.
 - **Independence Protocol:** A reviewer's brief holds the ticket's Acceptance Criteria and Verification sections, never the implementation's conclusions. Ask for the same record per criterion. The parent records each finding and what it did about it.
@@ -81,6 +83,9 @@ Excluded: {excluded}
 
 ## Execution Results
 (placeholder — parent writes implementation evidence here)
+
+## Skill Use
+(placeholder — one "### <skill>" per skill on the discussion's **Skills:** line; leave the section empty when that line is "none". After the work: "Result: <what the skill produced and where>". At verification: "Check: <what you opened> → match", or "→ mismatch: <where>"; after a fix add a new Check line, the last one counts; after three mismatches on one skill, stop and report to the user.)
 
 ## Verification Results
 (placeholder — per acceptance criterion: the command run or file read, its output line, pass/fail; append optional independent findings when used)
