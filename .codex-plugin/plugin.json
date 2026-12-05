@@ -1,6 +1,6 @@
 {
   "name": "crabshell",
-  "version": "21.199.1",
+  "version": "21.200.0",
   "description": "Native Codex lifecycle hooks plus shared Crabshell memory, verification, diagnostics, and document workflows.",
   "author": {
     "name": "ZipperBagCoffee"

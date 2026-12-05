@@ -1,5 +1,11 @@
 # Changelog
 
+## [21.200.0] - 2026-12-05
+
+### feat: planned skills, their results and a check against each skill (D204)
+
+- A discussion's Plan names the skills the work will use and how (`**Skills:**`, one `- <skill>: <how>` line each; discussing and ticketing are not listed; `none: <reason>` counts), and a new ticket needs that line. Each ticket gets a `## Skill Use` section: per listed skill a `Result:` line (what the skill produced and where) and a `Check:` line from the checker who opened that result and compared it with the skill (`→ match`, or `→ mismatch: <where>`; after a fix a new Check line, the last one counts; after three mismatches, stop and report). log-guard blocks `done` without a Result and `verified` until each skill's last Check is `match` (Claude only; Codex and agy get the template and the new-ticket check). Tickets whose discussion has no Skills line are not checked (D204).
+
 ## [21.199.1] - 2026-12-05
 
 ### fix: install-codex replaces a link to a deleted version

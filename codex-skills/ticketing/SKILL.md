@@ -15,10 +15,11 @@ node "{SKILL_DIR}/scripts/codex-docs.js" ticket "ticket title" --intent="..." --
 
 A discussion `--parent` such as `D001` makes the ticket ID `D001_T001`. A ticket of an existing plan takes `--parent="P001"` or the older `--plan` and gets `P001_T001`.
 
-A ticket under a discussion needs the discussion's `## Plan` first. The command refuses a discussion with no plan, no `**Reader Structure:**` line, or empty design lines: **Values:**, **Structure:**, **Start state:**, **User burden:**, **Design review:**. `none: <reason>` counts as filled. It also needs `--details` with this ticket's part of the plan: each file → function/section → what changes, specific enough to build from the ticket alone.
+A ticket under a discussion needs the discussion's `## Plan` first. The command refuses a discussion with no plan, no `**Reader Structure:**` line, or empty design lines: **Values:**, **Structure:**, **Start state:**, **User burden:**, **Skills:**, **Design review:**. `none: <reason>` counts as filled. It also needs `--details` with this ticket's part of the plan: each file → function/section → what changes, specific enough to build from the ticket alone.
 
 Before setting the ticket to verified, fill:
 - `## Reader Check`: who tried the result, or "not confirmed"; how a correction spread, or "none".
+- `## Skill Use`: for each skill on the discussion's **Skills:** line, a `### <skill>` block with `Result:` (what it produced and where) and `Check:` (what the checker opened, compared with the skill: `→ match`, or `→ mismatch: <where>`; the last Check counts; after three mismatches on one skill, stop and report to the user).
 - `## Intent Fidelity`: one row per Intent Anchor item and Plan decision the ticket touches, as `| Discussion item (IA-n / Plan decision) | Result | Deviation (none/partial/departed) | Evidence | Reason / user approval |`. A departure without the user's approval means the ticket is not verified.
 
 Keep each ticket small enough to complete and verify in one session.

@@ -23,7 +23,7 @@ Use when the arguments are a parent ID (D### or P###) and a title.
 - **Discussion parent (`D{NNN}`):** find its row in `.crabshell/discussion/INDEX.md`. No row → error: "Discussion {ID} does not exist." Status `concluded` or `abandoned` → warn before creating. Then read the plan: the `## Plan` section, or in regressing the latest `Cycle {n} plan` log entry. If any of these holds, stop and tell the user the Plan comes first:
   - The plan is missing or still `(placeholder`.
   - Outside regressing, **User confirmation** is missing or "pending".
-  - One of the design lines is empty: **Values:**, **Structure:**, **Start state:**, **User burden:**, **Design review:**. `none: <reason>` counts as filled.
+  - One of the design lines is empty: **Values:**, **Structure:**, **Start state:**, **User burden:**, **Skills:**, **Design review:**. `none: <reason>` counts as filled.
 
   Then write the plan with `/discussing D{NNN}`, show it to the user, record their confirmation, and create the ticket. The docs guard also blocks a new ticket when the plan, the Reader Structure line or one of the design lines is missing.
 - **Plan parent (`P{NNN}`, existing plans):** find its row in `.crabshell/plan/INDEX.md`. No row → error: "Plan {ID} does not exist." Status `draft` → warn: "Plan {ID} is not yet approved. Create ticket anyway? (not recommended)". Status `approved` or `in-progress` → proceed.
@@ -137,7 +137,7 @@ When a ticket becomes `verified`:
 
 ## Rules
 
-1. **Never modify existing content.** Only append to the Log and the result sections: Execution Results, Verification Results, Reader Check, Intent Fidelity, Final Verification.
+1. **Never modify existing content.** Only append to the Log and the result sections: Execution Results, Skill Use, Verification Results, Reader Check, Intent Fidelity, Final Verification.
 2. **Acceptance criteria checkboxes:** Never modify them. Track completion in Log entries.
 3. **`done` ≠ `verified`:** Log work completion and verification as separate entries.
 4. **Verification at creation:** Fill the Verification section when creating the ticket, before work starts.
@@ -148,3 +148,4 @@ When a ticket becomes `verified`:
 9. **Verification record:** Record each criterion in `## Verification Results` as the template's Step B says. Use direct evidence; if only indirect evidence exists, say why; otherwise write "unverified".
 10. **Regressing state update:** When `.crabshell/memory/regressing-state.json` exists and is active, and the ticket's parent is the state's `discussion` or `planId`, update it after creating the ticket: `"{NODE_PATH}" -e "const f='{PROJECT_DIR}/.crabshell/memory/regressing-state.json';const s=JSON.parse(require('fs').readFileSync(f,'utf8'));s.ticketIds.push('{T-ID}');s.lastUpdatedAt=new Date().toISOString();require('fs').writeFileSync(f,JSON.stringify(s,null,2))"`. Tickets of other work are not added to the cycle. The PostToolUse hook handles the phase transition.
 11. **No autonomous code writes:** Every Write/Edit to a code file must trace to an explicit Acceptance Criterion of this ticket. When no AC covers a code write, stop: add an AC if it is in scope, or raise an Open Question.
+12. **Skill use:** each skill on the discussion's **Skills:** line gets a `### <skill>` block in `## Skill Use`: a `Result:` line (what it produced and where) after the work, and a `Check:` line from the checker who opened that result and compared it with the skill (`→ match`, or `→ mismatch: <where>`). The log guard blocks `done` without the Result and `verified` until the last Check is `match`.

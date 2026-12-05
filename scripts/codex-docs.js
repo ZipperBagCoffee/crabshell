@@ -10,7 +10,7 @@ const { ensureDir } = require('./utils');
 const { planProblem, DESIGN_FIELDS } = require('./core/plan-entry');
 
 // One argument per design line of the Plan (D145_T003), named from the same field list the
-// ticket check reads: --values, --structure, --start-state, --user-burden, --design-review.
+// ticket check reads: --values, --structure, --start-state, --user-burden, --skills, --design-review.
 const designArgName = field => field.toLowerCase().replace(/\s+/g, '-');
 function designLines(args) {
   return DESIGN_FIELDS.map(field => {
@@ -222,7 +222,7 @@ function createSimple(root, type, title, args) {
   const status = type === 'discussion' ? 'open' : type === 'ticket' ? 'todo' : 'draft';
   const plan = type === 'discussion' ? `## Plan\n${typeof args.how === 'string' && args.how.trim() ? args.how : '(placeholder — plan before tickets: approach, each file → what changes, order, rejected alternatives, risks, intent check, user confirmation)'}${typeof args.reader === 'string' && args.reader.trim() ? `\n**Reader Structure:** ${args.reader}` : ''}${designLines(args)}\n\n` : '';
   const details = type === 'ticket' ? `## Implementation Details\n${typeof args.details === 'string' && args.details.trim() ? args.details : 'TBD.'}\n\n` : '';
-  const fidelity = type === 'ticket' ? `## Reader Check\n(placeholder — person check: who used or read the result and what they did, or "not confirmed"; correction sweep: the user's words, defect type, same defect in N places, fixed, left, or "none")\n\n## Intent Fidelity\n(placeholder — parent compares the result with the discussion's Intent Anchor and Plan here)\n\n` : '';
+  const fidelity = type === 'ticket' ? `## Skill Use\n(placeholder — one "### <skill>" per skill on the discussion's **Skills:** line; leave the section empty when that line is "none". After the work: "Result: <what the skill produced and where>". At verification: "Check: <what you opened> → match", or "→ mismatch: <where>"; after a fix add a new Check line, the last one counts; after three mismatches on one skill, stop and report to the user.)\n\n## Reader Check\n(placeholder — person check: who used or read the result and what they did, or "not confirmed"; correction sweep: the user's words, defect type, same defect in N places, fixed, left, or "none")\n\n## Intent Fidelity\n(placeholder — parent compares the result with the discussion's Intent Anchor and Plan here)\n\n` : '';
   const body = `---\ntype: ${type}\nid: ${id}\ntitle: "${title}"\nstatus: ${status}\ncreated: ${t.date}\ntags: []\n---\n\n# ${id} - ${title}\n\n## Intent\n${args.intent || title}\n\n## Context\n${args.context || 'TBD.'}\n\n${plan}${details}## Acceptance Criteria\n${args.ac || '- TBD'}\n\n${fidelity}## Log\n### [${t.minute}] Created\nCreated from Codex ${type} skill.\n`;
   fs.writeFileSync(filePath, body, 'utf8');
   const link = `[[${wikiTarget(filename)}|${id}]]`;

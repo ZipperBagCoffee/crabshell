@@ -112,6 +112,7 @@ Mapping Type: `direct` (user explicitly stated) or `inferred` (derived from cont
 **Structure:** {which modules and functions change, and why no special case or second copy of code is added}
 **Start state:** {what existing data, callers or users see right after the change, and how they keep working}
 **User burden:** {what the user has to do}
+**Skills:** {each installed skill the work will use, one "- <skill>: <how it will be used>" line each; not discussing or ticketing. "none: <reason>" when no skill applies. Each ticket records what every listed skill produced and the check of that result against the skill}
 **Design review:** {a reviewer of the same or a higher model tier who did not write the plan reads only the plan and its files: "findings → fixes"; "none: <reason>" when the risk is low}
 **Analysis:** {the evidence inspected — files, functions, measurements}
 **Intent Check:** {every IA item maps to a change; at least one risk; approve or reject}

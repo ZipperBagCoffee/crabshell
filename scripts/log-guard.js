@@ -33,6 +33,7 @@ const { STORAGE_ROOT } = require('./constants');
 const { TICKET_ID_SOURCE, docDirsPattern } = require('./core/doc-types');
 const { parseIndexRow } = require('./core/index-rows');
 const { fileWrites } = require('./core/tool-shape');
+const { planSkills, skillKey, sectionBody } = require('./core/plan-entry');
 
 // --- Constants ---
 
@@ -166,6 +167,51 @@ function validatePendingSections(content, docId, toStatus) {
   return { valid: true, reason: '' };
 }
 
+// D204: a ticket under a discussion whose Plan lists skills says, per skill, what it
+// produced ("Result:") and, before verified, what the checker opened and whether it
+// matched the skill ("Check: ... → match" or "→ mismatch: <where>"; the last Check counts).
+// Only the skills' own entries are read; tickets of plans without skills are not checked.
+function skillEntries(content) {
+  const entries = new Map();
+  const body = sectionBody(content, 'Skill Use');
+  if (body === null) return entries;
+  let current = null;
+  for (const line of body.split(/\r?\n/)) {
+    const heading = line.match(/^###\s+(.+?)\s*$/);
+    if (heading) { current = { result: false, verdict: null }; entries.set(skillKey(heading[1]), current); continue; }
+    if (!current) continue;
+    const result = line.match(/^\s*Result:\s*(.*)$/i);
+    if (result && result[1].trim() && !/^\((?:pending|placeholder)\b/i.test(result[1].trim())) current.result = true;
+    const check = line.match(/^\s*Check:.*(?:→|->)\s*([A-Za-z]+)/i);
+    if (check) current.verdict = check[1].toLowerCase();
+  }
+  return entries;
+}
+
+function skillUseProblem(content, skills, docId, toStatus) {
+  if (!skills.length) return null;
+  const entries = skillEntries(content);
+  const noResult = skills.filter(name => !(entries.get(name) || {}).result);
+  if (noResult.length) {
+    return `${docId}: the discussion's plan says the work uses ${noResult.join(', ')}, but ## Skill Use has no "Result:" for ${noResult.length > 1 ? 'them' : 'it'}. Under "### <skill>" write briefly what the skill produced and where.`;
+  }
+  if (toStatus === 'done') return null;
+  const unchecked = skills.filter(name => entries.get(name).verdict !== 'match');
+  if (unchecked.length) {
+    return `${docId}: ${unchecked.join(', ')} ${unchecked.length > 1 ? 'have' : 'has'} no passing check. Open the result its "Result:" line names, compare it with that skill, and add "Check: <what you opened> → match" or "→ mismatch: <where>". After fixing a mismatch, add a new Check line; after three mismatches on one skill, stop and report to the user.`;
+  }
+  return null;
+}
+
+// The discussion a D-parent ticket belongs to (D204_T001 → D204), or null.
+function parentSkills(projectDir, docId) {
+  const parent = String(docId).match(/^(D\d{3,})_T\d+/);
+  if (!parent) return [];
+  const file = findDocumentFile(projectDir, 'discussion', parent[1], null);
+  if (!file) return [];
+  try { return planSkills(fs.readFileSync(file, 'utf8')); } catch { return []; }
+}
+
 // --- Main ---
 
 // Returns { reason, log } to block, { log } for a diagnostic only, or null. Every file
@@ -221,6 +267,11 @@ function evaluateWrite(write, projectDir) {
     if (!pendingValidation.valid) {
       return { reason: `[LOG_GUARD] ${pendingValidation.reason}`, log: `[LOG_GUARD] Blocked: ${change.docId} ${change.fromStatus}→${change.toStatus} has unfinished sections` };
     }
+
+    const skillProblem = skillUseProblem(content, parentSkills(projectDir, change.docId), change.docId, change.toStatus);
+    if (skillProblem) {
+      return { reason: `[LOG_GUARD] ${skillProblem}`, log: `[LOG_GUARD] Blocked: ${change.docId} ${change.fromStatus}→${change.toStatus} skill use not recorded` };
+    }
   }
 
   if (ticketChanges.length > 0) {
@@ -255,6 +306,7 @@ module.exports = {
   isExemptTransition,
   findDocumentFile,
   validatePendingSections,
+  skillUseProblem,
   ALL_STATUSES,
   TERMINAL_STATUSES,
   INDEX_PATTERN,

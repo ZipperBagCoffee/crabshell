@@ -59,9 +59,44 @@ const DESIGN_FIELD_MEANING = {
   Structure: 'which modules and functions change, and why no special case or second copy of code is added',
   'Start state': 'what existing data, callers or users see right after the change, and how they keep working',
   'User burden': 'what the user has to do',
+  Skills: 'each installed skill the work will use and how, one "- <skill>: <how it will be used>" line each (not discussing or ticketing, which run the documents themselves); the ticket later records what each produced and the check of that result against the skill',
   'Design review': 'a reviewer of the same or a higher model tier who did not write the plan reads only the plan and its files; on heavy paths (external processes, large I/O, GPU, hot loops) they also look for check-only steps on the normal path, a new process per item, repeated work or discarded results, full recomputation when nothing changed, and fixed sleeps; write "findings → fixes"',
 };
 const DESIGN_FIELDS = Object.keys(DESIGN_FIELD_MEANING);
+
+// D204: skills that run the documents themselves, not the work, are not listed.
+const DOCUMENT_SKILLS = new Set(['discussing', 'ticketing']);
+
+// A skill name as written in a plan or a ticket heading: plugin prefix, backticks and a
+// leading slash dropped, lower case ("`crabshell:verifying`" → "verifying").
+function skillKey(name) {
+  return String(name || '').trim().replace(/^[`*/]+|[`*]+$/g, '').replace(/^.*:/, '').trim().toLowerCase();
+}
+
+// D204: the skills the plan says the work uses — the last **Skills:** line (a Plan
+// revision wins), its inline value ("a: how; b: how", as the Codex --skills argument
+// writes it) or the "- <skill>: <how>" lines under it. [] for "none: <reason>" or no line.
+function planSkills(content) {
+  const lines = String(content || '').split(/\r?\n/);
+  let start = -1;
+  for (let i = 0; i < lines.length; i++) if (/^\s*\*\*Skills:\*\*/.test(lines[i])) start = i;
+  if (start === -1) return [];
+  const inline = lines[start].replace(/^\s*\*\*Skills:\*\*\s*/, '');
+  if (/^none\b/i.test(inline.trim())) return [];
+  const entries = inline.trim() ? inline.split(';') : [];
+  for (let j = start + 1; j < lines.length && !/^\s*(?:\*\*|#|---)/.test(lines[j]); j++) {
+    const item = lines[j].match(/^\s*[-*]\s+(.+)$/);
+    if (item) entries.push(item[1]);
+    else if (lines[j].trim()) break;
+  }
+  const names = [];
+  for (const entry of entries) {
+    const colon = entry.search(/:\s/);
+    const key = skillKey(colon === -1 ? entry : entry.slice(0, colon));
+    if (key && !DOCUMENT_SKILLS.has(key) && !names.includes(key)) names.push(key);
+  }
+  return names;
+}
 
 function missingDesignFields(content) {
   return DESIGN_FIELDS.filter(field => !planFieldFilled(content, field));
@@ -91,5 +126,5 @@ function planProblem(content, parentId, { skillRef = claudeSkillRef } = {}) {
 
 module.exports = {
   discussionHasPlan, discussionHasReaderStructure, ticketHasDetails, sectionBody,
-  planFieldFilled, DESIGN_FIELDS, missingDesignFields, planProblem,
+  planFieldFilled, DESIGN_FIELDS, missingDesignFields, planProblem, planSkills, skillKey,
 };
