@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.199.0)
+# Crabshell Plugin Structure (v21.199.1)
 
-**Version**: 21.199.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.199.1 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -495,6 +495,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.199.1 | `/crabshell:install-codex` replaces a link left pointing at a deleted plugin version (a removed version folder after an update) instead of stopping with EEXIST: `scripts/install-codex.js` checks the link with lstat, which does not follow it. |
 | 21.199.0 | Skill text trimmed (D203): incident notes, copies of always-loaded rules and dead references removed from the Crabshell skills (`skills/`, `codex-skills/`, `commands/install-codex.md`; 241 lines out, 85 in). Regressing keeps its steps and three rules (user intervention only at the end, early termination, question-save-continue); its references `document-structure.md` and `user-interaction.md` are removed (same content as SKILL.md). Ticketing rules are renumbered 1-11. `/crabshell:status` reads the per-session counter and skill flag (`session-state/<sid8>/`). Skill descriptions are unchanged. |
 | 21.198.0 | The question after every answer is one short line that points to the per-prompt checklist ("Best answer? Check it against the 'Before every answer' line of the checklist; if one fails, rewrite the whole answer; if none does, reply only ✓.", with the bestAnswer.language in parentheses when set). The checklist's "Before every answer" line now defines the seven checks (understood, best, checked, whole, thought through, skill, concise) and says a failed check means rewriting the whole answer once, never a correction note added after it. |
 | 21.197.0 | The UNDERSTANDING-FIRST rule is back in the CLAUDE.md rules block, word for word as v21.99.5 had it (removed in v21.106.0 when D110 replaced it with an internal task contract): before any action Claude tells the user what it believes they intend, and when its reading may differ from what they meant it asks them to confirm or correct it first. The per-prompt checklist gets one line pointing to it. |

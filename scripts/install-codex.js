@@ -72,8 +72,11 @@ function linkDir(target, linkPath, dryRun, force) {
     throw new Error(`Target does not exist: ${target}`);
   }
 
-  if (fs.existsSync(linkPath)) {
-    const stat = fs.lstatSync(linkPath);
+  // lstat, not existsSync: existsSync follows the link and reports a link to a
+  // deleted plugin version as missing, so it was never replaced (EEXIST).
+  let stat = null;
+  try { stat = fs.lstatSync(linkPath); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  if (stat) {
     if (sameTarget(linkPath, target)) {
       console.log(`ok link: ${linkPath} -> ${target}`);
       return;

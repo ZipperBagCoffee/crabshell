@@ -1,5 +1,11 @@
 # Changelog
 
+## [21.199.1] - 2026-12-05
+
+### fix: install-codex replaces a link to a deleted version
+
+- `/crabshell:install-codex` replaces a link left pointing at a deleted plugin version (a removed version folder after an update) instead of stopping with EEXIST: `scripts/install-codex.js` checks the link with lstat, which does not follow it.
+
 ## [21.199.0] - 2026-12-05
 
 ### feat: skill text trimmed (D203)
