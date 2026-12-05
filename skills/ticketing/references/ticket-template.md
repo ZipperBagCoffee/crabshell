@@ -85,7 +85,7 @@ Excluded: {excluded}
 (placeholder — parent writes implementation evidence here)
 
 ## Skill Use
-(placeholder — one "### <skill>" per skill on the discussion's **Skills:** line; leave the section empty when that line is "none". After the work: "Result: <what the skill produced and where>". At verification: "Check: <what you opened> → match", or "→ mismatch: <where>"; after a fix add a new Check line, the last one counts; after three mismatches on one skill, stop and report to the user.)
+(placeholder — one "### <skill>" per skill on the discussion's **Skills:** line; when that line is "none", write "none" here. After the work: "Result: <what the skill produced and where>". At verification: "Check: <what you opened> → match", or "→ mismatch: <where>"; after a fix add a new Check line, the last one counts; after three mismatches on one skill, stop and report to the user.)
 
 ## Verification Results
 (placeholder — per acceptance criterion: the command run or file read, its output line, pass/fail; append optional independent findings when used)

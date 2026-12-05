@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.200.0)
+# Crabshell Architecture (v21.200.1)
 
 ## Overview
 
@@ -568,6 +568,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.200.1 | Follow-up to D204: the ticket template and the Codex ticket now say to write "none" under `## Skill Use` when the discussion's Skills line is none (it said to leave the section empty, which clashed with ticketing Rule 8); STRUCTURE.md describes the new log-guard and docs-guard checks. |
 | 21.200.0 | A discussion's Plan names the skills the work will use and how (`**Skills:**`, one `- <skill>: <how>` line each; discussing and ticketing are not listed; `none: <reason>` counts), and a new ticket needs that line. Each ticket gets a `## Skill Use` section: per listed skill a `Result:` line (what the skill produced and where) and a `Check:` line from the checker who opened that result and compared it with the skill (`→ match`, or `→ mismatch: <where>`; after a fix a new Check line, the last one counts; after three mismatches, stop and report). log-guard blocks `done` without a Result and `verified` until each skill's last Check is `match` (Claude only; Codex and agy get the template and the new-ticket check). Tickets whose discussion has no Skills line are not checked (D204). |
 | 21.199.1 | `/crabshell:install-codex` replaces a link left pointing at a deleted plugin version (a removed version folder after an update) instead of stopping with EEXIST: `scripts/install-codex.js` checks the link with lstat, which does not follow it. |
 | 21.199.0 | Skill text trimmed (D203): incident notes, copies of always-loaded rules and dead references removed from the Crabshell skills (`skills/`, `codex-skills/`, `commands/install-codex.md`; 241 lines out, 85 in). Regressing keeps its steps and three rules (user intervention only at the end, early termination, question-save-continue); its references `document-structure.md` and `user-interaction.md` are removed (same content as SKILL.md). Ticketing rules are renumbered 1-11. `/crabshell:status` reads the per-session counter and skill flag (`session-state/<sid8>/`). Skill descriptions are unchanged. |

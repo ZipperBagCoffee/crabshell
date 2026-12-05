@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.200.0)
+# Crabshell Plugin Structure (v21.200.1)
 
-**Version**: 21.200.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.200.1 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -148,7 +148,7 @@ crabshell/
 │   ├── _test-codex-windows-hook-command.js  # Windows hook output + loader/rejection fail-open regression
 │   ├── _test-linux-native-hosts.sh          # Disposable Linux Node/current-CLI provisioner
 │   ├── run-orchestration-corpus.js          # Live Codex A/B orchestration behavior runner (v21.105.0)
-│   ├── docs-guard.js                        # PreToolUse D/P/T/I skill bypass prevention (v19.33.0); a new discussion ticket needs the Plan (v21.135.0)
+│   ├── docs-guard.js                        # PreToolUse D/P/T/I skill bypass prevention (v19.33.0); a new discussion ticket needs the Plan (v21.135.0) and its **Skills:** line (v21.200.0)
 │   ├── log-guard.js                         # PreToolUse ticket status check — done/verified need filled result sections (v21.131.0; Intent Fidelity v21.135.0); planned skills need a Result and a passing Check (v21.200.0)
 │   ├── skill-tracker.js                     # Per-session skill flag setter, run inline by the PostToolUse dispatcher (v19.33.0, v21.124.0, v21.125.0)
 │   ├── skill-check.js                       # After the first batch of a prompt with no skill opened: one reminder (PostToolBatch, v21.184.0)
@@ -397,6 +397,7 @@ PreToolUse ticket status check (v21.4.0; narrowed v21.131.0):
 - Trigger: Write|Edit on a document INDEX.md that changes a ticket's status to done or verified; rows are read with `core/index-rows.js` (bare or wikilinked IDs)
 - done needs Execution Results filled; verified needs every result section (Execution Results, Verification Results, Intent Fidelity since v21.135.0, Final Verification, Orchestrator Evaluation) filled — a section is unfinished while it holds only `(placeholder`/`(pending)` and empty sub-headings
 - Reads the document the row links to (a draft sharing the ID prefix is not mistaken for it)
+- Since v21.200.0 a ticket under a discussion whose Plan lists skills (`**Skills:**`, read by `core/plan-entry.js` `planSkills`) needs, per skill, a `Result:` line in `## Skill Use` before done and a last `Check:` line ending `→ match` before verified; tickets of discussions without the line are not checked
 - Plans, discussions, investigations and hotfixes are not checked; the work-log length rule and the previous-cycle check were removed in v21.131.0
 - Fail-open on parse errors (user experience protection)
 
@@ -495,6 +496,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.200.1 | Follow-up to D204: the ticket template and the Codex ticket now say to write "none" under `## Skill Use` when the discussion's Skills line is none (it said to leave the section empty, which clashed with ticketing Rule 8); STRUCTURE.md describes the new log-guard and docs-guard checks. |
 | 21.200.0 | A discussion's Plan names the skills the work will use and how (`**Skills:**`, one `- <skill>: <how>` line each; discussing and ticketing are not listed; `none: <reason>` counts), and a new ticket needs that line. Each ticket gets a `## Skill Use` section: per listed skill a `Result:` line (what the skill produced and where) and a `Check:` line from the checker who opened that result and compared it with the skill (`→ match`, or `→ mismatch: <where>`; after a fix a new Check line, the last one counts; after three mismatches, stop and report). log-guard blocks `done` without a Result and `verified` until each skill's last Check is `match` (Claude only; Codex and agy get the template and the new-ticket check). Tickets whose discussion has no Skills line are not checked (D204). |
 | 21.199.1 | `/crabshell:install-codex` replaces a link left pointing at a deleted plugin version (a removed version folder after an update) instead of stopping with EEXIST: `scripts/install-codex.js` checks the link with lstat, which does not follow it. |
 | 21.199.0 | Skill text trimmed (D203): incident notes, copies of always-loaded rules and dead references removed from the Crabshell skills (`skills/`, `codex-skills/`, `commands/install-codex.md`; 241 lines out, 85 in). Regressing keeps its steps and three rules (user intervention only at the end, early termination, question-save-continue); its references `document-structure.md` and `user-interaction.md` are removed (same content as SKILL.md). Ticketing rules are renumbered 1-11. `/crabshell:status` reads the per-session counter and skill flag (`session-state/<sid8>/`). Skill descriptions are unchanged. |

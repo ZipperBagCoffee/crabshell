@@ -1,5 +1,11 @@
 # Changelog
 
+## [21.200.1] - 2026-12-05
+
+### fix: Skill Use wording for plans without skills
+
+- Follow-up to D204: the ticket template and the Codex ticket now say to write "none" under `## Skill Use` when the discussion's Skills line is none (it said to leave the section empty, which clashed with ticketing Rule 8); STRUCTURE.md describes the new log-guard and docs-guard checks.
+
 ## [21.200.0] - 2026-12-05
 
 ### feat: planned skills, their results and a check against each skill (D204)

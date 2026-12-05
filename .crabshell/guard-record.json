@@ -978,6 +978,11 @@
           "date": "2026-09-24",
           "text": "Before v21.130.0 tickets with a discussion parent were skipped without an error.",
           "source": "CHANGELOG v21.130.0"
+        },
+        {
+          "date": "2026-12-05",
+          "text": "A Check line written without opening the result passes: the guard reads the verdict word, not whether the result was opened or really matches the skill.",
+          "source": "D204"
         }
       ],
       "history": [
