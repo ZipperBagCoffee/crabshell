@@ -28,8 +28,6 @@ When invoked without arguments:
 "{NODE_PATH}" "{SCRIPTS_PATH}/lint-obsidian.js" --project-dir="{PROJECT_DIR}"
 ```
 
-If `{SCRIPTS_PATH}/lint-obsidian.js` does not exist, tell the user it is missing and stop. This is a report, not an error.
-
 ### Step 2: Read the report
 
 The script writes `.crabshell/lint-report.md` or prints to stdout. Read the output and sort violations into these categories:
@@ -89,12 +87,3 @@ After : M violations
 Fixed : N-M
 Remaining: M (list types)
 ```
-
----
-
-## Rules
-
-1. Always read the actual script output before reporting. Never invent violation counts.
-2. Auto-fix only by adding frontmatter and syncing INDEX rows. Never auto-delete files or rewrite content.
-3. Every lint run that claims "no violations" shows the command run and its output line.
-4. Inside a T or P document context, append the lint results to that document's verification section before reporting in chat.

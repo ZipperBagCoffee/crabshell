@@ -94,12 +94,11 @@ tags: []
 | IA Item | User Statement (verbatim or near-verbatim) | Mapping Type |
 |---------|---------------------------------------------|-------------|
 
-**Unmapped check:** Every user-stated goal MUST map to at least one IA item. If any user statement has no IA mapping → HALT and ask user to confirm exclusion.
+**Unmapped check:** Every user-stated goal maps to at least one IA item. If a user statement has no IA mapping, stop and ask the user to confirm its exclusion.
 Mapping Type: `direct` (user explicitly stated) or `inferred` (derived from context, requires user confirmation)
 
 ## Convergence Criteria
-{If regressing active (regressing-state.json active===true): auto-filled measurable items — one per IA item with its verification method (documented evidence, command exit, numeric threshold) + "Final Report written and D status: concluded". Must be checkable by the host goal evaluator by reading documents or running a command.
-If NOT regressing: user's answer — observable conditions for "done", or "Not applicable — non-regressing discussion."}
+{the criteria from the Convergence Criteria step above}
 
 ## Plan
 {How it will be built, settled here before any ticket. If it is not known yet, write one line "(placeholder — plan before tickets)" and fill it once the discussion settles it.}
@@ -113,7 +112,7 @@ If NOT regressing: user's answer — observable conditions for "done", or "Not a
 **Structure:** {which modules and functions change, and why no special case or second copy of code is added}
 **Start state:** {what existing data, callers or users see right after the change, and how they keep working}
 **User burden:** {what the user has to do}
-**Design review:** {a reviewer of the same or a higher model tier who did not write the plan reads only the plan and its files: "findings → fixes"; on heavy paths, check for check-only steps left on the normal path, spawning a process per item, repeating work or discarding results, recomputing everything when nothing changed, and fixed sleeps instead of waiting on events; "none: <reason>" when the risk is low}
+**Design review:** {a reviewer of the same or a higher model tier who did not write the plan reads only the plan and its files: "findings → fixes"; "none: <reason>" when the risk is low}
 **Analysis:** {the evidence inspected — files, functions, measurements}
 **Intent Check:** {every IA item maps to a change; at least one risk; approve or reject}
 **User confirmation:** {the user's words approving this plan, with date — or "pending"}
@@ -138,7 +137,7 @@ The link target `D{NNN}-{slug}` is the basename of `.crabshell/discussion/D{NNN}
 
 ### Step 5: Confirm to user
 
-Tell the user: "Created D{NNN}. Discussion is open." Then name the next steps: settle the `## Plan`, fill its design lines and get the design review. Show the Plan to the user and record their confirmation under **User confirmation**. Only then create tickets with `/ticketing D{NNN} "title"`. No file-changing work starts before that.
+Tell the user: "Created D{NNN}. Discussion is open." Then name the next steps: settle the `## Plan`, fill its design lines and get the design review. Show the Plan to the user and record their confirmation under **User confirmation**. Only then create tickets with `/ticketing D{NNN} "title"`.
 
 ---
 
@@ -181,11 +180,7 @@ On a status change, update this ID's status column in `.crabshell/discussion/IND
 1. **Never modify existing content** in a discussion; only append to the Discussion Log. Exception: the `## Plan` section may be filled and revised until the first ticket exists; after that, a plan change is a `Plan revision` log entry with what changed, why, and the user's confirmation.
 2. **Timestamps** use local time: `[YYYY-MM-DD HH:MM]`
 3. **INDEX.md** is the only file whose existing content may change (the status column).
-4. **The discussion carries the plan.** The user confirms the `## Plan` before any ticket. The Plan holds the approach, files and functions, order, rejected alternatives, risks, analysis and intent check. The design lines are Values, Structure, Start state, User burden and Design review. The docs guard blocks a new ticket while a design line is empty. Each ticket's `## Implementation Details` carries the plan's specifics for its part, and its `## Intent Fidelity` compares the result with this discussion. In regressing, each `Cycle {n} plan` log entry uses the fields regressing Step 4a lists, and its Intent Check approves it; the design lines stay in the `## Plan`. Tickets name this discussion as parent (`D{NNN}_T{NNN}`, created with `/ticketing D{NNN} "title"`) and are listed in INDEX.md's Related column. A discussion linked to an existing plan keeps its "→ See [[P{NNN}-{slug}|P{NNN}]]" entries.
+4. **The discussion carries the plan.** The user confirms the `## Plan` before any ticket. The docs guard blocks a new ticket while a design line is empty. Each ticket's `## Implementation Details` carries the plan's specifics for its part, and its `## Intent Fidelity` compares the result with this discussion. In regressing, each `Cycle {n} plan` log entry uses the fields regressing Step 4a lists, and its Intent Check approves it; the design lines stay in the `## Plan`. Tickets name this discussion as parent (`D{NNN}_T{NNN}`, created with `/ticketing D{NNN} "title"`) and are listed in INDEX.md's Related column. A discussion linked to an existing plan keeps its "→ See [[P{NNN}-{slug}|P{NNN}]]" entries.
 5. **No parent transition while children incomplete:** Do not set a D to `concluded` while any of its tickets is neither `verified` nor `abandoned`, or a related existing plan is not `done`. Exception: a regressing Final Report that records the cycle cap or a user stop concludes the D and lists the open tickets.
 6. **Concluding:** A discussion that is its tickets' parent is never concluded by the ticketing cascade; it concludes with its regressing Final Report or an explicit status change entry. Only a discussion linked to an existing plan auto-concludes when that plan becomes `done`.
-7. **Mandatory work log:** After any work related to this discussion or its purpose, append a Discussion Log entry (`### [{YYYY-MM-DD HH:MM}] {entry_type}`), even when this skill was not explicitly invoked.
-8. **Intent Anchor reference:** The parent must reference this discussion's Intent Anchor when writing each plan entry and while executing tickets. IA items are read-only evaluation criteria; never change them.
-9. **Regressing context passing:** In regressing, this discussion contains all cycles. It stays open through all cycles and closes with the Final Report. Each cycle's plan and feedback transfer are log entries here (cycle plan entries).
-10. **Verification** is Predict → Execute → Compare, by observation. Evidence citations are required work product, not verbosity to cut.
-11. **IA Source Mapping is mandatory in regressing:** every IA item must trace to a user statement. Fill the IA Source Mapping table before the first cycle.
+7. **Intent Anchor reference:** The parent must reference this discussion's Intent Anchor when writing each plan entry and while executing tickets. IA items are read-only evaluation criteria; never change them.

@@ -11,8 +11,8 @@ description: "Auto-generates project.md from codebase analysis (manifest, README
 
 # Setup Project
 
-Write the concept at the top of `.crabshell/project.md`: 2-3 sentences that load at every session start (after compaction too) and reach each worker (subagent) when it starts; prompts do not repeat them.
-The concept is the text before the file's first `## ` heading. It holds at most 10 lines and 500 characters, and says what the project is, what it does and its tech stack. On a new file, also create a `## Constraints` section; on an existing file, keep every existing `## ` section (such as `## Constraints` and `## Model Routing`) unchanged.
+Write the concept at the top of `.crabshell/project.md`: 2-3 sentences that load at every session start.
+The concept is the text before the file's first `## ` heading. It holds at most 10 lines and 500 characters, and says what the project is, what it does and its tech stack.
 
 ## Steps
 

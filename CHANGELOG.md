@@ -1,5 +1,11 @@
 # Changelog
 
+## [21.199.0] - 2026-12-05
+
+### feat: skill text trimmed (D203)
+
+- Skill text trimmed (D203): incident notes, copies of always-loaded rules and dead references removed from the Crabshell skills (`skills/`, `codex-skills/`, `commands/install-codex.md`; 241 lines out, 85 in). Regressing keeps its steps and three rules (user intervention only at the end, early termination, question-save-continue); its references `document-structure.md` and `user-interaction.md` are removed (same content as SKILL.md). Ticketing rules are renumbered 1-11. `/crabshell:status` reads the per-session counter and skill flag (`session-state/<sid8>/`). Skill descriptions are unchanged.
+
 ## [21.198.0] - 2026-12-03
 
 ### feat: short Stop question, checks defined in the per-prompt checklist

@@ -15,7 +15,6 @@ If it does, warn:
 > "This sounds like a behavioral rule. Rules belong in CLAUDE.md, not knowledge/."
 
 Then ask the user to confirm before going on.
-Facts about how tools behave belong in knowledge/, for example "Bash rm triggers permission prompts for .claude/ paths". Rules about how Claude must behave belong in CLAUDE.md.
 
 ---
 

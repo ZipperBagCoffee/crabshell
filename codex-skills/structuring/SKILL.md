@@ -62,13 +62,4 @@ A new task goes through step 2 against the existing structure before it gets a p
 
 Give a person the purpose only, not the steps, and watch where they go. For structure, use a bare text menu without design.
 
-A fresh reviewer worker can find defects in the real result: the rendered capture, or the text as it will be read. It cannot pass the result. Record who actually tried it in the ticket's `## Reader Check`. If nobody did, report "own checks passed, not tried by a person", not "done".
-
-## When corrected
-
-One correction is a defect type, not one spot.
-
-1. Write the user's words and the defect type in one line.
-2. Search the whole work for that type and fix every case.
-3. Open the reply with the number of places found, fixed and left.
-4. Record the same in the ticket's `## Reader Check`.
+A fresh reviewer worker can find defects in the real result: the rendered capture, or the text as it will be read. It cannot pass the result. Record who actually tried it in the ticket's `## Reader Check`.

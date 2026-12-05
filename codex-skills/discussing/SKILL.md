@@ -24,6 +24,5 @@ Before planning, read `## Constraints` from `.crabshell/project.md`; if the file
   - **Structure:** which modules and functions change, with no special case or second copy.
   - **Start state:** existing callers, users and data after the change.
   - **User burden:** what the user has to do.
-  - **Design review:** a reviewer of the same or higher tier who did not write the plan reads only the plan and records findings → fixes. On heavy paths, check for check-only steps left on the normal path, spawning a process per item, repeating work or discarding results, recomputing everything when nothing changed, and fixed sleeps instead of waiting on events.
-
+  - **Design review:** a reviewer of the same or higher tier who did not write the plan reads only the plan and records findings → fixes.
 Without `--how`, `## Plan` starts as a placeholder; fill it. The ticket command refuses a discussion with no plan. After the design review, show the plan to the user and get their confirmation before creating tickets. The plan may be revised until the first ticket exists; later changes are `Plan revision` log entries. Tickets name the discussion as parent (`--parent="D001"`, IDs such as `D001_T001`).

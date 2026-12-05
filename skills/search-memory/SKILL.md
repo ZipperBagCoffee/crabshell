@@ -23,8 +23,8 @@ Usage: `/crabshell:search-memory [query]`
 # Match with a regular expression
 "{NODE_PATH}" "{SCRIPTS_PATH}/counter.js" search-memory "pattern" --regex --project-dir="{PROJECT_DIR}"
 
-# Tune L1 context window and match limit per source
+# Tune L1 context window (default 2) and match limit per source (default 20)
 "{NODE_PATH}" "{SCRIPTS_PATH}/counter.js" search-memory "query" --deep --context=2 --limit=10 --project-dir="{PROJECT_DIR}"
 ```
 
-The search covers `logbook.md` and the L2/L3 memory layers. Add `--deep` to include L1 sessions, `--regex` for regular expression matching, `--context=N` for L1 surrounding entries (default 2), and `--limit=N` to cap matches per source (default 20).
+The search covers `logbook.md` and the L2/L3 memory layers.
