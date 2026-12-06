@@ -239,6 +239,114 @@ try {
     assert.ok(res.stdout.includes('.crabshell/memory'), res.stdout);
     assert.strictEqual(fs.existsSync(path.join(emptyProj, '.crabshell')), false);
   });
+
+  test('D209_T002 F2: runtime lock/tmp/steal files are kept under "남길 것" and held state locks are not moved', () => {
+    const { withStateLock } = require('./core/state-lock');
+    const proj = path.join(tempRoot, 'proj-f2');
+    const mem = path.join(proj, '.crabshell', 'memory');
+    fs.mkdirSync(path.join(proj, '.git'), { recursive: true });
+    fs.mkdirSync(mem, { recursive: true });
+    fs.writeFileSync(path.join(mem, 'logbook.md'), '## 2026-12-05_0000\n- Active\n');
+    const runtimeFiles = [
+      'completion-control.json.lock',
+      'logbook.md.tmp',
+      `memory-index.json.${process.pid}.tmp`,
+      '.memory-index.lock.steal',
+    ];
+    for (const name of runtimeFiles) {
+      fs.writeFileSync(path.join(mem, name), 'live\n');
+    }
+    fs.writeFileSync(path.join(mem, 'old-unused.json'), '{}\n');
+
+    const preview = runClean([`--project-dir=${proj}`]);
+    assert.strictEqual(preview.status, 0, preview.stderr);
+    const keptIdx = preview.stdout.indexOf('남길 것 (');
+    assert.ok(keptIdx > 0, preview.stdout);
+    const moveSection = preview.stdout.slice(0, keptIdx);
+    const keptSection = preview.stdout.slice(keptIdx);
+    for (const name of runtimeFiles) {
+      assert.ok(!moveSection.includes(name), `${name} must not be listed under 옮길 것:\n${preview.stdout}`);
+      assert.ok(keptSection.includes(name), `${name} must be listed under 남길 것:\n${preview.stdout}`);
+    }
+    assert.ok(moveSection.includes('old-unused.json'), preview.stdout);
+
+    // Hold a real state lock via core/state-lock.js during confirm: lock must remain untouched.
+    const stateFile = path.join(mem, 'best-answer.json');
+    fs.writeFileSync(stateFile, '{}');
+    withStateLock(stateFile, () => {
+      const confirmRes = runClean(['--confirm', `--project-dir=${proj}`]);
+      assert.strictEqual(confirmRes.status, 0, confirmRes.stderr);
+      assert.strictEqual(fs.existsSync(stateFile + '.lock'), true, 'held state lock must not be moved');
+      for (const name of runtimeFiles) {
+        assert.strictEqual(fs.existsSync(path.join(mem, name)), true, `${name} must remain in memory`);
+      }
+      assert.strictEqual(fs.existsSync(path.join(mem, 'old-unused.json')), false, 'unused file should move');
+    });
+  });
+
+  test('D209_T002 F3: per-item move failure continues, prints moved/failed summary, runs bundling, exits 0', () => {
+    const { spawn } = require('child_process');
+    const proj = path.join(tempRoot, 'proj-f3');
+    const mem = path.join(proj, '.crabshell', 'memory');
+    const sessions = path.join(mem, 'sessions');
+    const lockedDir = path.join(mem, 'z-locked-leftover');
+    fs.mkdirSync(path.join(proj, '.git'), { recursive: true });
+    fs.mkdirSync(sessions, { recursive: true });
+    fs.mkdirSync(lockedDir, { recursive: true });
+    fs.writeFileSync(path.join(mem, 'logbook.md'), '## 2026-12-05_0000\n- Active\n');
+    fs.writeFileSync(path.join(mem, 'a-first-leftover.json'), '{"first":true}\n');
+    fs.writeFileSync(path.join(lockedDir, 'held.txt'), 'locked\n');
+    fs.writeFileSync(path.join(sessions, '2020-01-15_0100.md'), 'Old session log\n');
+
+    if (process.platform === 'win32') {
+      // Spawn a child whose cwd is lockedDir so Windows blocks renaming lockedDir (EBUSY).
+      const readyFile = path.join(tempRoot, 'f3-ready.txt');
+      const holder = spawn(process.execPath, [
+        '-e',
+        'const fs=require("fs");fs.writeFileSync(process.argv[1],"ready");setInterval(()=>{},1000);',
+        readyFile,
+      ], { cwd: lockedDir, windowsHide: true, stdio: 'ignore' });
+      try {
+        const deadline = Date.now() + 5000;
+        while (!fs.existsSync(readyFile) && Date.now() < deadline) {
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+        }
+        assert.ok(fs.existsSync(readyFile), 'lock holder child did not start');
+        const res = runClean(['--confirm', `--project-dir=${proj}`]);
+        assert.strictEqual(res.status, 0, res.stderr || res.stdout);
+        assert.strictEqual(fs.existsSync(path.join(mem, 'a-first-leftover.json')), false, 'first item must be moved');
+        assert.strictEqual(fs.existsSync(lockedDir), true, 'locked second item remains in place');
+        assert.ok(res.stdout.includes('옮긴 것 1개'), res.stdout);
+        assert.ok(res.stdout.includes('못 옮긴 것 1개'), res.stdout);
+        assert.ok(res.stdout.includes('z-locked-leftover'), res.stdout);
+        assert.strictEqual(fs.existsSync(path.join(sessions, 'archive', '2020-01.md')), true, 'bundling must still run');
+      } finally {
+        holder.kill();
+      }
+    } else {
+      // On POSIX, simulate failure by verifying cleanMemory handles thrown move errors via direct unit check.
+      const { cleanMemory } = require('./clean-memory');
+      const origRename = fs.renameSync;
+      fs.renameSync = function patchedRename(src, dst) {
+        if (String(src).endsWith('z-locked-leftover')) {
+          const err = new Error('EBUSY: resource busy');
+          err.code = 'EBUSY';
+          throw err;
+        }
+        return origRename.call(fs, src, dst);
+      };
+      try {
+        const res = cleanMemory(proj, { confirm: true });
+        assert.strictEqual(res.ok, true);
+        assert.strictEqual(res.moved.length, 1);
+        assert.strictEqual(res.failed.length, 1);
+        assert.strictEqual(res.failed[0].name, 'z-locked-leftover');
+        assert.strictEqual(fs.existsSync(path.join(sessions, 'archive', '2020-01.md')), true);
+      } finally {
+        fs.renameSync = origRename;
+      }
+    }
+  });
 } finally {
   fs.rmSync(tempRoot, { recursive: true, force: true });
 }

@@ -1,24 +1,51 @@
 'use strict';
 
-// The plugin-managed rules block at the top of a project's CLAUDE.md: the text
-// between MARKER_START and MARKER_END follows the rules the running plugin
-// ships; everything below MARKER_END belongs to the user and is never touched.
+// The plugin-managed rules block at the top of a project's instruction file
+// (CLAUDE.md, AGENTS.md, or GEMINI.md): the text between MARKER_START and
+// MARKER_END follows the rules the running plugin ships; everything outside
+// the markers belongs to the user and is never touched.
 
 const fs = require('fs');
 const path = require('path');
 
+const DEFAULT_FILE_NAME = 'CLAUDE.md';
 const MARKER_START = '## CRITICAL RULES (Core Principles Alignment)';
 const MARKER_END = '---Add your project-specific rules below this line---';
+const LEGACY_HEADINGS = ['## Memory Keeper Plugin Rules', MARKER_START];
 
+function escapeRegex(text) {
+  return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Finds a valid managed block where MARKER_END appears after MARKER_START.
+// Returns { startIdx, endIdx } or null when either marker is missing or ordered wrong.
+function findManagedBlock(content) {
+  const text = String(content || '');
+  const startIdx = text.indexOf(MARKER_START);
+  if (startIdx === -1) return null;
+  const endIdx = text.indexOf(MARKER_END, startIdx + MARKER_START.length);
+  if (endIdx === -1) return null;
+  return { startIdx, endIdx };
+}
+
+// Removes a legacy Crabshell section matching ONLY the exact heading line.
+// Any user heading that merely starts with the same prefix (e.g.
+// "## CRITICAL RULES FOR DEPLOYMENT") is left untouched.
 function removeLegacySection(content, sectionHeader) {
-  const start = content.indexOf(sectionHeader);
-  if (start === -1) return content;
+  const re = new RegExp(`(^|\\r?\\n)${escapeRegex(sectionHeader)}[ \\t]*(?=\\r?\\n|$)`);
+  const match = re.exec(content);
+  if (!match) return content;
 
-  const afterHeader = content.slice(start + sectionHeader.length);
-  const nextSection = afterHeader.search(/\n## /);
-  const end = nextSection === -1 ? content.length : start + sectionHeader.length + nextSection;
+  const headingStart = match.index + match[1].length;
+  const headingEnd = match.index + match[0].length;
+  const afterHeader = content.slice(headingEnd);
+  const nextSection = afterHeader.search(/\r?\n## /);
+  const end = nextSection === -1 ? content.length : headingEnd + nextSection;
 
-  return content.slice(0, start).trimEnd() + (nextSection === -1 ? '' : content.slice(end));
+  const before = content.slice(0, headingStart).trimEnd();
+  const after = nextSection === -1 ? '' : content.slice(end);
+  if (!before) return after.replace(/^\r?\n+/, '');
+  return after ? `${before}\n${after}` : before;
 }
 
 // The plugin name a folder declares in .claude-plugin/plugin.json, or null.
@@ -51,9 +78,10 @@ function isOwnSourceCheckout(projectDir, pluginRoot) {
   return projectName !== null && projectName === readPluginName(pluginRoot);
 }
 
-// Brings CLAUDE.md's managed block in line with `rules`. Writes only when the
-// content would change. `updateOnly` restricts the write to replacing an
-// existing block between both markers (no file creation, no prepending).
+// Brings a project instruction file's managed block (CLAUDE.md by default, or
+// options.fileName such as AGENTS.md / GEMINI.md) in line with `rules`. Writes
+// only when the content would change. `updateOnly` restricts the write to
+// replacing an existing valid block (no file creation, no prepending).
 // Returns { written, skipped, error }; never throws.
 function syncRulesToClaudeMd(projectDir, options = {}) {
   const result = { written: false, skipped: null, error: null };
@@ -63,38 +91,52 @@ function syncRulesToClaudeMd(projectDir, options = {}) {
       result.skipped = 'own-source-checkout';
       return result;
     }
-    const claudeMdPath = path.join(projectDir, 'CLAUDE.md');
+    const fileName = typeof options.fileName === 'string' && options.fileName.trim()
+      ? options.fileName.trim()
+      : DEFAULT_FILE_NAME;
+    const targetPath = path.join(projectDir, fileName);
     const rulesBlock = options.rules.trim() + '\n\n' + MARKER_END;
 
-    if (!fs.existsSync(claudeMdPath)) {
+    if (!fs.existsSync(targetPath)) {
       if (options.updateOnly) {
-        result.skipped = 'no-claude-md';
+        result.skipped = fileName === DEFAULT_FILE_NAME ? 'no-claude-md' : 'no-instruction-file';
         return result;
       }
-      fs.writeFileSync(claudeMdPath, rulesBlock + '\n');
+      fs.writeFileSync(targetPath, rulesBlock + '\n');
       result.written = true;
       return result;
     }
 
-    const content = fs.readFileSync(claudeMdPath, 'utf8');
-    const startIdx = content.indexOf(MARKER_START);
-    const endIdx = content.indexOf(MARKER_END);
+    const content = fs.readFileSync(targetPath, 'utf8');
+    const block = findManagedBlock(content);
     let next;
-    if (startIdx !== -1 && endIdx !== -1) {
-      next = content.slice(0, startIdx) + rulesBlock + content.slice(endIdx + MARKER_END.length);
+    if (block) {
+      next = content.slice(0, block.startIdx) + rulesBlock + content.slice(block.endIdx + MARKER_END.length);
     } else if (options.updateOnly) {
       result.skipped = 'no-markers';
       return result;
     } else {
-      // Legacy migration: remove old sections, prepend the rules block.
-      let remaining = removeLegacySection(content, '## Memory Keeper Plugin Rules');
-      remaining = removeLegacySection(remaining, '## CRITICAL RULES').trim();
+      const startIdx = content.indexOf(MARKER_START);
+      const anyEndIdx = content.indexOf(MARKER_END);
+      const wrongOrder = startIdx !== -1 && anyEndIdx !== -1 && anyEndIdx < startIdx;
+      let remaining;
+      if (wrongOrder) {
+        // Wrong marker order: treat as no markers (prepend, keep the file's text intact).
+        remaining = content.trim();
+      } else {
+        // Legacy migration: remove only exact Crabshell heading lines, prepend the rules block.
+        remaining = content;
+        for (const heading of LEGACY_HEADINGS) {
+          remaining = removeLegacySection(remaining, heading);
+        }
+        remaining = remaining.trim();
+      }
       next = remaining && remaining !== '# Project Notes'
         ? rulesBlock + '\n\n' + remaining + '\n'
         : rulesBlock + '\n';
     }
     if (next !== content) {
-      fs.writeFileSync(claudeMdPath, next);
+      fs.writeFileSync(targetPath, next);
       result.written = true;
     }
   } catch (error) {
@@ -104,10 +146,14 @@ function syncRulesToClaudeMd(projectDir, options = {}) {
 }
 
 module.exports = {
+  DEFAULT_FILE_NAME,
+  LEGACY_HEADINGS,
   MARKER_START,
   MARKER_END,
+  findManagedBlock,
   removeLegacySection,
   readPluginName,
   isOwnSourceCheckout,
   syncRulesToClaudeMd,
+  syncRulesToFile: syncRulesToClaudeMd,
 };

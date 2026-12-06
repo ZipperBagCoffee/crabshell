@@ -333,13 +333,18 @@ test('SYNC: legacy with # Project Notes only -> treated as empty', function() {
   }
 });
 
-test('SYNC: legacy with ## CRITICAL RULES (no markers) -> removes old', function() {
+test('SYNC: legacy exact Crabshell heading (no markers) -> removes old, preserves user "## CRITICAL RULES..." headings', function() {
   const tmpDir = makeTempDir('sync-crit');
   try {
-    fs.writeFileSync(path.join(tmpDir, 'CLAUDE.md'), '## CRITICAL RULES\nold stuff\n\n## User\nkeep\n');
+    fs.writeFileSync(
+      path.join(tmpDir, 'CLAUDE.md'),
+      '## CRITICAL RULES (Core Principles Alignment)\nold stuff\n\n## CRITICAL RULES FOR DEPLOYMENT\n- never deploy Friday\n\n## User\nkeep\n'
+    );
     mod.syncRulesToClaudeMd(tmpDir);
     const content = fs.readFileSync(path.join(tmpDir, 'CLAUDE.md'), 'utf8');
-    assert(!content.includes('old stuff'), 'old critical removed');
+    assert(!content.includes('old stuff'), 'old Crabshell critical section removed');
+    assert(content.includes('## CRITICAL RULES FOR DEPLOYMENT'), 'user heading starting with CRITICAL RULES kept');
+    assert(content.includes('- never deploy Friday'), 'user bullets under CRITICAL RULES FOR DEPLOYMENT kept');
     assert(content.includes('## User'), 'user section kept');
     assert(content.includes(mod.MARKER_START), 'new marker added');
   } finally {

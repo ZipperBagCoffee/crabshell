@@ -85,9 +85,20 @@ function resolvePluginRoot() {
   return process.env.CLAUDE_PLUGIN_ROOT || path.resolve(__dirname, '..', '..');
 }
 
-// Brings CLAUDE.md's managed rules block in line with RULES; { written, skipped, error }.
+const HOST_INSTRUCTION_FILES = {
+  claude: ['CLAUDE.md'],
+  codex: ['AGENTS.md'],
+  agy: ['AGENTS.md', 'GEMINI.md'],
+};
+
+// Brings a project instruction file's managed rules block in line with RULES;
+// defaults to CLAUDE.md. Returns { written, skipped, error }.
 function syncClaudeMdRules(projectDir, options = {}) {
   return claudeMdRules.syncRulesToClaudeMd(projectDir, { ...options, rules: RULES, pluginRoot: resolvePluginRoot() });
+}
+
+function syncRulesFile(projectDir, fileName, options = {}) {
+  return syncClaudeMdRules(projectDir, { ...options, fileName });
 }
 
 // Normalizes line endings for comparing managed rule blocks on disk.
@@ -101,44 +112,59 @@ function expectedAgentsManagedBlock() {
   return start === -1 ? '' : converted.slice(start).trim();
 }
 
-// True when the project already carries the current Crabshell rules block in
-// CLAUDE.md (between MARKER_START and MARKER_END) or in AGENTS.md.
-function hasCurrentRulesBlock(projectDir) {
+function resolveInstructionFiles(hostOrFiles) {
+  if (Array.isArray(hostOrFiles)) {
+    const list = hostOrFiles.filter(name => typeof name === 'string' && name.trim());
+    return list.length ? list : HOST_INSTRUCTION_FILES.claude;
+  }
+  if (typeof hostOrFiles === 'string' && hostOrFiles.trim()) {
+    const key = hostOrFiles.trim().toLowerCase();
+    if (HOST_INSTRUCTION_FILES[key]) return HOST_INSTRUCTION_FILES[key];
+    return [hostOrFiles.trim()];
+  }
+  return HOST_INSTRUCTION_FILES.claude;
+}
+
+// True when any of the specified instruction files already carries the current
+// Crabshell rules block (between MARKER_START and MARKER_END, or for AGENTS.md
+// the claude-to-agents converted block).
+function hasCurrentRulesBlock(projectDir, fileNames) {
   if (!projectDir) return false;
-  try {
-    const claudePath = path.join(projectDir, 'CLAUDE.md');
-    if (fs.existsSync(claudePath)) {
-      const content = normalizeLf(fs.readFileSync(claudePath, 'utf8'));
-      const startIdx = content.indexOf(claudeMdRules.MARKER_START);
-      const endIdx = content.indexOf(claudeMdRules.MARKER_END);
-      if (startIdx !== -1 && endIdx > startIdx) {
-        const current = content.slice(startIdx, endIdx).trim();
-        if (current === normalizeLf(RULES).trim()) return true;
+  const files = resolveInstructionFiles(fileNames);
+  const expectedRules = normalizeLf(RULES).trim();
+  for (const fileName of files) {
+    try {
+      const targetPath = path.join(projectDir, fileName);
+      if (!fs.existsSync(targetPath)) continue;
+      const content = normalizeLf(fs.readFileSync(targetPath, 'utf8'));
+      const block = claudeMdRules.findManagedBlock(content);
+      if (block) {
+        const current = content.slice(block.startIdx, block.endIdx).trim();
+        if (current === expectedRules) return true;
       }
-    }
-  } catch {}
-  try {
-    const agentsPath = path.join(projectDir, 'AGENTS.md');
-    if (fs.existsSync(agentsPath)) {
-      const content = normalizeLf(fs.readFileSync(agentsPath, 'utf8'));
-      const expected = expectedAgentsManagedBlock();
-      if (expected && content.includes(expected)) return true;
-    }
-  } catch {}
+      if (fileName === 'AGENTS.md') {
+        const expected = expectedAgentsManagedBlock();
+        if (expected && content.includes(expected)) return true;
+      }
+    } catch {}
+  }
   return false;
 }
 
-// For hosts that do not sync CLAUDE.md (Codex, agy): returns the rules block once
-// at SessionStart only when the project has no current rules block; '' otherwise.
-function sessionStartRulesNotice(projectDir) {
-  return hasCurrentRulesBlock(projectDir) ? '' : RULES.trim();
+// Returns the rules block once at SessionStart when the host's instruction
+// file(s) lack a current rules block; '' otherwise.
+function sessionStartRulesNotice(projectDir, hostOrFiles) {
+  return hasCurrentRulesBlock(projectDir, hostOrFiles) ? '' : RULES.trim();
 }
 
 module.exports = {
+  HOST_INSTRUCTION_FILES,
   ORCHESTRATION_DEFAULTS,
   RULES,
   WORKER_RULE_LINES,
   hasCurrentRulesBlock,
+  resolveInstructionFiles,
   sessionStartRulesNotice,
   syncClaudeMdRules,
+  syncRulesFile,
 };

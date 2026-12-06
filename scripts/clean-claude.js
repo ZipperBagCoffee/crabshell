@@ -18,8 +18,14 @@ const { writeJson } = require('./utils');
 
 const forward = value => String(value).replace(/\\/g, '/').replace(/\/+$/, '');
 
+// Claude Code permissions docs (code.claude.com/docs/en/permissions):
+// Read/Edit rules use gitignore syntax where "//path" is an absolute path from
+// the filesystem root and "~/path" is relative to the home directory.
 function denyPrefix(configDir, env = process.env) {
-  if (env && env[CONFIG_DIR_ENV]) return forward(path.resolve(configDir));
+  if (env && env[CONFIG_DIR_ENV]) {
+    const normalized = forward(path.resolve(configDir)).replace(/^\/+/, '');
+    return `//${normalized}`;
+  }
   return `~/${DEFAULT_FOLDER}`;
 }
 
@@ -155,9 +161,17 @@ function applyClean(configDir, options = {}) {
     written.push(item.target);
   }
 
-  // Backup settings.json to settings.json.bak, then merge without duplicates.
+  // Copy settings.json into the timestamped crabshell-backup/<time>/ folder every run
+  // so earlier backups are never overwritten. Keep settings.json.bak for doc
+  // compatibility, creating it only when absent so the original copy is never lost.
+  const settingsBackupPath = path.join(backupDir, 'settings.json');
+  copyFileToBackup(settingsPath, settingsBackupPath);
+  backedUp.push(settingsBackupPath);
+
   const settingsBakPath = `${settingsPath}.bak`;
-  fs.copyFileSync(settingsPath, settingsBakPath);
+  if (!fs.existsSync(settingsBakPath)) {
+    fs.copyFileSync(settingsPath, settingsBakPath);
+  }
 
   const settings = settingsResult.data;
   settings.autoMemoryEnabled = false;
@@ -179,10 +193,11 @@ function applyClean(configDir, options = {}) {
   return {
     ok: true,
     configDir,
-    backupDir: backedUp.length ? backupDir : null,
+    backupDir,
     backedUp,
     written,
     settingsPath,
+    settingsBackupPath,
     settingsBakPath,
     addedDeny,
     deny: settings.permissions.deny,
@@ -197,13 +212,25 @@ function parseArgs(argv) {
     else if (arg === '--settings-only') parsed.settingsOnly = true;
     else if (arg === '--help' || arg === '-h') parsed.help = true;
     else if (arg === '--apply') {
-      parsed.applyFile = argv[++i] || '';
+      const next = argv[++i];
+      if (!next || next.startsWith('--')) {
+        throw new Error('--apply requires a cleaned CLAUDE.md file path.');
+      }
+      parsed.applyFile = next;
     } else if (arg.startsWith('--apply=')) {
-      parsed.applyFile = arg.slice('--apply='.length);
+      const value = arg.slice('--apply='.length);
+      if (!value) throw new Error('--apply requires a cleaned CLAUDE.md file path.');
+      parsed.applyFile = value;
     } else if (arg === '--rule') {
-      parsed.ruleSpecs.push(argv[++i] || '');
+      const next = argv[++i];
+      if (!next || next.startsWith('--')) {
+        throw new Error('--rule requires <relativePath>=<cleanedFile>.');
+      }
+      parsed.ruleSpecs.push(next);
     } else if (arg.startsWith('--rule=')) {
-      parsed.ruleSpecs.push(arg.slice('--rule='.length));
+      const value = arg.slice('--rule='.length);
+      if (!value) throw new Error('--rule requires <relativePath>=<cleanedFile>.');
+      parsed.ruleSpecs.push(value);
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }
@@ -272,10 +299,9 @@ function main(argv = process.argv.slice(2), env = process.env) {
     return;
   }
   console.log(`Applied clean-claude to ${result.configDir}`);
-  if (result.backupDir) console.log(`Backup: ${result.backupDir} (${result.backedUp.length} file(s))`);
+  console.log(`Backup: ${result.backupDir} (${result.backedUp.length} file(s), includes settings.json)`);
   if (result.written.length) console.log(`Updated: ${result.written.join(', ')}`);
-  console.log(`Settings backup: ${result.settingsBakPath}`);
-  console.log(`Settings merged: autoMemoryEnabled=false, deny added=${result.addedDeny.length ? result.addedDeny.join(', ') : '(already present)'}`);
+  console.log(`Settings updated: autoMemoryEnabled=false, deny added=${result.addedDeny.length ? result.addedDeny.join(', ') : 'none (already present)'}`);
 }
 
 if (require.main === module) {

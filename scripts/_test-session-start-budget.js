@@ -42,9 +42,20 @@ const codexStart = (project, sid) => h.runHook(root, 'adapters/codex/session-sta
   report.check('B1 the newest memory entry survives the budget', other.includes('LATEST-MEMORY-MARKER'));
   report.check('B1 another session\'s recovery record is not shown', !other.includes('B-RECOVERY-MARKER'));
 
-  const codex = contextOf(codexStart(project, C));
-  report.check('B2 Codex SessionStart stays under the 10,000-character inline limit', codex.length > 0 && codex.length < HOST_INLINE_LIMIT, `length=${codex.length}`);
-  report.check('B2 Codex keeps the newest memory entry', codex.includes('LATEST-MEMORY-MARKER'));
+  const codexFirst = contextOf(codexStart(project, C));
+  const rulesMarker = '\n## CRITICAL RULES (Core Principles Alignment)';
+  const rulesIdx = codexFirst.indexOf(rulesMarker);
+  const codexMemoryPart = rulesIdx === -1 ? codexFirst : codexFirst.slice(0, rulesIdx);
+  report.check('B2a Codex first SessionStart (AGENTS.md missing) appends RULES outside the 9,500-char memory budget',
+    rulesIdx > 0 && codexMemoryPart.length <= 9500, `memoryPart=${codexMemoryPart.length}, total=${codexFirst.length}`);
+  report.check('B2a Codex first SessionStart keeps the newest memory entry alongside RULES',
+    codexFirst.includes('LATEST-MEMORY-MARKER'));
+
+  const codexSecond = contextOf(codexStart(project, C));
+  report.check('B2b Codex second SessionStart (after AGENTS.md sync) stays under the 10,000-character inline limit without RULES',
+    codexSecond.length > 0 && codexSecond.length < HOST_INLINE_LIMIT && !codexSecond.includes('## CRITICAL RULES (Core Principles Alignment)'),
+    `length=${codexSecond.length}`);
+  report.check('B2b Codex second SessionStart keeps the newest memory entry', codexSecond.includes('LATEST-MEMORY-MARKER'));
 
   const own = contextOf(claudeStart(project, B, 'resume'));
   report.check('B3 the resuming session still sees its own recovery record', own.includes('Last Work Record') && own.includes('B-RECOVERY-MARKER'), `length=${own.length}`);
