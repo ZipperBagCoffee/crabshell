@@ -42,7 +42,12 @@ function makeUserConfig(mcpServers) {
 
 // D171: web-guard also reads the enabled plugins' servers from Claude Code's configuration
 // folder; every check here gets an empty one, so this machine's plugins do not count.
+// D207 AC11: isolate PATH/LOCALAPPDATA in MCP-only tests so host-installed CLIs (agy, codex)
+// do not leak into tests expecting no search steps.
 process.env.CLAUDE_CONFIG_DIR = makeTempDir('webguard-claude-');
+const EMPTY_BIN_DIR = makeTempDir('webguard-empty-bin-');
+const NO_CLI_ENV = { PATH: EMPTY_BIN_DIR, Path: EMPTY_BIN_DIR, LOCALAPPDATA: EMPTY_BIN_DIR };
+const NO_CLI_OVERRIDE = { isCommandAvailable: () => false };
 
 const EMPTY_USER_CONFIG = makeUserConfig({});
 const TAVILY_USER_CONFIG = makeUserConfig({ tavily: { type: 'http', url: 'https://mcp.tavily.com/mcp' } });
@@ -53,6 +58,8 @@ function runTest(name, hookData, expect, opts) {
   const projectDir = options.projectDir || makeTempProject(null);
   const env = {
     ...process.env,
+    ...NO_CLI_ENV,
+    ...(options.env || {}),
     CLAUDE_PROJECT_DIR: projectDir,
     CRABSHELL_WEBGUARD_USER_CONFIG: options.userConfig || EMPTY_USER_CONFIG
   };
@@ -220,7 +227,7 @@ const guard = require('./web-guard.js');
   const local = makeUserConfig({ 'codebase-search': { command: 'x' }, tavily: { type: 'http', url: 'https://mcp.tavily.com/mcp' } });
   const order = guard.findSearchMcps(project, { userConfigPath: both, ...noProjectFile });
   const reason = (guard.evaluateWebGuard({ tool_name: 'WebSearch', tool_input: { query: 'q' } }, project,
-    { mode: 'block', userConfigPath: both, ...noProjectFile }) || {}).block || '';
+    { mode: 'block', userConfigPath: both, ...noProjectFile, ...NO_CLI_OVERRIDE }) || {}).block || '';
   const onlySearch = guard.findSearchMcps(project, { userConfigPath: local, ...noProjectFile });
   if (order.join() === 'exa,tavily' && reason.indexOf('"exa"') !== -1 && reason.indexOf('"exa"') < reason.indexOf('"tavily"')
     && onlySearch.join() === 'tavily') {
@@ -259,7 +266,7 @@ const guard = require('./web-guard.js');
   // D161: once this turn has called every configured search MCP, WebSearch runs as the
   // last resort; a call made before the person's last prompt does not count.
   const project = 'C:/nonexistent-project';
-  const options = { mode: 'block', projectMcpJsonPath: 'C:/nonexistent-project/.mcp.json',
+  const options = { mode: 'block', projectMcpJsonPath: 'C:/nonexistent-project/.mcp.json', ...NO_CLI_OVERRIDE,
     userConfigPath: makeUserConfig({ tavily: { type: 'http', url: 'https://mcp.tavily.com/mcp' }, exa: { type: 'http', url: 'https://mcp.exa.ai/mcp' } }) };
   const prompt = text => ({ type: 'user', origin: { kind: 'human' }, message: { role: 'user', content: text } });
   const call = name => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: name, name, input: {} }] } });
@@ -361,7 +368,7 @@ const guard = require('./web-guard.js');
     tavily: { type: 'http', url: 'https://mcp.tavily.com/mcp' },
     'brave-search': { type: 'http', url: 'https://brave.example/mcp', headers: { 'X-API-Key': 'k' } },
   });
-  const options = { mode: 'block', claudeDir: claude, userConfigPath: userConfig, projectMcpJsonPath: path.join(project, '.mcp.json') };
+  const options = { mode: 'block', claudeDir: claude, userConfigPath: userConfig, projectMcpJsonPath: path.join(project, '.mcp.json'), ...NO_CLI_OVERRIDE };
   const message = () => (guard.evaluateWebGuard({ tool_name: 'WebSearch', tool_input: { query: 'q' } }, project, options) || {}).block || '';
   const withoutStore = message();
   fs.writeFileSync(path.join(claude, '.credentials.json'), JSON.stringify({ mcpOAuth: {
@@ -384,13 +391,187 @@ const guard = require('./web-guard.js');
   const res = guard.evaluateWebGuard(
     { tool_name: 'WebSearch', tool_input: { query: 'q' } },
     'C:/nonexistent-project',
-    { mode: 'block', userConfigPath: EMPTY_USER_CONFIG, projectMcpJsonPath: 'C:/nonexistent-project/.mcp.json' }
+    { mode: 'block', userConfigPath: EMPTY_USER_CONFIG, projectMcpJsonPath: 'C:/nonexistent-project/.mcp.json', ...NO_CLI_OVERRIDE }
   );
   if (res && res.warn && !res.block) {
     console.log('PASS: evaluateWebGuard degrades WebSearch to warn without search MCP');
     passed++;
   } else {
     console.log(`FAIL: evaluateWebGuard unexpected result: ${JSON.stringify(res)}`);
+    failed++;
+  }
+})();
+
+// D207 AC11: ordered search steps (exa -> tavily -> gemini -> gpt -> built-in WebSearch),
+// plugin:exa:exa grouped with exa, virtual REPL and plain Bash/PowerShell command detection,
+// uninstalled command skipping (PATH + LOCALAPPDATA), and project config.json searchOrder.
+(function () {
+  const writeJson = (file, value) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(value)); };
+  const prompt = text => ({ type: 'user', origin: { kind: 'human' }, message: { role: 'user', content: text } });
+  const call = (name, input = {}, extra = {}) => ({
+    type: 'assistant',
+    ...extra,
+    message: { role: 'assistant', content: [{ type: 'tool_use', id: `${name}-${Math.random().toString(36).slice(2, 6)}`, name, input }] },
+  });
+  const result = id => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id || 'x', content: 'ok' }] } });
+  const transcript = entries => {
+    const file = path.join(makeTempDir('webguard-ac11-turn-'), 'session.jsonl');
+    fs.writeFileSync(file, entries.map(entry => JSON.stringify(entry)).join('\n') + '\n');
+    return file;
+  };
+
+  // Set up user exa + plugin:exa:exa + user tavily + fake installed agy (LOCALAPPDATA) + codex (PATH).
+  const claude = makeTempDir('webguard-ac11-claude-');
+  const pluginRoot = path.join(claude, 'plugins', 'cache', 'market', 'exa', '1.0.0');
+  writeJson(path.join(pluginRoot, '.claude-plugin', 'plugin.json'), {
+    name: 'exa',
+    mcpServers: { exa: { type: 'http', url: 'https://mcp.exa.ai/mcp?client=claude-code-plugin' } },
+  });
+  writeJson(path.join(claude, 'plugins', 'installed_plugins.json'), {
+    version: 2,
+    plugins: { 'exa@market': [{ scope: 'user', installPath: pluginRoot }] },
+  });
+  writeJson(path.join(claude, 'settings.json'), { enabledPlugins: { 'exa@market': true } });
+
+  const userConfig = makeUserConfig({
+    exa: { type: 'http', url: 'https://mcp.exa.ai/mcp' },
+    tavily: { type: 'http', url: 'https://mcp.tavily.com/mcp' },
+  });
+
+  const fakePathDir = makeTempDir('webguard-ac11-path-');
+  const fakeLocalAppData = makeTempDir('webguard-ac11-localappdata-');
+  const codexBin = path.join(fakePathDir, process.platform === 'win32' ? 'codex.cmd' : 'codex');
+  fs.writeFileSync(codexBin, '@echo off\n');
+  if (process.platform !== 'win32') fs.chmodSync(codexBin, 0o755);
+
+  const agyExe = process.platform === 'win32'
+    ? path.join(fakeLocalAppData, 'agy', 'bin', 'agy.exe')
+    : path.join(fakeLocalAppData, '.local', 'bin', 'agy');
+  fs.mkdirSync(path.dirname(agyExe), { recursive: true });
+  fs.writeFileSync(agyExe, 'stub');
+  if (process.platform !== 'win32') fs.chmodSync(agyExe, 0o755);
+
+  const project = makeTempProject(null);
+  const fullOptions = {
+    mode: 'block',
+    claudeDir: claude,
+    userConfigPath: userConfig,
+    projectMcpJsonPath: path.join(project, '.mcp.json'),
+    pathEnv: fakePathDir,
+    localAppData: fakeLocalAppData,
+    homeDir: fakeLocalAppData,
+  };
+  const evalSearch = (entries, opts = fullOptions, proj = project) =>
+    guard.evaluateWebGuard({ tool_name: 'WebSearch', tool_input: { query: 'q' }, transcript_path: transcript(entries) }, proj, opts) || {};
+
+  // AC11-1: exa only -> blocked, message names tavily next (and lists gemini/gpt run commands),
+  // and does NOT demand plugin:exa:exa.
+  const exaOnly = evalSearch([prompt('find it'), call('mcp__exa__web_search_exa'), result('e')]);
+  const untriedPart = (exaOnly.block || '').split('not tried yet:')[1] || '';
+  if (exaOnly.block
+    && untriedPart.trim().startsWith('"tavily"')
+    && untriedPart.includes('"gemini" (run: agy --print "<query>")')
+    && untriedPart.includes('"gpt" (run: codex --search exec "<query>")')
+    && !untriedPart.includes('exa')) {
+    console.log('PASS: AC11 exa only blocks WebSearch, names tavily next, lists command steps, and counts exa without plugin:exa:exa');
+    passed++;
+  } else {
+    console.log(`FAIL: AC11 exa only unexpected block=${JSON.stringify(exaOnly)}`);
+    failed++;
+  }
+
+  // AC11-2: exa + tavily + agy --print + codex --search exec (plain Bash & PowerShell) -> allowed
+  const allPlain = evalSearch([
+    prompt('find it'),
+    call('mcp__exa__web_search_exa'),
+    call('mcp__tavily__tavily_search'),
+    call('Bash', { command: 'agy --print "latest node lts"' }),
+    call('PowerShell', { command: 'codex --search exec "latest node lts"' }),
+  ]);
+  if (!allPlain.block && /last resort/.test(allPlain.warn || '')) {
+    console.log('PASS: AC11 exa+tavily+agy --print+codex --search exec allows WebSearch as last resort');
+    passed++;
+  } else {
+    console.log(`FAIL: AC11 all plain unexpected=${JSON.stringify(allPlain)}`);
+    failed++;
+  }
+
+  // AC11-3: Code Mode REPL virtual Bash/PowerShell calls + plugin:exa:exa alias + agy -p + codex exec --search -> allowed
+  const allVirtual = evalSearch([
+    prompt('find it'),
+    call('mcp__plugin_exa_exa__web_search_exa', {}, { isVirtual: true }),
+    call('mcp__tavily__tavily_search', {}, { isVirtual: true }),
+    call('PowerShell', { command: '& "$env:LOCALAPPDATA\\agy\\bin\\agy.exe" -p "find it"' }, { isVirtual: true }),
+    call('Bash', { command: 'cd repo && codex exec --search "find it"' }, { isVirtual: true }),
+  ]);
+  if (!allVirtual.block && /last resort/.test(allVirtual.warn || '')) {
+    console.log('PASS: AC11 virtual REPL Bash/PowerShell calls, plugin:exa:exa, agy -p, and codex exec --search satisfy steps');
+    passed++;
+  } else {
+    console.log(`FAIL: AC11 virtual REPL unexpected=${JSON.stringify(allVirtual)}`);
+    failed++;
+  }
+
+  // AC11-4: non-matching shell commands (echo, missing flags, earlier turn) do NOT satisfy gemini/gpt
+  const fakeCmds = evalSearch([
+    prompt('earlier turn'),
+    call('Bash', { command: 'agy --print "old"' }),
+    call('Bash', { command: 'codex --search exec "old"' }),
+    prompt('current turn'),
+    call('mcp__exa__web_search_exa'),
+    call('mcp__tavily__tavily_search'),
+    call('Bash', { command: 'echo "agy --print fake" && agy --version' }),
+    call('Bash', { command: 'codex exec "missing search" && codex --search "quoted exec"' }),
+  ]);
+  if (fakeCmds.block && fakeCmds.block.includes('"gemini"') && fakeCmds.block.includes('"gpt"')) {
+    console.log('PASS: AC11 quoted echo, missing flags, and earlier-turn commands do not satisfy command steps');
+    passed++;
+  } else {
+    console.log(`FAIL: AC11 fake commands unexpected=${JSON.stringify(fakeCmds)}`);
+    failed++;
+  }
+
+  // AC11-5: uninstalled command steps are skipped (only agy via LOCALAPPDATA -> codex skipped; neither -> both skipped)
+  const onlyAgyOpts = { ...fullOptions, pathEnv: EMPTY_BIN_DIR };
+  const skipCodex = evalSearch([
+    prompt('find it'),
+    call('mcp__exa__web_search_exa'),
+    call('mcp__tavily__tavily_search'),
+    call('Bash', { command: 'agy --print "q"' }),
+  ], onlyAgyOpts);
+  const noCliOpts = { ...fullOptions, pathEnv: EMPTY_BIN_DIR, localAppData: EMPTY_BIN_DIR, homeDir: EMPTY_BIN_DIR };
+  const skipBothCli = evalSearch([
+    prompt('find it'),
+    call('mcp__exa__web_search_exa'),
+    call('mcp__tavily__tavily_search'),
+  ], noCliOpts);
+  if (!skipCodex.block && /last resort/.test(skipCodex.warn || '')
+    && !skipBothCli.block && /last resort/.test(skipBothCli.warn || '')) {
+    console.log('PASS: AC11 uninstalled command steps are skipped while LOCALAPPDATA agy is detected');
+    passed++;
+  } else {
+    console.log(`FAIL: AC11 skip uninstalled skipCodex=${JSON.stringify(skipCodex)} skipBothCli=${JSON.stringify(skipBothCli)}`);
+    failed++;
+  }
+
+  // AC11-6: project config.json searchOrder overrides step list and order
+  const customProj = makeTempProject({ searchOrder: ['tavily', 'gpt'] });
+  const customOpts = { ...fullOptions, projectMcpJsonPath: path.join(customProj, '.mcp.json') };
+  const customBlocked = evalSearch([prompt('find it')], customOpts, customProj);
+  const customAllowed = evalSearch([
+    prompt('find it'),
+    call('mcp__tavily__tavily_search'),
+    call('Bash', { command: 'codex --search exec "q"' }),
+  ], customOpts, customProj);
+  if (customBlocked.block
+    && !customBlocked.block.includes('"exa"')
+    && !customBlocked.block.includes('"gemini"')
+    && customBlocked.block.indexOf('"tavily"') < customBlocked.block.indexOf('"gpt"')
+    && !customAllowed.block && /last resort/.test(customAllowed.warn || '')) {
+    console.log('PASS: AC11 config.json searchOrder overrides step list and order');
+    passed++;
+  } else {
+    console.log(`FAIL: AC11 custom searchOrder blocked=${JSON.stringify(customBlocked)} allowed=${JSON.stringify(customAllowed)}`);
     failed++;
   }
 })();
