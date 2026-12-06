@@ -19,7 +19,6 @@ module.exports = {
   COUNTER_FILE: 'counter.json',
   LOCK_FILE: '.rotation.lock',
   REGRESSING_STATE_FILE: 'regressing-state.json',
-  SKILL_ACTIVE_FILE: 'skill-active.json',
   DOC_WATCHDOG_FILE: 'doc-watchdog.json',
 
   // Doc-watchdog threshold

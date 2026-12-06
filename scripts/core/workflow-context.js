@@ -3,11 +3,12 @@
 const fs = require('fs');
 const path = require('path');
 const { getStorageRoot, readJsonOrDefault } = require('../utils');
-const { REGRESSING_STATE_FILE } = require('../constants');
+const { REGRESSING_STATE_FILE, TICKET_DIR } = require('../constants');
 const { isRegressingStale } = require('../regressing-state');
 const { findDocument, readSection } = require('./doc-lookup');
+const { TERMINAL_STATUSES } = require('./doc-types');
+const { readIndexRows } = require('./index-rows');
 
-const TERMINAL_STATUSES = new Set(['done', 'verified', 'concluded', 'abandoned', 'closed']);
 const MAX_WORKFLOW_CONTEXT_CHARS = 5000;
 
 function frontmatterField(content, field) {
@@ -49,10 +50,14 @@ function regressingContext(projectDir, state, now) {
   const ticketIds = Array.isArray(state.ticketIds) ? state.ticketIds : state.ticketId ? [state.ticketId] : [];
   const discussionPath = findDocument(storageRoot, 'discussion', discussionId);
   const planPath = findDocument(storageRoot, 'plan', planId);
+  const ticketIndexPath = path.join(storageRoot, TICKET_DIR, 'INDEX.md');
+  const ticketIndexStatuses = new Map(readIndexRows(readPath(ticketIndexPath)).map(row => [row.id, row.status]));
   const ticketDocs = ticketIds.map(id => ({ id, path: findDocument(storageRoot, 'ticket', id) }));
   const activeTickets = ticketDocs.map(ticket => {
     const content = readPath(ticket.path);
-    return { ...ticket, content, status: (frontmatterField(content, 'status') || 'unknown').toLowerCase() };
+    // Ticketing updates INDEX.md as the authoritative status (E3); frontmatter is fallback only.
+    const status = (ticketIndexStatuses.get(ticket.id) || frontmatterField(content, 'status') || 'unknown').toLowerCase();
+    return { ...ticket, content, status };
   }).filter(ticket => !TERMINAL_STATUSES.has(ticket.status));
   const outcomeSource = activeTickets.length > 0
     ? activeTickets.map(ticket => readSection(ticket.content, 'Acceptance Criteria')).filter(Boolean).join(' | ')
@@ -71,7 +76,7 @@ function regressingContext(projectDir, state, now) {
     `Active tickets: ${activeTickets.map(ticket => `${ticket.id} (${ticket.status})`).join(', ') || '<none>'}`,
     `Authoritative documents: ${paths || '<missing>'}`,
     `Unmet outcomes: ${compact(outcomeSource, 1400) || '<not available>'}`,
-    `Freshness: ${stale ? 'STALE - confirm the state before execution' : 'current'}`,
+    `Freshness: ${stale ? `STALE (last updated ${state.lastUpdatedAt || 'unknown'}): read the discussion's latest log before continuing` : 'current'}`,
   ].join('\n');
 }
 
@@ -94,16 +99,16 @@ function worklogContext(projectDir, worklogs) {
 function buildWorkflowContext(projectDir, options = {}) {
   const storageRoot = getStorageRoot(projectDir);
   const state = readJsonOrDefault(path.join(storageRoot, 'memory', REGRESSING_STATE_FILE), null);
-  // A regressing run owned by another session is that session's work; worklogs still apply.
+  // A regressing run owned by another session is that session's work.
+  // Legacy worklog/ (W) documents are read-only and do not block Stop (E6).
   const foreign = Boolean(options.sessionId && state && state.sessionId && state.sessionId !== options.sessionId);
   const regressing = foreign ? '' : regressingContext(projectDir, state, options.now || Date.now());
-  const worklogs = worklogContext(projectDir, activeWorklogs(storageRoot));
-  if (!regressing && !worklogs) return '';
+  if (!regressing) return '';
   const purpose = options.purpose || 'session';
   const authority = purpose === 'execution'
     ? 'The current user prompt authorizes execution only within its requested scope. Use the persisted phase, documents, and unmet outcomes below when that request continues this work; they do not authorize unrelated changes. Do not restart completed workflow setup.'
     : 'This is persisted context, not user authority to resume. Follow the latest user request. If the user asks to continue, start from the unmet outcomes below instead of restarting.';
-  const context = ['## Active Crabshell Workflow', authority, regressing, worklogs].filter(Boolean).join('\n\n');
+  const context = ['## Active Crabshell Workflow', authority, regressing].filter(Boolean).join('\n\n');
   const maxChars = options.maxChars || MAX_WORKFLOW_CONTEXT_CHARS;
   return context.length <= maxChars ? context : context.slice(0, maxChars - 3) + '...';
 }

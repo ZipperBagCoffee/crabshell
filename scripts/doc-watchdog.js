@@ -8,7 +8,7 @@ const { readStdin, normalizePath } = require('./transcript-utils');
 if (process.env.CRABSHELL_BACKGROUND === '1') { process.exit(0); }
 
 const { getProjectDir, readJsonOrDefault } = require('./utils');
-const { docDirsPattern } = require('./core/doc-types');
+const { FINISHED_TICKET_STATUSES, docDirsPattern } = require('./core/doc-types');
 const { writtenPaths } = require('./core/tool-shape');
 const { readSessionState, writeSessionState } = require('./core/session-state');
 const { sessionId } = require('./core/turn-id');
@@ -18,8 +18,8 @@ const { STORAGE_ROOT, MEMORY_DIR, TICKET_DIR, DOC_WATCHDOG_FILE, DOC_WATCHDOG_TH
 const DOC_PATTERN = new RegExp(`^${docDirsPattern(type => type.workflow)}\\/[^/]+\\.md$`, 'i');
 // Per-session record (D147_T004): one session's edits never remind another session.
 const STATE_NAME = path.basename(DOC_WATCHDOG_FILE, '.json');
-// Ticket INDEX statuses that end a ticket (the ticketing skill's terminal statuses).
-const FINISHED_STATUSES = new Set(['verified', 'abandoned']);
+// Ticket INDEX statuses that end a ticket (defined once in core/doc-types.js).
+const FINISHED_STATUSES = FINISHED_TICKET_STATUSES;
 
 function emptyState() {
   return { editsSinceDocUpdate: 0, warnedAt: null, lastDocUpdateAt: null, lastCodeEditAt: null, lastCodeEditFile: null, docsWritten: {} };

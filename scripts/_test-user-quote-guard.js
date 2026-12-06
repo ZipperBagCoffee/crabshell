@@ -14,7 +14,6 @@ const path = require('path');
 const h = require('./testlib/hook-harness');
 const { PROBLEMS, userQuoteDecision } = require('./core/user-quote');
 const { UNKNOWN, findUserQuotes } = require('./core/user-words');
-const { setSkillActive } = require('./core/skill-flag');
 const FIXTURE = require('./fixtures/hook-payloads/user-words/claude-transcript-human-words.json');
 
 const report = h.createReporter('user-quote-guard');
@@ -269,7 +268,6 @@ check('T007 AC4 a table row and a bold tag are [User] lines: no quote is blocked
 check('T007 AC4 twin: a table row whose first cell is not the tag (an index row) is not checked', () => passes('| [[D001-topic\\|D001]] | [User] lines read anew | todo |'));
 
 // AC7 and the real hook path ---------------------------------------------------------------
-setSkillActive(project, 'discussing', SESSION);
 const hookPayload = line => writeCall(D001, doc(line));
 const runPre = (payload, env = {}) => h.runHook(root, 'adapters/claude/pre-tool-use.js', [], payload, project, env);
 const decision = run => {

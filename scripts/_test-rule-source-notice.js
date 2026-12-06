@@ -43,15 +43,12 @@ const patched = (file, lines, promptId, kind = 'Edit') => ({ ...base(promptId), 
 const edited = (file, oldString, newString, promptId) => ({ ...base(promptId), tool_name: 'Edit', tool_input: { file_path: file, old_string: oldString, new_string: newString } });
 const notice = payload => ruleSourceNotice(payload, project, { env });
 
-// AC5 -------------------------------------------------------------------------------------
-check('AC5 a new file in Claude\'s auto memory folder gets the rule-source notice once', () => {
-  const promptId = nextPrompt();
-  const first = notice(created(memoryFile, '- always use tabs\n', promptId));
-  if (first !== RULE_NOTICE(forward(memoryFile))) return `unexpected: ${first}`;
-  const second = notice(patched(memoryFile, [' - always use tabs', '+- and spaces in YAML'], promptId));
-  return second === null || `second write noticed: ${second}`;
+// AC3 (D207): auto memory writes produce no notice; rule files still get noticed once per prompt.
+check('AC3 writes to Claude\'s auto memory folder stay silent', () => {
+  const first = notice(created(memoryFile, '- always use tabs\n', nextPrompt()));
+  const second = notice(patched(memoryFile, [' - always use tabs', '+- and spaces in YAML'], nextPrompt()));
+  return (first === null && second === null) || `unexpected: ${first} / ${second}`;
 });
-check('AC5 the same file in the next prompt is noticed again', () => notice(patched(memoryFile, ['+- one more'], nextPrompt())) !== null || 'silent');
 for (const [label, file] of [
   ['CLAUDE.md', path.join(project, 'CLAUDE.md')],
   ['CLAUDE.local.md', path.join(project, 'CLAUDE.local.md')],
@@ -84,10 +81,10 @@ check('AC5 files that are not rule files are silent: a script, a .txt under .cla
   return texts.every(text => text === null) || JSON.stringify(texts);
 });
 if (process.platform === 'win32') {
-  check('AC5 on Windows, backslashes and another letter case still name a rule file and the memory folder', () => {
+  check('AC5 on Windows, backslashes and another letter case still name a rule file while auto memory stays silent', () => {
     const upper = notice(patched(path.join(project, 'Claude.MD').replace(/\//g, '\\'), ['+- a rule'], nextPrompt()));
     const memory = notice(patched(memoryFile.toUpperCase(), ['+- a memory line'], nextPrompt()));
-    return (upper !== null && memory !== null) || `${upper} / ${memory}`;
+    return (upper !== null && memory === null) || `${upper} / ${memory}`;
   });
 }
 
@@ -154,14 +151,17 @@ const contextOf = run => {
   if (!out) return '';
   try { const parsed = JSON.parse(out); return (parsed.hookSpecificOutput && parsed.hookSpecificOutput.additionalContext) || ''; } catch { return out; }
 };
-check('real path: post-tool-use.js gives the notice for a memory write once per prompt', () => {
+check('real path: post-tool-use.js gives the notice for a rule file write once per prompt and stays silent for auto memory', () => {
   const promptId = 'hook-prompt-1';
-  const first = runPost(created(memoryFile, '- prefer short names\n', promptId));
-  const second = runPost(patched(memoryFile, ['+- and short files'], promptId));
+  const ruleTarget = path.join(project, 'CLAUDE.md');
+  const first = runPost(patched(ruleTarget, [' kept', '+- prefer short names'], promptId));
+  const second = runPost(patched(ruleTarget, [' kept', '+- and short files'], promptId));
+  const mem = runPost(created(memoryFile, '- prefer short names\n', nextPrompt()));
   if (/rule-source-notice skipped/.test(first.stderr + second.stderr)) return first.stderr + second.stderr;
-  const expected = RULE_NOTICE(forward(memoryFile));
+  const expected = RULE_NOTICE('CLAUDE.md');
   if (!contextOf(first).includes(expected)) return `first: ${first.stdout} ${first.stderr}`;
-  return !contextOf(second).includes('is read by later sessions as rules') || `second: ${second.stdout}`;
+  if (contextOf(second).includes('is read by later sessions as rules')) return `second: ${second.stdout}`;
+  return !contextOf(mem).includes('is read by later sessions as rules') || `mem: ${mem.stdout}`;
 });
 
 // Fails open --------------------------------------------------------------------------------

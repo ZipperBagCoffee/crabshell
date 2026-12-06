@@ -8,7 +8,6 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { validateSessionStartOutput } = require('./core/memory-context');
 const { STORAGE_ROOT, MEMORY_DIR, SESSION_STATE_DIR } = require('./constants');
-const { COMPRESSED_CHECKLIST } = require('./shared-context');
 
 const sourceRoot = path.resolve(__dirname, '..');
 const testRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell claude install '));
@@ -134,13 +133,10 @@ try {
 
   test('installed Claude plugin emits its native UserPromptSubmit hook event', () => {
     assert.match(serialized, /UserPromptSubmit/);
-    assert.match(serialized, /Crabshell Turn Contract/);
-    assert.match(serialized, /Rules Quick-Check/);
-    // The longest quote-free part of the checklist's first rule line, taken from the source,
-    // so JSON escaping at any nesting depth cannot hide it.
-    const firstRule = COMPRESSED_CHECKLIST.split('\n').find(line => line.startsWith('- ')) || '';
-    const fragment = firstRule.split(/["\\]/).sort((a, b) => b.length - a.length)[0];
-    assert.ok(fragment.length > 20 && serialized.includes(fragment), 'the first Rules Quick-Check line reaches the model');
+    assert.match(serialized, /Project Root Anchor/);
+    // Retired in D207: per-turn Crabshell Turn Contract and Rules Quick-Check
+    assert.doesNotMatch(serialized, /Crabshell Turn Contract/);
+    assert.doesNotMatch(serialized, /Rules Quick-Check/);
     // Retired in v21.113.0 (I083 R2/R8): per-response 3-field block and its contract text
     assert.doesNotMatch(serialized, /Mandatory Response Ending/);
     assert.doesNotMatch(serialized, /\[의도\]:/);
@@ -157,8 +153,7 @@ try {
     rotatedFiles: [],
   }, null, 2));
   fs.writeFileSync(path.join(memoryDir, 'delta_temp.txt'), 'STALE_EXECUTION_DELTA_MARKER\n');
-  fs.writeFileSync(path.join(memoryDir, 'skill-active.json'), '{"skill":"STALE_EXECUTION_SKILL_MARKER"}\n');
-  // Claude Code creates the auto memory MEMORY.md; SessionStart only annotates an existing one (D192).
+  // D207: Crabshell never writes to Claude Code's built-in auto-memory MEMORY.md.
   const builtInMemoryPath = path.join(claudeConfigDir, 'projects', projectRoot.replace(/[^a-zA-Z0-9-]/g, '-'), 'memory', 'MEMORY.md');
   fs.mkdirSync(path.dirname(builtInMemoryPath), { recursive: true });
   fs.writeFileSync(builtInMemoryPath, '- [Topic](topic.md) — a note Claude keeps\n');
@@ -181,16 +176,12 @@ try {
     const deltaPath = path.join(memoryDir, 'delta_temp.txt');
     const deltaContent = fs.existsSync(deltaPath) ? fs.readFileSync(deltaPath, 'utf8') : '';
     assert.doesNotMatch(deltaContent, /STALE_EXECUTION_DELTA_MARKER/);
-    const skillPath = path.join(memoryDir, 'skill-active.json');
-    const skillContent = fs.existsSync(skillPath) ? fs.readFileSync(skillPath, 'utf8') : '';
-    assert.doesNotMatch(skillContent, /STALE_EXECUTION_SKILL_MARKER/);
     assert.match(fs.readFileSync(path.join(projectRoot, 'CLAUDE.md'), 'utf8'), /CRITICAL RULES/);
   });
 
-  test('installed Claude execution preserves the built-in/plugin memory distinction warning', () => {
+  test('installed Claude execution leaves built-in auto-memory MEMORY.md untouched (D207)', () => {
     const content = fs.readFileSync(builtInMemoryPath, 'utf8');
-    assert.match(content, /These are SEPARATE systems/);
-    assert.match(content, /a note Claude keeps/);
+    assert.strictEqual(content, '- [Topic](topic.md) — a note Claude keeps\n');
   });
 
   console.log(`RESULT: ${passed} passed, 0 failed`);

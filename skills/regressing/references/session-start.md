@@ -14,9 +14,9 @@ Recommend session parameters once, at session start, before execution. They appl
 | Parameter | How to determine | Default |
 |-----------|-----------------|---------|
 | **Cycle cap** | From the invocation: a bare number after the topic is the cap. | 10 |
-| **Agent count** | From topic complexity: 2–3 for focused tasks, 3–5 for broad or complex tasks. | 3 |
+| **Agent count** | Risk- and breadth-based: 0 (parent-led) for narrow work, 2–3 for focused tasks, 3–5 for broad tasks. | By risk |
 | **Specialist roles** | Give each worker a distinct expert perspective relevant to the topic (e.g., "Security Auditor", "Performance Engineer", "API Design Specialist"). Roles must not overlap. | — |
-| **Model tier** | See project.md `## Model Routing` | T1 for planning, T2 for execution/verification. Project-level routing applies. |
+| **Model tier** | Follow `## Model Routing` in `.crabshell/project.md` if present, else the host's default. | Project routing / host default |
 
 Present it as a compact recommendation block:
 

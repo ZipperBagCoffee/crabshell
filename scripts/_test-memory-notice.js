@@ -193,10 +193,11 @@ test('a corrupt notice record gives the before-other-work notice without throwin
 // D189_T003 — once this session's main agent opened a notice's skill (PostToolUse of the
 // Skill call, through the skill tracker), the notice asks for the skill's steps without a
 // new Skill call. Compaction forgets it (_test-memory-notice-timing.js runs that path).
-const { trackSkill } = require('./skill-tracker');
+const { noteSkillLoaded } = require('./core/skill-flag');
 const skillCall = (skill, extra = {}) => ({
   hook_event_name: 'PostToolUse', session_id: turnStart.session_id, tool_name: 'Skill', tool_input: { skill }, tool_response: {}, ...extra,
 });
+const trackSkill = (call, root) => noteSkillLoaded(root, call);
 const loadedFirm = (name, files) => notice.noticeText(name, { firm: true, files, loaded: true });
 const loadedAnswerFirst = (name, files) => notice.noticeText(name, { firm: false, files, loaded: true });
 

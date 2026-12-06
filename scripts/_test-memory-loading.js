@@ -113,9 +113,8 @@ const entries = n => Array.from({ length: n }, (_, i) => `## 2026-09-${String(10
   report.check('U6 compact: the current session\'s own log is still shown (the conversation was only summarized)',
     shows(compacted, 'current'), lines(compacted));
 
-  const note = startup.split('\n').find(line => /explain the reasoning/.test(line)) || '';
-  report.check('U7 the memory note asks for reasoning on corrections and unfixed errors, not on mistakes already fixed',
-    /correction/.test(note) && /could not fix/.test(note) && /do not narrate mistakes you already fixed/.test(note), note);
+  report.check('U7 the memory notes stay free of behavioral mistake-narration copies (D207 Gap A c3)',
+    !/explain the reasoning/.test(startup) && !/\/crabshell:search-memory/.test(startup));
 
   lateChecks.push(async () => {
     const { context } = await require('./load-memory').main({ hookData: { hook_event_name: 'SessionStart', source: 'clear', session_id: SID }, projectDir: otherDir, emit: false });

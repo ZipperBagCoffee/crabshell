@@ -40,11 +40,12 @@ const POST_CHECKS = [
     },
   },
   {
-    name: 'skill-tracker',
+    // Note loaded skills for this session so memory notices avoid redundant Skill calls.
+    name: 'skills-loaded',
     tools: ['Skill'],
     run: (payload, projectDir) => {
-      const log = require('../../skill-tracker').trackSkill(payload, projectDir);
-      return log ? { log } : null;
+      require('../../core/skill-flag').noteSkillLoaded(projectDir, payload);
+      return null;
     },
   },
   {

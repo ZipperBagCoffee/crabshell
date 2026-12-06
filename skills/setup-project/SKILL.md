@@ -47,7 +47,7 @@ If the directory does not exist, create it first:
 ```
 
 ### Step 6: Check it
-Confirm from the content you just wrote (do not re-read the file):
+Confirm from the saved file:
 - The Write/Edit succeeded at the path above.
 - The concept (the text before the first `## ` heading) has 10 lines or fewer and is under 500 characters.
 - On an existing file, every `## ` section it had before is still there, unchanged; on a new file, `## Constraints` is present (with the extracted constraints or `none declared`).

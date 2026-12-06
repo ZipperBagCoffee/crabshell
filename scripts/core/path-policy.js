@@ -206,17 +206,26 @@ function evaluatePathPolicy(hookData, projectDir) {
   }
 
   for (const write of writes) {
-    const result = evaluateWrite(write, toolName);
+    const result = evaluateWrite(write, toolName, projectDir);
     if (result) return result;
   }
   return null;
 }
 
-function evaluateWrite(write, toolName) {
+function evaluateWrite(write, toolName, projectDir) {
   const filePath = normalizePath(write.path);
+  const pathResult = checkPath(filePath, projectDir);
+  if (pathResult.targets && !pathResult.valid && !pathResult.unresolved && !isPluginGlobalConfig(filePath)) {
+    const normalizedProject = normalizePath(projectDir);
+    return deny(
+      `Wrong .crabshell/ path in ${toolName}. The call writes "${filePath}" but the project root is "${normalizedProject}". Use "${normalizedProject}/.crabshell/" instead.`,
+      `[PATH_GUARD] Blocked ${toolName} write to another project's .crabshell: ${filePath}`
+    );
+  }
+
   if (write.kind === 'edit' && filePath.endsWith('memory/logbook.md')) {
     return deny(
-      'logbook.md is append-only. Append with the Write tool, not Edit.',
+      'logbook.md is append-only. Append through scripts/append-memory.js (save-memory or memory-delta skill), not Edit.',
       `[PATH_GUARD] Blocked Edit on logbook.md: ${filePath}`
     );
   }
@@ -229,7 +238,7 @@ function evaluateWrite(write, toolName) {
         const existingLineCount = fs.readFileSync(nativePath, 'utf8').split(/\r?\n/).length;
         if (newLineCount < existingLineCount) {
           return deny(
-            `This write would shrink logbook.md from ${existingLineCount} to ${newLineCount} lines. logbook.md is append-only: add new content and keep every existing entry.`,
+            `This write would shrink logbook.md from ${existingLineCount} to ${newLineCount} lines. logbook.md is append-only: use scripts/append-memory.js to append entries.`,
             `[PATH_GUARD] Blocked Write shrink on logbook.md: ${existingLineCount} → ${newLineCount} lines`
           );
         }
@@ -237,13 +246,6 @@ function evaluateWrite(write, toolName) {
         return null;
       }
     }
-  }
-
-  if (require('./skill-flag').isSkillFlagPath(filePath)) {
-    return deny(
-      'skill-active.json is managed by the skill-tracker hook. Direct Write/Edit is not allowed.',
-      `[PATH_GUARD] Blocked ${toolName} on skill-active.json`
-    );
   }
 
   return null;

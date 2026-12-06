@@ -49,7 +49,7 @@ Glob `.crabshell/ticket/{PARENT}_T*.md`. The next number is the highest + 1, zer
 
 ### Step 4: Create ticket document
 
-Ask the user:
+Infer these from the discussion's Plan; ask the user only for anything missing or ambiguous:
 1. **Intent:** What part of the parent plan does this ticket fulfill? What changes after completion?
 2. **Scope:** What to do / not do in this session?
 3. **Acceptance Criteria:** Specific conditions for "done"
@@ -138,15 +138,15 @@ When a ticket becomes `verified`:
 
 ## Rules
 
-1. **Never modify existing content.** Only append to the Log and the result sections: Execution Results, Skill Use, Verification Results, Reader Check, Intent Fidelity, Final Verification.
-2. **Acceptance criteria checkboxes:** Never modify them. Track completion in Log entries.
+1. **Keep existing sections intact.** Append updates to the Log and fill the result sections: Execution Results, Skill Use, Verification Results, Reader Check, Intent Fidelity, Final Verification.
+2. **Acceptance criteria checkboxes:** Track completion in Log and result sections rather than rewriting criterion text.
 3. **`done` ≠ `verified`:** Keep execution and verification evidence in their own sections. When verification runs right after the work, both may be written in one edit and the status may move straight to verified.
 4. **Verification at creation:** Fill the Verification section when creating the ticket, before work starts.
-5. **"File contains X" is forbidden** in the Verification section. Describe runnable commands or observable behavior.
-6. **INDEX.md** is the only file whose existing content may change.
+5. **Verification entries:** For behavior claims, describe runnable commands or observable behavior; for structure claims, name the file and section to inspect.
+6. **Status updates:** Update the ticket's status in `.crabshell/ticket/INDEX.md` (the authoritative status record).
 7. **1 Ticket = 1 record:** Each ticket keeps its own criteria and evidence. Independent tickets run in parallel; a check that several tickets share runs once and is recorded in each.
-8. **Mandatory append of results:** The parent must append execution, direct verification and final evaluation to their T sections. When workers or reviewers were used, record their evidence and the parent's disposition. Verification not recorded in the document counts as not performed. Before completion, the parent reads the T document and confirms that no result section from Rule 1 still contains `placeholder`; the log guard blocks `verified` otherwise. Optional review notes are not a completion gate.
+8. **Mandatory append of results:** The parent appends execution, direct verification and final evaluation to their T sections. When workers or reviewers were used, record their evidence and the parent's disposition. Verification not recorded in the document counts as not performed. Before completion, confirm that no result section from Rule 1 still contains `placeholder`; on Claude, the log guard blocks direct Write/Edit transitions to `verified` on `INDEX.md` otherwise. Optional review notes are not a completion gate.
 9. **Verification record:** Record each criterion in `## Verification Results` as the template's Step B says. Use direct evidence; if only indirect evidence exists, say why; otherwise write "unverified".
 10. **Regressing state update:** When `.crabshell/memory/regressing-state.json` exists and is active, and the ticket's parent is the state's `discussion` or `planId`, after creating all tickets of the cycle, push their IDs in one command: `"{NODE_PATH}" -e "const f='{PROJECT_DIR}/.crabshell/memory/regressing-state.json';const s=JSON.parse(require('fs').readFileSync(f,'utf8'));s.ticketIds.push('{T-ID-1}','{T-ID-2}');s.lastUpdatedAt=new Date().toISOString();require('fs').writeFileSync(f,JSON.stringify(s,null,2))"`. Tickets of other work are not added to the cycle. The PostToolUse hook handles the phase transition.
-11. **No autonomous code writes:** Every Write/Edit to a code file must trace to an explicit Acceptance Criterion of this ticket. When no AC covers a code write, stop: add an AC if it is in scope, or raise an Open Question.
-12. **Skill use:** each skill on the discussion's **Skills:** line gets a `### <skill>` block in `## Skill Use`: a `Result:` line (what it produced and where) after the work, and a `Check:` line from the checker who opened that result and compared it with the skill (`→ match`, or `→ mismatch: <where>`). The log guard blocks `done` without the Result and `verified` until the last Check is `match`.
+11. **No autonomous code writes:** Every Write/Edit to a code file traces to an explicit Acceptance Criterion of this ticket. When no AC covers a code write, stop: add an AC if it is in scope, or raise an Open Question.
+12. **Skill use:** each skill on the discussion's **Skills:** line gets a `### <skill>` block in `## Skill Use`: a `Result:` line (what it produced and where) after the work, and a `Check:` line from the checker who opened that result and compared it with the skill (`→ match`, or `→ mismatch: <where>`). On Claude, the log guard blocks direct Write/Edit transitions on `INDEX.md` to `done` without the Result and to `verified` until the last Check is `match`.

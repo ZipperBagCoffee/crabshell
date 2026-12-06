@@ -9,8 +9,7 @@ const { spawnSync } = require('child_process');
 const { buildWorkflowContext, validateWorkflowContext } = require('./core/workflow-context');
 const { validateSessionStartOutput } = require('./core/memory-context');
 const { validateContextOutput } = require('./core/first-turn-context');
-// The parallel work reminder follows the workflow block; its heading comes from the source.
-const REMINDER_HEADING = require('./inject-rules').DELEGATION_REMINDER.split('\n').find(line => line.startsWith('## '));
+const { syncClaudeMdRules } = require('./core/rules-text');
 
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell workflow restart '));
 const projectRoot = path.join(tempRoot, 'restart project');
@@ -96,19 +95,20 @@ function output(result, validator) {
 function workflowPart(context) {
   const start = context.indexOf('## Active Crabshell Workflow');
   if (start === -1) return '';
-  const endCandidates = [`\n${REMINDER_HEADING}`, '\n## Active Ticket Status', '\n## Relevant Memory'];
+  const endCandidates = ['\n## Active Ticket Status', '\n## Relevant Memory', '\n## Crabshell Operational Notes'];
   const ends = endCandidates.map(marker => context.indexOf(marker, start + 1)).filter(index => index !== -1);
   return context.slice(start, ends.length > 0 ? Math.min(...ends) : context.length).trim();
 }
 
 try {
   setup(projectRoot);
+  syncClaudeMdRules(projectRoot);
   const sessionPayload = { hook_event_name: 'SessionStart', source: 'startup', session_id: 'restart-session', cwd: projectRoot };
   const before = snapshot(projectRoot);
   const claudeFirst = output(run(claudeSession, projectRoot, sessionPayload, { CLAUDE_PROJECT_DIR: projectRoot }), validateSessionStartOutput);
   const codexFirst = output(run(codexSession, projectRoot, sessionPayload), validateSessionStartOutput);
   const claudeRestart = output(run(claudeSession, projectRoot, { ...sessionPayload, session_id: 'restart-session-2', source: 'resume' }, { CLAUDE_PROJECT_DIR: projectRoot }), validateSessionStartOutput);
-  const markers = ['D888', 'P888', 'P888_T001', 'TICKET_UNMET_OUTCOME_MARKER', 'W888', 'WORKLOG_TASK_MARKER', 'WORKLOG_UNMET_VERIFICATION_MARKER'];
+  const markers = ['D888', 'P888', 'P888_T001', 'TICKET_UNMET_OUTCOME_MARKER'];
 
   test('both hosts recover exact active workflow state after restart', () => {
     assert.strictEqual(claudeFirst, codexFirst);
@@ -166,7 +166,7 @@ try {
     const staleProject = path.join(tempRoot, 'stale project');
     setup(staleProject, { lastUpdatedAt: '2000-01-01T00:00:00.000Z' });
     const stale = buildWorkflowContext(staleProject, { purpose: 'session' });
-    assert.match(stale, /STALE - confirm/);
+    assert.match(stale, /STALE \(last updated/);
   });
 
   test('inactive regressing and completed worklog produce no active workflow', () => {

@@ -47,8 +47,6 @@ async function main() {
         tool_name: 'Skill',
         tool_input: { skill: skillName },
       };
-      const log = require('../../skill-tracker').trackSkill(syntheticSkillCall, projectDir);
-      if (log) process.stderr.write(log + '\n');
       const { detectRegressingSkillCall, advancePhase } = require('../../core/regressing-phase');
       const regSkill = detectRegressingSkillCall(syntheticSkillCall);
       if (regSkill) {

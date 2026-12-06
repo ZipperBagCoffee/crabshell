@@ -17,15 +17,12 @@ const { withStateLock } = require('./core/state-lock');
 const { OTHER, TYPED, promptOrigin } = require('./core/prompt-origin');
 const { promptUserTyped } = require('./core/turn-state');
 
-// The checks in the order asked; each number comes from its position, so an added item
-// (the language one) is numbered with the rest.
-const ITEMS = ['not your best', 'agreed without checking', 'cut corners', 'ad hoc, not thought through', 'skipped a skill that covers it', 'left out, changed or added something against the request without listing it'];
 const PASS_MARK = '✓';
 
-// The definitions live in the per-prompt checklist (shared-context.js, "Before every answer");
+// The definitions live in the CLAUDE.md rules block (core/rules-text.js, "Before every answer");
 // this only points to them, so the Stop text stays short.
 function questionOf(language) {
-  return `Best answer${language ? ` (in ${language})` : ''}? Check it against the "Before every answer" line of the checklist; if one fails, rewrite the whole answer; if none does, reply only ${PASS_MARK}.`;
+  return `Best answer${language ? ` (in ${language})` : ''}? Check it against the "Before every answer" rule; if one fails, rewrite the whole answer; if none does, reply only ${PASS_MARK}.`;
 }
 
 const QUESTION = questionOf('');
@@ -167,4 +164,4 @@ function stopStep(payload, projectDir, othersBlocked) {
   return questionFor(settingsOf(projectDir));
 }
 
-module.exports = { ITEMS, QUESTION, STATE_FILE, enabled, questionFor, statePath, othersMayRun, stopStep };
+module.exports = { QUESTION, STATE_FILE, enabled, questionFor, statePath, othersMayRun, stopStep };

@@ -21,12 +21,12 @@ Before creating the document, read `## Constraints` from `.crabshell/project.md`
 ## Investigation Workflow
 
 1. Read the new I document before researching.
-2. Use at least two source types, unless the user explicitly restricts scope:
+2. Use multiple source types when the topic benefits from them, unless the topic restricts sources:
    - Internet or external documentation, when current or public facts matter.
    - Local files, code, tests, configs or logs, when project behavior matters.
    - User-provided URLs or files, when supplied.
-3. Fill `## Investigation Log` with separate workstreams. Each workstream needs evidence: commands, file paths, URLs, dates or direct observations.
-4. Fill `## Cross-Review` before synthesis. Challenge the workstreams for contradictions, missing sources, stale facts and weak evidence.
+3. Fill `## Investigation Log` with separate findings sections by source or focus area. Record evidence: commands, file paths, URLs, dates or direct observations.
+4. Fill `## Cross-Review` before synthesis (record the review level used — independent reviewer or parent source check — and why).
 5. Fill `## Synthesis` and `## Conclusions` in the document before summarizing in chat.
 6. In `## Conclusions`, answer each question on its own, give a confidence level, and list the remaining gaps.
 

@@ -5,7 +5,7 @@ description: One-pass work goes through a discussion whose Plan the user confirm
 
 # Hotfix
 
-One-pass work goes through a discussion with one ticket: plan first, then build. Do not change files before both documents exist.
+One-pass work (beyond a small change of a few lines in one or two files touching no hook, guard or gate code — those skip discussion and ticket) goes through a discussion with one ticket: plan first, then build. Create both documents before editing code.
 
 Resolve `{SKILL_DIR}` to the directory containing this `SKILL.md` and
 `{PROJECT_ROOT}` to the absolute active project root.

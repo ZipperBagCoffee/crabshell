@@ -45,27 +45,20 @@ const oversized = files => files.filter(file => fs.statSync(file).size > MAX_SKI
   report.check('S3 every references/ file a skill points at exists', missing.length === 0, missing.join(' | '));
 }
 {
+  // D207 AC4: docs-guard allows writes without a skill flag and keeps content checks.
   const { evaluateDocsGuard } = require('./docs-guard');
   const dir = h.makeProject(h.makeWorkRoot('compaction-docs-guard'), 'guard');
   const target = (rel) => path.join(dir, '.crab' + 'shell', rel).replace(/\\/g, '/');
-  for (const rel of ['discussion/D123-topic.md', 'ticket/D123_T004-work.md', 'discussion/notes.md']) {
+  for (const rel of ['discussion/D123-topic.md', 'investigation/I001-bad.md']) {
     fs.mkdirSync(path.dirname(target(rel)), { recursive: true });
-    fs.writeFileSync(target(rel), '# doc\n');
+    fs.writeFileSync(target(rel), '# doc\n\n## Plan\n(placeholder)\n');
   }
   const created = evaluateDocsGuard({ tool_name: 'Write', session_id: 's1', tool_input: { file_path: target('discussion/D124-new.md'), content: '# new\n' } }, dir);
-  report.check('G0 a new document (file not there yet) gets the skill name without an update hint', /skill="discussing"/.test((created && created.reason) || '') && !/args="/.test((created && created.reason) || ''), ((created && created.reason) || '').slice(0, 200));
-  const existing = evaluateDocsGuard({ tool_name: 'Edit', session_id: 's1', tool_input: { file_path: target('discussion/D123-topic.md'), old_string: 'a', new_string: 'b' } }, dir);
-  const reason = (existing && existing.reason) || '';
-  report.check('G1 blocking an existing document names the skill and its ID for an update call',
-    /skill="discussing"/.test(reason) && /args="D123"/.test(reason) && /reloads/i.test(reason), reason.slice(0, 300));
-  // D189_T003: a skill body now fits the 5,000-token cut; what compaction risks is dropping a skill.
-  report.check('G1b the block says compaction may have dropped the skill, not that it kept only its start',
-    /compaction may have dropped it/.test(reason) && !/kept only the start/.test(reason), reason.slice(0, 300));
-  const ticket = evaluateDocsGuard({ tool_name: 'Edit', session_id: 's1', tool_input: { file_path: target('ticket/D123_T004-work.md'), old_string: 'a', new_string: 'b' } }, dir);
-  report.check('G2 a ticket path gives the ticket ID', /skill="ticketing"/.test(ticket.reason || '') && /args="D123_T004"/.test(ticket.reason || ''), (ticket.reason || '').slice(0, 200));
-  const plain = evaluateDocsGuard({ tool_name: 'Edit', session_id: 's1', tool_input: { file_path: target('discussion/notes.md'), old_string: 'a', new_string: 'b' } }, dir);
-  const plainReason = (plain && plain.reason) || '';
-  report.check('G3 a file name without a document ID still names the skill, without an args hint', /skill="discussing"/.test(plainReason) && !/args="/.test(plainReason), plainReason.slice(0, 200));
+  report.check('G0 a new discussion without an active skill flag is allowed', created === null, JSON.stringify(created));
+  const ticketBlocked = evaluateDocsGuard({ tool_name: 'Write', session_id: 's1', tool_input: { file_path: target('ticket/D123_T001-work.md'), content: '# ticket\n' } }, dir);
+  report.check('G1 a new ticket under a planless discussion is still blocked', Boolean(ticketBlocked && /no plan yet/.test(ticketBlocked.reason)), JSON.stringify(ticketBlocked));
+  const invBlocked = evaluateDocsGuard({ tool_name: 'Edit', session_id: 's1', tool_input: { file_path: target('investigation/I001-bad.md'), old_string: '# doc', new_string: '# doc2' } }, dir);
+  report.check('G2 editing an investigation lacking ## Constraints is still blocked', Boolean(invBlocked && /## Constraints/.test(invBlocked.reason)), JSON.stringify(invBlocked));
 }
 
 report.finish();

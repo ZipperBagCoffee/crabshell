@@ -7,7 +7,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { MAX_CONTEXT_CHARS, validateSubagentOutput } = require('./core/subagent-context');
-const { COMPRESSED_CHECKLIST, SUBAGENT_CHECKLIST } = require('./shared-context');
+const { SUBAGENT_CHECKLIST } = require('./shared-context');
 
 const claudeAdapter = path.join(__dirname, 'subagent-context.js');
 const codexAdapter = path.join(__dirname, 'adapters', 'codex', 'subagent-start.js');
@@ -62,13 +62,13 @@ try {
   fs.mkdirSync(path.join(storageRoot, 'plan'), { recursive: true });
   fs.mkdirSync(path.join(storageRoot, 'ticket'), { recursive: true });
   fs.writeFileSync(path.join(storageRoot, 'discussion', 'D777-fixture.md'), [
-    '## Intent', 'ORIGINAL_REQUEST_MARKER', '', '## Non-Goals', '- NON_GOAL_MARKER',
+    '## Intent', 'ORIGINAL_REQUEST_MARKER', '', '## Constraints', '- [Inferred] NON_GOAL_MARKER',
   ].join('\n'));
   fs.writeFileSync(path.join(storageRoot, 'plan', 'P777-fixture.md'), [
-    '## Intent', 'PLAN_INTENT_MARKER', '', '## Scope', 'Allowed: PLAN_ALLOWED_MARKER', '', 'Excluded: FORBIDDEN_CHANGE_MARKER',
+    '## Intent', 'PLAN_INTENT_MARKER', '', '## Scope', 'Allowed: PLAN_ALLOWED_MARKER',
   ].join('\n'));
   fs.writeFileSync(path.join(storageRoot, 'ticket', 'P777_T001-fixture.md'), [
-    '## Intent', 'EXACT_TASK_MARKER', '', '## Acceptance Criteria', '- OBSERVABLE_SUCCESS_MARKER', '', '## Allowed Files', '- ALLOWED_CHANGE_MARKER',
+    '## Intent', 'EXACT_TASK_MARKER', '', '## Scope', 'Included: ALLOWED_CHANGE_MARKER', 'Excluded: FORBIDDEN_CHANGE_MARKER', '', '## Acceptance Criteria', '- OBSERVABLE_SUCCESS_MARKER',
   ].join('\n'));
   fs.writeFileSync(path.join(storageRoot, 'memory', 'regressing-state.json'), JSON.stringify({
     active: true,
@@ -114,21 +114,21 @@ try {
 
   test('existing Claude context categories remain present', () => {
     const context = claude.hookSpecificOutput.additionalContext;
-    for (const category of ['Project Root Anchor', 'Project Concept', 'Regressing State', 'Worker Contract', 'Rules Quick-Check']) {
+    for (const category of ['Project Root Anchor', 'Project Concept', 'Regressing State', 'Worker Contract', 'Worker Rules']) {
       assert.match(context, new RegExp(category));
     }
+    assert.ok(!context.includes('All file paths are relative to project root.'));
     assert.ok(context.length <= MAX_CONTEXT_CHARS);
   });
 
-  test('both hosts give the worker the worker checklist and none of the parent-only lines', () => {
+  test('both hosts give the worker the worker rules and none of the parent-only rules', () => {
     const toLines = text => text.split('\n').map(line => line.trim()).filter(Boolean);
     const workerLines = toLines(SUBAGENT_CHECKLIST);
-    const parentOnly = toLines(COMPRESSED_CHECKLIST).filter(line => !workerLines.includes(line));
-    assert.ok(parentOnly.some(line => line.startsWith('- Answer in slot order:')), 'the reply format line is parent-only');
     for (const [host, output] of [['claude', claude], ['codex', codex]]) {
       const context = output.hookSpecificOutput.additionalContext;
       assert.deepStrictEqual(workerLines.filter(line => !context.includes(line)), [], host + ' worker lines missing');
-      assert.deepStrictEqual(parentOnly.filter(line => context.includes(line)), [], host + ' parent-only lines present');
+      assert.ok(!context.includes('Simple Communication'), host + ' parent-only communication rule present');
+      assert.ok(!context.includes('Before every answer'), host + ' parent-only best-answer rule present');
     }
   });
 
