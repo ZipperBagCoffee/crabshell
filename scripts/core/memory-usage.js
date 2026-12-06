@@ -18,6 +18,7 @@ const REGEX_PRECEDING_CHARS = new Set([
 
 const ENTRY_NAME_RE = /^[A-Za-z0-9._-]+$/;
 const PREFIX_CANDIDATE_RE = /^[A-Za-z0-9._-]+[_-]$/;
+const SUFFIX_CANDIDATE_RE = /^\.[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$/;
 const MEMORY_PATH_EXACT_RE = /(?:^|\/)memory\/([A-Za-z0-9._-]+)(?:\/|$)/;
 const MEMORY_PATH_PREFIX_RE = /(?:^|\/)memory\/([A-Za-z0-9._-]+[_-])$/;
 
@@ -55,11 +56,13 @@ function decodeEscape(ch) {
   return ch;
 }
 
-// Extracts string literals and template literal heads (the fixed text before the
-// first ${...}) from JavaScript source while skipping comments and regex literals.
+// Extracts string literals, template literal heads (fixed text before the
+// first ${...}), and template literal tails (fixed text after the last ${...})
+// from JavaScript source while skipping comments and regex literals.
 function scanScriptLiterals(source) {
   const exact = [];
   const prefixes = [];
+  const suffixes = [];
   const len = source.length;
   let i = 0;
   let lastToken = null;
@@ -137,10 +140,13 @@ function scanScriptLiterals(source) {
     if (ch === '`') {
       i += 1;
       let head = '';
+      let tail = '';
       let hasExpr = false;
       while (i < len && source[i] !== '`') {
         if (source[i] === '\\' && i + 1 < len) {
-          if (!hasExpr) head += decodeEscape(source[i + 1]);
+          const decoded = decodeEscape(source[i + 1]);
+          if (!hasExpr) head += decoded;
+          else tail += decoded;
           i += 2;
           continue;
         }
@@ -149,6 +155,7 @@ function scanScriptLiterals(source) {
             hasExpr = true;
             prefixes.push(head);
           }
+          tail = '';
           i += 2;
           // Scan nested expression until matching closing brace
           let depth = 1;
@@ -193,14 +200,17 @@ function scanScriptLiterals(source) {
           const nested = scanScriptLiterals(source.slice(exprStart, i));
           for (const item of nested.exact) exact.push(item);
           for (const item of nested.prefixes) prefixes.push(item);
+          for (const item of nested.suffixes) suffixes.push(item);
           if (i < len && source[i] === '}') i += 1;
           continue;
         }
         if (!hasExpr) head += source[i];
+        else tail += source[i];
         i += 1;
       }
       if (i < len) i += 1;
       if (!hasExpr) exact.push(head);
+      else if (tail) suffixes.push(tail);
       lastToken = { type: 'literal', value: '`' };
       continue;
     }
@@ -218,7 +228,7 @@ function scanScriptLiterals(source) {
     i += 1;
   }
 
-  return { exact, prefixes };
+  return { exact, prefixes, suffixes };
 }
 
 function recordExact(map, candidate, relScript) {
@@ -233,6 +243,12 @@ function recordPrefix(map, candidate, relScript) {
   if (!map.has(candidate)) map.set(candidate, relScript);
 }
 
+function recordSuffix(map, candidate, relScript) {
+  if (!candidate || candidate === '.bak') return;
+  if (!SUFFIX_CANDIDATE_RE.test(candidate)) return;
+  if (!map.has(candidate)) map.set(candidate, relScript);
+}
+
 function collectUsedNames(pluginRoot) {
   const root = path.resolve(pluginRoot || path.join(__dirname, '..', '..'));
   const scriptsDir = path.join(root, 'scripts');
@@ -240,6 +256,7 @@ function collectUsedNames(pluginRoot) {
 
   const exact = new Map();
   const prefixes = new Map();
+  const suffixes = new Map();
 
   for (const filePath of files) {
     const relScript = path.relative(root, filePath).replace(/\\/g, '/');
@@ -253,6 +270,9 @@ function collectUsedNames(pluginRoot) {
 
     for (const raw of literals.exact) {
       const normalized = raw.replace(/\\/g, '/');
+      if (SUFFIX_CANDIDATE_RE.test(normalized)) {
+        recordSuffix(suffixes, normalized, relScript);
+      }
       if (ENTRY_NAME_RE.test(normalized) && !normalized.startsWith('--')) {
         if (normalized.endsWith('_') && normalized.length >= 3) {
           recordPrefix(prefixes, normalized, relScript);
@@ -276,9 +296,49 @@ function collectUsedNames(pluginRoot) {
         recordPrefix(prefixes, normalized, relScript);
       }
     }
+
+    for (const rawSuffix of literals.suffixes) {
+      const normalized = rawSuffix.replace(/\\/g, '/');
+      recordSuffix(suffixes, normalized, relScript);
+    }
   }
 
-  return { exact, prefixes, scriptsScanned: files.length };
+  return { exact, prefixes, suffixes, scriptsScanned: files.length };
+}
+
+function matchUsedBase(base, used) {
+  if (!base) return null;
+  if (base.includes('.') && used.exact && used.exact.has(base)) {
+    return { used: true, why: used.exact.get(base) };
+  }
+  if (used.prefixes) {
+    for (const [prefix, scriptFile] of used.prefixes.entries()) {
+      if (base.startsWith(prefix)) {
+        return { used: true, why: scriptFile };
+      }
+    }
+  }
+  return null;
+}
+
+function matchWithCollectedSuffixes(name, used, depth = 0) {
+  if (!used || !used.suffixes || depth >= 2) return null;
+  for (const suffix of used.suffixes.keys()) {
+    if (name.length <= suffix.length || !name.endsWith(suffix)) continue;
+    const base = name.slice(0, -suffix.length);
+    const direct = matchUsedBase(base, used);
+    if (direct) return direct;
+    // Per-process temp names built as `${filePath}.${process.pid}.tmp` (utils.js).
+    const pidMatch = /^(.+)\.\d+$/.exec(base);
+    if (pidMatch) {
+      const pidBase = matchUsedBase(pidMatch[1], used);
+      if (pidBase) return pidBase;
+    }
+    // Chained runtime suffixes (e.g. `completion-control.json.lock.steal`).
+    const chained = matchWithCollectedSuffixes(base, used, depth + 1);
+    if (chained) return chained;
+  }
+  return null;
 }
 
 function classifyEntry(name, used) {
@@ -299,6 +359,8 @@ function classifyEntry(name, used) {
       }
     }
   }
+  const suffixMatch = matchWithCollectedSuffixes(name, used);
+  if (suffixMatch) return suffixMatch;
   return { used: false, reason: 'unused', why: '어떤 플러그인 스크립트도 쓰지 않음' };
 }
 

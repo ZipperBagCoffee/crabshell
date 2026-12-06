@@ -22,6 +22,7 @@ const {
   DELTA_JOBS_DIR,
 } = require('./constants');
 const { formatBackupTimestamp, moveDirToBackup } = require('./core/claude-backup');
+const { tryWithMemoryIndex } = require('./core/memory-lock');
 const { collectUsedNames, classifyEntry } = require('./core/memory-usage');
 
 const BACKUP_DIR_NAME = 'backup';
@@ -301,29 +302,62 @@ function runCounterCompress(projectDir) {
 function cleanMemory(projectDir, options = {}) {
   const inspection = inspectMemory(projectDir, options);
   if (inspection.missing) {
-    return { ok: true, ...inspection, empty: true, moved: [], backupDir: null, backupMemoryDir: null, compressResult: null };
+    return { ok: true, ...inspection, empty: true, moved: [], failed: [], backupDir: null, backupMemoryDir: null, compressResult: null };
   }
 
   const nothingToDo = inspection.toMove.length === 0 && inspection.compressCount === 0;
   if (nothingToDo) {
-    return { ok: true, ...inspection, empty: true, moved: [], backupDir: null, backupMemoryDir: null, compressResult: null };
+    return { ok: true, ...inspection, empty: true, moved: [], failed: [], backupDir: null, backupMemoryDir: null, compressResult: null };
   }
 
   if (!options.confirm) {
-    return { ok: true, ...inspection, empty: false, moved: [], backupDir: null, backupMemoryDir: null, compressResult: null };
+    return { ok: true, ...inspection, empty: false, moved: [], failed: [], backupDir: null, backupMemoryDir: null, compressResult: null };
   }
 
   let backupDir = null;
   let backupMemoryDir = null;
   const moved = [];
+  const failed = [];
 
   if (inspection.toMove.length > 0) {
-    backupDir = buildProjectBackupDir(projectDir, options.now);
-    backupMemoryDir = path.join(backupDir, MEMORY_DIR);
-    for (const item of inspection.toMove) {
-      const dest = path.join(backupMemoryDir, item.relName);
-      moveDirToBackup(item.fullPath, dest);
-      moved.push({ ...item, destination: dest });
+    const waitMs = Number.isFinite(options.lockWaitMs) ? options.lockWaitMs : 2000;
+    const locked = tryWithMemoryIndex(inspection.memoryDir, () => {
+      backupDir = buildProjectBackupDir(projectDir, options.now);
+      backupMemoryDir = path.join(backupDir, MEMORY_DIR);
+      for (const item of inspection.toMove) {
+        const dest = path.join(backupMemoryDir, item.relName);
+        try {
+          moveDirToBackup(item.fullPath, dest);
+          moved.push({ ...item, destination: dest });
+        } catch (error) {
+          failed.push({
+            ...item,
+            code: error && error.code ? error.code : null,
+            error: error && error.message ? error.message : String(error),
+          });
+        }
+      }
+    }, { waitMs });
+
+    if (!locked.ran) {
+      return {
+        ok: false,
+        busy: true,
+        error: '메모리 잠금이 사용 중이라 지금 옮길 수 없습니다. 잠시 뒤 다시 실행하세요.',
+        ...inspection,
+        empty: false,
+        moved,
+        failed,
+        backupDir: null,
+        backupMemoryDir: null,
+        compressResult: null,
+      };
+    }
+
+    if (moved.length === 0 && backupDir && fs.existsSync(backupDir)) {
+      try { fs.rmSync(backupDir, { recursive: true, force: true }); } catch {}
+      backupDir = null;
+      backupMemoryDir = null;
     }
   }
 
@@ -333,6 +367,7 @@ function cleanMemory(projectDir, options = {}) {
     ...inspection,
     empty: false,
     moved,
+    failed,
     backupDir,
     backupMemoryDir,
     compressResult,
@@ -386,11 +421,30 @@ function formatPreviewOutput(result) {
   return lines.join('\n');
 }
 
+function formatFailureReason(item) {
+  if (item.code === 'EBUSY' || item.code === 'EPERM' || item.code === 'EACCES') {
+    return `다른 프로세스가 사용 중 (${item.code})`;
+  }
+  return item.code || item.error || '알 수 없는 오류';
+}
+
 function formatConfirmOutput(result) {
   const lines = [];
   const totalBytes = result.moved.reduce((sum, item) => sum + item.bytes, 0);
-  if (result.moved.length > 0) {
-    lines.push(`정리 완료: ${result.moved.length}개 (${formatSize(totalBytes)})를 백업 폴더로 옮겼습니다. 삭제된 파일은 없습니다.`);
+  const failed = Array.isArray(result.failed) ? result.failed : [];
+  if (failed.length > 0) {
+    lines.push(
+      `정리 결과: 옮긴 것 ${result.moved.length}개 (${formatSize(totalBytes)}) / 못 옮긴 것 ${failed.length}개`
+    );
+    lines.push(`못 옮긴 것 (${failed.length}개):`);
+    for (const item of failed) {
+      lines.push(`- ${item.name} (${formatFailureReason(item)})`);
+    }
+    if (result.moved.length > 0) {
+      lines.push(`백업 폴더: ${result.backupMemoryDir}`);
+    }
+  } else if (result.moved.length > 0) {
+    lines.push(`정리 완료: 옮긴 것 ${result.moved.length}개 (${formatSize(totalBytes)}) — 삭제된 파일은 없습니다.`);
     lines.push(`백업 폴더: ${result.backupMemoryDir}`);
   } else {
     lines.push('옮길 항목이 없어 백업 폴더를 만들지 않았습니다.');
@@ -424,6 +478,11 @@ function main(argv = process.argv.slice(2), env = process.env) {
   const projectDir = resolveProjectDir(args.projectDir, env);
   const result = cleanMemory(projectDir, { confirm: args.confirm });
 
+  if (!result.ok) {
+    console.error(`clean-memory: ${result.error}`);
+    process.exitCode = 1;
+    return;
+  }
   if (result.missing) {
     console.log(`이 프로젝트에 .crabshell/memory 폴더가 없습니다: ${result.memoryDir}`);
     return;
