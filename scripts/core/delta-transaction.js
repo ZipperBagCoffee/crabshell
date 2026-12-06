@@ -73,6 +73,13 @@ function cleanupOwned(directory,job,extraSummary){
   for(const file of new Set(files)){
     try{regularFile(file);if(fs.existsSync(file))fs.unlinkSync(file);}catch{remaining.push(file);}
   }
+  if(remaining.length===0&&fs.existsSync(location.directory)){
+    try{
+      if(!fs.lstatSync(location.directory).isSymbolicLink()&&fs.readdirSync(location.directory).length===0){
+        fs.rmdirSync(location.directory);
+      }
+    }catch{}
+  }
   return remaining;
 }
 function finalizeDelta(projectDir,id,submittedSummary){

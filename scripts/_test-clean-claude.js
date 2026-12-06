@@ -86,32 +86,54 @@ try {
     assert.strictEqual(fs.readFileSync(path.join(cfg, 'CLAUDE.md'), 'utf8'), '# Global\nKeep: Korean replies\n');
     assert.strictEqual(fs.readFileSync(path.join(cfg, 'rules', 'custom.md'), 'utf8'), '# Clean Rule\n');
 
-    // Originals backed up under crabshell-backup/<timestamp>/
+    // Originals backed up under crabshell-backup/<timestamp>/ (including settings.json)
     const backupRoot = path.join(cfg, 'crabshell-backup');
-    const stamps = fs.readdirSync(backupRoot);
+    const stamps = fs.readdirSync(backupRoot).sort();
     assert.strictEqual(stamps.length, 1);
     const bdir = path.join(backupRoot, stamps[0]);
     assert.strictEqual(fs.readFileSync(path.join(bdir, 'CLAUDE.md'), 'utf8'), origClaude);
     assert.strictEqual(fs.readFileSync(path.join(bdir, 'rules', 'custom.md'), 'utf8'), origRule);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(bdir, 'settings.json'), 'utf8')), origSettings);
 
     // settings.json.bak matches original settings.json
     assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(cfg, 'settings.json.bak'), 'utf8')), origSettings);
 
-    // settings.json merged with existing keys preserved
+    // settings.json merged with existing keys preserved; CLAUDE_CONFIG_DIR uses // absolute form
     const merged = JSON.parse(fs.readFileSync(path.join(cfg, 'settings.json'), 'utf8'));
     assert.strictEqual(merged.theme, 'dark');
     assert.strictEqual(merged.advisorModel, 'fable');
     assert.strictEqual(merged.autoMemoryEnabled, false);
     assert.deepStrictEqual(merged.permissions.allow, ['Bash(git status)']);
     const expectedDeny = requiredDenyRules(cfg, { CLAUDE_CONFIG_DIR: cfg });
+    assert.ok(expectedDeny.every(rule => rule.startsWith('Edit(//')), `expected // absolute deny rules: ${JSON.stringify(expectedDeny)}`);
     assert.deepStrictEqual(merged.permissions.deny, ['Read(~/.secret)', ...expectedDeny]);
+    const defaultDeny = requiredDenyRules(cfg, {});
+    assert.deepStrictEqual(defaultDeny, ['Edit(~/.claude/CLAUDE.md)', 'Edit(~/.claude/rules/**)']);
 
     // Auto memory untouched
     assert.strictEqual(fs.readFileSync(path.join(cfg, 'projects', 'projA', 'memory', 'note.md'), 'utf8'), 'auto memory untouched\n');
 
-    // AC7: running a second time does not duplicate deny entries
+    // AC7 & D209_T002 F5: running a second time keeps both timestamped backups with original settings in the first,
+    // never overwrites settings.json.bak, and does not duplicate deny entries
     const second = runScript(['--apply', cleanedClaudePath], cfg);
     assert.strictEqual(second.status, 0, second.stderr);
+    const stampsAfter = fs.readdirSync(backupRoot).sort();
+    assert.strictEqual(stampsAfter.length, 2, `expected 2 backup folders, got ${JSON.stringify(stampsAfter)}`);
+    assert.deepStrictEqual(
+      JSON.parse(fs.readFileSync(path.join(backupRoot, stampsAfter[0], 'settings.json'), 'utf8')),
+      origSettings,
+      'first timestamped backup must retain original settings.json'
+    );
+    assert.deepStrictEqual(
+      JSON.parse(fs.readFileSync(path.join(backupRoot, stampsAfter[1], 'settings.json'), 'utf8')),
+      merged,
+      'second timestamped backup must capture pre-second-run settings.json'
+    );
+    assert.deepStrictEqual(
+      JSON.parse(fs.readFileSync(path.join(cfg, 'settings.json.bak'), 'utf8')),
+      origSettings,
+      'settings.json.bak must not be overwritten on second run'
+    );
     const merged2 = JSON.parse(fs.readFileSync(path.join(cfg, 'settings.json'), 'utf8'));
     assert.deepStrictEqual(merged2.permissions.deny, ['Read(~/.secret)', ...expectedDeny]);
   });
@@ -145,6 +167,25 @@ try {
     assert.strictEqual(fs.readFileSync(path.join(cfg, 'CLAUDE.md'), 'utf8'), 'original\n');
     assert.strictEqual(fs.readFileSync(path.join(cfg, 'settings.json'), 'utf8'), '{ broken json');
     assert.strictEqual(fs.existsSync(path.join(cfg, 'settings.json.bak')), false);
+    assert.strictEqual(fs.existsSync(path.join(cfg, 'crabshell-backup')), false);
+  });
+
+  test('D209_T002 F5: --apply without a value exits 1 with an error message and writes nothing', () => {
+    const cfg = path.join(tempRoot, 'no-value-apply');
+    fs.mkdirSync(cfg, { recursive: true });
+    fs.writeFileSync(path.join(cfg, 'settings.json'), JSON.stringify({ theme: 'dark' }));
+
+    const r1 = runScript(['--apply'], cfg);
+    assert.strictEqual(r1.status, 1, `expected exit 1, got ${r1.status}`);
+    assert.match(r1.stderr, /--apply requires/i);
+
+    const r2 = runScript(['--apply='], cfg);
+    assert.strictEqual(r2.status, 1, `expected exit 1 for --apply=, got ${r2.status}`);
+    assert.match(r2.stderr, /--apply requires/i);
+
+    const r3 = runScript(['--apply', '--settings-only'], cfg);
+    assert.strictEqual(r3.status, 1, `expected exit 1 when --apply has flag next, got ${r3.status}`);
+    assert.match(r3.stderr, /--apply requires/i);
     assert.strictEqual(fs.existsSync(path.join(cfg, 'crabshell-backup')), false);
   });
 } finally {

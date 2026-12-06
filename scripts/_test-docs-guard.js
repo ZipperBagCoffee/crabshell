@@ -113,21 +113,88 @@ unitTest('TC2: Edit I doc WITHOUT ## Constraints + active skill → block (exit 
   } finally { proj.cleanup(); }
 });
 
-console.log('\n--- Subprocess: TC3 — Write to NON-EXISTENT I doc + active skill → exit 0 (first creation) ---');
-unitTest('TC3: Write to non-existent I doc + active skill → allow (exit 0)', () => {
+console.log('\n--- Subprocess: TC3 — Write to NON-EXISTENT I doc WITHOUT ## Constraints → exit 2 (D209_T001 B1) ---');
+unitTest('TC3: Write to non-existent I doc WITHOUT ## Constraints → block (exit 2)', () => {
   const proj = createTempProject('investigating');
   try {
     const invDir = path.join(proj.dir, '.crabshell', 'investigation');
     fs.mkdirSync(invDir, { recursive: true });
     const filePath = path.join(invDir, 'I_new_does_not_exist.md');
-    // Ensure it does NOT exist
     try { fs.unlinkSync(filePath); } catch {}
     const hookData = {
       tool_name: 'Write',
-      tool_input: { file_path: filePath, content: 'x' }
+      tool_input: { file_path: filePath, content: '# I001\n## Topic\nNo constraints\n' }
+    };
+    const code = runScript(hookData, { CLAUDE_PROJECT_DIR: proj.dir });
+    assert(code === 2, `expected exit 2, got ${code}`);
+  } finally { proj.cleanup(); }
+});
+
+unitTest('TC3b: Write to non-existent I doc WITH ## Constraints → allow (exit 0)', () => {
+  const proj = createTempProject('investigating');
+  try {
+    const invDir = path.join(proj.dir, '.crabshell', 'investigation');
+    fs.mkdirSync(invDir, { recursive: true });
+    const filePath = path.join(invDir, 'I_new_with_constraints.md');
+    try { fs.unlinkSync(filePath); } catch {}
+    const hookData = {
+      tool_name: 'Write',
+      tool_input: { file_path: filePath, content: '# I001\n\n## Constraints\n- fail-open\n' }
     };
     const code = runScript(hookData, { CLAUDE_PROJECT_DIR: proj.dir });
     assert(code === 0, `expected exit 0, got ${code}`);
+  } finally { proj.cleanup(); }
+});
+
+unitTest('TC4b: Write adding ## Constraints to existing I doc lacking it → allow (exit 0)', () => {
+  const proj = createTempProject('investigating');
+  try {
+    const filePath = createTempInvestigationFile(proj.dir, '# I001\n\n## Topic\nNo constraints yet.\n');
+    const hookData = {
+      tool_name: 'Write',
+      tool_input: { file_path: filePath, content: '# I001\n\n## Constraints\n- ok\n\n## Topic\nFixed.\n' }
+    };
+    const code = runScript(hookData, { CLAUDE_PROJECT_DIR: proj.dir });
+    assert(code === 0, `expected exit 0, got ${code}`);
+  } finally { proj.cleanup(); }
+});
+
+unitTest('TC4c: Edit adding ## Constraints to existing I doc lacking it → allow (exit 0)', () => {
+  const proj = createTempProject('investigating');
+  try {
+    const filePath = createTempInvestigationFile(proj.dir, '# I001\n\n## Topic\nNo constraints yet.\n');
+    const hookData = {
+      tool_name: 'Edit',
+      tool_input: { file_path: filePath, old_string: '## Topic', new_string: '## Constraints\n- ok\n\n## Topic' }
+    };
+    const code = runScript(hookData, { CLAUDE_PROJECT_DIR: proj.dir });
+    assert(code === 0, `expected exit 0, got ${code}`);
+  } finally { proj.cleanup(); }
+});
+
+unitTest('TC4d: Write deleting ## Constraints from existing valid I doc → block (exit 2)', () => {
+  const proj = createTempProject('investigating');
+  try {
+    const filePath = createTempInvestigationFile(proj.dir, '# I002\n\n## Constraints\n- ok\n');
+    const hookData = {
+      tool_name: 'Write',
+      tool_input: { file_path: filePath, content: '# I002\n\nConstraints removed.\n' }
+    };
+    const code = runScript(hookData, { CLAUDE_PROJECT_DIR: proj.dir });
+    assert(code === 2, `expected exit 2, got ${code}`);
+  } finally { proj.cleanup(); }
+});
+
+unitTest('TC4e: Edit deleting ## Constraints from existing valid I doc → block (exit 2)', () => {
+  const proj = createTempProject('investigating');
+  try {
+    const filePath = createTempInvestigationFile(proj.dir, '# I002\n\n## Constraints\n- ok\n');
+    const hookData = {
+      tool_name: 'Edit',
+      tool_input: { file_path: filePath, old_string: '## Constraints\n- ok\n', new_string: '' }
+    };
+    const code = runScript(hookData, { CLAUDE_PROJECT_DIR: proj.dir });
+    assert(code === 2, `expected exit 2, got ${code}`);
   } finally { proj.cleanup(); }
 });
 
@@ -378,23 +445,28 @@ unitTest('TC7c: investigation path WITHOUT ## Constraints → error string', () 
   } finally { try { fs.rmSync(tmp, { recursive: true }); } catch {} }
 });
 
-unitTest('TC7d: Write to non-existent investigation file → null (allow first creation)', () => {
+unitTest('TC7d: Write object to non-existent investigation file judges incoming content', () => {
   const fp = path.join(os.tmpdir(), 'investigation', 'I_nonexistent_xyz.md');
-  // Ensure it doesn't exist
   try { fs.unlinkSync(fp); } catch {}
-  const result = checkInvestigationConstraints(fp, 'whole');
-  assert(result === null, `expected null for non-existent file, got ${result}`);
+  const blocked = checkInvestigationConstraints(fp, { kind: 'whole', content: '# I_new\nNo constraints\n' });
+  assert(typeof blocked === 'string' && blocked.includes('## Constraints'), `expected block string, got ${blocked}`);
+  const allowed = checkInvestigationConstraints(fp, { kind: 'whole', content: '# I_new\n\n## Constraints\n- ok\n' });
+  assert(allowed === null, `expected null when incoming content has Constraints, got ${allowed}`);
 });
 
-unitTest('TC7e: Write to existing investigation file WITHOUT ## Constraints → error string', () => {
+unitTest('TC7e: Write object to existing investigation file judges incoming content (fix allowed, removal blocked)', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ck-test-'));
   try {
     const invDir = path.join(tmp, 'investigation');
     fs.mkdirSync(invDir, { recursive: true });
     const fp = path.join(invDir, 'I001.md');
     fs.writeFileSync(fp, '# Test\n\nNo constraints.\n');
-    const result = checkInvestigationConstraints(fp, 'whole');
-    assert(typeof result === 'string', `expected error string, got ${result}`);
+    const stillMissing = checkInvestigationConstraints(fp, { kind: 'whole', content: '# Test\nStill missing.\n' });
+    assert(typeof stillMissing === 'string', `expected error string, got ${stillMissing}`);
+    const fixed = checkInvestigationConstraints(fp, { kind: 'whole', content: '# Test\n\n## Constraints\n- added\n' });
+    assert(fixed === null, `expected null when Write adds Constraints, got ${fixed}`);
+    const editFixed = checkInvestigationConstraints(fp, { kind: 'edit', oldString: 'No constraints.', newString: '## Constraints\n- added' });
+    assert(editFixed === null, `expected null when Edit adds Constraints, got ${editFixed}`);
   } finally { try { fs.rmSync(tmp, { recursive: true }); } catch {} }
 });
 
