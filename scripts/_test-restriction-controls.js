@@ -117,7 +117,8 @@ const stopHook = project => h.runHook(root, 'completion-controller.js', [], { ho
     const mcpPath = path.join(root, `wg-mcp-${Math.random().toString(36).slice(2)}.json`);
     if (mcpJson) fs.writeFileSync(mcpPath, JSON.stringify(mcpJson));
     // D171: plugins' servers count too; an empty configuration folder keeps this machine's out.
-    return web.evaluateWebGuard({ tool_name: 'WebSearch', tool_input: { query: 'q' } }, project, { userConfigPath: configPath, projectMcpJsonPath: mcpPath, claudeDir: path.join(root, 'wg-no-claude-config'), mode: 'block' });
+    // D207 AC11: keep host-installed CLIs (agy, codex) out of MCP server filtering checks.
+    return web.evaluateWebGuard({ tool_name: 'WebSearch', tool_input: { query: 'q' } }, project, { userConfigPath: configPath, projectMcpJsonPath: mcpPath, claudeDir: path.join(root, 'wg-no-claude-config'), mode: 'block', isCommandAvailable: () => false });
   };
   const blocked = decision => Boolean(decision && decision.block);
   const windowsKey = project.replace(/\//g, '\\');

@@ -115,8 +115,8 @@ function isHumanPrompt(entry) {
 
 /**
  * What the assistant did since the person's last prompt (D161, D162): its text and tool
- * calls in order, as { kind: 'text', text } and { kind: 'tool', name }. Reads only the
- * transcript's last `maxBytes`; when the prompt lies before that, the whole read part
+ * calls in order, as { kind: 'text', text } and { kind: 'tool', name, input }. Reads only
+ * the transcript's last `maxBytes`; when the prompt lies before that, the whole read part
  * counts. Returns null when the transcript cannot be read.
  */
 function currentTurn(transcriptPath, { maxBytes = 1048576 } = {}) {
@@ -142,7 +142,9 @@ function currentTurn(transcriptPath, { maxBytes = 1048576 } = {}) {
       if (!Array.isArray(content)) continue;
       for (const part of content) {
         if (part && part.type === 'text' && part.text) turn.push({ kind: 'text', text: part.text });
-        else if (part && part.type === 'tool_use' && part.name) turn.push({ kind: 'tool', name: part.name });
+        else if (part && part.type === 'tool_use' && part.name) {
+          turn.push(part.input !== undefined ? { kind: 'tool', name: part.name, input: part.input } : { kind: 'tool', name: part.name });
+        }
       }
     }
     return turn;
