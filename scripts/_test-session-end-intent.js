@@ -8,6 +8,8 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { inspectSessionTranscript } = require('./core/session-intent');
 const { classifyUserIntent } = require('./core/turn-intent');
+const { sessionKey } = require('./core/session-state');
+const { DEFAULT_INTERVAL } = require('./counter');
 
 const counterPath = path.join(__dirname, 'counter.js');
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell session end '));
@@ -91,6 +93,17 @@ try {
   ]);
   const defaultMutationTranscript = transcript('default-mutation', [user('yes'), tool('Edit')]);
   const questionMutationTranscript = transcript('question-mutation', [user('How should I implement this?'), tool('Write')]);
+  const koreanQuestionEditTranscript = transcript('korean-question-edit', [
+    user('README 오타 좀 바꿔줄래?'),
+    {
+      type: 'assistant',
+      timestamp: new Date().toISOString(),
+      message: {
+        role: 'assistant',
+        content: [{ type: 'tool_use', id: 'tool-edit-readme', name: 'Edit', input: { file_path: 'README.md', old_string: 'teh', new_string: 'the' } }],
+      },
+    },
+  ]);
   const malformedTranscript = transcript('malformed', ['not-json', '{']);
 
   test('shared classifier is question-first for action words', () => {
@@ -99,11 +112,25 @@ try {
     assert.strictEqual(require('./inject-rules').classifyUserIntent, classifyUserIntent);
   });
 
-  test('session policy separates question, execution, and default mutation evidence', () => {
+  test('session policy persists mutating-tool sessions even when the last prompt is a question', () => {
     assert.strictEqual(inspectSessionTranscript(questionTranscript).persist, false);
     assert.strictEqual(inspectSessionTranscript(executionTranscript).reason, 'execution-prompt');
     assert.strictEqual(inspectSessionTranscript(defaultMutationTranscript).reason, 'mutating-tool');
-    assert.strictEqual(inspectSessionTranscript(questionMutationTranscript).reason, 'question-only');
+    const qm = inspectSessionTranscript(questionMutationTranscript);
+    assert.strictEqual(qm.persist, true);
+    assert.strictEqual(qm.reason, 'mutating-tool');
+    const ke = inspectSessionTranscript(koreanQuestionEditTranscript);
+    assert.strictEqual(ke.persist, true);
+    assert.strictEqual(ke.reason, 'mutating-tool');
+  });
+
+  test('SessionEnd persists a Korean question-shaped request that edited a file', () => {
+    const root = project('korean question edit project');
+    const result = runFinal(root, koreanQuestionEditTranscript, 'korean-edit-session-01');
+    assert.strictEqual(result.status, 0, result.stderr || result.stdout);
+    const memoryRoot = path.join(root, '.crabshell', 'memory');
+    assert.ok(fs.existsSync(path.join(memoryRoot, 'memory-index.json')));
+    assert.ok(fs.readdirSync(path.join(memoryRoot, 'sessions')).some(file => file.endsWith('.l1.jsonl')));
   });
 
   for (const [name, transcriptPath] of [
@@ -130,7 +157,7 @@ try {
     assert.strictEqual(result.stdout, '');
     const memoryRoot = path.join(root, '.crabshell', 'memory');
     // D119: the save counter is per session; a persisted SessionEnd records this session's L1 position.
-    assert.ok(fs.existsSync(path.join(memoryRoot, 'session-state', 'session-', 'l1-cursor.json')));
+    assert.ok(fs.existsSync(path.join(memoryRoot, 'session-state', sessionKey('session-end-fixture'), 'l1-cursor.json')));
     assert.ok(fs.existsSync(path.join(memoryRoot, 'memory-index.json')));
     assert.ok(fs.readdirSync(path.join(memoryRoot, 'sessions')).some(file => file.endsWith('.l1.jsonl')));
   });
@@ -147,7 +174,6 @@ try {
   });
 
   test('SessionEnd after an interval save refines only the new part, and the L1 equals a full refine', () => {
-    const { sessionKey } = require('./core/session-state');
     const { refineRawSync } = require('./refine-raw');
     const root = project('incremental project');
     const sid = 'incremental-session-0001';
@@ -158,7 +184,7 @@ try {
     // Interval save: the session's counter is one short of the default interval.
     const stateDir = path.join(root, '.crabshell', 'memory', 'session-state', sessionKey(sid));
     fs.mkdirSync(stateDir, { recursive: true });
-    fs.writeFileSync(path.join(stateDir, 'counter.json'), JSON.stringify({ counter: 14 }));
+    fs.writeFileSync(path.join(stateDir, 'counter.json'), JSON.stringify({ counter: DEFAULT_INTERVAL - 1 }));
     const hookData = { hook_event_name: 'PostToolUse', session_id: sid, transcript_path: file, tool_name: 'Write', cwd: root };
     const check = spawnSync(process.execPath, [counterPath, 'check', `--project-dir=${root}`], {
       cwd: root, encoding: 'utf8', timeout: 30000, windowsHide: true,

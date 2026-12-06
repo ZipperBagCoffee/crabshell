@@ -69,10 +69,12 @@ function writeTranscript(file, entries, append = false) {
 const userLine = (text, ts) => ({ type: 'user', timestamp: ts, message: { content: text } });
 const assistantLine = (text, ts) => ({ type: 'assistant', timestamp: ts, message: { content: [{ type: 'text', text }] } });
 
+const { sessionKey } = require('../core/session-state');
+
 function sessionL1Lines(project, sessionId) {
   const dir = memoryPath(project, 'sessions');
-  const sid8 = sessionId.slice(0, 8);
-  const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter(file => file.endsWith('.l1.jsonl') && file.includes('_' + sid8)) : [];
+  const key = sessionKey(sessionId);
+  const files = fs.existsSync(dir) && key ? fs.readdirSync(dir).filter(file => file.endsWith('.l1.jsonl') && file.includes('_' + key)) : [];
   return files.flatMap(file => fs.readFileSync(path.join(dir, file), 'utf8').split(/\r?\n/).filter(Boolean));
 }
 

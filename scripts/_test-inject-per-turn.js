@@ -91,20 +91,25 @@ test('AC2 a second message of the same turn leaves out the same memory snippet',
   assert.ok(!second.includes('Relevant Memory Snippets'), 'same text is not added again');
 });
 
-test('AC2 twin: a snippet that changed is added, and the next turn gets the repeated one again', () => {
-  const root = project(section('Session one', 'the handler needs a rewrite') + section('Session two', 'the dialog needs a rewrite'));
-  run(root, { session_id: SESSION, prompt_id: 'turn-a', prompt: 'please rewrite the handler code' });
-  const changed = run(root, { session_id: SESSION, prompt_id: 'turn-a', prompt: 'please rewrite the dialog code' });
+test('AC2 twin: a different snippet is added in the same session, the same snippet is not repeated across turns of one session, and a new session gets it again', () => {
+  const root = project(section('Session one', 'the handler needs a rewrite') + section('Session two', 'the dialog needs a layout'));
+  const first = run(root, { session_id: SESSION, prompt_id: 'turn-a', prompt: 'please update the handler code' });
+  assert.ok(first.includes('Session one'), 'first prompt gets Session one');
+  assert.ok(!first.includes('Session two'), 'Session two did not match the first prompt');
+  const changed = run(root, { session_id: SESSION, prompt_id: 'turn-a', prompt: 'please update the dialog layout' });
   assert.ok(changed.includes('Session two'), 'snippet matched by another word is added');
-  const repeated = run(root, { session_id: SESSION, prompt_id: 'turn-a', prompt: 'please rewrite the dialog code' });
-  assert.ok(!repeated.includes('Relevant Memory Snippets'), 'repeat of the changed text is left out');
-  const next = run(root, { session_id: SESSION, prompt_id: 'turn-b', prompt: 'please rewrite the dialog code' });
-  assert.ok(next.includes('Session two'), 'a new turn starts with nothing seen');
+  assert.ok(!changed.includes('Session one'), 'already-injected snippet stays out');
+  const repeated = run(root, { session_id: SESSION, prompt_id: 'turn-b', prompt: 'please update the dialog layout' });
+  assert.ok(!repeated.includes('Session two'), 'same snippet is not repeated in a later turn of the same session');
+  const third = run(root, { session_id: SESSION, prompt_id: 'turn-c', prompt: 'please update the dialog layout' });
+  assert.ok(!third.includes('Session two'), 'three prompts matching the same snippet in one session inject it once');
+  const otherSession = run(root, { session_id: 'pertrn02-cccc-dddd', prompt_id: 'turn-a', prompt: 'please update the dialog layout' });
+  assert.ok(otherSession.includes('Session two'), 'a different session still receives the snippet');
 });
 
-test('AC2 without a turn number nothing is left out (unchanged behavior)', () => {
+test('AC2 without a session id nothing is deduplicated across calls (unchanged fallback)', () => {
   const root = project(section('Session one', 'the handler needs a rewrite'));
-  const payload = { session_id: SESSION, prompt: 'please rewrite the handler code' };
+  const payload = { prompt: 'please rewrite the handler code' };
   assert.ok(run(root, payload).includes('Session one'));
   assert.ok(run(root, payload).includes('Session one'));
 });
@@ -176,11 +181,12 @@ test('AC3 frequency 1 on a session\'s second execution turn takes no index lock'
   assert.strictEqual(lockCalls(project(section('Session x', 'nothing')), undefined), 0);
 });
 
-test('AC3 twin: frequency 2 still takes the index lock to write its counter', () => {
+test('AC3 twin: legacy rulesInjectionFrequency 2 in config is ignored, takes no index lock, and writes no rulesInjectionCount', () => {
   const root = project(section('Session x', 'nothing'));
-  assert.ok(lockCalls(root, 2) >= 1, 'lock taken');
-  const index = JSON.parse(fs.readFileSync(path.join(root, '.crabshell', 'memory', 'memory-index.json'), 'utf8'));
-  assert.strictEqual(index.rulesInjectionCount, 2, 'counter written for both execution turns');
+  assert.strictEqual(lockCalls(root, 2), 0, 'no index lock taken even when legacy rulesInjectionFrequency is set');
+  const indexPath = path.join(root, '.crabshell', 'memory', 'memory-index.json');
+  const index = fs.existsSync(indexPath) ? JSON.parse(fs.readFileSync(indexPath, 'utf8')) : {};
+  assert.strictEqual(index.rulesInjectionCount, undefined, 'rulesInjectionCount is not written');
 });
 
 for (const root of created) { try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {} }

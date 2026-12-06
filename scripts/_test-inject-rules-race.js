@@ -133,28 +133,15 @@ async function runTrial(trialNum, N) {
       }
     }
 
-    // Count lock-busy skips and fail-open write errors across subprocess stderrs.
-    // A process whose write failed after retries falls to the fail-open path
-    // ('[rules injection error') — it acquired the lock but acknowledged the
-    // failure, so it is not a silent lost update and not counted as a winner.
-    let lockBusy = 0;
-    let writeErrors = 0;
-    for (let i = 0; i < results.length; i++) {
-      lockBusy += countOccurrences(results[i].stderr, '[inject-rules: index lock busy');
-      writeErrors += countOccurrences(results[i].stderr, '[rules injection error');
-    }
-    const winners = N - lockBusy - writeErrors;
-
+    // D209 L1: rulesInjectionFrequency / rulesInjectionCount were removed, so concurrent
+    // inject-rules.js processes never mutate memory-index.json's rulesInjectionCount and
+    // leave the JSON intact without crashing.
     const index = readIndex(tmpDir);
-    const onDiskCount = index.rulesInjectionCount;
-
-    // Primary assertion: no lost updates. Each winner bumped the counter by exactly 1.
-    if (onDiskCount !== winners) {
-      throw new Error('trial ' + trialNum + ' LOST UPDATE: on-disk count=' + onDiskCount +
-        ', winners(N - lockBusy)=' + winners + ' (N=' + N + ', lockBusy=' + lockBusy + ')');
+    assert(index.rulesInjectionCount === 0,
+      'trial ' + trialNum + ' unexpected rulesInjectionCount mutation: ' + index.rulesInjectionCount);
+    for (let i = 0; i < results.length; i++) {
+      assert(results[i].stdout.trim().length > 0, 'trial ' + trialNum + ' subprocess ' + i + ' emitted empty context');
     }
-    // Sanity: at least one winner (otherwise test infrastructure is broken).
-    assert(winners >= 1, 'trial ' + trialNum + ' no winners — suspect infra issue');
   } finally {
     cleanupDir(tmpDir);
   }
