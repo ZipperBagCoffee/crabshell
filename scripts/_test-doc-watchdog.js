@@ -502,6 +502,32 @@ test('T004: a recorded edit needs a session; a call without one records nothing'
   } finally { cleanupTmpProject(tmpDir); }
 });
 
+test('D205: recordEdit skips payloads with agent_id while main session edits still count', () => {
+  const { tmpDir, memDir } = makeTmpProject();
+  try {
+    const dw = require('./doc-watchdog');
+    dw.recordEdit({ session_id: TEST_SESSION, agent_id: 'worker-1', tool_name: 'Edit', tool_input: { file_path: 'scripts/foo.js', old_string: 'a', new_string: 'b' } }, tmpDir);
+    assertEqual(readWatchdogState(memDir), null, 'worker edit creates no watchdog state');
+    dw.recordEdit({ session_id: TEST_SESSION, tool_name: 'Edit', tool_input: { file_path: 'scripts/foo.js', old_string: 'a', new_string: 'b' } }, tmpDir);
+    assertEqual(readWatchdogState(memDir).editsSinceDocUpdate, 1, 'main edit counts');
+    dw.recordEdit({ session_id: TEST_SESSION, agent_id: 'worker-1', tool_name: 'Edit', tool_input: { file_path: 'scripts/bar.js', old_string: 'a', new_string: 'b' } }, tmpDir);
+    assertEqual(readWatchdogState(memDir).editsSinceDocUpdate, 1, 'later worker edit does not increment');
+  } finally { cleanupTmpProject(tmpDir); }
+});
+
+test('D205: gateEdit skips payloads with agent_id while main session still gets warning', () => {
+  const { tmpDir, memDir } = makeTmpProject();
+  try {
+    writeRegressingState(memDir, true, ['D205_T001']);
+    writeWatchdogState(memDir, { editsSinceDocUpdate: 5, lastCodeEditAt: new Date().toISOString(), lastCodeEditFile: 'scripts/foo.js' });
+    const dw = require('./doc-watchdog');
+    const workerGate = dw.gateEdit({ session_id: TEST_SESSION, agent_id: 'worker-1', tool_name: 'Edit', tool_input: { file_path: 'scripts/bar.js', old_string: 'a', new_string: 'b' } }, tmpDir);
+    assertEqual(workerGate, null, 'worker edit is not gated');
+    const mainGate = dw.gateEdit({ session_id: TEST_SESSION, tool_name: 'Edit', tool_input: { file_path: 'scripts/bar.js', old_string: 'a', new_string: 'b' } }, tmpDir);
+    assert(mainGate !== null && mainGate.context.includes('DOC-WATCHDOG'), 'main edit still gets DOC-WATCHDOG warning');
+  } finally { cleanupTmpProject(tmpDir); }
+});
+
 // ============================================================
 // SUMMARY
 // ============================================================

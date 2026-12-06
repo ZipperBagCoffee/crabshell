@@ -237,7 +237,7 @@ test('getConfig: returns defaults when no config file', function() {
   process.env.CLAUDE_PROJECT_DIR = tmpDir;
   try {
     const config = mod.getConfig();
-    assertEqual(config.saveInterval, 15, 'default saveInterval');
+    assertEqual(config.saveInterval, 30, 'default saveInterval');
     assertEqual(config.keepRaw, false, 'default keepRaw');
   } finally {
     process.env.CLAUDE_PROJECT_DIR = origEnv;
@@ -249,12 +249,12 @@ test('getConfig: reads project-level config', function() {
   const tmpDir = makeTempDir('config-project');
   const memDir = path.join(tmpDir, '.crabshell', 'memory');
   ensureDir(memDir);
-  fs.writeFileSync(path.join(memDir, 'config.json'), JSON.stringify({ saveInterval: 30, keepRaw: true }));
+  fs.writeFileSync(path.join(memDir, 'config.json'), JSON.stringify({ saveInterval: 45, keepRaw: true }));
   const origEnv = process.env.CLAUDE_PROJECT_DIR;
   process.env.CLAUDE_PROJECT_DIR = tmpDir;
   try {
     const config = mod.getConfig();
-    assertEqual(config.saveInterval, 30, 'project saveInterval');
+    assertEqual(config.saveInterval, 45, 'project saveInterval');
     assertEqual(config.keepRaw, true, 'project keepRaw');
   } finally {
     process.env.CLAUDE_PROJECT_DIR = origEnv;
@@ -574,10 +574,24 @@ test('SUBPROCESS check: multiple increments accumulate', function() {
 test('SUBPROCESS check: at interval counter resets to 0', function() {
   const { tmpDir, memDir } = setupProject();
   try {
-    writeSessionCounter(memDir, 'test1234abcd', 14);
+    writeSessionCounter(memDir, 'test1234abcd', 28);
     runCheck(tmpDir, { tool_name: 'Read', session_id: 'test1234abcd' });
-    const data = { counter: readSessionCounter(memDir, 'test1234abcd') };
-    assertEqual(data.counter, 0, 'counter resets at interval');
+    assertEqual(readSessionCounter(memDir, 'test1234abcd'), 29, 'counter does not reset at 29th call');
+    runCheck(tmpDir, { tool_name: 'Read', session_id: 'test1234abcd' });
+    assertEqual(readSessionCounter(memDir, 'test1234abcd'), 0, 'counter resets at 30th call (default interval)');
+  } finally {
+    cleanupDir(tmpDir);
+  }
+});
+
+test('SUBPROCESS check: payload with agent_id does not increment counter', function() {
+  const { tmpDir, memDir } = setupProject();
+  try {
+    writeSessionCounter(memDir, 'test1234abcd', 5);
+    runCheck(tmpDir, { tool_name: 'Read', session_id: 'test1234abcd', agent_id: 'agent-worker-1' });
+    assertEqual(readSessionCounter(memDir, 'test1234abcd'), 5, 'subagent call leaves counter unchanged');
+    runCheck(tmpDir, { tool_name: 'Read', session_id: 'test1234abcd' });
+    assertEqual(readSessionCounter(memDir, 'test1234abcd'), 6, 'main session call still increments counter');
   } finally {
     cleanupDir(tmpDir);
   }

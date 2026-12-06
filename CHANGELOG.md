@@ -1,5 +1,12 @@
 # Changelog
 
+## [21.201.0] - 2026-12-05
+
+### feat: batch work guidance and half memory-save frequency (D205)
+
+- **Batch work instructions** (`scripts/shared-context.js`, `skills/verifying/SKILL.md`, `scripts/core/rules-text.js`, `CLAUDE.md`, `skills/ticketing/references/ticket-template.md`): `CHECKLIST_LINES` adds a shared (`parentOnly: false`) `- Batch:` line after `- Parallel:` so both parent and subagents inspect in one batch, make all planned edits in one batch, verify in one run collecting measurements, and open images only as one combined sheet when still needed (never inside a worker editing code). `WORKER_PROMPT_CONTRACT` appends matching batch-work wording and delegates image checks to a separate short-lived worker. Both end with the split rule: "Split only where the next step needs a result you do not have yet." `skills/verifying/SKILL.md` updates App/Game verification to one scripted run with measurements first and combined-sheet image checks (keeping the sound check intact) and updates `## When something is wrong` to collect every problem from one run, read and fix them together, and re-run once (keeping the 3-fix stop rule). `scripts/core/rules-text.js` (and `CLAUDE.md` managed block) updates the VERIFICATION "When something is wrong" sentence to the same batched fix wording. `skills/ticketing/references/ticket-template.md` adds batched-work guidance to the worker brief line.
+- **Half memory-save frequency & subagent skip** (`scripts/counter.js`, `scripts/doc-watchdog.js`): `counter.js` raises `DEFAULT_INTERVAL` from `15` to `30` and skips `PostToolUse` payloads carrying `agent_id` so subagent tool calls do not advance the main session's save counter. `doc-watchdog.js` skips `agent_id` payloads in `recordEdit` and `gateEdit` so batched subagent edits are not interrupted every 5 edits or counted as main-session edits. Updated `_test-counter.js` (29th/30th boundary and `agent_id` case) and `_test-doc-watchdog.js` (`agent_id` cases).
+
 ## [21.200.1] - 2026-12-05
 
 ### fix: Skill Use wording for plans without skills
