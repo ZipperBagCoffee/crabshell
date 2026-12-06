@@ -181,6 +181,17 @@ function buildMemoryContext(projectDir, options = {}) {
   const notices = (Array.isArray(options.notices) ? options.notices : []).filter(Boolean);
   let remaining = budget - [header, warning, ...footer, ...notices].join('\n\n').length - 120;
 
+  const rawParts = {
+    project: parts.project,
+    workflow: workflowContext.trim(),
+    recovery,
+    recent: parts.recent,
+    previous: parts.previous,
+    pending: parts.pending,
+    unreflected: parts.unreflected,
+    knowledge: parts.knowledge,
+    digest: parts.digest,
+  };
   const admitted = {};
   const leftOut = [];
   function admit(name, text, keepTail) {
@@ -190,42 +201,88 @@ function buildMemoryContext(projectDir, options = {}) {
     admitted[name] = keepTail ? tailWithin(text, limit) : headWithin(text, limit);
     remaining -= admitted[name].length + 7;
   }
-  admit('project', parts.project);
-  admit('workflow', workflowContext.trim());
-  admit('recovery', recovery);
+  admit('project', rawParts.project);
+  admit('workflow', rawParts.workflow);
+  admit('recovery', rawParts.recovery);
   const recentHeading = '## Recent Sessions (newest last)\n';
   let recentLimit = 0;
-  if (parts.recent) {
+  if (rawParts.recent) {
     const limit = Math.min(PART_CAPS.recent, remaining) - recentHeading.length;
     if (limit >= MIN_PART_CHARS) {
       recentLimit = limit;
-      admitted.recent = recentHeading + tailWithin(parts.recent, limit);
+      admitted.recent = recentHeading + tailWithin(rawParts.recent, limit);
       remaining -= admitted.recent.length + 7;
     } else leftOut.push('recent');
   }
-  admit('previous', parts.previous);
-  admit('pending', parts.pending);
-  admit('unreflected', parts.unreflected);
-  admit('knowledge', parts.knowledge);
-  admit('digest', parts.digest);
+  admit('previous', rawParts.previous);
+  admit('pending', rawParts.pending);
+  admit('unreflected', rawParts.unreflected);
+  admit('knowledge', rawParts.knowledge);
+  admit('digest', rawParts.digest);
 
   // A part that did not fit is named, with where to read it; the line is paid
-  // for by the end of the recent sessions when the budget is otherwise full.
-  const leftOutLine = leftOut.length
+  // for by trimming admitted parts (recent first, then lowest-priority parts)
+  // so the memory portion never exceeds `budget` even when recent is absent.
+  const formatLeftOut = () => (leftOut.length
     ? `Left out for the SessionStart budget: ${leftOut.map(name => `${name} (${PART_SOURCES[name]})`).join(', ')} — run the load-memory skill or read them.`
-    : '';
+    : '');
+  let includeLeftOutLine = true;
   const render = () => {
     const memoryBody = ['project', 'previous', 'pending', 'recent', 'unreflected', 'knowledge', 'digest']
       .filter(name => admitted[name]).map(name => admitted[name]).join('\n\n---\n\n');
+    const leftOutLine = includeLeftOutLine ? formatLeftOut() : '';
     return [header, warning, memoryBody, admitted.workflow, admitted.recovery, leftOutLine, ...footer, ...notices].filter(Boolean).join('\n\n') + '\n';
   };
   let output = render();
-  const overflow = output.length - budget;
-  if (overflow > 0 && admitted.recent) {
+  if (output.length > budget && admitted.recent) {
     // Cut again from the logbook tail, not from the cut text, so the marker counts every dropped character.
+    const overflow = output.length - budget;
     const body = admitted.recent.slice(recentHeading.length);
-    admitted.recent = recentHeading + tailWithin(parts.recent, Math.max(0, Math.min(recentLimit, body.length) - overflow - 1));
-    output = render();
+    const nextLimit = Math.min(recentLimit, body.length) - overflow - 1;
+    if (nextLimit >= MIN_PART_CHARS) {
+      admitted.recent = recentHeading + tailWithin(rawParts.recent, nextLimit);
+      output = render();
+    }
+  }
+  if (output.length > budget) {
+    const trimOrder = ['digest', 'knowledge', 'unreflected', 'pending', 'previous', 'recent', 'recovery', 'workflow', 'project'];
+    for (const name of trimOrder) {
+      if (output.length <= budget) break;
+      if (!admitted[name]) continue;
+      const overflow = output.length - budget;
+      if (name === 'recent') {
+        const bodyLen = admitted.recent.slice(recentHeading.length).length;
+        const nextLimit = Math.min(recentLimit, bodyLen) - overflow - 1;
+        if (nextLimit >= MIN_PART_CHARS) {
+          admitted.recent = recentHeading + tailWithin(rawParts.recent, nextLimit);
+          output = render();
+        }
+      } else {
+        const nextLimit = admitted[name].length - overflow - 1;
+        if (nextLimit >= MIN_PART_CHARS) {
+          admitted[name] = headWithin(rawParts[name], nextLimit);
+          output = render();
+        }
+      }
+      if (output.length > budget) {
+        delete admitted[name];
+        if (!leftOut.includes(name)) leftOut.push(name);
+        output = render();
+      }
+    }
+    if (output.length > budget && includeLeftOutLine) {
+      includeLeftOutLine = false;
+      output = render();
+    }
+  }
+  // Out-of-budget context (e.g. one-time SessionStart RULES fallback on hosts
+  // whose instruction file was missing or stale) is appended after the memory
+  // portion so memory sections keep their full budget.
+  const extraBlocks = (Array.isArray(options.extraContext) ? options.extraContext : [options.extraContext])
+    .map(item => (typeof item === 'string' ? item.trim() : ''))
+    .filter(Boolean);
+  if (extraBlocks.length > 0) {
+    return `${output}\n${extraBlocks.join('\n\n')}\n`;
   }
   return output;
 }

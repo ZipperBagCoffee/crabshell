@@ -103,6 +103,7 @@ function workflowPart(context) {
 try {
   setup(projectRoot);
   syncClaudeMdRules(projectRoot);
+  syncClaudeMdRules(projectRoot, { fileName: 'AGENTS.md' });
   const sessionPayload = { hook_event_name: 'SessionStart', source: 'startup', session_id: 'restart-session', cwd: projectRoot };
   const before = snapshot(projectRoot);
   const claudeFirst = output(run(claudeSession, projectRoot, sessionPayload, { CLAUDE_PROJECT_DIR: projectRoot }), validateSessionStartOutput);

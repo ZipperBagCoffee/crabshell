@@ -4,19 +4,37 @@ const { readStdin } = require('../../transcript-utils');
 const { buildMemoryContext, createSessionStartOutput } = require('../../core/memory-context');
 const { normalizeSessionStart } = require('./hook-contract');
 
+// Codex loads AGENTS.md as its project instruction file.
+const INSTRUCTION_FILES = ['AGENTS.md'];
+const SYNC_FILE = 'AGENTS.md';
+
 async function main() {
   const normalized = normalizeSessionStart(await readStdin(2000, { host: 'codex' }));
   if (!normalized) return;
   const notices = [];
+  const extraContext = [];
   // D187_T004: a session started with guards switched off says so in one line.
   try { notices.push(require('../../core/guards-off').guardsOffNotice()); } catch {}
-  // Codex does not auto-sync CLAUDE.md: inject the rules block once at SessionStart
-  // only when the project has no current rules block (missing or stale).
+  // Judge by AGENTS.md (Codex's instruction file). When missing or stale before
+  // sync, sync the managed block into AGENTS.md (fail-open, preserving user text)
+  // and inject RULES outside the memory budget for this session only.
   try {
-    const rulesNotice = require('../../core/rules-text').sessionStartRulesNotice(normalized.projectDir);
-    if (rulesNotice) notices.push(rulesNotice);
+    const rulesText = require('../../core/rules-text');
+    const rulesNotice = rulesText.sessionStartRulesNotice(normalized.projectDir, INSTRUCTION_FILES);
+    if (rulesNotice) {
+      const synced = rulesText.syncClaudeMdRules(normalized.projectDir, { fileName: SYNC_FILE });
+      if (synced && synced.error) {
+        process.stderr.write(`[CODEX RULES SYNC] ${synced.error}\n`);
+      }
+      extraContext.push(rulesNotice);
+    }
   } catch {}
-  const context = buildMemoryContext(normalized.projectDir, { source: normalized.source, sessionId: normalized.hookData.session_id, notices });
+  const context = buildMemoryContext(normalized.projectDir, {
+    source: normalized.source,
+    sessionId: normalized.hookData.session_id,
+    notices,
+    extraContext,
+  });
   process.stdout.write(JSON.stringify(createSessionStartOutput(context)) + '\n');
 }
 
@@ -26,4 +44,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { main };
+module.exports = { INSTRUCTION_FILES, SYNC_FILE, main };

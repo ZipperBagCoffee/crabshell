@@ -53,34 +53,50 @@ function runAgySession(projectDir) {
 
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell-d207-contracts-'));
 try {
-  test('AC2: Codex & agy SessionStart inject RULES when missing or stale, omit when current CLAUDE.md or AGENTS.md block exists', () => {
-    const emptyProj = path.join(tempRoot, 'no-block');
-    fs.mkdirSync(path.join(emptyProj, '.git'), { recursive: true });
-    const codexNo = runCodexSession(emptyProj);
-    const agyNo = runAgySession(emptyProj);
-    assert.ok(codexNo.includes('## CRITICAL RULES (Core Principles Alignment)'), 'codex injects rules when missing');
-    assert.ok(agyNo.includes('## CRITICAL RULES (Core Principles Alignment)'), 'agy injects rules when missing');
+  test('AC2 / D209_T001 B2: Codex & agy SessionStart judge by their own instruction files, sync on first start, omit on second', () => {
+    // Missing AGENTS.md even with current CLAUDE.md -> injects RULES on first start, syncs AGENTS.md, omits on second
+    const claudeOnlyForCodex = path.join(tempRoot, 'claude-only-codex');
+    fs.mkdirSync(path.join(claudeOnlyForCodex, '.git'), { recursive: true });
+    syncClaudeMdRules(claudeOnlyForCodex);
+    const codexFirst = runCodexSession(claudeOnlyForCodex);
+    assert.ok(codexFirst.includes('## CRITICAL RULES (Core Principles Alignment)'), 'codex injects rules when AGENTS.md is missing despite current CLAUDE.md');
+    assert.ok(fs.existsSync(path.join(claudeOnlyForCodex, 'AGENTS.md')), 'codex syncs AGENTS.md');
+    const codexSecond = runCodexSession(claudeOnlyForCodex);
+    assert.ok(!codexSecond.includes('## CRITICAL RULES (Core Principles Alignment)'), 'codex omits rules on second start after sync');
 
-    // Stale CLAUDE.md block -> still injects
-    const staleProj = path.join(tempRoot, 'stale-block');
-    fs.mkdirSync(path.join(staleProj, '.git'), { recursive: true });
-    fs.writeFileSync(path.join(staleProj, 'CLAUDE.md'), '## CRITICAL RULES (Core Principles Alignment)\nOLD STALE RULES\n---Add your project-specific rules below this line---\n');
-    assert.ok(runCodexSession(staleProj).includes('Asking & Human Oversight'), 'codex injects rules when stale');
-    assert.ok(runAgySession(staleProj).includes('Asking & Human Oversight'), 'agy injects rules when stale');
+    const claudeOnlyForAgy = path.join(tempRoot, 'claude-only-agy');
+    fs.mkdirSync(path.join(claudeOnlyForAgy, '.git'), { recursive: true });
+    syncClaudeMdRules(claudeOnlyForAgy);
+    const agyFirst = runAgySession(claudeOnlyForAgy);
+    assert.ok(agyFirst.includes('## CRITICAL RULES (Core Principles Alignment)'), 'agy injects rules when AGENTS.md/GEMINI.md are missing despite current CLAUDE.md');
+    assert.ok(fs.existsSync(path.join(claudeOnlyForAgy, 'AGENTS.md')), 'agy syncs AGENTS.md');
+    const agySecond = runAgySession(claudeOnlyForAgy);
+    assert.ok(!agySecond.includes('## CRITICAL RULES (Core Principles Alignment)'), 'agy omits rules on second start after sync');
 
-    // Current CLAUDE.md block -> omitted
-    const syncedProj = path.join(tempRoot, 'synced-claude');
-    fs.mkdirSync(path.join(syncedProj, '.git'), { recursive: true });
-    syncClaudeMdRules(syncedProj);
-    assert.ok(!runCodexSession(syncedProj).includes('## CRITICAL RULES (Core Principles Alignment)'), 'codex omits rules when CLAUDE.md is current');
-    assert.ok(!runAgySession(syncedProj).includes('## CRITICAL RULES (Core Principles Alignment)'), 'agy omits rules when CLAUDE.md is current');
+    // Stale AGENTS.md block -> injects once, updates AGENTS.md preserving user tail, omits on second start
+    const staleAgents = path.join(tempRoot, 'stale-agents');
+    fs.mkdirSync(path.join(staleAgents, '.git'), { recursive: true });
+    fs.writeFileSync(path.join(staleAgents, 'AGENTS.md'), '## CRITICAL RULES (Core Principles Alignment)\nOLD STALE RULES\n---Add your project-specific rules below this line---\n\n# Mine\n- keep this\n');
+    assert.ok(runCodexSession(staleAgents).includes('Asking & Human Oversight'), 'codex injects rules when AGENTS.md is stale');
+    const syncedAgentsText = fs.readFileSync(path.join(staleAgents, 'AGENTS.md'), 'utf8');
+    assert.ok(syncedAgentsText.includes('# Mine\n- keep this'), 'user text below marker preserved');
+    assert.ok(!syncedAgentsText.includes('OLD STALE RULES'), 'stale rules replaced');
+    assert.ok(!runCodexSession(staleAgents).includes('## CRITICAL RULES (Core Principles Alignment)'), 'codex omits rules after stale AGENTS.md was synced');
 
-    // Current AGENTS.md block only -> omitted
+    // Current AGENTS.md converted by claude-to-agents -> omitted without rewriting
     const agentsProj = path.join(tempRoot, 'synced-agents');
     fs.mkdirSync(path.join(agentsProj, '.git'), { recursive: true });
     fs.writeFileSync(path.join(agentsProj, 'AGENTS.md'), convert(RULES.trim() + '\n\n---Add your project-specific rules below this line---\n'));
-    assert.ok(!runCodexSession(agentsProj).includes('## CRITICAL RULES (Core Principles Alignment)'), 'codex omits rules when AGENTS.md is current');
-    assert.ok(!runAgySession(agentsProj).includes('## CRITICAL RULES (Core Principles Alignment)'), 'agy omits rules when AGENTS.md is current');
+    assert.ok(!runCodexSession(agentsProj).includes('## CRITICAL RULES (Core Principles Alignment)'), 'codex omits rules when converted AGENTS.md is current');
+    assert.ok(!runAgySession(agentsProj).includes('## CRITICAL RULES (Core Principles Alignment)'), 'agy omits rules when converted AGENTS.md is current');
+
+    // Current GEMINI.md block -> agy omits rules (without creating AGENTS.md), while Codex still injects because Codex reads AGENTS.md
+    const geminiProj = path.join(tempRoot, 'synced-gemini');
+    fs.mkdirSync(path.join(geminiProj, '.git'), { recursive: true });
+    syncClaudeMdRules(geminiProj, { fileName: 'GEMINI.md' });
+    assert.ok(!runAgySession(geminiProj).includes('## CRITICAL RULES (Core Principles Alignment)'), 'agy omits rules when GEMINI.md is current');
+    assert.strictEqual(fs.existsSync(path.join(geminiProj, 'AGENTS.md')), false, 'agy does not create duplicate AGENTS.md when GEMINI.md is current');
+    assert.ok(runCodexSession(geminiProj).includes('## CRITICAL RULES (Core Principles Alignment)'), 'codex still injects when only GEMINI.md is present');
   });
 
   test('E2: regressing-guard includes discussion ID in ticketing and planning messages', () => {

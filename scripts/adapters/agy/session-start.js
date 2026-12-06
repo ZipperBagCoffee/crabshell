@@ -3,6 +3,28 @@
 // Agy SessionStart adapter: loads Crabshell project memory via core/memory-context
 // and injects it as a systemMessage step. Fail-open: prints {} and exits 0 on error.
 
+const fs = require('fs');
+const path = require('path');
+
+// Antigravity (agy) loads both AGENTS.md and GEMINI.md as always-on directory
+// rules (agy-customizations/docs/rules.md). Default sync target is AGENTS.md so
+// Codex and agy share one managed file; if GEMINI.md already holds a Crabshell
+// managed block and AGENTS.md does not exist, update GEMINI.md in place.
+const INSTRUCTION_FILES = ['AGENTS.md', 'GEMINI.md'];
+const DEFAULT_SYNC_FILE = 'AGENTS.md';
+
+function resolveSyncFile(projectDir) {
+  try {
+    const { findManagedBlock } = require('../../core/claude-md-rules');
+    const agentsPath = path.join(projectDir, 'AGENTS.md');
+    const geminiPath = path.join(projectDir, 'GEMINI.md');
+    if (!fs.existsSync(agentsPath) && fs.existsSync(geminiPath)) {
+      if (findManagedBlock(fs.readFileSync(geminiPath, 'utf8'))) return 'GEMINI.md';
+    }
+  } catch {}
+  return DEFAULT_SYNC_FILE;
+}
+
 function failOpen(error) {
   if (error) {
     try { process.stderr.write(`[AGY SESSION START HOOK ERROR] ${error.message}\n`); } catch {}
@@ -22,17 +44,28 @@ async function main() {
     return;
   }
   const notices = [];
+  const extraContext = [];
   try { notices.push(require('../../core/guards-off').guardsOffNotice()); } catch {}
-  // Agy does not auto-sync CLAUDE.md: inject the rules block once at SessionStart
-  // only when the project has no current rules block (missing or stale).
+  // Judge by agy's own instruction files (AGENTS.md / GEMINI.md). When missing
+  // or stale before sync, sync the managed block (fail-open, preserving user
+  // text) and inject RULES outside the memory budget for this session only.
   try {
-    const rulesNotice = require('../../core/rules-text').sessionStartRulesNotice(normalized.projectDir);
-    if (rulesNotice) notices.push(rulesNotice);
+    const rulesText = require('../../core/rules-text');
+    const rulesNotice = rulesText.sessionStartRulesNotice(normalized.projectDir, INSTRUCTION_FILES);
+    if (rulesNotice) {
+      const syncFile = resolveSyncFile(normalized.projectDir);
+      const synced = rulesText.syncClaudeMdRules(normalized.projectDir, { fileName: syncFile });
+      if (synced && synced.error) {
+        process.stderr.write(`[AGY RULES SYNC] ${synced.error}\n`);
+      }
+      extraContext.push(rulesNotice);
+    }
   } catch {}
   const context = buildMemoryContext(normalized.projectDir, {
     source: normalized.source,
     sessionId: normalized.hookData.session_id,
     notices,
+    extraContext,
   });
   process.stdout.write(JSON.stringify(injectSystemMessageOutput(context)) + '\n');
 }
@@ -41,4 +74,4 @@ if (require.main === module) {
   main().catch(failOpen);
 }
 
-module.exports = { main };
+module.exports = { DEFAULT_SYNC_FILE, INSTRUCTION_FILES, main, resolveSyncFile };
