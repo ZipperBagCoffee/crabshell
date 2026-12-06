@@ -72,7 +72,10 @@ function run(adapter, projectDir) {
 function createProject(root, { withRules = true } = {}) {
   fs.mkdirSync(path.join(root, '.git'), { recursive: true });
   fs.writeFileSync(path.join(root, '.gitignore'), '.crabshell/\n');
-  if (withRules) syncClaudeMdRules(root);
+  if (withRules) {
+    syncClaudeMdRules(root);
+    syncClaudeMdRules(root, { fileName: 'AGENTS.md' });
+  }
 }
 
 try {
@@ -111,10 +114,15 @@ try {
   const noRulesBefore = snapshot(noRulesProject);
   const noRulesClaude = run(claudeAdapter, noRulesProject);
   const noRulesCodex = run(codexAdapter, noRulesProject);
+  const noRulesAfterFirst = snapshot(noRulesProject);
+  const noRulesCodexSecond = run(codexAdapter, noRulesProject);
 
-  test('without a project rules block, Codex SessionStart appends only the shared rules fallback and stays read-only', () => {
+  test('without a project rules block, Codex SessionStart appends the shared rules fallback outside memory budget, syncs only AGENTS.md, and is read-only on second start', () => {
     assert.strictEqual(noRulesCodex, `${noRulesClaude}\n${RULES.trim()}\n`);
-    assert.deepStrictEqual(snapshot(noRulesProject), noRulesBefore);
+    const addedKeys = Object.keys(noRulesAfterFirst).filter(key => noRulesAfterFirst[key] !== noRulesBefore[key]);
+    assert.deepStrictEqual(addedKeys, ['AGENTS.md']);
+    assert.strictEqual(noRulesCodexSecond, noRulesClaude);
+    assert.deepStrictEqual(snapshot(noRulesProject), noRulesAfterFirst);
   });
 
   const memoryBefore = snapshot(memoryProject);

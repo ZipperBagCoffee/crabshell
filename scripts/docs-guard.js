@@ -72,26 +72,61 @@ function checkDiscussionRegressingBlock(filePath, write, projectDir) {
   return 'A regressing session is active, so the discussion body cannot change — only append entries to ## Discussion Log. End the regressing session before amending body sections.';
 }
 
+const INVESTIGATION_CONSTRAINTS_ERROR = 'Investigation documents need a ## Constraints section. Include ## Constraints in the text and try again.';
+
 /**
- * For investigation documents: verify ## Constraints section exists.
+ * For investigation documents: verify the resulting document text has a
+ * ## Constraints section.
+ * - Write (whole) / patch Add File: judge incoming write.content (including new files).
+ * - Edit: judge on-disk text with oldString replaced by newString.
+ * - Legacy string kind (no write object): fall back to on-disk text (fail-open if unreadable).
  * Returns null if OK, error string if missing.
  */
-function checkInvestigationConstraints(filePath, kind) {
+function checkInvestigationConstraints(filePath, writeOrKind) {
   if (!filePath.includes('investigation/') && !filePath.includes('investigation\\')) {
     return null;
   }
-  if (kind === 'whole') {
+  const nativePath = filePath.replace(/\//g, path.sep);
+  let targetText = null;
+
+  if (writeOrKind && typeof writeOrKind === 'object') {
+    if ((writeOrKind.kind === 'whole' || writeOrKind.kind === 'patch') && typeof writeOrKind.content === 'string') {
+      targetText = writeOrKind.content;
+    } else if (writeOrKind.kind === 'edit') {
+      try {
+        const existing = fs.readFileSync(nativePath, 'utf8');
+        let next = existing;
+        if (typeof writeOrKind.oldString === 'string' && typeof writeOrKind.newString === 'string' && writeOrKind.oldString && existing.includes(writeOrKind.oldString)) {
+          next = writeOrKind.replaceAll
+            ? existing.split(writeOrKind.oldString).join(writeOrKind.newString)
+            : existing.slice(0, existing.indexOf(writeOrKind.oldString)) + writeOrKind.newString + existing.slice(existing.indexOf(writeOrKind.oldString) + writeOrKind.oldString.length);
+        }
+        targetText = next;
+      } catch {
+        return null; // fail-open when unreadable
+      }
+    } else {
+      try {
+        targetText = fs.readFileSync(nativePath, 'utf8');
+      } catch {
+        return null;
+      }
+    }
+  } else {
+    if (writeOrKind === 'whole') {
+      try {
+        if (!fs.existsSync(nativePath)) return null;
+      } catch { return null; }
+    }
     try {
-      if (!fs.existsSync(filePath.replace(/\//g, path.sep))) return null;
+      targetText = fs.readFileSync(nativePath, 'utf8');
     } catch { return null; }
   }
-  try {
-    const content = fs.readFileSync(filePath.replace(/\//g, path.sep), 'utf8');
-    if (!content.includes('## Constraints')) {
-      return 'This investigation document has no ## Constraints section. Add its constraints before further edits.';
-    }
-    return null;
-  } catch { return null; }
+
+  if (typeof targetText === 'string' && !targetText.includes('## Constraints')) {
+    return INVESTIGATION_CONSTRAINTS_ERROR;
+  }
+  return null;
 }
 
 /**
@@ -144,7 +179,7 @@ function evaluateWrite(hookData, write, projectDir) {
     return { reason: discussionRegressingError, log: `[DOCS_GUARD] Blocked ${toolName} to ${filePath} — discussion body edit during regressing` };
   }
 
-  const constraintError = checkInvestigationConstraints(filePath, kind);
+  const constraintError = checkInvestigationConstraints(filePath, write);
   if (constraintError) {
     return { reason: constraintError, log: `[DOCS_GUARD] Blocked ${toolName} to ${filePath} — ${constraintError}` };
   }

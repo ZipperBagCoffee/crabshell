@@ -209,6 +209,60 @@ try {
     const result = prompt(project, 'sync-h', EXECUTION_PROMPT);
     assert(/Claude rule synchronization failed/.test(result.stderr), `stderr: ${result.stderr}`);
   });
+
+  // (i) D209_T001 F1: user heading starting with "## CRITICAL RULES" is preserved.
+  test('(i) user "## CRITICAL RULES FOR DEPLOYMENT" section survives sync', () => {
+    const project = makeProject('f1-user-heading', '# My Project\n\n## CRITICAL RULES FOR DEPLOYMENT\n- Never deploy on Friday\n- Always run migrations first\n');
+    prompt(project, 'sync-i', EXECUTION_PROMPT);
+    const after = read(project);
+    assert(after.includes('## CRITICAL RULES FOR DEPLOYMENT'), 'user heading was removed');
+    assert(after.includes('- Never deploy on Friday'), 'user bullet 1 was removed');
+    assert(after.includes('- Always run migrations first'), 'user bullet 2 was removed');
+  });
+
+  // (j) D209_T001 F1: end marker quoted above the block does not multiply over 3 syncs.
+  test('(j) quoted end marker above the managed block stays idempotent across 3 syncs', () => {
+    const initial = `Note: end marker is ${MARKER_END}\n\n${OLD_BLOCK}${PROJECT_TAIL}`;
+    const project = makeProject('f1-quoted-end', initial);
+    prompt(project, 'sync-j', EXECUTION_PROMPT);
+    const after1 = read(project);
+    prompt(project, 'sync-j', EXECUTION_PROMPT);
+    const after2 = read(project);
+    prompt(project, 'sync-j', EXECUTION_PROMPT);
+    const after3 = read(project);
+    assert(after1 === after2 && after2 === after3, `multiplied across syncs: ${after1.length}, ${after2.length}, ${after3.length}`);
+    assert(after1.includes('Note: end marker is'), 'note above block lost');
+    assert(after1.includes('project rule written by the user'), 'user tail lost');
+  });
+
+  // (k) D209_T001 F1: wrong marker order (end before start, no end after start) prepends and keeps text across 3 syncs.
+  test('(k) wrong marker order treats file as unmarked, keeps text, and is idempotent across 3 syncs', () => {
+    const initial = `Quote: ${MARKER_END}\n\n${MARKER_START}\nUser custom note below\n`;
+    const project = makeProject('f1-wrong-order', initial);
+    prompt(project, 'sync-k', EXECUTION_PROMPT);
+    const after1 = read(project);
+    prompt(project, 'sync-k', EXECUTION_PROMPT);
+    const after2 = read(project);
+    prompt(project, 'sync-k', EXECUTION_PROMPT);
+    const after3 = read(project);
+    assert(after1 === after2 && after2 === after3, `wrong-order sync not idempotent: ${after1.length}, ${after2.length}, ${after3.length}`);
+    assert(after1.includes('User custom note below'), 'user text below wrong-order heading lost');
+  });
+
+  // (l) D209_T001 AC5: generalized sync preserves user AGENTS.md text and second sync is a no-op.
+  test('(l) syncing AGENTS.md preserves user text and second sync changes nothing', () => {
+    const project = makeProject('agents-user-text', null);
+    const agentsPath = path.join(project, 'AGENTS.md');
+    fs.writeFileSync(agentsPath, '# Mine\n- keep this\n');
+    const { syncRulesToClaudeMd } = require('./core/claude-md-rules');
+    const r1 = syncRulesToClaudeMd(project, { rules: RULES, fileName: 'AGENTS.md', pluginRoot: repoRoot });
+    assert(r1.written === true && !r1.error, `first sync: ${JSON.stringify(r1)}`);
+    const after1 = fs.readFileSync(agentsPath, 'utf8');
+    assert(after1.includes('# Mine\n- keep this'), 'user text lost in AGENTS.md');
+    const r2 = syncRulesToClaudeMd(project, { rules: RULES, fileName: 'AGENTS.md', pluginRoot: repoRoot });
+    assert(r2.written === false && !r2.error, `second sync should not write: ${JSON.stringify(r2)}`);
+    assert(fs.readFileSync(agentsPath, 'utf8') === after1, 'second sync altered AGENTS.md');
+  });
 } finally {
   fs.rmSync(tempRoot, { recursive: true, force: true });
 }
