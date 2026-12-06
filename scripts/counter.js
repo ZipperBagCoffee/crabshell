@@ -24,7 +24,7 @@ const { readSessionState, writeSessionState, removeSessionState, pruneSessionSta
 const { markSessionStarted } = require('./core/session-delta');
 
 const GLOBAL_CONFIG_PATH = path.join(os.homedir(), STORAGE_ROOT, 'config.json');
-const DEFAULT_INTERVAL = 15;
+const DEFAULT_INTERVAL = 30;
 const FINAL_LOCK_WAIT_MS = 800;
 
 // Get logs directory (ensures it exists)
@@ -137,6 +137,7 @@ function updateSessionL1({ transcriptPath, sessionId, sessionId8, index, session
 // stdin and returns host notices instead of printing them.
 async function check(payload = null) {
   const hookData = payload || await readStdin(1000);
+  if (hookData && hookData.agent_id) return;
   const notices = [];
   // CLAUDE_PROJECT_DIR (set by Claude Code) is the authoritative project root.
   // Do NOT use hookData.cwd — it changes when Bash cd's to subdirectories.

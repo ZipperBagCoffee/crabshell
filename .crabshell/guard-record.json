@@ -1036,6 +1036,11 @@
           "version": "v21.18.0",
           "ref": "D061",
           "text": "Code edited repeatedly during regressing while the ticket and other workflow documents were never updated (omission)."
+        },
+        {
+          "version": "v21.201.0",
+          "ref": "D205",
+          "text": "Subagent (agent_id) file edits were counted toward the main session's 5-edit threshold and interrupted batched worker edits every 5 edits during regressing; worker payloads are now skipped in recordEdit and gateEdit."
         }
       ],
       "predicts": [
@@ -1055,6 +1060,11 @@
           "case": "Same blocks and notices as before (existing tests, and a twin where regressing turns on mid-session after edits); gateEdit no longer loads the runner modules when regressing is off, so an Edit/Write hook call is faster.",
           "source": "D194 Plan (2026-12-02 22:38): predicted before measuring",
           "observed": "D194_T003 (2026-12-03): _test-post-tool-hot-path.js 12/12 — the runner module is not loaded by a gate or a document write while regressing is off; 5 code edits made before regressing turns on still give the warning afterwards; _test-doc-watchdog.js passes unchanged. Gate in-process 35.7 → 0.2 ms; whole PreToolUse Edit 216 → 177 ms (21 alternating runs)."
+        },
+        {
+          "case": "Edit/Write payloads carrying agent_id neither increment editsSinceDocUpdate in recordEdit nor emit the 5-edit DOC-WATCHDOG notice in gateEdit, while main-session payloads without agent_id continue to count and warn as before.",
+          "source": "D205 Plan (2026-12-06): predicted before measuring",
+          "observed": "D205_T001 (2026-12-05): _test-doc-watchdog.js 22/22 — D205 recordEdit/gateEdit agent_id cases skip counting and warning while main-session payloads still increment and emit DOC-WATCHDOG."
         }
       ],
       "misses": [
@@ -1099,6 +1109,11 @@
           "version": "I047",
           "change": "audit baseline: keep, deterministic; audit on the next model change",
           "ref": "I047 AG2"
+        },
+        {
+          "version": "v21.201.0",
+          "change": "changed",
+          "ref": "D205"
         }
       ]
     },

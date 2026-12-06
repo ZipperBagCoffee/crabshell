@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.200.1)
+# Crabshell Architecture (v21.201.0)
 
 ## Overview
 
@@ -13,7 +13,7 @@ Before changing code, identify the user's scope and inspect named references. Re
 Verification is using what you built the way its user would (`skills/verifying/SKILL.md`):
 - Try everything the request says must work, the way its user would use it (app or web page, game, command-line tool/hook/script, library/module, document/message).
 - When the request is to fix a problem, make the problem happen yourself before reading the code.
-- When something is wrong, see when it happens, read that part's code, fix it and use it again; after three fixes that did not remove a problem, report it and stop.
+- When something is wrong, collect every problem from one run, read their code together, fix them together and run the check once more; after three fixes that did not remove a problem, report it and stop.
 - Do it when the requested changes are done, not after each edit; stop when everything the request asks for works and nothing looks wrong, with no fine-tuning nobody asked for.
 - Report what you tried and what you saw (screenshots, output, and what only a person can judge).
 
@@ -265,7 +265,7 @@ Locks carry an owner token and are taken over only from a dead or stale owner, o
    ├─> log-guard (file writes) — v21.4.0+, narrowed v21.131.0
    │   ├─> Deny a ticket → done while Execution Results is still template text
    │   └─> Deny a ticket → verified while any result section is still template text
-   └─> doc-watchdog gate (file writes) — soft notice when in-project code edits (any file outside .git/ and .crabshell/) >= 5 without a D/P/T doc update (regressing only)
+   └─> doc-watchdog gate (file writes) — soft notice when in-project code edits (any file outside .git/ and .crabshell/) >= 5 without a D/P/T doc update (regressing only; skips subagent `agent_id` payloads since v21.201.0)
    (pressure-guard unwired from PreToolUse in v21.113.0 — I083 R4/R5; deleted v21.130.0; sycophancy-guard restored for file writes v21.166.0, removed v21.180.0; check-watching guards and commit reminder removed v21.193.0)
    Read|Grep|Glob have no PreToolUse hook since v21.125.0; the other-project notice comes from PostToolUse.
 
@@ -282,14 +282,14 @@ Locks carry an owner token and are taken over only from a dead or stale owner, o
    .crabshell/memory/logs/guard-fires.jsonl; errors swallowed; scripts/guard-record.js reads it with the transcript backfill.
 
 4. PostToolUse (all tools) — one process: adapters/claude/post-tool-use.js (v21.125.0)
-   ├─> counter check
+   ├─> counter check (skips subagent `agent_id` payloads since v21.201.0; default interval 30)
    │   ├─> Detect regressing skill calls → auto-advance phase and record the calling session as owner
    │   ├─> Increment this session's counter (session-state/<sid8>/counter.json, no shared lock)
    │   └─> At this session's threshold, under the memory-index lock: checkAndRotate() — archive if > 23,750 tokens →
    │       create/update this session's L1 from its own read position (session-state/<sid8>/l1-cursor.json) →
    │       extractDelta(sid8) — this session's L1 only, after its own watermark → appends a "session=<sid8>" block to delta_temp.txt
    ├─> completion-controller (interrupted calls) — suspend active work on interruption
-   ├─> doc-watchdog record (file writes) — in-project code edits (any file outside .git/ and .crabshell/) and D/P/T doc edits in this session's session-state record (v21.154.0); other files write nothing (v21.191.0)
+   ├─> doc-watchdog record (file writes) — in-project code edits (any file outside .git/ and .crabshell/) and D/P/T doc edits in this session's session-state record (v21.154.0); other files write nothing (v21.191.0); skips subagent `agent_id` payloads (v21.201.0)
    ├─> rule-source-notice (file writes) — v21.189.0: lines added to a rule file, Claude's memory or a document's [Project] line
    │   not in the project's sources → additionalContext once per file and prompt; never blocks
    ├─> skill-tracker (Skill) — set this session's skill flag before the next tool call (was an async hook)
@@ -568,6 +568,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.201.0 | D205: `shared-context.js` (`CHECKLIST_LINES` `- Batch:` shared line, `WORKER_PROMPT_CONTRACT` batching sentence); `skills/verifying/SKILL.md` (batched App/Game verification and fix-together loop); `core/rules-text.js` + `CLAUDE.md` (batched VERIFICATION sentence); `skills/ticketing/references/ticket-template.md` (batched worker brief); `counter.js` (`DEFAULT_INTERVAL` 15→30, `check()` skips `agent_id`); `doc-watchdog.js` (`recordEdit`/`gateEdit` skip `agent_id`). |
 | 21.200.1 | Follow-up to D204: the ticket template and the Codex ticket now say to write "none" under `## Skill Use` when the discussion's Skills line is none (it said to leave the section empty, which clashed with ticketing Rule 8); STRUCTURE.md describes the new log-guard and docs-guard checks. |
 | 21.200.0 | A discussion's Plan names the skills the work will use and how (`**Skills:**`, one `- <skill>: <how>` line each; discussing and ticketing are not listed; `none: <reason>` counts), and a new ticket needs that line. Each ticket gets a `## Skill Use` section: per listed skill a `Result:` line (what the skill produced and where) and a `Check:` line from the checker who opened that result and compared it with the skill (`→ match`, or `→ mismatch: <where>`; after a fix a new Check line, the last one counts; after three mismatches, stop and report). log-guard blocks `done` without a Result and `verified` until each skill's last Check is `match` (Claude only; Codex and agy get the template and the new-ticket check). Tickets whose discussion has no Skills line are not checked (D204). |
 | 21.199.1 | `/crabshell:install-codex` replaces a link left pointing at a deleted plugin version (a removed version folder after an update) instead of stopping with EEXIST: `scripts/install-codex.js` checks the link with lstat, which does not follow it. |

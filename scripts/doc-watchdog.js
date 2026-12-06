@@ -71,6 +71,7 @@ function editedFiles(hookData) {
 // PostToolUse: count code edits since the last document update. A call counts once:
 // a document it writes resets the count, otherwise a code file it writes adds one.
 function recordEdit(hookData, projectDir) {
+  if (hookData && hookData.agent_id) return;
   if (!sessionId(hookData || {})) return;
   const filePaths = editedFiles(hookData);
   if (!filePaths.length) return;
@@ -96,6 +97,7 @@ function recordEdit(hookData, projectDir) {
 // PreToolUse: a soft warning (never a block) after too many code edits during regressing.
 // Returns { context, log } or null.
 function gateEdit(hookData, projectDir) {
+  if (hookData && hookData.agent_id) return null;
   const regressing = readRegressingState(projectDir);
   if (!regressing || regressing.active !== true) return null;
   // Only gate code files (doc files are the solution, not the problem)

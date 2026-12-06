@@ -43,7 +43,7 @@ Excluded: {excluded}
 - For each skill on the discussion's **Skills:** line, open it, use it as the plan says, and write its `Result:` line in `## Skill Use`.
 
 **Parallel workers:**
-- Every brief names the exact task, non-goals, authoritative references, allowed scope and expected observation.
+- Every brief names the exact task, non-goals, authoritative references, allowed scope and expected observation, and asks for batched work: inspect in one batch, edit in one batch, verify in one run that collects every measurement; image checks go to a separate short-lived worker.
 - Workers and reviewers do not fan out.
 
 ### Step B: Parent Verification + Optional Independent Review

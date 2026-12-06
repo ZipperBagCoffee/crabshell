@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.200.1)
+# Crabshell Plugin Structure (v21.201.0)
 
-**Version**: 21.200.1 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.201.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -308,7 +308,7 @@ Regressing phase tracker (v19.23.0):
 
 ### scripts/counter.js
 Main automation engine with commands:
-- `check`: Increment counter, create/update L1 + trigger save at threshold, check rotation, detect regressing skill calls
+- `check`: Increment counter (default interval 30 since v21.201.0; skips subagent `agent_id` payloads), create/update L1 + trigger save at threshold, check rotation, detect regressing skill calls
 - `final`: Session end handler, create L1, cleanup duplicates, prune old L1 (>30 days)
 - `reset`: Reset counter to 0
 - `search-memory`: Search L1/L2/L3 layers (--deep for L1)
@@ -353,7 +353,7 @@ UserPromptSubmit hook:
 - Inject critical rules every prompt via `additionalContext`
 - Append the `## Codex Delegation` guidance block (`CODEX_DELEGATION`) on Claude execution turns — /codex:rescue usage, model example, project-root launch, prompt-carried constraints, captured hook payload handoff, completion re-verification, and platform notes
 - `RULES` Simple Communication is a four-slot response contract (v21.115.0, I085): `[conclusion] → [evidence] → [critical exception] → [next action]` in the reader's words, first sentence is the direct answer, keep-vs-cut list on shortening, bullets only for 3+ parallel items with max 4 per group, one term unpacked per sentence (비유 금지), concrete over abstract, no self-coined acronyms, accuracy outranks brevity, banter never as padding; shortened 956 → 788 characters with every instruction kept (v21.159.0)
-- `RULES` VERIFICATION: one line pointing to the verifying skill (v21.193.0) — try everything the request says must work the way its user would; for a fix, make the problem happen first before reading code; when something is wrong, see when it happens, read that part's code, fix it and use it again; do it when the requested changes are done, not after each edit; after three fixes that did not remove a problem, report and stop; stop when everything asked for works and nothing looks wrong, with no fine-tuning nobody asked for; report what you tried and saw
+- `RULES` VERIFICATION: one line pointing to the verifying skill (v21.193.0; batched fix wording v21.201.0) — try everything the request says must work the way its user would; for a fix, make the problem happen first before reading code; when something is wrong, collect every problem from one run, read their code together, fix them together and run the check once more; do it when the requested changes are done, not after each edit; after three fixes that did not remove a problem, report and stop; stop when everything asked for works and nothing looks wrong, with no fine-tuning nobody asked for; report what you tried and saw
 - Per-turn checklist: prompts not started by the user typing (`isUserTypedPrompt`) receive `NON_USER_CHECKLIST` without the per-turn self-question line (v21.192.0)
 - Configurable frequency via `rulesInjectionFrequency`
 - Auto-sync rules to CLAUDE.md via `syncClaudeMdRules()` (marker-based; every execution prompt, and SessionStart through `load-memory.js`, when it differs; v21.155.0)
@@ -449,7 +449,7 @@ L1 generation:
    ├─> docs-guard (file writes) — block writes to .crabshell/ D/P/T/I without this session's skill flag
    ├─> user-quote-guard (file writes) — block a new [User] line in a document that is not the user's quoted words (v21.189.0)
    ├─> log-guard (file writes) — block a ticket marked done/verified while its result sections are still template text, or a planned skill has no Result (done) or no passing Check (verified)
-   └─> doc-watchdog gate (file writes) — soft notice when in-project code edits >= 5 without a D/P/T doc update during regressing
+   └─> doc-watchdog gate (file writes) — soft notice when in-project code edits >= 5 without a D/P/T doc update during regressing (skips subagent `agent_id` payloads since v21.201.0)
    (pressure-guard unwired v21.113.0 — I083 R4/R5, deleted v21.130.0; sycophancy-guard restored for file writes v21.166.0, removed v21.180.0; check-watching guards and commit reminder removed v21.193.0; Read|Grep|Glob have no PreToolUse hook since v21.125.0)
 
 3.5. Stop
@@ -460,12 +460,12 @@ L1 generation:
    Note: regressing continuation is goal-driven from v21.110.0 — the regressing skill emits a `/goal` handoff (host goal mode: Claude Code 2.1.139+, Codex CLI 0.128.0+).
 
 4. PostToolUse (.*) and PostToolUseFailure (every tool except Read|Grep|Glob) — one process: adapters/claude/post-tool-use.js (v21.125.0)
-   ├─> counter check
+   ├─> counter check (skips subagent `agent_id` payloads since v21.201.0; default interval 30)
    │   ├─> Detect regressing skill calls → auto-advance phase, record the calling session as owner
    │   ├─> Increment this session's counter (no shared lock)
    │   └─> At this session's threshold (memory-index lock): checkAndRotate() → update this session's L1 from its own position → extractDelta(sid8) → "session=<sid8>" block in delta_temp.txt
    ├─> completion-controller (interrupted calls) — suspend active work on interruption
-   ├─> doc-watchdog record (file writes) — track in-project code edits (any file outside .git/ and .crabshell/) and D/P/T doc edits
+   ├─> doc-watchdog record (file writes) — track in-project code edits (any file outside .git/ and .crabshell/) and D/P/T doc edits (skips subagent `agent_id` payloads since v21.201.0)
    ├─> rule-source-notice (file writes) — notice when rules are added to rule files, Claude's memory, or [Project] lines (v21.189.0)
    ├─> skill-tracker (Skill) — set this session's skill flag inline (cleared on compaction and SessionEnd)
    ├─> skill-check record (Skill) — the skill opened in this prompt, for the batch check (v21.184.0)
@@ -496,6 +496,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.201.0 | D205: `shared-context.js` (`- Batch:` shared checklist line, `WORKER_PROMPT_CONTRACT` batching sentence), `skills/verifying/SKILL.md` (batched App/Game runs, combined-sheet image checks, fix-together loop), `core/rules-text.js` + `CLAUDE.md` (batched VERIFICATION fix wording), `skills/ticketing/references/ticket-template.md` (batched brief line), `counter.js` (`DEFAULT_INTERVAL` 15→30, skip `agent_id`), `doc-watchdog.js` (`recordEdit`/`gateEdit` skip `agent_id`), `_test-counter.js`, `_test-doc-watchdog.js`. |
 | 21.200.1 | Follow-up to D204: the ticket template and the Codex ticket now say to write "none" under `## Skill Use` when the discussion's Skills line is none (it said to leave the section empty, which clashed with ticketing Rule 8); STRUCTURE.md describes the new log-guard and docs-guard checks. |
 | 21.200.0 | A discussion's Plan names the skills the work will use and how (`**Skills:**`, one `- <skill>: <how>` line each; discussing and ticketing are not listed; `none: <reason>` counts), and a new ticket needs that line. Each ticket gets a `## Skill Use` section: per listed skill a `Result:` line (what the skill produced and where) and a `Check:` line from the checker who opened that result and compared it with the skill (`→ match`, or `→ mismatch: <where>`; after a fix a new Check line, the last one counts; after three mismatches, stop and report). log-guard blocks `done` without a Result and `verified` until each skill's last Check is `match` (Claude only; Codex and agy get the template and the new-ticket check). Tickets whose discussion has no Skills line are not checked (D204). |
 | 21.199.1 | `/crabshell:install-codex` replaces a link left pointing at a deleted plugin version (a removed version folder after an update) instead of stopping with EEXIST: `scripts/install-codex.js` checks the link with lstat, which does not follow it. |
