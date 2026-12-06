@@ -19,8 +19,8 @@ const { detectRegressingSkillCall, advancePhase } = require('./core/regressing-p
 const { readStdin } = require('./transcript-utils');
 const { findTranscriptPath } = require('./core/transcript');
 const { inspectSessionTranscript, resolveClaudeTranscript } = require('./core/session-intent');
-const { readSessionState, writeSessionState, removeSessionState, pruneSessionStates, sessionKey } = require('./core/session-state');
-const { markSessionStarted } = require('./core/session-delta');
+const { readSessionState, writeSessionState, removeSessionState, pruneSessionStates, sessionKey, legacySessionKey } = require('./core/session-state');
+const { adoptLegacyEntry, markSessionStarted } = require('./core/session-delta');
 
 const GLOBAL_CONFIG_PATH = path.join(os.homedir(), STORAGE_ROOT, 'config.json');
 const DEFAULT_INTERVAL = 30;
@@ -96,6 +96,22 @@ function findSessionL1(sessionsDir, sessionId8) {
     .sort().reverse()[0] || null; // newest first
 }
 
+// A session that started before the session key grew from 8 characters has its
+// L1 files and memory-index entry under the old key. Renames them to the new key
+// once, so the next save continues from the session's last position instead of
+// starting a new L1 from the top of the transcript. Returns true when the index changed.
+function adoptLegacySession({ sessionId, sessionId8, index, sessionsDir }) {
+  const legacyKey = legacySessionKey(sessionId);
+  if (!legacyKey || !sessionId8 || legacyKey === sessionId8 || !fs.existsSync(sessionsDir)) return false;
+  if (findSessionL1(sessionsDir, sessionId8)) return false;
+  const suffix = `_${legacyKey}.l1.jsonl`;
+  for (const file of fs.readdirSync(sessionsDir).filter(f => f.endsWith(suffix))) {
+    const target = file.slice(0, -suffix.length) + `_${sessionId8}.l1.jsonl`;
+    fs.renameSync(path.join(sessionsDir, file), path.join(sessionsDir, target));
+  }
+  return adoptLegacyEntry(index, legacyKey, sessionId8);
+}
+
 // Brings this session's L1 up to date: refines only what the transcript gained since
 // the session's last L1 update and appends it (a new L1 when the session has none),
 // so the cost follows the new part, not the whole transcript. The interval save and
@@ -109,6 +125,7 @@ function updateSessionL1({ transcriptPath, sessionId, sessionId8, index, session
     || stat.mtimeMs > cursor.mtime || (cursor.size !== undefined && stat.size !== cursor.size);
   if (!changed) return false;
   ensureDir(sessionsDir);
+  adoptLegacySession({ sessionId, sessionId8, index, sessionsDir });
 
   // Append to this session's existing L1 from its own position (offset mode),
   // or create a new L1 (fresh session / no existing L1)
