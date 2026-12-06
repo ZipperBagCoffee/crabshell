@@ -126,7 +126,8 @@ try {
     assert.strictEqual(result.status, 0, result.stderr);
     const output = JSON.parse(result.stdout.trim());
     assert.strictEqual(validateContextOutput(output), true);
-    assert.match(output.hookSpecificOutput.additionalContext, /question authorizes an answer/i);
+    assert.match(output.hookSpecificOutput.additionalContext, /Project Root Anchor/);
+    assert.doesNotMatch(output.hookSpecificOutput.additionalContext, /question authorizes an answer/i);
   });
 
   test('native SessionStart returns read-only Crabshell memory context', () => {

@@ -54,8 +54,8 @@ const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   const dir = h.makeProject(h.makeWorkRoot('d-t-skills'), 'rules');
   syncRulesToClaudeMd(dir);
   const rules = fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8');
-  report.check('RU1 rules: one-pass work is a discussion with one ticket, not a hotfix document', /one-pass work[^\n]*one ticket/i.test(rules) && !/hotfix for direct one-pass work/.test(rules));
-  report.check('RU2 rules: documents are D (with the plan) -> T; existing P and H stay readable', /D \(Discussion[^\n]*plan[^\n]*\)\s*→\s*T/.test(rules) && /existing P and H/i.test(rules));
+  report.check('RU1 rules: one-pass work is a discussion with one ticket, not a hotfix document', /one-pass[^\n]*one discussion, one ticket/i.test(rules) && !/hotfix for direct one-pass work/.test(rules));
+  report.check('RU2 rules: documents are D (with the plan) -> T; existing P and H stay readable', /D \(Discussion[^\n]*plan[^\n]*\)\s*→\s*T/.test(rules) && /existing P(?: and |\/)H/i.test(rules));
 }
 
 report.finish();
