@@ -40,6 +40,18 @@ function registerExistingSession(index, sessionKey, now = new Date().toISOString
   return true;
 }
 
+// A session that started before the session key grew from 8 characters keeps its
+// record under the old key; move it to the new key once, so its watermark carries
+// over. Returns true when the index changed.
+function adoptLegacyEntry(index, legacyKey, newKey) {
+  if (!legacyKey || !newKey || legacyKey === newKey) return false;
+  const old = entryFor(index, legacyKey);
+  if (!old || entryFor(index, newKey)) return false;
+  index.sessionDelta[newKey] = old;
+  delete index.sessionDelta[legacyKey];
+  return true;
+}
+
 function recordPending(index, sessionKey, ts, now = new Date().toISOString()) {
   if (!ts) return;
   index.pendingLastProcessedTs = maxTs(index.pendingLastProcessedTs, ts);
@@ -70,4 +82,4 @@ function commitPending(index, snapshot, now = Date.now()) {
   }
 }
 
-module.exports = { commitPending, deltaBaseline, markSessionStarted, pendingSnapshot, recordPending, registerExistingSession };
+module.exports = { adoptLegacyEntry, commitPending, deltaBaseline, markSessionStarted, pendingSnapshot, recordPending, registerExistingSession };

@@ -16,7 +16,7 @@ const { getPostCompactWarning } = require('./first-turn-context');
 const { getProjectMemoryPath } = require('./project-memory');
 const { buildWorkflowContext } = require('./workflow-context');
 const { readIndexRows } = require('./index-rows');
-const { sessionKey } = require('./session-state');
+const { sessionKey, legacySessionKey } = require('./session-state');
 
 const DEFAULT_TAIL_LINES = 50;
 // SessionStart sources (the host's hook input) that start without the earlier
@@ -90,7 +90,11 @@ function headWithin(text, limit) {
 // `${ts}_${key}.l1.jsonl` with the same key).
 function isSessionL1(fileName, sessionId) {
   const key = sessionKey(sessionId);
-  return Boolean(key) && fileName.includes(`_${key}`);
+  if (!key) return false;
+  if (fileName.includes(`_${key}`)) return true;
+  // A session started before the 12-character key still has its L1 under the 8-character key.
+  const legacyKey = legacySessionKey(sessionId);
+  return Boolean(legacyKey) && fileName.endsWith(`_${legacyKey}.l1.jsonl`);
 }
 
 // Whether the newest L1 belongs in the context: not after a fresh start (/clear),

@@ -1,5 +1,13 @@
 # Changelog
 
+## [21.205.1] - 2026-12-05
+
+### fix: sessions started before 21.205.0 no longer re-save their whole conversation (D210)
+
+- `scripts/counter.js` `updateSessionL1` adopts a session's L1 files and `memory-index.json` `sessionDelta` entry left under the old 8-character session key (`adoptLegacySession`, `core/session-delta.js` `adoptLegacyEntry`): after the 21.205.0 update, a session that was already running started a new L1 from the top of its transcript and queued everything it had already saved. Now its first save after the update continues from its last position.
+- `scripts/core/memory-context.js` `isSessionL1` also recognizes the session's own L1 under the old key at SessionStart.
+- Test: `scripts/_test-session-key-upgrade.js` (fails on 21.205.0, passes now).
+
 ## [21.205.0] - 2026-12-05
 
 ### feat: I111 fixes — Codex/agy rules, safe cleanup, less memory waste (D209)
