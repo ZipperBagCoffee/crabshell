@@ -7,12 +7,14 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { validateSessionStartOutput } = require('./core/memory-context');
+const { RULES, syncClaudeMdRules } = require('./core/rules-text');
 
 const repoRoot = path.resolve(__dirname, '..');
 const claudeAdapter = path.join(__dirname, 'load-memory.js');
 const codexAdapter = path.join(__dirname, 'adapters', 'codex', 'session-start.js');
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell session memory '));
 const emptyProject = path.join(tempRoot, 'empty project with spaces');
+const noRulesProject = path.join(tempRoot, 'no rules project with spaces');
 const memoryProject = path.join(tempRoot, 'memory project with spaces');
 let passed = 0;
 
@@ -67,13 +69,15 @@ function run(adapter, projectDir) {
   return output.hookSpecificOutput.additionalContext;
 }
 
-function createProject(root) {
+function createProject(root, { withRules = true } = {}) {
   fs.mkdirSync(path.join(root, '.git'), { recursive: true });
   fs.writeFileSync(path.join(root, '.gitignore'), '.crabshell/\n');
+  if (withRules) syncClaudeMdRules(root);
 }
 
 try {
   createProject(emptyProject);
+  createProject(noRulesProject, { withRules: false });
   createProject(memoryProject);
   const memoryRoot = path.join(memoryProject, '.crabshell', 'memory');
   fs.mkdirSync(path.join(memoryRoot, 'sessions'), { recursive: true });
@@ -102,6 +106,15 @@ try {
 
   test('empty native SessionStart leaves every project path and byte unchanged', () => {
     assert.deepStrictEqual(snapshot(emptyProject), emptyBefore);
+  });
+
+  const noRulesBefore = snapshot(noRulesProject);
+  const noRulesClaude = run(claudeAdapter, noRulesProject);
+  const noRulesCodex = run(codexAdapter, noRulesProject);
+
+  test('without a project rules block, Codex SessionStart appends only the shared rules fallback and stays read-only', () => {
+    assert.strictEqual(noRulesCodex, `${noRulesClaude}\n${RULES.trim()}\n`);
+    assert.deepStrictEqual(snapshot(noRulesProject), noRulesBefore);
   });
 
   const memoryBefore = snapshot(memoryProject);

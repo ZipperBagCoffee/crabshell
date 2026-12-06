@@ -35,12 +35,17 @@ report.check('AC1 the switch value is a list of names, spaces and repeats droppe
   && guardsOff({}).length === 0 && guardsOffNotice({}) === '');
 
 {
-  // A document written without its skill is denied by docs-guard; a write to the skill flag
-  // file is denied by path-guard (the cases of _test-guard-fires.js and _test-path-guard.js).
-  const docsPayload = dir => ({ hook_event_name: 'PreToolUse', session_id: 's1', tool_name: 'Write', tool_use_id: 'w1',
-    tool_input: { file_path: fwd(path.join(dir, '.crabshell', 'ticket', 'P900_T001-x.md')), content: '# x\n' } });
-  const flagPayload = dir => ({ hook_event_name: 'PreToolUse', session_id: 's1', tool_name: 'Write', tool_use_id: 'w2',
-    tool_input: { file_path: fwd(path.join(dir, '.crabshell', 'memory', 'skill-active.json')), content: '{}' } });
+  // A new ticket under a planless discussion is denied by docs-guard; an Edit to the
+  // append-only logbook is denied by path-guard.
+  const docsPayload = dir => {
+    const discDir = path.join(dir, '.crabshell', 'discussion');
+    fs.mkdirSync(discDir, { recursive: true });
+    fs.writeFileSync(path.join(discDir, 'D900-x.md'), '---\nid: D900\nstatus: open\n---\n# D900\n');
+    return { hook_event_name: 'PreToolUse', session_id: 's1', tool_name: 'Write', tool_use_id: 'w1',
+      tool_input: { file_path: fwd(path.join(dir, '.crabshell', 'ticket', 'D900_T001-x.md')), content: '# x\n' } };
+  };
+  const logbookPayload = dir => ({ hook_event_name: 'PreToolUse', session_id: 's1', tool_name: 'Edit', tool_use_id: 'w2',
+    tool_input: { file_path: fwd(path.join(dir, '.crabshell', 'memory', 'logbook.md')), old_string: 'a', new_string: 'b' } });
   const pre = (payload, dir, env) => h.runHook(root, 'adapters/claude/pre-tool-use.js', [], payload, dir, env);
 
   const onDir = project();
@@ -59,18 +64,22 @@ report.check('AC1 the switch value is a list of names, spaces and repeats droppe
   report.check('AC1 with another guard switched off, docs-guard still denies the write',
     denied(other) && guardsIn(otherDir).includes('docs-guard:block'), other.stdout.slice(0, 200));
 
-  const flagDir = project();
-  const flag = pre(flagPayload(flagDir), flagDir, off('docs-guard'));
-  report.check('AC1 with docs-guard switched off, path-guard still denies a write to the skill flag file',
-    denied(flag) && guardsIn(flagDir).includes('path-guard:block'), `${flag.stdout.slice(0, 200)} ${guardsIn(flagDir).join(',')}`);
+  const logbookDir = project();
+  const logbookEdit = pre(logbookPayload(logbookDir), logbookDir, off('docs-guard'));
+  report.check('AC1 with docs-guard switched off, path-guard still denies an append-only logbook edit',
+    denied(logbookEdit) && guardsIn(logbookDir).includes('path-guard:block'), `${logbookEdit.stdout.slice(0, 200)} ${guardsIn(logbookDir).join(',')}`);
 }
 
 {
-  // A Stop while a light workflow is still open is blocked by completion-controller.
+  // A Stop while an active regressing workflow is still open is blocked by completion-controller.
   const openWorkflow = dir => {
-    const worklog = path.join(dir, '.crabshell', 'worklog');
-    fs.mkdirSync(worklog, { recursive: true });
-    fs.writeFileSync(path.join(worklog, 'W001-fixture.md'), '---\nid: W001\nstatus: in-progress\n---\n# W001\n\n## Task Contract (internal)\n- fixture\n');
+    const storage = path.join(dir, '.crabshell');
+    for (const sub of ['discussion', 'ticket', 'memory']) fs.mkdirSync(path.join(storage, sub), { recursive: true });
+    fs.writeFileSync(path.join(storage, 'discussion', 'D777-fixture.md'), '---\nid: D777\nstatus: open\n---\n# D777\n');
+    fs.writeFileSync(path.join(storage, 'ticket', 'D777_T001-fixture.md'), '---\nid: D777_T001\nstatus: in-progress\n---\n## Acceptance Criteria\n- fixture\n');
+    fs.writeFileSync(path.join(storage, 'memory', 'regressing-state.json'), JSON.stringify({
+      active: true, phase: 'execution', discussion: 'D777', ticketIds: ['D777_T001'], lastUpdatedAt: new Date().toISOString(),
+    }));
     control.noteExecutionAuthorization(dir, { session_id: 's1', prompt_id: 'p1', prompt: 'Implement the fixture.' });
   };
   const transcript = path.join(root, 'stop-transcript.jsonl');

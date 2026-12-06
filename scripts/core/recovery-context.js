@@ -14,6 +14,7 @@ function buildRecoveryContext(projectDir, sessionId) {
   if(!record||state.authorizedSessionId!==sessionId)return '';
   const output=[
     '## Crabshell Last Work Record',
+    'Historical observations, not current permission or proof that current files pass. Follow the latest user request and reopen the named task documents.',
     `Source: ${file}`,
     `Observed: ${state.updatedAt || 'unknown'}; status: ${record.status}`,
     `Initial request excerpt: ${record.initialRequest || 'unrecorded'}`,
