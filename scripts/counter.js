@@ -8,10 +8,10 @@ const os = require('os');
 // F1 mitigation: keep inline env check for fail-open invariant — D106 IA-10 RA2
 if (process.env.CRABSHELL_BACKGROUND === '1') { process.exit(0); }
 
-const { getProjectDir, getProjectName, getStorageRoot, readFileOrDefault, writeFile, readJsonOrDefault, writeJson, ensureDir } = require('./utils');
+const { getProjectDir, getStorageRoot, readFileOrDefault, readJsonOrDefault, writeJson, ensureDir } = require('./utils');
 const { readIndexSafe, getTimestamp } = require('./core/memory-index-file');
 const { tryWithMemoryIndex } = require('./core/memory-lock');
-const { refineRaw, refineRawSync } = require('./refine-raw');
+const { refineRawSync } = require('./refine-raw');
 const { checkAndRotate } = require('./memory-rotation');
 const { extractDelta } = require('./extract-delta');
 const { STORAGE_ROOT, MEMORY_DIR, MEMORY_FILE, SESSIONS_DIR, COUNTER_FILE, INDEX_FILE } = require('./constants');
@@ -19,12 +19,12 @@ const { detectRegressingSkillCall, advancePhase } = require('./core/regressing-p
 const { readStdin } = require('./transcript-utils');
 const { findTranscriptPath } = require('./core/transcript');
 const { inspectSessionTranscript, resolveClaudeTranscript } = require('./core/session-intent');
-const { getProjectMemoryPath } = require('./core/project-memory');
 const { readSessionState, writeSessionState, removeSessionState, pruneSessionStates, sessionKey } = require('./core/session-state');
 const { markSessionStarted } = require('./core/session-delta');
 
 const GLOBAL_CONFIG_PATH = path.join(os.homedir(), STORAGE_ROOT, 'config.json');
 const DEFAULT_INTERVAL = 30;
+const DEFAULT_SAVE_COUNT_SKIP_TOOLS = ['Poll'];
 const FINAL_LOCK_WAIT_MS = 800;
 
 // Get logs directory (ensures it exists)
@@ -38,10 +38,17 @@ function getLogsDir() {
 // The project's config, else the user-wide one, over the defaults: a config file that holds only
 // other keys (bestAnswer, for example) keeps saveInterval and keepRaw (D189).
 function getConfig() {
-  const defaults = { saveInterval: DEFAULT_INTERVAL, keepRaw: false };
+  const defaults = { saveInterval: DEFAULT_INTERVAL, keepRaw: false, saveCountSkipTools: DEFAULT_SAVE_COUNT_SKIP_TOOLS };
   const configPath = path.join(getStorageRoot(), 'memory', 'config.json');
   const config = readJsonOrDefault(configPath, null) || readJsonOrDefault(GLOBAL_CONFIG_PATH, null);
   return { ...defaults, ...(config && typeof config === 'object' ? config : {}) };
+}
+
+function skipToolsSet(config) {
+  const raw = config && Array.isArray(config.saveCountSkipTools)
+    ? config.saveCountSkipTools
+    : DEFAULT_SAVE_COUNT_SKIP_TOOLS;
+  return new Set(raw.filter(name => typeof name === 'string' && name.trim()).map(name => name.trim()));
 }
 
 // Save-interval counter. With a session id it is that session's own count
@@ -162,6 +169,9 @@ async function check(payload = null) {
   }
 
   const config = getConfig();
+  const toolName = hookData && typeof hookData.tool_name === 'string' ? hookData.tool_name : '';
+  if (toolName && skipToolsSet(config).has(toolName)) return;
+
   const interval = config.saveInterval || DEFAULT_INTERVAL;
   const counter = getCounter(sessionId) + 1;
   setCounter(counter, sessionId);
@@ -415,99 +425,6 @@ function pruneOldL1({ keep = null } = {}) {
   return pruned;
 }
 
-// Deduplicate all L1 files (keep largest per session)
-function dedupeL1() {
-  const sessionsDir = path.join(getStorageRoot(), SESSIONS_DIR);
-  if (!fs.existsSync(sessionsDir)) {
-    console.log('[CRABSHELL] No sessions directory found');
-    return;
-  }
-
-  const l1Files = fs.readdirSync(sessionsDir).filter(f => f.endsWith('.l1.jsonl'));
-  const tsMap = {};
-
-  // Group files by session start timestamp
-  for (const f of l1Files) {
-    try {
-      const filePath = path.join(sessionsDir, f);
-      const firstLine = readFirstLine(filePath);
-      const ts = JSON.parse(firstLine).ts;
-      const size = fs.statSync(filePath).size;
-      if (!tsMap[ts]) tsMap[ts] = [];
-      tsMap[ts].push({ file: f, size, path: filePath });
-    } catch (e) {
-      continue;
-    }
-  }
-
-  let deletedCount = 0;
-  let savedBytes = 0;
-
-  // Find and delete duplicates
-  for (const [ts, files] of Object.entries(tsMap)) {
-    if (files.length > 1) {
-      files.sort((a, b) => b.size - a.size);
-      console.log(`\nDuplicate found: session ${ts}`);
-      console.log(`  ✅ Keep: ${files[0].file} (${(files[0].size / 1024).toFixed(0)}KB)`);
-
-      for (let i = 1; i < files.length; i++) {
-        console.log(`  ❌ Delete: ${files[i].file} (${(files[i].size / 1024).toFixed(0)}KB)`);
-        savedBytes += files[i].size;
-        fs.unlinkSync(files[i].path);
-        deletedCount++;
-      }
-    }
-  }
-
-  if (deletedCount === 0) {
-    console.log('[CRABSHELL] No duplicate L1 files found');
-  } else {
-    console.log(`\n[CRABSHELL] Deleted: ${deletedCount} files, saved ${(savedBytes / 1024 / 1024).toFixed(2)}MB`);
-  }
-}
-
-
-async function refineAll() {
-  const sessionsDir = path.join(getStorageRoot(), SESSIONS_DIR);
-  if (!fs.existsSync(sessionsDir)) {
-    console.log('[CRABSHELL] No sessions directory found');
-    return;
-  }
-
-  const rawFiles = fs.readdirSync(sessionsDir)
-    .filter(f => f.endsWith('.raw.jsonl'))
-    .filter(f => !fs.existsSync(path.join(sessionsDir, f.replace('.raw.jsonl', '.l1.jsonl'))));
-
-  if (rawFiles.length === 0) {
-    console.log('[CRABSHELL] All raw files already have L1 versions');
-    return;
-  }
-
-  console.log(`[CRABSHELL] Processing ${rawFiles.length} raw files...`);
-
-  let totalRaw = 0;
-  let totalL1 = 0;
-
-  for (const file of rawFiles) {
-    const rawPath = path.join(sessionsDir, file);
-    const l1Path = rawPath.replace('.raw.jsonl', '.l1.jsonl');
-
-    try {
-      await refineRaw(rawPath, l1Path);
-      const rawSize = fs.statSync(rawPath).size;
-      const l1Size = fs.statSync(l1Path).size;
-      totalRaw += rawSize;
-      totalL1 += l1Size;
-      console.log(`  ${file}: ${(rawSize/1024/1024).toFixed(1)}MB → ${(l1Size/1024/1024).toFixed(1)}MB`);
-    } catch (e) {
-      console.log(`  ${file}: ERROR - ${e.message}`);
-    }
-  }
-
-  const reduction = ((1 - totalL1 / totalRaw) * 100).toFixed(1);
-  console.log(`[CRABSHELL] Total: ${(totalRaw/1024/1024).toFixed(1)}MB → ${(totalL1/1024/1024).toFixed(1)}MB (${reduction}% reduction)`);
-}
-
 function compress() {
   const projectDir = getProjectDir();
   const sessionsDir = path.join(getStorageRoot(projectDir), SESSIONS_DIR);
@@ -543,118 +460,6 @@ function compress() {
   }
 
   console.log('[CRABSHELL] Compression complete.');
-}
-
-// Memory file management (v7.0.0)
-const MEMORY_FILES = {
-  project: { title: 'Project Overview', resolvePath: getProjectMemoryPath }
-};
-
-function memorySet(name, content) {
-  if (!name) {
-    console.log('[CRABSHELL] Error: memory name required');
-    console.log('  Valid names: project');
-    return;
-  }
-
-  const key = name.toLowerCase();
-  const memConfig = MEMORY_FILES[key];
-
-  if (!memConfig) {
-    console.log(`[CRABSHELL] Unknown memory file: ${name}`);
-    console.log('  Valid names: project');
-    return;
-  }
-
-  if (!content) {
-    console.log('[CRABSHELL] Error: content required');
-    console.log(`  Usage: memory-set ${key} "Your content here"`);
-    return;
-  }
-
-  const projectDir = getProjectDir();
-  const filePath = memConfig.resolvePath(projectDir);
-  ensureDir(path.dirname(filePath));
-  if (fs.existsSync(filePath)) fs.copyFileSync(filePath, `${filePath}.bak`);
-
-  writeFile(filePath, content);
-  console.log(`[CRABSHELL] Saved ${memConfig.title} to ${path.relative(projectDir, filePath).replace(/\\/g, '/')}`);
-}
-
-function memoryGet(name) {
-  const projectDir = getProjectDir();
-
-  if (!name) {
-    // Show all memory files
-    console.log('[CRABSHELL] Memory Files:');
-    Object.entries(MEMORY_FILES).forEach(([key, config]) => {
-      const filePath = config.resolvePath(projectDir);
-      if (fs.existsSync(filePath)) {
-        const content = readFileOrDefault(filePath, '').trim();
-        const lines = content.split(/\r?\n/).length;
-        const preview = content.substring(0, 100).replace(/\n/g, ' ');
-        console.log(`\n[${key}] ${config.title} (${lines} lines)`);
-        console.log(`  ${preview}${content.length > 100 ? '...' : ''}`);
-      } else {
-        console.log(`\n[${key}] ${config.title} - not created`);
-      }
-    });
-    return;
-  }
-
-  const key = name.toLowerCase();
-  const memConfig = MEMORY_FILES[key];
-
-  if (!memConfig) {
-    console.log(`[CRABSHELL] Unknown memory file: ${name}`);
-    console.log('  Valid names: project');
-    return;
-  }
-
-  const filePath = memConfig.resolvePath(projectDir);
-  if (!fs.existsSync(filePath)) {
-    console.log(`[CRABSHELL] ${memConfig.title} not created yet.`);
-    console.log(`  Create with: memory-set ${key} "content"`);
-    return;
-  }
-
-  const content = readFileOrDefault(filePath, '');
-  console.log(`[CRABSHELL] ${memConfig.title}:`);
-  console.log('---');
-  console.log(content);
-  console.log('---');
-}
-
-function memoryList() {
-  const projectDir = getProjectDir();
-  console.log('[CRABSHELL] Memory Structure:');
-
-  let total = 0;
-  Object.entries(MEMORY_FILES).forEach(([key, config]) => {
-    const filePath = config.resolvePath(projectDir);
-    if (fs.existsSync(filePath)) {
-      const stats = fs.statSync(filePath);
-      const content = readFileOrDefault(filePath, '');
-      const lines = content.trim().split(/\r?\n/).length;
-      console.log(`  ✓ ${path.relative(projectDir, filePath).replace(/\\/g, '/')} (${lines} lines, ${stats.size} bytes)`);
-      total++;
-    } else {
-      console.log(`  ○ ${path.relative(projectDir, filePath).replace(/\\/g, '/')} - not created`);
-    }
-  });
-
-  // Also show logbook.md (rolling)
-  const memoryPath = path.join(getStorageRoot(projectDir), MEMORY_DIR, MEMORY_FILE);
-  if (fs.existsSync(memoryPath)) {
-    const stats = fs.statSync(memoryPath);
-    const content = readFileOrDefault(memoryPath, '');
-    const lines = content.trim().split(/\r?\n/).length;
-    console.log(`  ✓ logbook.md (${lines} lines, ${stats.size} bytes) [rolling]`);
-  } else {
-    console.log(`  ○ logbook.md - not created [rolling]`);
-  }
-
-  console.log(`\nHierarchical files: ${total}/1 created`);
 }
 
 // Parse --key=value from arguments
@@ -707,29 +512,6 @@ switch (command) {
   case 'compress':
     compress();
     break;
-  case 'refine-all':
-    refineAll().catch(e => {
-      console.error(`[CRABSHELL] Refine-all error: ${e.message}`);
-      process.exit(1);
-    });
-    break;
-  case 'memory-set':
-    memorySet(args[0], args.slice(1).join(' '));
-    break;
-  case 'memory-get':
-    memoryGet(args[0]);
-    break;
-  case 'memory-list':
-    memoryList();
-    break;
-  case 'generate-l3':
-    // Manual L3 summary generation
-    if (args[0]) {
-      console.log('[CRABSHELL_ROTATE] file=' + args[0]);
-    } else {
-      console.log('[CRABSHELL] Usage: generate-l3 <archive-file>');
-    }
-    break;
   case 'search-memory':
     {
       const { searchMemory } = require('./search');
@@ -771,22 +553,6 @@ switch (command) {
       }
     }
     break;
-  case 'migrate-legacy':
-    {
-      const { splitLegacyMemory } = require('./legacy-migration');
-      const mp = path.join(getStorageRoot(), 'memory', MEMORY_FILE);
-      const result = splitLegacyMemory(mp);
-      if (result) {
-        console.log('[CRABSHELL] Legacy split: ' + result.archives.length + ' archives created');
-        result.triggers.forEach(t => console.log(t));
-      } else {
-        console.log('[CRABSHELL] No migration needed (under threshold)');
-      }
-    }
-    break;
-  case 'dedupe-l1':
-    dedupeL1();
-    break;
   default:
     console.log(`Usage: counter.js <command>
 
@@ -795,18 +561,9 @@ Core Commands:
   final                  Session end handler
   reset                  Reset counter to 0
 
-Memory Management:
-  memory-set <name> <content>   Set memory file (project)
-  memory-get [name]             Get memory file content
-  memory-list                   List all memory files
-
-Memory Rotation (v13.0.0):
+Memory Commands:
   search-memory <query> [--deep]  Search L3/L2/L1 hierarchically
-  generate-l3 <archive-file>      Manual L3 summary generation
-  migrate-legacy                  Split oversized legacy logbook.md
   compress                        Archive old sessions (30+ days)
-  refine-all                      Process raw.jsonl to L1
-  dedupe-l1                       Remove duplicate L1 files (keep largest)
 `);
 }
 
@@ -814,5 +571,5 @@ Memory Rotation (v13.0.0):
 
 // Export for testing (only when required as a module, not when run directly)
 if (require.main !== module) {
-  module.exports = { check, getCounter, setCounter, getConfig, cleanupDuplicateL1, dedupeL1, parseArg, compress, pruneOldL1, updateSessionL1, findSessionL1 };
+  module.exports = { DEFAULT_INTERVAL, DEFAULT_SAVE_COUNT_SKIP_TOOLS, check, getCounter, setCounter, getConfig, cleanupDuplicateL1, parseArg, compress, pruneOldL1, updateSessionL1, findSessionL1 };
 }

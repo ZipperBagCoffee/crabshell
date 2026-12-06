@@ -41,8 +41,12 @@
           "source": "_test-path-guard.js: \"Bash write: tee to wrong path (block)\""
         },
         {
-          "case": "A Write or Edit call on the skill flag file is blocked.",
-          "source": "_test-path-guard.js: \"Write: skill-active.json (block)\""
+          "case": "A Write, Edit or apply_patch targeting another project's .crabshell path is blocked.",
+          "source": "_test-path-guard.js: cross-project Write/Edit and _test-tool-shape.js"
+        },
+        {
+          "case": "An Edit or non-add apply_patch on memory/logbook.md is blocked, and a Write or Add File patch that shrinks memory/logbook.md is blocked.",
+          "source": "_test-path-guard.js and _test-d209-t003.js (D209 B7)"
         }
       ],
       "misses": [
@@ -102,6 +106,16 @@
           "version": "I047",
           "change": "audit baseline: keep, load-bearing",
           "ref": "I047 AG2"
+        },
+        {
+          "version": "v21.203.0",
+          "change": "changed: retired skill-active.json check; added Write/Edit cross-project .crabshell write block",
+          "ref": "D207"
+        },
+        {
+          "version": "v21.205.0",
+          "change": "changed: Codex apply_patch writes to memory/logbook.md now receive the same append-only and shrink protection",
+          "ref": "D209"
         }
       ]
     },
@@ -835,15 +849,11 @@
       ],
       "predicts": [
         {
-          "case": "An edit to an investigation document with no active skill is blocked.",
-          "source": "_test-docs-guard.js: \"TC5e: Edit investigation/I001-test.md + NO skill-active → block (exit 2)\""
+          "case": "An edit to an investigation document without a Constraints section is blocked (skill-first gating retired in v21.203.0).",
+          "source": "_test-docs-guard.js: \"TC2: Edit I doc WITHOUT ## Constraints → block (exit 2)\""
         },
         {
-          "case": "An edit to an investigation document without a Constraints section is blocked.",
-          "source": "_test-docs-guard.js: \"TC2: Edit I doc WITHOUT ## Constraints + active skill → block (exit 2)\""
-        },
-        {
-          "case": "A discussion edit during active regressing outside the discussing skill is blocked.",
+          "case": "A discussion Write or Edit during active regressing that changes body sections before ## Discussion Log is blocked, while appending to ## Discussion Log is allowed.",
           "source": "_test-docs-guard.js: \"TC_D3: Discussion Edit + regressing active=true → block (exit 2)\""
         },
         {
@@ -933,6 +943,11 @@
           "version": "v21.202.0",
           "change": "changed",
           "ref": "D206"
+        },
+        {
+          "version": "v21.203.0",
+          "change": "changed: dropped skill-active write precondition; blocks discussion body changes on both Write and Edit during regressing",
+          "ref": "D207"
         }
       ]
     },
@@ -1473,20 +1488,12 @@
           "source": "_test-best-answer.js: \"a claude -p / Agent SDK run (entrypoint sdk-*) gets no question; skipEntrypoints [] asks there too\""
         },
         {
-          "case": "An answer fitted only to the case in front of it (ad hoc, not thought through to the cause and the rule for every such case) is reworked toward that rule after the question asks \"ad hoc, not thought through?\".",
-          "source": "D184: not measured yet (needs sessions after Update now)"
+          "case": "The Stop question asks \"Best answer? Check it against the \\\"Before every answer\\\" rule; if one fails, rewrite the whole answer; if none does, reply only ✓.\" — pointing to the rule block in CLAUDE.md without repeating its items.",
+          "source": "_test-best-answer.js (v21.198.0 / v21.203.0)"
         },
         {
-          "case": "An answer given without opening a skill that covers the task (no tool call, so the batch check never ran) is reworked after the question asks \"skipped a skill that covers it?\".",
-          "source": "D186: not measured yet (needs sessions after Update now)"
-        },
-        {
-          "case": "With bestAnswer.language set (user-wide or project, project wins), the question adds \"6) not written in <language>?\"; unset or blank keeps the question as it was.",
-          "source": "_test-best-answer.js: \"D188_T010: bestAnswer.language adds a language item; unset or blank keeps the question as it was\""
-        },
-        {
-          "case": "The question lists the same items (best, agreed unchecked, corners, ad hoc, skipped skill, and the language item when set) without asking for a summary; when nothing needs fixing the model replies only ✓.",
-          "source": "_test-best-answer.js (D189_T001 steps)"
+          "case": "With bestAnswer.language set (user-wide or project, project wins), the question asks \"Best answer (in <language>)?\"; unset or blank keeps \"Best answer?\".",
+          "source": "_test-best-answer.js: bestAnswer.language"
         },
         {
           "case": "A Stop whose last_assistant_message is present but empty (tool-only end) gets no question.",
@@ -1554,6 +1561,11 @@
           "version": "v21.188.0",
           "change": "changed",
           "ref": "D189_T001"
+        },
+        {
+          "version": "v21.198.0",
+          "change": "changed: shortened to one-line question pointing to the \"Before every answer\" rule in CLAUDE.md, with optional (in <language>)",
+          "ref": "D203"
         }
       ]
     },
@@ -2501,6 +2513,35 @@
           "version": "v21.190.0",
           "change": "[Project] lines are compared word for word with whitespace and emphasis aside and a trailing source note allowed; the notice says to copy or use [Inferred]",
           "ref": "D193"
+        }
+      ]
+    },
+    {
+      "guard": "skills-loaded",
+      "kind": "recorder",
+      "why": [
+        {
+          "version": "v21.203.0",
+          "ref": "D207",
+          "text": "Records skills the main agent opened in a session (PostToolUse of Skill calls, cleared at compaction) in per-session state so memory notices avoid redundant Skill invocations; replaced skill-tracker after document-guard skill-active gating was retired."
+        }
+      ],
+      "predicts": [
+        {
+          "case": "A main-agent Skill call at PostToolUse records the skill name in session-state/<key>/skills-loaded.json so subsequent memory notices ask for the loaded steps instead of a new Skill call.",
+          "source": "_test-claude-dispatchers.js D3 and _test-memory-notice-timing.js"
+        },
+        {
+          "case": "Subagent Skill calls (agent_id present) are ignored, and SessionStart(compact) clears the recorded list.",
+          "source": "scripts/core/skill-flag.js noteSkillLoaded / clearLoadedSkills and _test-memory-notice-timing.js"
+        }
+      ],
+      "misses": [],
+      "history": [
+        {
+          "version": "v21.203.0",
+          "change": "added (narrowed replacement for retired skill-tracker)",
+          "ref": "D207"
         }
       ]
     }

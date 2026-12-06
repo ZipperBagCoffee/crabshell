@@ -91,10 +91,10 @@ const request = (payload, promptId) => ({ ...payload, prompt_id: promptId || pay
     assert.ok(next.includes(firm), next);
   });
 
-  await test('with rulesInjectionFrequency 2, an execution prompt that skips the per-turn anchor still gets the save notice', () => {
+  await test('with legacy rulesInjectionFrequency 2 in config, an execution prompt still emits both the per-turn anchor and the save notice', () => {
     const out = run(project({ config: { rulesInjectionFrequency: 2 } }), request(turnStart));
-    assert.ok(!out.context.includes(ANCHOR), 'this prompt was meant to skip the fixed anchor');
-    assert.ok(out.context.includes(DELTA), 'notice dropped with the skipped block');
+    assert.ok(out.context.includes(ANCHOR), 'per-turn anchor is no longer suppressed by removed rulesInjectionFrequency');
+    assert.ok(out.context.includes(DELTA), 'save notice is present');
   });
 
   await test('when the hook falls back after an error, the save notice is still there', async () => {

@@ -27,12 +27,15 @@ module.exports = {
   // Lock file names
   INDEX_LOCK_FILE: '.memory-index.lock',
 
-  // Per-session state (memory/session-state/<first 8 chars of session_id>/).
+  // Per-session state (memory/session-state/<sessionKey>/).
   // Key rule: file names and folders (L1 files, session-state/, memory-index
-  // sessionDelta) use the first 8 characters of the session id; JSON maps of
-  // per-session decisions (completion-control sessions, regressing owner) use the
-  // full id, since Codex ids share time-ordered prefixes.
+  // sessionDelta) use a SHA-256 prefix of the session id (SESSION_KEY_LENGTH hex
+  // chars) so time-ordered UUIDv7 ids (Codex) started seconds apart never collide;
+  // session-state readers still fall back to legacy 8-char prefix folders.
+  // JSON maps of per-session decisions (completion-control sessions, regressing
+  // owner) use the full id.
   SESSION_STATE_DIR: 'session-state',
+  SESSION_KEY_LENGTH: 12,
   SESSION_STATE_MAX_AGE_MS: 30 * 24 * 60 * 60 * 1000,  // same retention as L1 files
 
   // Archive settings

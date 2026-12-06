@@ -50,7 +50,7 @@ const OTHER = fwd(path.join(os.homedir(), 'crabshell-test-other-project'));
 {
   const project = h.makeProject(root, 'observers');
   h.runHook(root, POST, [], { hook_event_name: 'PostToolUse', session_id: A, tool_name: 'Skill', tool_use_id: 's1', tool_input: { skill: 'crabshell:ticketing' }, tool_response: { success: true } }, project);
-  const loaded = h.readJson(path.join(project, '.crabshell', 'memory', 'session-state', A.slice(0, 8), 'skills-loaded.json'));
+  const loaded = require('./core/session-state').readSessionState(project, A, 'skills-loaded', null);
   report.check('D3 a skill call records the skill as loaded for this session before the hook returns', loaded && Array.isArray(loaded.skills) && loaded.skills.includes('ticketing'), JSON.stringify(loaded));
   fs.mkdirSync(path.join(project, 'src'), { recursive: true });
   fs.writeFileSync(path.join(project, 'src', 'x.js'), 'module.exports = 1;\n');

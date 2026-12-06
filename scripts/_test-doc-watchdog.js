@@ -73,8 +73,10 @@ function cleanupTmpProject(tmpDir) {
   try { fs.rmSync(tmpDir, { recursive: true }); } catch {}
 }
 
+const { sessionKey } = require('./core/session-state');
+
 function sessionStateFile(memDir, sessionId = TEST_SESSION) {
-  return path.join(memDir, SESSION_STATE_DIR, sessionId.slice(0, 8), 'doc-watchdog.json');
+  return path.join(memDir, SESSION_STATE_DIR, sessionKey(sessionId), 'doc-watchdog.json');
 }
 
 function readWatchdogState(memDir, sessionId) {
