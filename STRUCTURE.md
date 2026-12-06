@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.203.0)
+# Crabshell Plugin Structure (v21.204.0)
 
-**Version**: 21.203.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.204.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -93,10 +93,12 @@ crabshell/
 │   ├── best-answer.js                       # Stop: best-answer question once per prompt pointing to the CLAUDE.md "Before every answer" rule, interactive Claude user-started turns only (v21.178.0, v21.192.0, v21.203.0)
 │   ├── clean-claude.js                      # /crabshell:clean-claude: --list and --apply global CLAUDE.md/rules/*.md cleanup + settings.json merge (autoMemoryEnabled: false, permissions.deny) with backup (v21.203.0)
 │   ├── clear-claude-memory.js               # /crabshell:clear-claude-memory: lists and moves <config>/projects/*/memory/ to backup without deleting (v21.203.0)
+│   ├── clean-memory.js                      # /crabshell:clean-memory: lists unused .crabshell/memory/ files, .bak copies, and finished delta-jobs/, moves to .crabshell/backup/<timestamp>/memory/ after confirmation, and runs counter.js compress (v21.204.0)
 │   ├── guard-record.js                      # Development tool: guard record backfill, summary, check (v21.179.0)
 │   ├── guard-experiment.js                  # Development tool: one guard on and off over scenario folders, judged from files, control scenario (v21.185.0)
 │   ├── fixtures/guard-experiments/          # Two seed scenarios: a self-verified fix and a control (tool proof only, v21.185.0)
-│   ├── core/claude-backup.js                # Shared timestamped backup helper (<config>/crabshell-backup/<timestamp>/) for clean-claude and clear-claude-memory (v21.203.0)
+│   ├── core/claude-backup.js                # Shared timestamped backup helper for clean-claude, clear-claude-memory, and clean-memory (v21.203.0)
+│   ├── core/memory-usage.js                 # Derives used .crabshell/memory/ entry names and prefixes from runtime scripts without a hardcoded leftover list (v21.204.0)
 │   ├── core/path-policy.js                  # Host-neutral memory path policy: blocks Bash and Write/Edit writes into another project's .crabshell (v21.203.0); other-project read advisory once per session and target project (v21.202.0)
 │   ├── core/shell-writes.js                 # Static Bash analysis: .crabshell paths named and whether written (v21.125.0)
 │   ├── core/post-compact-effects.js         # Compaction log and regressing-state note; Claude SessionStart(compact), Codex PostCompact (v21.125.0)
@@ -162,6 +164,7 @@ crabshell/
 │   ├── rule-source-notice.js                # After rules are added to a rule file or a new [Project] line: where they must come from (PostToolUse, v21.189.0; Claude auto-memory branch removed v21.203.0)
 │   ├── _test-clean-claude.js                # /crabshell:clean-claude list/apply, backup, strict settings.json validation and deduplicated deny merge (v21.203.0)
 │   ├── _test-clear-claude-memory.js         # /crabshell:clear-claude-memory preview, backup move, isolation from .crabshell/memory/ and <config>/memory/ (v21.203.0)
+│   ├── _test-clean-memory.js                # /crabshell:clean-memory script-derived usage classification, read-only list, backup move, finished-only delta-jobs/, and empty/missing folder handling (v21.204.0)
 │   ├── _test-d207-contracts.js              # Single-source rules, Codex/agy SessionStart rules injection, E5 Stop block regression, D207 guard contracts (v21.203.0)
 │   ├── _test-path-guard.js                  # Path-guard unit tests + shell var resolution tests (v20.0.0, v21.8.0)
 │   ├── _test-best-answer.js                 # Question once per prompt, deferral, other checks after it, settings, -p skip (v21.178.0)
@@ -234,7 +237,7 @@ crabshell/
 │   ├── save-memory/SKILL.md          # /crabshell:save-memory
 │   ├── load-memory/SKILL.md          # /crabshell:load-memory
 │   ├── search-memory/SKILL.md        # /crabshell:search-memory
-│   ├── clear-memory/SKILL.md         # /crabshell:clear-memory
+│   ├── clean-memory/SKILL.md         # /crabshell:clean-memory (user-only: move unused .crabshell/memory/ items to backup + compress 30+ day sessions) (v21.204.0)
 │   ├── setup-project/SKILL.md        # /crabshell:setup-project
 │   ├── discussing/SKILL.md           # /crabshell:discussing (D documents)
 │   ├── planning/SKILL.md             # /crabshell:planning (existing P documents)
@@ -506,6 +509,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.204.0 | D208: new `scripts/core/memory-usage.js`, `scripts/clean-memory.js`, `skills/clean-memory/SKILL.md`, `scripts/_test-clean-memory.js`; deleted `skills/clear-memory/SKILL.md`; updated `scripts/init.js`, `README.md`, `USER-MANUAL.md`, `ARCHITECTURE.md`, `STRUCTURE.md`, `CHANGELOG.md`, and the four plugin manifests. |
 | 21.203.0 | D207: `core/rules-text.js` (single rule source, `WORKER_RULE_LINES`, `hasCurrentRulesBlock`, `sessionStartRulesNotice`); `CLAUDE.md`; `core/first-turn-context.js`, `inject-rules.js`, `shared-context.js`, `core/subagent-context.js`, `best-answer.js`, `codex-doctor.js` (turn-state-only prompt injection; `skills/codex-delegation/SKILL.md`); `adapters/{codex,agy}/session-start.js` (once-per-session rules injection when missing/stale); `rule-source-notice.js`, `core/execution-lifecycle.js` (auto-memory channels removed); new `core/claude-backup.js`, `clean-claude.js`, `clear-claude-memory.js`, `skills/{clean-claude,clear-claude-memory}/SKILL.md`; `web-guard.js`, `core/transcript.js` (ordered `searchOrder` `exa → tavily → gemini → gpt → WebSearch`); `docs-guard.js`, `core/skill-flag.js`, deleted `skill-tracker.js`, `constants.js`, `core/limits.js`, `adapters/{claude,agy}/post-tool-use.js` (skill-first write gate removed; E7 Edit/Write regressing discussion guard); `core/path-policy.js` (Write/Edit cross-project `.crabshell/` block, `append-memory.js` hint); `core/doc-types.js`, `regressing-guard.js`, `core/workflow-context.js`, `codex-docs.js` (D/T/I/K creation only), `skills/`, `codex-skills/`, `claude-agents/`, plugin manifests; new `_test-clean-claude.js`, `_test-clear-claude-memory.js`, `_test-d207-contracts.js` + 33 updated test suites. |
 | 21.202.0 | D206: `shared-context.js` (`WORKER_PROMPT_CONTRACT` parent handoff for image looks); `skills/verifying/SKILL.md` (one-script sound measurements, combined sheet only on doubt); `doc-watchdog.js` (`warnedAt` once-per-stretch notice, batch wording); `core/plan-entry.js` (`planProblem` combined missing Reader Structure + design lines); `log-guard.js` (combined unfinished sections + skill use reason); `core/path-policy.js` (once-per-session-and-project read advisory, Claude + Codex); 12 skill files (regressing, hotfix, ticketing, ticket-template, investigating, memory-rotate, status, setup-project, finding-dead-code + Codex copies); `_test-doc-watchdog.js`, `_test-plan-first-guards.js`, `_test-log-guard.js`, `_test-path-guard.js`, `_test-codex-hook-contract.js`; `.crabshell/guard-record.json`. |
 | 21.201.0 | D205: `shared-context.js` (`- Batch:` shared checklist line, `WORKER_PROMPT_CONTRACT` batching sentence), `skills/verifying/SKILL.md` (batched App/Game runs, combined-sheet image checks, fix-together loop), `core/rules-text.js` + `CLAUDE.md` (batched VERIFICATION fix wording), `skills/ticketing/references/ticket-template.md` (batched brief line), `counter.js` (`DEFAULT_INTERVAL` 15→30, skip `agent_id`), `doc-watchdog.js` (`recordEdit`/`gateEdit` skip `agent_id`), `_test-counter.js`, `_test-doc-watchdog.js`. |

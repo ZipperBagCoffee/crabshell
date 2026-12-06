@@ -117,7 +117,7 @@ Claude Code plugin with three pillars:
 - \`/crabshell:save-memory\` — Manual memory save
 - \`/crabshell:load-memory\` — Load full memory context
 - \`/crabshell:search-memory\` — Search past sessions
-- \`/crabshell:clear-memory\` — Archive old memory files
+- \`/crabshell:clean-memory\` — 메모리 폴더 정리(지우지 않고 옮김)
 - \`/crabshell:setup-project\` — Generate project.md concept
 - \`/crabshell:discussing\` — Create/update discussion documents
 - \`/crabshell:planning\` — Create/update plan documents

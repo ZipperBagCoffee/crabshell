@@ -1,4 +1,4 @@
-# Crabshell User Manual (v21.203.0)
+# Crabshell User Manual (v21.204.0)
 
 ## Why Do You Need This?
 
@@ -154,7 +154,7 @@ All available skills (slash commands):
 | `/crabshell:save-memory` | Trigger an immediate memory save |
 | `/crabshell:load-memory` | Reload memory context (useful after manual edits or compaction) |
 | `/crabshell:search-memory keyword` | Search past sessions across L1/L2/L3 layers. Flags: `--regex`, `--context=N`, `--limit=N` |
-| `/crabshell:clear-memory` | Clean up old memory files |
+| `/crabshell:clean-memory` | User-only (`disable-model-invocation: true`, v21.204.0): lists unused files, `.bak` copies, and finished `delta-jobs/` folders in `.crabshell/memory/` without changing anything; after your confirmation (`확인` / `--confirm`), moves them to `.crabshell/backup/<timestamp>/memory/` without deleting and archives 30+ day session files |
 
 ### Structure for the Reader
 
