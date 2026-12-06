@@ -196,7 +196,7 @@ function probeClaudeHooks(installedRoot, projectDir) {
       script: path.join(installedRoot, 'scripts', 'inject-rules.js'),
       payload: { hook_event_name: 'UserPromptSubmit', prompt: 'What does Crabshell do?', cwd: projectDir, session_id: 'doctor-claude' },
       validate: output => output.hookSpecificOutput?.hookEventName === 'UserPromptSubmit' &&
-        /Crabshell Turn Contract/.test(output.hookSpecificOutput.additionalContext || ''),
+        /Project Root Anchor/.test(output.hookSpecificOutput.additionalContext || ''),
     },
   ];
   for (const probe of probes) {
