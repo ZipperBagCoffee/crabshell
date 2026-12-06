@@ -69,11 +69,12 @@ function setupProject() {
   return { tmpDir, memDir, sessDir };
 }
 
-// D119 P177_T002: a hook payload with a session id counts in that session's own
-// counter (memory/session-state/<first 8 chars>/counter.json); counter.json is the
+// D119 P177_T002 / D209 B10: a hook payload with a session id counts in that session's own
+// counter (memory/session-state/<sessionKey>/counter.json); counter.json is the
 // legacy project-wide counter for payloads without a session id.
+const { sessionKey } = require('./core/session-state');
 function sessionCounterPath(memDir, sessionId) {
-  return path.join(memDir, 'session-state', sessionId.slice(0, 8), 'counter.json');
+  return path.join(memDir, 'session-state', sessionKey(sessionId), 'counter.json');
 }
 function writeSessionCounter(memDir, sessionId, value) {
   ensureDir(path.dirname(sessionCounterPath(memDir, sessionId)));
@@ -90,10 +91,12 @@ const mod = require(counterPath);
 // 1. Export checks
 // ============================================================
 test('EXPORT: all functions present', function() {
-  const fns = ['getCounter', 'setCounter', 'getConfig', 'cleanupDuplicateL1', 'dedupeL1', 'parseArg', 'compress'];
+  const fns = ['getCounter', 'setCounter', 'getConfig', 'cleanupDuplicateL1', 'parseArg', 'compress'];
   for (const fn of fns) {
     assert(typeof mod[fn] === 'function', fn + ' not exported as function');
   }
+  assert(typeof mod.DEFAULT_INTERVAL === 'number' && mod.DEFAULT_INTERVAL > 0, 'DEFAULT_INTERVAL exported');
+  assert(Array.isArray(mod.DEFAULT_SAVE_COUNT_SKIP_TOOLS), 'DEFAULT_SAVE_COUNT_SKIP_TOOLS exported');
 });
 
 test('EXPORT: module.exports does not include internal functions', function() {
@@ -394,57 +397,24 @@ test('cleanupDuplicateL1: does not delete larger file from same session', functi
 });
 
 // ============================================================
-// 6. dedupeL1
+// 6. saveCountSkipTools (D209 W1/F7)
 // ============================================================
-test('dedupeL1: removes smaller duplicates from same session', function() {
-  const tmpDir = makeTempDir('dedupe-test');
-  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
-  ensureDir(sessDir);
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
+test('saveCountSkipTools: skips Poll by default and counts it when set to []', function() {
+  const { tmpDir, memDir } = setupProject();
   try {
-    const ts = '2026-03-01T00:00:00Z';
-    const small = path.join(sessDir, 'a.l1.jsonl');
-    fs.writeFileSync(small, JSON.stringify({ ts, role: 'user', content: 'a' }));
-    const large = path.join(sessDir, 'b.l1.jsonl');
-    fs.writeFileSync(large, JSON.stringify({ ts, role: 'user', content: 'a' }) + '\n' +
-      JSON.stringify({ ts, role: 'assistant', content: 'longer content to increase file size' }));
-    mod.dedupeL1();
-    assert(!fs.existsSync(small), 'smaller duplicate should be deleted');
-    assert(fs.existsSync(large), 'larger file should remain');
-  } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
-    cleanupDir(tmpDir);
-  }
-});
+    const sid = 'skip-tools-test-0001';
+    for (const tool of ['Poll', 'Poll', 'REPL', 'Read']) {
+      runCheck(tmpDir, { tool_name: tool, session_id: sid });
+    }
+    assertEqual(readSessionCounter(memDir, sid), 2, 'default skips Poll');
 
-test('dedupeL1: no duplicates no deletions', function() {
-  const tmpDir = makeTempDir('dedupe-nodup');
-  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
-  ensureDir(sessDir);
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
-  try {
-    fs.writeFileSync(path.join(sessDir, 'a.l1.jsonl'), JSON.stringify({ ts: '2026-01-01T00:00:00Z', role: 'user', content: 'a' }));
-    fs.writeFileSync(path.join(sessDir, 'b.l1.jsonl'), JSON.stringify({ ts: '2026-01-02T00:00:00Z', role: 'user', content: 'b' }));
-    mod.dedupeL1();
-    assert(fs.existsSync(path.join(sessDir, 'a.l1.jsonl')), 'a should remain');
-    assert(fs.existsSync(path.join(sessDir, 'b.l1.jsonl')), 'b should remain');
+    const sid2 = 'skip-tools-test-0002';
+    fs.writeFileSync(path.join(memDir, 'config.json'), JSON.stringify({ saveCountSkipTools: [] }));
+    for (const tool of ['Poll', 'Poll', 'REPL', 'Read']) {
+      runCheck(tmpDir, { tool_name: tool, session_id: sid2 });
+    }
+    assertEqual(readSessionCounter(memDir, sid2), 4, 'empty saveCountSkipTools counts Poll');
   } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
-    cleanupDir(tmpDir);
-  }
-});
-
-test('dedupeL1: no sessions directory no crash', function() {
-  const tmpDir = makeTempDir('dedupe-nosess');
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
-  try {
-    mod.dedupeL1();
-    assert(true, 'no crash');
-  } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
     cleanupDir(tmpDir);
   }
 });
@@ -835,7 +805,7 @@ test('SUBPROCESS: no command shows usage', function() {
   assertIncludes(out, 'final', 'final');
   assertIncludes(out, 'reset', 'reset');
   assertIncludes(out, 'compress', 'compress');
-  assertIncludes(out, 'dedupe-l1', 'dedupe-l1');
+  assertIncludes(out, 'search-memory', 'search-memory');
 });
 
 test('SUBPROCESS: reset outputs confirmation', function() {
@@ -870,9 +840,9 @@ test('LOCK: no raw fs.writeFileSync for memory-index in check()', function() {
   assert(!checkBody.includes('fs.writeFileSync(idxPath'), 'no raw writeFileSync for idxPath');
 });
 
-test('LOCK: inject-rules.js holds the index lock through tryWithMemoryIndex', function() {
+test('LOCK: inject-rules.js stays read-only on memory-index.json (no lock or writeJson)', function() {
   const src = fs.readFileSync(path.join(__dirname, 'inject-rules.js'), 'utf8');
-  assert(src.includes('tryWithMemoryIndex('), 'inject-rules.js should use tryWithMemoryIndex');
+  assert(!src.includes('writeJson('), 'inject-rules.js should not write memory-index.json');
   assert(!/\b(acquireIndexLock|releaseIndexLock)\(/.test(src), 'inject-rules.js should not acquire or release the lock by hand');
 });
 
@@ -1698,9 +1668,10 @@ function cleanupBranchProject() {
 
 test('L1 CLEANUP: a save that creates the session L1 removes a smaller duplicate', function() {
   const { tmpDir, sessDir, transcript, duplicate } = cleanupBranchProject();
+  const key = sessionKey('test1234abcd');
   try {
     runCheck(tmpDir, { tool_name: 'Read', session_id: 'test1234abcd', transcript_path: transcript });
-    const own = fs.readdirSync(sessDir).filter(f => f.endsWith('_test1234.l1.jsonl'));
+    const own = fs.readdirSync(sessDir).filter(f => f.endsWith(`_${key}.l1.jsonl`));
     assertEqual(own.length, 1, 'session L1 created');
     assert(!fs.existsSync(duplicate), 'duplicate removed on create');
   } finally {
@@ -1710,8 +1681,9 @@ test('L1 CLEANUP: a save that creates the session L1 removes a smaller duplicate
 
 test('L1 CLEANUP: a save that appends to the session L1 leaves other L1 files alone', function() {
   const { tmpDir, sessDir, transcript, first, duplicate } = cleanupBranchProject();
+  const key = sessionKey('test1234abcd');
   try {
-    const own = path.join(sessDir, '2026-01-01_0000_test1234.l1.jsonl');
+    const own = path.join(sessDir, `2026-01-01_0000_${key}.l1.jsonl`);
     fs.writeFileSync(own, JSON.stringify({ ts: first, role: 'user', text: 'generic first prompt' }));
     runCheck(tmpDir, { tool_name: 'Read', session_id: 'test1234abcd', transcript_path: transcript });
     assert(fs.statSync(own).size > Buffer.byteLength(JSON.stringify({ ts: first, role: 'user', text: 'generic first prompt' })), 'session L1 appended');

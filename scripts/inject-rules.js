@@ -13,9 +13,8 @@ const path = require('path');
 // F1 mitigation: keep inline env check for fail-open invariant — D106 IA-10 RA2
 if (process.env.CRABSHELL_BACKGROUND === '1') { process.exit(0); }
 
-const { getProjectDir, getStorageRoot, readJsonOrDefault, writeJson } = require('./utils');
+const { getProjectDir, getStorageRoot } = require('./utils');
 const { readIndexSafe } = require('./core/memory-index-file');
-const { tryWithMemoryIndex } = require('./core/memory-lock');
 const { readIndexRows } = require('./core/index-rows');
 const { getRegressingState } = require('./regressing-state');
 const { TICKET_DIR, MEMORY_DIR, MEMORY_FILE, INDEX_FILE } = require('./constants');
@@ -31,12 +30,15 @@ const {
 const { classifyUserIntent, isStopRequest, userAuthoredText } = require('./core/turn-intent');
 const { OTHER, TYPED, promptOrigin } = require('./core/prompt-origin');
 const { notePrompt, latestUserIntent, filterRepeatedSections } = require('./core/turn-state');
+const { readSessionState, writeSessionState, sessionKey } = require('./core/session-state');
 const { memoryNotices, checkDeltaPending, checkRotationPending } = require('./core/memory-notice');
 const { runExecutionLifecycle } = require('./core/execution-lifecycle');
 const { buildWorkflowContext } = require('./core/workflow-context');
 const { noteExecutionAuthorization, interruptWork } = require('./core/completion-control');
 const { MARKER_START, MARKER_END, removeLegacySection } = require('./core/claude-md-rules');
 const { RULES, syncClaudeMdRules } = require('./core/rules-text');
+
+const INJECTED_SNIPPETS_STATE = 'injected-snippets';
 
 // Only the words the user typed count (D168): a task report or another session's message
 // that quotes a keyword, such as a worker reading this file, does not stop anything.
@@ -172,7 +174,30 @@ function extractKeywords(prompt) {
   return keywords;
 }
 
-function getRelevantMemorySnippets(projectDir, userPrompt) {
+function readInjectedSnippets(projectDir, sessionId) {
+  if (!sessionKey(sessionId)) return new Set();
+  try {
+    const stored = readSessionState(projectDir, sessionId, INJECTED_SNIPPETS_STATE, null);
+    const list = stored && Array.isArray(stored.headings) ? stored.headings : [];
+    return new Set(list.filter(item => typeof item === 'string' && item));
+  } catch {
+    return new Set();
+  }
+}
+
+function recordInjectedSnippets(projectDir, sessionId, existing, addedHeadings) {
+  if (!sessionKey(sessionId) || !Array.isArray(addedHeadings) || addedHeadings.length === 0) return;
+  try {
+    const next = new Set(existing);
+    for (const heading of addedHeadings) next.add(heading);
+    writeSessionState(projectDir, sessionId, INJECTED_SNIPPETS_STATE, {
+      headings: [...next],
+      updatedAt: new Date().toISOString(),
+    });
+  } catch { /* fail-open */ }
+}
+
+function selectRelevantMemorySnippets(projectDir, userPrompt, excludeHeadings) {
   const keywords = extractKeywords(userPrompt);
   if (keywords.length === 0) return null;
 
@@ -187,6 +212,9 @@ function getRelevantMemorySnippets(projectDir, userPrompt) {
   }
 
   const alreadyLoaded = new Set(recentLogbookHeadings(content));
+  if (excludeHeadings) {
+    for (const heading of excludeHeadings) alreadyLoaded.add(heading);
+  }
   const sections = parseMemorySections(content).filter(section => !alreadyLoaded.has(section.heading));
   if (sections.length === 0) return null;
 
@@ -210,6 +238,7 @@ function getRelevantMemorySnippets(projectDir, userPrompt) {
   const build = cap => {
     let out = heading;
     let started = 0;
+    const included = [];
     for (const section of matched) {
       const snippet = `### ${section.heading}\n${section.body}\n\n`;
       if (out.length + snippet.length > cap) {
@@ -217,20 +246,27 @@ function getRelevantMemorySnippets(projectDir, userPrompt) {
         if (room > MIN_SNIPPET_ROOM) {
           out += keepHead(snippet.trimEnd(), room - 1) + '\n';
           started++;
+          included.push(section.heading);
         }
         break;
       }
       out += snippet;
       started++;
+      included.push(section.heading);
     }
-    return { out, left: allMatched.length - started };
+    return { out, left: allMatched.length - started, included };
   };
   let built = build(SNIPPET_CAP_CHARS);
   if (built.left > 0) {
     built = build(SNIPPET_CAP_CHARS - moreLine(allMatched.length).length);
     if (built.left > 0) built.out += moreLine(built.left);
   }
-  return built.out;
+  return { text: built.out, headings: built.included };
+}
+
+function getRelevantMemorySnippets(projectDir, userPrompt, options = {}) {
+  const selected = selectRelevantMemorySnippets(projectDir, userPrompt, options && options.excludeHeadings);
+  return selected ? selected.text : null;
 }
 
 /**
@@ -316,38 +352,12 @@ async function main(options = {}) {
       noteExecutionAuthorization(projectDir, hookData, { host });
     }
 
-    const configPath = path.join(getStorageRoot(projectDir), 'memory', 'config.json');
-    const config = readJsonOrDefault(configPath, {});
-
-    const frequency = config.rulesInjectionFrequency || 1;
     const indexPath = path.join(getStorageRoot(projectDir), MEMORY_DIR, INDEX_FILE);
-    const memoryDir = path.join(getStorageRoot(projectDir), 'memory');
+    const index = readIndexSafe(indexPath);
 
-    const mayMutateState = intent === 'execution';
-    const needsIndexWrite = mayMutateState && frequency > 1;
-    let index;
-    let count;
-    const readAndUpdate = idxLocked => {
-      index = readIndexSafe(indexPath);
-
-      if (mayMutateState) {
-        count = (index.rulesInjectionCount || 0) + 1;
-        if (frequency > 1) index.rulesInjectionCount = count;
-        if (idxLocked && frequency > 1) {
-          writeJson(indexPath, index);
-        } else if (!idxLocked && frequency > 1) {
-          console.error('[inject-rules: index lock busy, skipping write (fail-open)]');
-        }
-      } else {
-        count = frequency;
-      }
-    };
-    if (!needsIndexWrite || !tryWithMemoryIndex(memoryDir, () => readAndUpdate(true)).ran) readAndUpdate(false);
-
-    const injecting = count % frequency === 0 || frequency === 1;
     const userTyped = isUserTypedPrompt(hookData, projectDir, userPrompt);
     const { sameTurn, newTurn } = notePrompt(projectDir, hookData, {
-      intent, userAuthored: Boolean(userAuthoredText(userPrompt).trim()), injecting, userTyped,
+      intent, userAuthored: Boolean(userAuthoredText(userPrompt).trim()), injecting: true, userTyped,
     });
 
     const memory = memoryNotices(projectDir, hookData, {
@@ -357,32 +367,34 @@ async function main(options = {}) {
       index,
     });
     memoryContext = memory.context;
-    if (injecting) {
-      let context = sameTurn ? '' : buildFirstTurnContext(projectDir);
-      context += memory.context;
+    let context = sameTurn ? '' : buildFirstTurnContext(projectDir);
+    context += memory.context;
 
-      const workflowReminder = intent === 'execution' ? buildWorkflowContext(projectDir, { purpose: 'execution' }) : null;
-      const added = filterRepeatedSections(projectDir, hookData, {
-        workflow: workflowReminder ? `\n${workflowReminder}\n` : null,
-        tickets: checkTicketStatuses(projectDir),
-        snippets: getRelevantMemorySnippets(projectDir, userPrompt),
-      }, { sameTurn });
-      if (added.workflow) context += added.workflow;
-      if (added.tickets) context += added.tickets;
-      if (added.snippets) context += added.snippets;
+    const session = hookData && hookData.session_id ? hookData.session_id : null;
+    const seenSnippets = readInjectedSnippets(projectDir, session);
+    const selectedSnippets = selectRelevantMemorySnippets(projectDir, userPrompt, seenSnippets);
 
-      if (context.trim()) emit(context);
+    const workflowReminder = intent === 'execution' ? buildWorkflowContext(projectDir, { purpose: 'execution' }) : null;
+    const added = filterRepeatedSections(projectDir, hookData, {
+      workflow: workflowReminder ? `\n${workflowReminder}\n` : null,
+      tickets: checkTicketStatuses(projectDir),
+      snippets: selectedSnippets ? selectedSnippets.text : null,
+    }, { sameTurn });
+    if (added.workflow) context += added.workflow;
+    if (added.tickets) context += added.tickets;
+    if (added.snippets) {
+      context += added.snippets;
+      recordInjectedSnippets(projectDir, session, seenSnippets, selectedSnippets.headings);
+    }
 
-      for (const line of memory.stderr) console.error(line);
-      if (workflowReminder) {
-        console.error('[REGRESSING ACTIVE]');
-      }
-      if (!sameTurn && memory.stderr.length === 0) {
-        console.error('[context injected]');
-      }
-    } else if (memory.context.trim()) {
-      emit(memory.context);
-      for (const line of memory.stderr) console.error(line);
+    if (context.trim()) emit(context);
+
+    for (const line of memory.stderr) console.error(line);
+    if (workflowReminder) {
+      console.error('[REGRESSING ACTIVE]');
+    }
+    if (!sameTurn && memory.stderr.length === 0) {
+      console.error('[context injected]');
     }
   } catch (e) {
     console.error('[rules injection error: ' + e.message + ']');

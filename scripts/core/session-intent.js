@@ -109,8 +109,8 @@ function inspectSessionTranscript(transcriptPath) {
   const hasMutatingTool = writesFile || toolNames.some(name => DELEGATION_TOOL_NAMES.has(name));
 
   if (hasExecutionPrompt) return { persist: true, reason: 'execution-prompt', userPrompts, toolNames, intents };
-  if (latestIntent === 'question') return { persist: false, reason: 'question-only', userPrompts, toolNames, intents };
   if (hasMutatingTool) return { persist: true, reason: 'mutating-tool', userPrompts, toolNames, intents };
+  if (latestIntent === 'question') return { persist: false, reason: 'question-only', userPrompts, toolNames, intents };
   return { persist: false, reason: 'no-execution-evidence', userPrompts, toolNames, intents };
 }
 

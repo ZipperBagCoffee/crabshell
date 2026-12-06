@@ -223,23 +223,27 @@ function evaluateWrite(write, toolName, projectDir) {
     );
   }
 
-  if (write.kind === 'edit' && filePath.endsWith('memory/logbook.md')) {
+  const isLogbook = WINDOWS ? filePath.toLowerCase().endsWith('memory/logbook.md') : filePath.endsWith('memory/logbook.md');
+
+  if ((write.kind === 'edit' || (write.kind === 'patch' && typeof write.content !== 'string')) && isLogbook) {
+    const label = write.kind === 'patch' ? toolName : 'Edit';
     return deny(
-      'logbook.md is append-only. Append through scripts/append-memory.js (save-memory or memory-delta skill), not Edit.',
-      `[PATH_GUARD] Blocked Edit on logbook.md: ${filePath}`
+      `logbook.md is append-only. Append through scripts/append-memory.js (save-memory or memory-delta skill), not ${label}.`,
+      `[PATH_GUARD] Blocked ${label} on logbook.md: ${filePath}`
     );
   }
 
-  if (write.kind === 'whole' && filePath.endsWith('memory/logbook.md')) {
+  if ((write.kind === 'whole' || (write.kind === 'patch' && typeof write.content === 'string')) && isLogbook) {
     const newLineCount = write.content.split(/\r?\n/).length;
     const nativePath = filePath.replace(/\//g, path.sep);
     if (fs.existsSync(nativePath)) {
       try {
         const existingLineCount = fs.readFileSync(nativePath, 'utf8').split(/\r?\n/).length;
         if (newLineCount < existingLineCount) {
+          const label = write.kind === 'patch' ? toolName : 'Write';
           return deny(
             `This write would shrink logbook.md from ${existingLineCount} to ${newLineCount} lines. logbook.md is append-only: use scripts/append-memory.js to append entries.`,
-            `[PATH_GUARD] Blocked Write shrink on logbook.md: ${existingLineCount} → ${newLineCount} lines`
+            `[PATH_GUARD] Blocked ${label} shrink on logbook.md: ${existingLineCount} → ${newLineCount} lines`
           );
         }
       } catch {

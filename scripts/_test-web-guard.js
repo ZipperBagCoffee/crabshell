@@ -225,24 +225,24 @@ const guard = require('./web-guard.js');
   const noProjectFile = { projectMcpJsonPath: 'C:/nonexistent-project/.mcp.json' };
   const both = makeUserConfig({ tavily: { type: 'http', url: 'https://mcp.tavily.com/mcp' }, exa: { type: 'http', url: 'https://mcp.exa.ai/mcp' } });
   const local = makeUserConfig({ 'codebase-search': { command: 'x' }, tavily: { type: 'http', url: 'https://mcp.tavily.com/mcp' } });
-  const order = guard.findSearchMcps(project, { userConfigPath: both, ...noProjectFile });
   const reason = (guard.evaluateWebGuard({ tool_name: 'WebSearch', tool_input: { query: 'q' } }, project,
     { mode: 'block', userConfigPath: both, ...noProjectFile, ...NO_CLI_OVERRIDE }) || {}).block || '';
-  const onlySearch = guard.findSearchMcps(project, { userConfigPath: local, ...noProjectFile });
-  if (order.join() === 'exa,tavily' && reason.indexOf('"exa"') !== -1 && reason.indexOf('"exa"') < reason.indexOf('"tavily"')
-    && onlySearch.join() === 'tavily') {
+  const localReason = (guard.evaluateWebGuard({ tool_name: 'WebSearch', tool_input: { query: 'q' } }, project,
+    { mode: 'block', userConfigPath: local, ...noProjectFile, ...NO_CLI_OVERRIDE }) || {}).block || '';
+  if (reason.indexOf('"exa"') !== -1 && reason.indexOf('"exa"') < reason.indexOf('"tavily"')
+    && localReason.includes('"tavily"') && !localReason.includes('codebase-search')) {
     console.log('PASS: every configured search server is named, exa before tavily; local code search is not one');
     passed++;
   } else {
-    console.log(`FAIL: order=${order} onlySearch=${onlySearch} reason=${reason}`);
+    console.log(`FAIL: reason=${reason} localReason=${localReason}`);
     failed++;
   }
 })();
 
 (function () {
-  // D169: a project's `searchTools` list in .crabshell/memory/config.json replaces the
-  // built-in search server names and their order; without it the built-in list applies.
-  // A server that only searches local code counts in neither case.
+  // D169 / D209 B9: a project's `searchTools` list in .crabshell/memory/config.json replaces
+  // the built-in search server list and order (including exa and tavily) in evaluateWebGuard;
+  // without it the built-in order applies. Local code search counts in neither case.
   const servers = makeUserConfig({
     'mycorp-search': { type: 'http', url: 'https://search.mycorp.example/mcp' },
     exa: { type: 'http', url: 'https://mcp.exa.ai/mcp' },
@@ -251,13 +251,23 @@ const guard = require('./web-guard.js');
   });
   const configured = makeTempProject({ searchTools: ['mycorp-search', 'tavily'] });
   const plain = makeTempProject(null);
-  const listed = guard.findSearchMcps(configured, { userConfigPath: servers, projectMcpJsonPath: path.join(configured, '.mcp.json') });
-  const builtIn = guard.findSearchMcps(plain, { userConfigPath: servers, projectMcpJsonPath: path.join(plain, '.mcp.json') });
-  if (listed.join() === 'mycorp-search,tavily' && builtIn.join() === 'exa,tavily') {
-    console.log('PASS: searchTools in config.json replaces the built-in search server list and order');
+  const configuredRes = guard.evaluateWebGuard({ tool_name: 'WebSearch', tool_input: { query: 'q' } }, configured, {
+    mode: 'block', userConfigPath: servers, projectMcpJsonPath: path.join(configured, '.mcp.json'), ...NO_CLI_OVERRIDE,
+  }) || {};
+  const plainRes = guard.evaluateWebGuard({ tool_name: 'WebSearch', tool_input: { query: 'q' } }, plain, {
+    mode: 'block', userConfigPath: servers, projectMcpJsonPath: path.join(plain, '.mcp.json'), ...NO_CLI_OVERRIDE,
+  }) || {};
+  const cfgBlock = configuredRes.block || '';
+  const plainBlock = plainRes.block || '';
+  if (cfgBlock.includes('"mycorp-search"') && cfgBlock.includes('"tavily"')
+    && cfgBlock.indexOf('"mycorp-search"') < cfgBlock.indexOf('"tavily"')
+    && !cfgBlock.includes('"exa"') && !cfgBlock.includes('codebase-search')
+    && plainBlock.indexOf('"exa"') !== -1 && plainBlock.indexOf('"exa"') < plainBlock.indexOf('"tavily"')
+    && !plainBlock.includes('mycorp-search') && !plainBlock.includes('codebase-search')) {
+    console.log('PASS: searchTools in config.json replaces the built-in search server list and order in evaluateWebGuard');
     passed++;
   } else {
-    console.log(`FAIL: searchTools listed=${listed} builtIn=${builtIn}`);
+    console.log(`FAIL: cfgBlock=${cfgBlock} plainBlock=${plainBlock}`);
     failed++;
   }
 })();
@@ -325,33 +335,58 @@ const guard = require('./web-guard.js');
   const userConfig = path.join(makeTempDir('webguard-cfg-'), 'claude.json');
   writeJson(userConfig, { mcpServers: { exa: { type: 'http', url: 'https://mcp.exa.ai/mcp' } },
     projects: { [project]: { disabledMcpServers: ['plugin:pathsearch:tavily'] } } });
-  const options = { claudeDir: claude, projectMcpJsonPath: path.join(project, '.mcp.json'), userConfigPath: userConfig };
-  const found = guard.findSearchMcps(project, options);
+  const options = { claudeDir: claude, projectMcpJsonPath: path.join(project, '.mcp.json'), userConfigPath: userConfig, ...NO_CLI_OVERRIDE };
+  const serverNamesOf = (proj, opts) => guard.availableSearchSteps(proj, opts)
+    .flatMap(step => (step.type === 'mcp' ? step.servers.map(s => s.name) : []));
+  const found = serverNamesOf(project, options);
   const expected = 'exa,plugin:exa:exa,plugin:rootfile:brave-search,plugin:both:perplexity,plugin:both:firecrawl,plugin:mixed:searxng,plugin:mixed:ddg';
-  // untriedSearchMcps reads the turn as currentTurn gives it: one { kind, name } per tool call.
-  const turn = names => names.map(name => ({ kind: 'tool', name }));
-  const afterPlugin = guard.untriedSearchMcps(['exa', 'plugin:exa:exa'], turn(['mcp__plugin_exa_exa__web_search_exa']));
-  const afterUser = guard.untriedSearchMcps(['exa', 'plugin:exa:exa'], turn(['mcp__exa__web_search_exa']));
-  // A searchTools entry that is exactly a server's name places it apart from the word match.
+  const evalBlock = (proj, opts, transcriptPath) => (guard.evaluateWebGuard(
+    { tool_name: 'WebSearch', tool_input: { query: 'q' }, transcript_path: transcriptPath },
+    proj,
+    { mode: 'block', ...opts }
+  ) || {}).block || '';
+  // A searchTools entry that is exactly a server's name places it apart from the word match,
+  // and each step is tried only by its own tools.
   const placed = makeTempProject({ searchTools: ['exa', 'brave', 'plugin:exa:exa'] });
-  const placedOrder = guard.findSearchMcps(placed, { ...options, projectMcpJsonPath: path.join(placed, '.mcp.json') });
+  const placedOpts = { ...options, projectMcpJsonPath: path.join(placed, '.mcp.json') };
+  const placedOrder = serverNamesOf(placed, placedOpts);
+  const placedBlock = evalBlock(placed, placedOpts);
+  const turnTranscript = calls => {
+    const file = path.join(makeTempDir('webguard-plugin-turn-'), 'session.jsonl');
+    const entries = [
+      { type: 'user', origin: { kind: 'human' }, message: { role: 'user', content: 'search' } },
+      ...calls.map(name => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: name, name, input: {} }] } })),
+    ];
+    fs.writeFileSync(file, entries.map(e => JSON.stringify(e)).join('\n') + '\n');
+    return file;
+  };
+  const afterPluginBlock = evalBlock(placed, placedOpts, turnTranscript(['mcp__plugin_exa_exa__web_search_exa']));
+  const afterUserBlock = evalBlock(placed, placedOpts, turnTranscript(['mcp__exa__web_search_exa']));
   process.env.CLAUDE_CODE_SKIP_PLUGIN_MCP_SERVERS = '1';
-  const skipped = guard.findSearchMcps(project, options);
+  const skipped = serverNamesOf(project, options);
   delete process.env.CLAUDE_CODE_SKIP_PLUGIN_MCP_SERVERS;
   // With a configuration folder and no explicit user config, .claude.json is read from it.
   writeJson(path.join(claude, '.claude.json'), { mcpServers: { tavily: { type: 'http', url: 'https://mcp.tavily.com/mcp' } } });
-  const fromFolder = guard.findSearchMcps(project, { claudeDir: claude, projectMcpJsonPath: path.join(project, '.mcp.json') });
+  const fromFolder = serverNamesOf(project, { claudeDir: claude, projectMcpJsonPath: path.join(project, '.mcp.json'), ...NO_CLI_OVERRIDE });
   writeJson(path.join(claude, 'plugins', 'installed_plugins.json'), '{ broken');
   let broken = null;
-  try { broken = guard.findSearchMcps(project, options); } catch (error) { broken = error.message; }
+  try { broken = serverNamesOf(project, options); } catch (error) { broken = error.message; }
   const envFile = process.env.CRABSHELL_WEBGUARD_USER_CONFIG;
-  if (found.join() === expected && afterPlugin.join() === 'exa' && afterUser.join() === 'plugin:exa:exa'
-    && placedOrder.join() === 'exa,plugin:rootfile:brave-search,plugin:exa:exa' && skipped.join() === 'exa'
-    && (envFile !== undefined || (fromFolder.includes('tavily') && !fromFolder.includes('exa'))) && Array.isArray(broken) && broken.join() === 'exa') {
+  const afterPluginUntried = (afterPluginBlock.split('not tried yet:')[1] || '');
+  const afterUserUntried = (afterUserBlock.split('not tried yet:')[1] || '');
+  if (found.join() === expected
+    && placedOrder.join() === 'exa,plugin:rootfile:brave-search,plugin:exa:exa'
+    && placedBlock.indexOf('"exa"') < placedBlock.indexOf('plugin:rootfile:brave-search')
+    && placedBlock.indexOf('plugin:rootfile:brave-search') < placedBlock.indexOf('"plugin:exa:exa"')
+    && afterPluginUntried.includes('"exa"') && !afterPluginUntried.includes('"plugin:exa:exa"')
+    && afterUserUntried.includes('"plugin:exa:exa"') && !afterUserUntried.includes('"exa"')
+    && skipped.join() === 'exa'
+    && (envFile !== undefined || (fromFolder.includes('tavily') && !fromFolder.includes('exa')))
+    && Array.isArray(broken) && broken.join() === 'exa') {
     console.log('PASS: enabled plugins\' search servers count as Claude Code loads them, after the user\'s, each tried by its own tools; servers Claude Code does not start and broken plugin files do not');
     passed++;
   } else {
-    console.log(`FAIL: found=${found} afterPlugin=${afterPlugin} afterUser=${afterUser} placed=${placedOrder} skipped=${skipped} fromFolder=${fromFolder} broken=${broken}`);
+    console.log(`FAIL: found=${found} placed=${placedOrder} afterPluginUntried=${afterPluginUntried} afterUserUntried=${afterUserUntried} skipped=${skipped} fromFolder=${fromFolder} broken=${broken}`);
     failed++;
   }
 })();

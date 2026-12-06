@@ -48,16 +48,20 @@ function normalizeAgyToolInput(toolName, args) {
   if (typeof raw.Replacement === 'string' && typeof normalized.new_string !== 'string') {
     normalized.new_string = raw.Replacement;
   }
-  if (
-    typeof normalized.old_string !== 'string'
-    && typeof normalized.new_string !== 'string'
-    && Array.isArray(raw.Edits)
-    && raw.Edits.length > 0
-  ) {
-    const firstEdit = raw.Edits.find(edit => isPlainObject(edit) && typeof edit.Target === 'string' && typeof edit.Replacement === 'string');
-    if (firstEdit) {
-      normalized.old_string = firstEdit.Target;
-      normalized.new_string = firstEdit.Replacement;
+  if (Array.isArray(raw.Edits) && raw.Edits.length > 0) {
+    const validEdits = raw.Edits
+      .filter(edit => isPlainObject(edit) && typeof edit.Target === 'string' && typeof edit.Replacement === 'string')
+      .map(edit => ({
+        old_string: edit.Target,
+        new_string: edit.Replacement,
+        ...(edit.replace_all === true ? { replace_all: true } : {}),
+      }));
+    if (validEdits.length > 0) {
+      if (!Array.isArray(normalized.edits)) normalized.edits = validEdits;
+      if (typeof normalized.old_string !== 'string' && typeof normalized.new_string !== 'string') {
+        normalized.old_string = validEdits[0].old_string;
+        normalized.new_string = validEdits[0].new_string;
+      }
     }
   }
   if (typeof raw.StartLine === 'number' && normalized.offset === undefined) {

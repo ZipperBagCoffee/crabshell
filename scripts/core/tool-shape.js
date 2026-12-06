@@ -72,6 +72,20 @@ function fileWrites(payload) {
   const filePath = [input.file_path, input.notebook_path, input.path].find(value => typeof value === 'string' && value);
   if (!filePath) return [];
   if (typeof input.content === 'string') return [{ path: filePath, kind: 'whole', content: input.content }];
+  if (Array.isArray(input.edits) && input.edits.length > 0) {
+    const writes = [];
+    for (const edit of input.edits) {
+      if (!edit || typeof edit !== 'object') continue;
+      const oldString = typeof edit.old_string === 'string' ? edit.old_string
+        : typeof edit.Target === 'string' ? edit.Target : null;
+      const newString = typeof edit.new_string === 'string' ? edit.new_string
+        : typeof edit.Replacement === 'string' ? edit.Replacement : null;
+      if (oldString !== null && newString !== null) {
+        writes.push({ path: filePath, kind: 'edit', oldString, newString, replaceAll: edit.replace_all === true });
+      }
+    }
+    if (writes.length > 0) return writes;
+  }
   if (typeof input.old_string === 'string' && typeof input.new_string === 'string') {
     return [{ path: filePath, kind: 'edit', oldString: input.old_string, newString: input.new_string, replaceAll: input.replace_all === true }];
   }

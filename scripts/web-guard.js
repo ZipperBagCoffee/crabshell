@@ -65,11 +65,16 @@ function readConfig(projectDir) {
   return readJsonOrDefault(path.join(getStorageRoot(projectDir), 'memory', 'config.json'), {}) || {};
 }
 
+function configuredSearchTools(projectDir) {
+  const listed = readConfig(projectDir).searchTools;
+  if (!Array.isArray(listed)) return null;
+  const names = listed.filter(name => typeof name === 'string' && name.trim()).map(name => name.trim().toLowerCase());
+  return names.length ? names : null;
+}
+
 // The search server names this project recognizes, in preference order.
 function searchToolNames(projectDir) {
-  const listed = readConfig(projectDir).searchTools;
-  const names = Array.isArray(listed) ? listed.filter(name => typeof name === 'string' && name.trim()).map(name => name.trim().toLowerCase()) : [];
-  return names.length ? names : DEFAULT_SEARCH_TOOLS;
+  return configuredSearchTools(projectDir) || DEFAULT_SEARCH_TOOLS;
 }
 
 // A server's place in that order: the entry that is exactly its name, else the first name
@@ -200,25 +205,6 @@ function collectMcpServers(userConfigPath, projectMcpJsonPath, projectDir, claud
     }
   } catch { /* unreadable plugin files -> ignore */ }
   return servers.filter(item => !disabled.has(item.name));
-}
-
-// Every search server this project can use ({ name, config }), once each, in the default
-// order (ties keep the configuration's order).
-function searchServers(projectDir, overrides) {
-  const projectMcpJsonPath = (overrides && overrides.projectMcpJsonPath) ||
-    path.join(projectDir, '.mcp.json');
-  const servers = collectMcpServers(userConfigFile(overrides), projectMcpJsonPath, projectDir, claudeDir(overrides));
-  const order = searchToolNames(projectDir);
-  const seen = new Set();
-  return servers.filter(item => !seen.has(item.name) && seen.add(item.name))
-    .map((item, index) => ({ ...item, index, rank: searchRank(item.name, order) }))
-    .filter(item => item.rank !== -1)
-    .sort((a, b) => a.rank - b.rank || a.index - b.index)
-    .map(({ name, config }) => ({ name, config }));
-}
-
-function findSearchMcps(projectDir, overrides) {
-  return searchServers(projectDir, overrides).map(item => item.name);
 }
 
 // The MCP servers signed in through Claude Code's login (`/mcp` OAuth): the names in the
@@ -391,8 +377,32 @@ function availableSearchSteps(projectDir, overrides) {
   const seenServer = new Set();
   const allServers = allRaw.filter(item => !seenServer.has(item.name) && seenServer.add(item.name));
   const { steps: configuredSteps, custom } = searchOrderSteps(projectDir);
+  const customTools = !custom ? configuredSearchTools(projectDir) : null;
   const coveredServers = new Set();
   const resolved = [];
+
+  if (customTools) {
+    // Project searchTools replaces the default MCP server list and preference order
+    // (including exa and tavily); available command steps from DEFAULT_SEARCH_ORDER follow.
+    const byRank = new Map();
+    for (const server of allServers) {
+      const rank = searchRank(server.name, customTools);
+      if (rank === -1) continue;
+      if (!byRank.has(rank)) byRank.set(rank, []);
+      byRank.get(rank).push(server);
+    }
+    for (const rank of [...byRank.keys()].sort((a, b) => a - b)) {
+      const match = customTools[rank];
+      const servers = byRank.get(rank);
+      resolved.push({ id: match, type: 'mcp', match, servers });
+    }
+    for (const step of configuredSteps) {
+      if (step.type === 'command' && isCommandAvailable(step.program, overrides)) {
+        resolved.push({ ...step });
+      }
+    }
+    return resolved;
+  }
 
   for (const step of configuredSteps) {
     if (step.type === 'mcp') {
@@ -407,7 +417,7 @@ function availableSearchSteps(projectDir, overrides) {
   }
 
   if (!custom) {
-    const order = searchToolNames(projectDir);
+    const order = DEFAULT_SEARCH_TOOLS;
     const extras = allServers
       .filter(server => !coveredServers.has(server.name))
       .map((item, index) => ({ ...item, index, rank: searchRank(item.name, order) }))
@@ -711,13 +721,6 @@ function serverInToolName(serverName, toolName) {
   return match[1] === server;
 }
 
-// Legacy per-server helper (kept exported for callers/tests inspecting individual servers).
-function untriedSearchMcps(serverNames, turn) {
-  if (!Array.isArray(turn)) return serverNames;
-  const called = turn.filter(item => item.kind === 'tool').map(item => item.name);
-  return serverNames.filter(server => !called.some(name => serverInToolName(server, name)));
-}
-
 const WEBSEARCH_WARN_CONTEXT = 'Crabshell web-guard notice: built-in WebSearch results pass through a small summarizer model. Use the URLs only as pointers. Read each important source in full before citing it (for example trafilatura -u <url> --markdown, curl -fsSL https://r.jina.ai/<url>, or plain curl). Never cite a search snippet as evidence.';
 
 const WEBSEARCH_LAST_RESORT_CONTEXT = 'Crabshell web-guard notice: every available search step was tried in this turn, so built-in WebSearch runs as the last resort. Say which searches failed or found too little. Its results pass through a small summarizer model: use the URLs only as pointers and fetch each important source directly before citing it (trafilatura -u <url> --markdown, curl -fsSL https://r.jina.ai/<url>, or plain curl).';
@@ -781,7 +784,6 @@ if (require.main === module) {
 module.exports = {
   DEFAULT_SEARCH_ORDER,
   evaluateWebGuard,
-  findSearchMcps,
   getMode,
   searchToolNames,
   searchOrderSteps,
@@ -797,5 +799,4 @@ module.exports = {
   keyInConfig,
   serverStates,
   serverInToolName,
-  untriedSearchMcps,
 };

@@ -8,8 +8,11 @@ const h = require('./testlib/hook-harness');
 // The owner-token file lock (memory index lock) lives here; in-process and spawned checks load it.
 const LOCK_MODULE = path.join(__dirname, 'core', 'file-lock.js');
 
+const { sessionKey } = require('./core/session-state');
 const A = 'aaaaaaaa-1111-4111-8111-111111111111';
 const B = 'bbbbbbbb-2222-4222-8222-222222222222';
+const KEY_A = sessionKey(A);
+const KEY_B = sessionKey(B);
 const root = h.makeWorkRoot('multisession-memory');
 const report = h.createReporter('multisession-memory');
 const BASE = Date.parse('2026-09-20T00:00:00.000Z');
@@ -86,7 +89,7 @@ const setMtime = (file, ms) => fs.utimesSync(file, new Date(ms), new Date(ms));
   const queue = fs.existsSync(h.memoryPath(project, 'delta_temp.txt')) ? fs.readFileSync(h.memoryPath(project, 'delta_temp.txt'), 'utf8') : '';
   const missing = ['A-001', 'A-003', 'B-002', 'B-004'].filter(marker => !queue.includes(marker));
   report.check('M4 interleaved entries from both sessions all reach the memory queue', missing.length === 0, `missing=${missing.join(',')}`);
-  report.check('M4 each queued block names its session', queue.includes(`session=${A.slice(0, 8)}`) && queue.includes(`session=${B.slice(0, 8)}`), queue.split('\n').filter(line => line.startsWith('---')).join(' | '));
+  report.check('M4 each queued block names its session', queue.includes(`session=${KEY_A}`) && queue.includes(`session=${KEY_B}`), queue.split('\n').filter(line => line.startsWith('---')).join(' | '));
 }
 
 // M5: the save interval counts each session's own tool calls.
@@ -174,13 +177,13 @@ const setMtime = (file, ms) => fs.utimesSync(file, new Date(ms), new Date(ms));
   check(project, A, tA);
   // A-002 is in A's L1 but not yet extracted (as right after A's final L1 rebuild).
   const sessionsDir = h.memoryPath(project, 'sessions');
-  const aL1 = fs.readdirSync(sessionsDir).find(f => f.includes(`_${A.slice(0, 8)}`));
+  const aL1 = fs.readdirSync(sessionsDir).find(f => f.includes(`_${KEY_A}`));
   fs.appendFileSync(path.join(sessionsDir, aL1), '\n' + JSON.stringify({ ts: '2026-09-20T10:00:02.000Z', role: 'assistant', text: 'A-002 not yet extracted' }));
   check(project, B, path.join(root, 'm13-missing-B.jsonl'));
   h.writeTranscript(tA, [h.assistantLine('A-003 later', '2026-09-20T10:00:03.000Z')], true);
   check(project, A, tA);
   const queue = fs.readFileSync(h.memoryPath(project, 'delta_temp.txt'), 'utf8');
-  report.check('M13 a session with no L1 of its own does not queue another session\'s entries', queue.split('A-002').length - 1 === 1 && !queue.includes(`session=${B.slice(0, 8)}`), `A-002=${queue.split('A-002').length - 1} ${queue.split('\n').filter(l => l.startsWith('---')).join(' | ')}`);
+  report.check('M13 a session with no L1 of its own does not queue another session\'s entries', queue.split('A-002').length - 1 === 1 && !queue.includes(`session=${KEY_B}`), `A-002=${queue.split('A-002').length - 1} ${queue.split('\n').filter(l => l.startsWith('---')).join(' | ')}`);
 }
 
 // M14 (review): a session that predates per-session tracking keeps entries older than another session's queue.
@@ -193,7 +196,7 @@ const setMtime = (file, ms) => fs.utimesSync(file, new Date(ms), new Date(ms));
   h.writeTranscript(tA, [h.assistantLine('A-001 before the upgrade', '2026-09-20T10:00:01.000Z')]);
   const sessionsDir = h.memoryPath(project, 'sessions');
   fs.mkdirSync(sessionsDir, { recursive: true });
-  fs.writeFileSync(path.join(sessionsDir, `2026-09-20_1000_${A.slice(0, 8)}.l1.jsonl`), JSON.stringify({ ts: '2026-09-20T10:00:01.000Z', role: 'assistant', text: 'A-001 before the upgrade' }) + '\n');
+  fs.writeFileSync(path.join(sessionsDir, `2026-09-20_1000_${KEY_A}.l1.jsonl`), JSON.stringify({ ts: '2026-09-20T10:00:01.000Z', role: 'assistant', text: 'A-001 before the upgrade' }) + '\n');
   const index = h.readJson(h.memoryPath(project, 'memory-index.json'));
   index.lastL1TranscriptOffset = fs.statSync(tA).size;
   fs.writeFileSync(h.memoryPath(project, 'memory-index.json'), JSON.stringify(index, null, 2));
@@ -261,7 +264,7 @@ const setMtime = (file, ms) => fs.utimesSync(file, new Date(ms), new Date(ms));
   const ids = Array.from({ length: 8 }, (_, i) => `${String(i).repeat(8)}-0000-4000-8000-000000000000`);
   await Promise.all(ids.map(sid => h.runHookAsync(root, 'counter.js', ['check'],
     { hook_event_name: 'PostToolUse', session_id: sid, tool_name: 'Read', tool_input: { file_path: 'x' } }, project)));
-  const counts = ids.map(sid => (h.readJson(h.memoryPath(project, 'session-state', sid.slice(0, 8), 'counter.json')) || {}).counter);
+  const counts = ids.map(sid => (h.readJson(h.memoryPath(project, 'session-state', sessionKey(sid), 'counter.json')) || {}).counter);
   report.check('M10 eight concurrent sessions each keep their count (no call skipped)', counts.every(count => count === 1), JSON.stringify(counts));
 
   // M11 (review): two processes finding the same dead owner's lock — only one may hold it.
