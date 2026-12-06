@@ -572,6 +572,10 @@
         {
           "case": "WebSearch is allowed with a warning when no search MCP server exists.",
           "source": "_test-web-guard.js: \"WebSearch allowed+warned when no search MCP exists\""
+        },
+        {
+          "case": "WebSearch is blocked until every available step of searchOrder (default exa, tavily, gemini via agy --print, gpt via codex --search exec) was tried in this turn; exa and plugin:exa:exa count as one step; unavailable steps are skipped.",
+          "source": "_test-web-guard.js AC11 tests; parent live check with real MCP config 2026-12-06 (D207_T001 AC11)"
         }
       ],
       "misses": [
@@ -579,6 +583,11 @@
           "date": "2026-11-14",
           "text": "Search servers added by an enabled plugin were not seen, and a call to the plugin's server was counted as a call to a plain server of the same name.",
           "source": "D171"
+        },
+        {
+          "date": "2026-12-05",
+          "text": "Required every configured search server, so the paid plugin exa had to be called before WebSearch even when the user ranks it only for 429/403.",
+          "source": "I110 E9"
         }
       ],
       "keep": {
@@ -621,6 +630,11 @@
           "version": "v21.176.0",
           "change": "changed",
           "ref": "D174"
+        },
+        {
+          "version": "v21.203.0",
+          "change": "changed",
+          "ref": "D207"
         }
       ]
     },
@@ -1403,6 +1417,12 @@
           "version": "v21.188.0",
           "change": "changed",
           "ref": "D189_T003"
+        },
+        {
+          "version": "v21.203.0",
+          "change": "deleted",
+          "ref": "D207",
+          "note": "skill flag removed with the docs-guard precondition"
         }
       ]
     },
@@ -1680,6 +1700,12 @@
           "version": "I047",
           "change": "audit baseline: keep, load-bearing",
           "ref": "I047 AG2"
+        },
+        {
+          "version": "v21.203.0",
+          "change": "changed",
+          "ref": "D207",
+          "note": "per-turn output is turn state only; rules stay in the CLAUDE.md block"
         }
       ]
     },
@@ -2513,6 +2539,12 @@
           "version": "v21.190.0",
           "change": "[Project] lines are compared word for word with whitespace and emphasis aside and a trailing source note allowed; the notice says to copy or use [Inferred]",
           "ref": "D193"
+        },
+        {
+          "version": "v21.203.0",
+          "change": "changed",
+          "ref": "D207",
+          "note": "Claude auto-memory branch removed"
         }
       ]
     },
