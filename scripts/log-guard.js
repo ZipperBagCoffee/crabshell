@@ -191,16 +191,18 @@ function skillEntries(content) {
 function skillUseProblem(content, skills, docId, toStatus) {
   if (!skills.length) return null;
   const entries = skillEntries(content);
+  const problems = [];
   const noResult = skills.filter(name => !(entries.get(name) || {}).result);
   if (noResult.length) {
-    return `${docId}: the discussion's plan says the work uses ${noResult.join(', ')}, but ## Skill Use has no "Result:" for ${noResult.length > 1 ? 'them' : 'it'}. Under "### <skill>" write briefly what the skill produced and where.`;
+    problems.push(`${docId}: the discussion's plan says the work uses ${noResult.join(', ')}, but ## Skill Use has no "Result:" for ${noResult.length > 1 ? 'them' : 'it'}. Under "### <skill>" write briefly what the skill produced and where.`);
   }
-  if (toStatus === 'done') return null;
-  const unchecked = skills.filter(name => entries.get(name).verdict !== 'match');
-  if (unchecked.length) {
-    return `${docId}: ${unchecked.join(', ')} ${unchecked.length > 1 ? 'have' : 'has'} no passing check. Open the result its "Result:" line names, compare it with that skill, and add "Check: <what you opened> → match" or "→ mismatch: <where>". After fixing a mismatch, add a new Check line; after three mismatches on one skill, stop and report to the user.`;
+  if (toStatus !== 'done') {
+    const unchecked = skills.filter(name => (entries.get(name) || {}).result && (entries.get(name) || {}).verdict !== 'match');
+    if (unchecked.length) {
+      problems.push(`${docId}: ${unchecked.join(', ')} ${unchecked.length > 1 ? 'have' : 'has'} no passing check. Open the result its "Result:" line names, compare it with that skill, and add "Check: <what you opened> → match" or "→ mismatch: <where>". After fixing a mismatch, add a new Check line; after three mismatches on one skill, stop and report to the user.`);
+    }
   }
-  return null;
+  return problems.length ? problems.join(' ') : null;
 }
 
 // The discussion a D-parent ticket belongs to (D204_T001 → D204), or null.
@@ -218,12 +220,14 @@ function parentSkills(projectDir, docId) {
 // the call writes is checked, whatever the tool is named (core/tool-shape).
 function evaluateLogGuard(hookData, projectDir) {
   if (!hookData) return null;
+  const reasons = [];
   const logs = [];
   for (const write of fileWrites(hookData)) {
     const result = evaluateWrite(write, projectDir);
-    if (result && result.reason) return result;
+    if (result && result.reason) reasons.push(result.reason);
     if (result && result.log) logs.push(result.log);
   }
+  if (reasons.length) return { reason: reasons.join('\n'), log: logs.join('\n') };
   return logs.length ? { log: logs.join('\n') } : null;
 }
 
@@ -247,6 +251,7 @@ function evaluateWrite(write, projectDir) {
   );
 
   const logs = [];
+  const reasons = [];
   for (const change of ticketChanges) {
     const docFile = findDocumentFile(projectDir, category, change.docId, change.target);
 
@@ -260,18 +265,29 @@ function evaluateWrite(write, projectDir) {
     try {
       content = fs.readFileSync(docFile, 'utf8');
     } catch (e) {
-      return { reason: `[LOG_GUARD] Cannot read ${change.docId} document: ${e.message}.`, log: `[LOG_GUARD] Blocked: cannot read ${docFile}` };
+      reasons.push(`[LOG_GUARD] Cannot read ${change.docId} document: ${e.message}.`);
+      logs.push(`[LOG_GUARD] Blocked: cannot read ${docFile}`);
+      continue;
     }
 
     const pendingValidation = validatePendingSections(content, change.docId, change.toStatus);
-    if (!pendingValidation.valid) {
-      return { reason: `[LOG_GUARD] ${pendingValidation.reason}`, log: `[LOG_GUARD] Blocked: ${change.docId} ${change.fromStatus}→${change.toStatus} has unfinished sections` };
-    }
-
     const skillProblem = skillUseProblem(content, parentSkills(projectDir, change.docId), change.docId, change.toStatus);
-    if (skillProblem) {
-      return { reason: `[LOG_GUARD] ${skillProblem}`, log: `[LOG_GUARD] Blocked: ${change.docId} ${change.fromStatus}→${change.toStatus} skill use not recorded` };
+    const problems = [];
+    if (!pendingValidation.valid) {
+      problems.push(pendingValidation.reason);
+      logs.push(`[LOG_GUARD] Blocked: ${change.docId} ${change.fromStatus}→${change.toStatus} has unfinished sections`);
     }
+    if (skillProblem) {
+      problems.push(skillProblem);
+      logs.push(`[LOG_GUARD] Blocked: ${change.docId} ${change.fromStatus}→${change.toStatus} skill use not recorded`);
+    }
+    if (problems.length) {
+      reasons.push(`[LOG_GUARD] ${problems.join(' ')}`);
+    }
+  }
+
+  if (reasons.length) {
+    return { reason: reasons.join('\n'), log: logs.join('\n') };
   }
 
   if (ticketChanges.length > 0) {

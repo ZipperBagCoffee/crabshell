@@ -6,6 +6,10 @@ const os = require('os');
 const { normalizePath } = require('../transcript-utils');
 const { analyzeBashCommand } = require('./shell-writes');
 const { fileWrites, shellCommand } = require('./tool-shape');
+const { readSessionState, writeSessionState } = require('./session-state');
+const { sessionId } = require('./turn-id');
+
+const ADVISORY_STATE_NAME = 'path-advisory';
 
 const WINDOWS = process.platform === 'win32';
 // Windows folders ignore case, so ".CRABSHELL" is the same folder there.
@@ -124,6 +128,35 @@ function advise(targetPath, projectDir, diagnostic) {
   };
 }
 
+// Target project root for a path pointing at another project's .crabshell/, used to
+// send the advisory at most once per session and target project.
+function targetProjectKey(filePath, projectDir) {
+  let resolved = canonicalPath(filePath);
+  if (hasShellVariable(resolved)) {
+    resolved = resolveShellVariables(resolved, normalizePath(projectDir));
+  }
+  resolved = resolveDotsInPath(canonicalPath(resolved));
+  const match = resolved.match(/^(.*?)\/\.crabshell(?:\/|$)/i);
+  const root = match ? (match[1] || '/') : resolved;
+  return WINDOWS ? root.toLowerCase() : root;
+}
+
+function adviseOnce(hookData, targetPath, projectDir, diagnostic) {
+  const session = sessionId(hookData || {});
+  if (session) {
+    const key = targetProjectKey(targetPath, projectDir);
+    const state = readSessionState(projectDir, session, ADVISORY_STATE_NAME, null) || {};
+    const advised = Array.isArray(state.advisedProjects) ? state.advisedProjects : [];
+    if (advised.includes(key)) return null;
+    try {
+      writeSessionState(projectDir, session, ADVISORY_STATE_NAME, {
+        advisedProjects: [...advised, key],
+      });
+    } catch { /* fail-open: still return the advisory if state cannot be written */ }
+  }
+  return advise(targetPath, projectDir, diagnostic);
+}
+
 // The call is read by its shape (core/tool-shape), whatever the tool is named: a shell
 // call, a file write, or — a call with a path that is neither — a read.
 function evaluatePathPolicy(hookData, projectDir) {
@@ -134,7 +167,7 @@ function evaluatePathPolicy(hookData, projectDir) {
   const command = shellCommand(hookData);
   const writes = command ? [] : fileWrites(hookData);
 
-  // Reading another project's .crabshell is harmless; the model is only told.
+  // Reading another project's .crabshell is harmless; the model is told once per session and target project.
   if (!command && writes.length === 0) {
     const filePath = [input.file_path, input.path, input.notebook_path].find(value => typeof value === 'string' && value) || '';
     if (!filePath) return null;
@@ -142,12 +175,12 @@ function evaluatePathPolicy(hookData, projectDir) {
     if (!result.targets || result.valid || result.unresolved) return null;
     const normalizedFile = normalizePath(filePath);
     if (isPluginGlobalConfig(normalizedFile)) return null;
-    return advise(normalizedFile, projectDir, `[PATH_GUARD] ${toolName} of another project's .crabshell: ${normalizedFile}`);
+    return adviseOnce(hookData, normalizedFile, projectDir, `[PATH_GUARD] ${toolName} of another project's .crabshell: ${normalizedFile}`);
   }
 
   // A shell call: block only when another project's .crabshell path is a write target.
   if (command) {
-    let advisory = null;
+    const readCandidates = [];
     for (const candidate of analyzeBashCommand(command)) {
       const result = checkPath(candidate.path, projectDir);
       if (!result.targets || result.valid || result.unresolved) continue;
@@ -158,11 +191,18 @@ function evaluatePathPolicy(hookData, projectDir) {
           `[PATH_GUARD] Blocked ${toolName} write to another project's .crabshell: ${normalizedMemoryPath}`
         );
       }
-      if (!advisory && !isPluginGlobalConfig(normalizedMemoryPath)) {
-        advisory = advise(normalizedMemoryPath, projectDir, `[PATH_GUARD] ${toolName} reads another project's .crabshell: ${normalizedMemoryPath}`);
+      if (!isPluginGlobalConfig(normalizedMemoryPath)) {
+        readCandidates.push({
+          path: normalizedMemoryPath,
+          diagnostic: `[PATH_GUARD] ${toolName} reads another project's .crabshell: ${normalizedMemoryPath}`,
+        });
       }
     }
-    return advisory;
+    for (const candidate of readCandidates) {
+      const result = adviseOnce(hookData, candidate.path, projectDir, candidate.diagnostic);
+      if (result) return result;
+    }
+    return null;
   }
 
   for (const write of writes) {

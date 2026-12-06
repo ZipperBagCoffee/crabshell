@@ -14,10 +14,10 @@ Skill or Agent tool unavailable or denied: keep the archives and tell the user n
 
 ## Steps
 
-1. Read `.crabshell/memory/memory-index.json` in the current project. Pick the `rotatedFiles` entries whose `summaryGenerated` is false. The index decides; the notice may give a count instead of a `file=` path.
-2. For each pending entry, call `memory-summarizer` with `.crabshell/memory/{entry.file}`. Continue the user's work; results may arrive later as notifications.
-3. Validate the returned JSON before writing its `.summary.json` file. Back up an existing file before overwriting it.
-4. After a successful write, reread the index and set only that entry's `summaryGenerated` to true. Keep all other fields.
-5. On failure, keep the archive and its pending state for a retry.
+1. Read `.crabshell/memory/memory-index.json` in the current project. Pick all `rotatedFiles` entries whose `summaryGenerated` is false. The index decides; the notice may give a count instead of a `file=` path.
+2. Launch all pending `memory-summarizer` calls in parallel in one message (`run_in_background: true`), each with `.crabshell/memory/{entry.file}`. Continue the user's work; results arrive as notifications.
+3. Once all summarizers have returned, validate each returned JSON before writing its `.summary.json` file (back up any existing file before overwriting it) and write them in one batch.
+4. After the writes succeed, read `.crabshell/memory/memory-index.json` once and update `summaryGenerated: true` for all completed entries in one write. Keep all other fields.
+5. On failure for any entry, keep that archive and its pending state for a retry.
 
 Do not claim rotation or summarization happened only because a notice was printed.

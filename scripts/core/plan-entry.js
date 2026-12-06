@@ -105,23 +105,28 @@ function missingDesignFields(content) {
 // How a host names a skill to run: Claude's Skill tool call by default.
 const claudeSkillRef = (name, args) => (args ? `skill="${name}", args="${args}"` : `skill="${name}"`);
 
-// The first problem that blocks a new ticket under this discussion, as a sentence that
-// says how to fix it, or null when the plan is ready. The Claude guard and the Codex
-// ticket command both use it, so the check and its words exist once; only the way a
-// skill is named differs per host (skillRef).
+// Every problem that blocks a new ticket under this discussion, as one message that
+// says how to fix it, or null when the plan is ready. Without a plan yet, only the plan
+// message is returned; once a plan exists, missing Reader Structure and missing design
+// lines are returned together. The Claude guard and the Codex ticket command both use
+// it, so the check and its words exist once; only the way a skill is named differs per
+// host (skillRef).
 function planProblem(content, parentId, { skillRef = claudeSkillRef } = {}) {
   const discussing = skillRef('discussing', parentId);
   if (!discussionHasPlan(content)) {
     return `the discussion has no plan yet. Write its ## Plan first — how it will be built, files and functions, order, rejected alternatives, risks — show it to the user and record their confirmation (${discussing}), then create the ticket.`;
   }
+  const problems = [];
   if (!discussionHasReaderStructure(content)) {
-    return `its plan has no **Reader Structure:** line. If a person will see or read the result, list what they will do (task → where they look → the words there) and every visible text (${skillRef('structuring')}), then show the user. If nobody will, write "none: <reason>". Add it to ## Plan, or as a Plan revision log entry once tickets exist (${discussing}).`;
+    problems.push(`its plan has no **Reader Structure:** line. If a person will see or read the result, list what they will do (task → where they look → the words there) and every visible text (${skillRef('structuring')}), then show the user. If nobody will, write "none: <reason>".`);
   }
   const missing = missingDesignFields(content);
   if (missing.length) {
-    return `its plan has no design check yet — missing ${missing.map(field => `**${field}:**`).join(', ')}. ${missing.map(field => `${field}: ${DESIGN_FIELD_MEANING[field]}.`).join(' ')} "none: <reason>" counts when a line does not apply or the risk is low. Add the lines to ## Plan, or as a Plan revision log entry once tickets exist (${discussing}).`;
+    problems.push(`its plan has no design check yet — missing ${missing.map(field => `**${field}:**`).join(', ')}. ${missing.map(field => `${field}: ${DESIGN_FIELD_MEANING[field]}.`).join(' ')} "none: <reason>" counts when a line does not apply or the risk is low.`);
   }
-  return null;
+  if (!problems.length) return null;
+  const target = problems.length === 1 && !missing.length ? 'it' : 'the lines';
+  return `${problems.join(' Also, ')} Add ${target} to ## Plan, or as a Plan revision log entry once tickets exist (${discussing}).`;
 }
 
 module.exports = {

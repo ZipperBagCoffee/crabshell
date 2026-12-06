@@ -22,7 +22,7 @@ const STATE_NAME = path.basename(DOC_WATCHDOG_FILE, '.json');
 const FINISHED_STATUSES = new Set(['verified', 'abandoned']);
 
 function emptyState() {
-  return { editsSinceDocUpdate: 0, lastDocUpdateAt: null, lastCodeEditAt: null, lastCodeEditFile: null, docsWritten: {} };
+  return { editsSinceDocUpdate: 0, warnedAt: null, lastDocUpdateAt: null, lastCodeEditAt: null, lastCodeEditFile: null, docsWritten: {} };
 }
 
 function readState(projectDir, payload) {
@@ -83,6 +83,7 @@ function recordEdit(hookData, projectDir) {
   const now = new Date().toISOString();
   if (doc) {
     state.editsSinceDocUpdate = 0;
+    state.warnedAt = null;
     state.lastDocUpdateAt = now;
     state.lastDocUpdateFile = doc;
     state.docsWritten = { ...(state.docsWritten || {}), [projectRelative(projectDir, doc)]: now };
@@ -105,8 +106,12 @@ function gateEdit(hookData, projectDir) {
   const threshold = DOC_WATCHDOG_THRESHOLD;
   if (threshold <= 0) return null; // 0 = disabled
   const state = readState(projectDir, hookData);
-  if ((state.editsSinceDocUpdate || 0) < threshold) return null;
-  const msg = `[DOC-WATCHDOG] ${state.editsSinceDocUpdate} code edits since last D/P/T document update (threshold: ${threshold}). Update the relevant ticket/plan log before making more code changes. Last code edit: ${state.lastCodeEditFile || 'unknown'}`;
+  const count = state.editsSinceDocUpdate || 0;
+  if (count < threshold) return null;
+  if (typeof state.warnedAt === 'number') return null;
+  state.warnedAt = count;
+  writeState(projectDir, hookData, state);
+  const msg = `[DOC-WATCHDOG] ${count} code edits since last D/P/T document update (threshold: ${threshold}). Update the relevant ticket/plan log after this batch of edits. Last code edit: ${state.lastCodeEditFile || 'unknown'}`;
   return { context: msg, log: msg };
 }
 

@@ -528,6 +528,36 @@ test('D205: gateEdit skips payloads with agent_id while main session still gets 
   } finally { cleanupTmpProject(tmpDir); }
 });
 
+test('D206: gateEdit warns once per un-reset stretch with batch wording, suppresses later edits, and re-warns after doc reset + 5 edits', () => {
+  const { tmpDir, memDir } = makeTmpProject();
+  try {
+    writeRegressingState(memDir, true, ['D206_T001']);
+    const dw = require('./doc-watchdog');
+    const codeEdit = file => ({ session_id: TEST_SESSION, tool_name: 'Edit', tool_input: { file_path: file, old_string: 'a', new_string: 'b' } });
+    const docEdit = { session_id: TEST_SESSION, tool_name: 'Edit', tool_input: { file_path: '.crabshell/ticket/D206_T001-test.md', old_string: 'a', new_string: 'b' } };
+
+    for (let i = 1; i <= 5; i++) dw.recordEdit(codeEdit(`scripts/f${i}.js`), tmpDir);
+    const firstGate = dw.gateEdit(codeEdit('scripts/f6.js'), tmpDir);
+    assert(firstGate !== null && firstGate.context.includes('DOC-WATCHDOG'), '5th edit triggers warning');
+    assert(firstGate.context.includes('after this batch of edits'), `updated batch wording: ${firstGate.context}`);
+    assertEqual(readWatchdogState(memDir).warnedAt, 5, 'warnedAt recorded');
+
+    dw.recordEdit(codeEdit('scripts/f6.js'), tmpDir);
+    const secondGate = dw.gateEdit(codeEdit('scripts/f7.js'), tmpDir);
+    assertEqual(secondGate, null, '6th edit does not repeat DOC-WATCHDOG');
+
+    dw.recordEdit(docEdit, tmpDir);
+    assertEqual(readWatchdogState(memDir).editsSinceDocUpdate, 0, 'doc edit resets count');
+    assertEqual(readWatchdogState(memDir).warnedAt, null, 'doc edit clears warnedAt');
+
+    for (let i = 1; i <= 5; i++) dw.recordEdit(codeEdit(`scripts/g${i}.js`), tmpDir);
+    const afterResetGate = dw.gateEdit(codeEdit('scripts/g6.js'), tmpDir);
+    assert(afterResetGate !== null && afterResetGate.context.includes('DOC-WATCHDOG'), 'warns once again after reset + 5 edits');
+    const afterResetSecond = dw.gateEdit(codeEdit('scripts/g7.js'), tmpDir);
+    assertEqual(afterResetSecond, null, 'suppresses repeat after second warning too');
+  } finally { cleanupTmpProject(tmpDir); }
+});
+
 // ============================================================
 // SUMMARY
 // ============================================================

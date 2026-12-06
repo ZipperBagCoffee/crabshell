@@ -896,6 +896,58 @@ Decided to use approach B after comparing three alternatives with evidence.
   }
 });
 
+test('D206: verified transition missing both result sections and Skill Use Result reports both in one block', () => {
+  const discFile = path.join(tmpDiscDir, 'D998-batch-skills.md');
+  const ticketFile = path.join(tmpTicketDir, 'D998_T001-batch-skills.md');
+  fs.writeFileSync(discFile, `# D998 - Batch Skills
+
+## Plan
+**Approach:** x
+**Reader Structure:** none: no visible output
+**Values:** none: x
+**Structure:** x
+**Start state:** x
+**User burden:** none: x
+**Skills:**
+- crabshell:verifying: run real hook payloads
+**Design review:** none: x
+`, 'utf8');
+  fs.writeFileSync(ticketFile, `# D998_T001 - Test
+
+## Execution Results
+(placeholder — parent writes implementation evidence here)
+
+## Skill Use
+(placeholder — one "### <skill>" per skill)
+
+## Verification Results
+(placeholder — per acceptance criterion)
+
+## Final Verification
+(placeholder — parent writes the final evaluation here)
+### Correctness
+### Coherence
+`, 'utf8');
+  try {
+    const r = runScript({
+      tool_name: 'Edit',
+      tool_input: {
+        file_path: '.crabshell/ticket/INDEX.md',
+        old_string: '| [[D998_T001-batch-skills|D998_T001]] | Test | in-progress | 2026-12-05 | [[D998-batch-skills|D998]] |',
+        new_string: '| [[D998_T001-batch-skills|D998_T001]] | Test | verified | 2026-12-05 | [[D998-batch-skills|D998]] |'
+      }
+    });
+    assertEqual(r.exitCode, 2, 'exitCode — should block');
+    assert(r.stdout.includes('Execution Results') && r.stdout.includes('Verification Results') && r.stdout.includes('Final Verification'),
+      `should report unfinished result sections: ${r.stdout}`);
+    assert(r.stdout.includes('## Skill Use') && r.stdout.includes('verifying'),
+      `should also report missing Skill Use Result in the same block: ${r.stdout}`);
+  } finally {
+    try { fs.unlinkSync(discFile); } catch {}
+    try { fs.unlinkSync(ticketFile); } catch {}
+  }
+});
+
 // ============================================================
 // Summary
 // ============================================================

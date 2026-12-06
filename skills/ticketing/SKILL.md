@@ -17,6 +17,7 @@ description: "Creates and updates ticket documents as executable work units tied
 ## Create Mode
 
 Use when the arguments are a parent ID (D### or P###) and a title.
+Do the reads (parent INDEX, parent document, ticket glob, template) in one batch and the writes (ticket, both INDEX rows, regressing state) in one batch.
 
 ### Step 1: Validate the parent
 
@@ -139,13 +140,13 @@ When a ticket becomes `verified`:
 
 1. **Never modify existing content.** Only append to the Log and the result sections: Execution Results, Skill Use, Verification Results, Reader Check, Intent Fidelity, Final Verification.
 2. **Acceptance criteria checkboxes:** Never modify them. Track completion in Log entries.
-3. **`done` ≠ `verified`:** Log work completion and verification as separate entries.
+3. **`done` ≠ `verified`:** Keep execution and verification evidence in their own sections. When verification runs right after the work, both may be written in one edit and the status may move straight to verified.
 4. **Verification at creation:** Fill the Verification section when creating the ticket, before work starts.
 5. **"File contains X" is forbidden** in the Verification section. Describe runnable commands or observable behavior.
 6. **INDEX.md** is the only file whose existing content may change.
-7. **1 Ticket = 1 independent execution:** Run each ticket as its own independent execution. Never batch several tickets into one execution.
+7. **1 Ticket = 1 record:** Each ticket keeps its own criteria and evidence. Independent tickets run in parallel; a check that several tickets share runs once and is recorded in each.
 8. **Mandatory append of results:** The parent must append execution, direct verification and final evaluation to their T sections. When workers or reviewers were used, record their evidence and the parent's disposition. Verification not recorded in the document counts as not performed. Before completion, the parent reads the T document and confirms that no result section from Rule 1 still contains `placeholder`; the log guard blocks `verified` otherwise. Optional review notes are not a completion gate.
 9. **Verification record:** Record each criterion in `## Verification Results` as the template's Step B says. Use direct evidence; if only indirect evidence exists, say why; otherwise write "unverified".
-10. **Regressing state update:** When `.crabshell/memory/regressing-state.json` exists and is active, and the ticket's parent is the state's `discussion` or `planId`, update it after creating the ticket: `"{NODE_PATH}" -e "const f='{PROJECT_DIR}/.crabshell/memory/regressing-state.json';const s=JSON.parse(require('fs').readFileSync(f,'utf8'));s.ticketIds.push('{T-ID}');s.lastUpdatedAt=new Date().toISOString();require('fs').writeFileSync(f,JSON.stringify(s,null,2))"`. Tickets of other work are not added to the cycle. The PostToolUse hook handles the phase transition.
+10. **Regressing state update:** When `.crabshell/memory/regressing-state.json` exists and is active, and the ticket's parent is the state's `discussion` or `planId`, after creating all tickets of the cycle, push their IDs in one command: `"{NODE_PATH}" -e "const f='{PROJECT_DIR}/.crabshell/memory/regressing-state.json';const s=JSON.parse(require('fs').readFileSync(f,'utf8'));s.ticketIds.push('{T-ID-1}','{T-ID-2}');s.lastUpdatedAt=new Date().toISOString();require('fs').writeFileSync(f,JSON.stringify(s,null,2))"`. Tickets of other work are not added to the cycle. The PostToolUse hook handles the phase transition.
 11. **No autonomous code writes:** Every Write/Edit to a code file must trace to an explicit Acceptance Criterion of this ticket. When no AC covers a code write, stop: add an AC if it is in scope, or raise an Open Question.
 12. **Skill use:** each skill on the discussion's **Skills:** line gets a `### <skill>` block in `## Skill Use`: a `Result:` line (what it produced and where) after the work, and a `Check:` line from the checker who opened that result and compared it with the skill (`→ match`, or `→ mismatch: <where>`). The log guard blocks `done` without the Result and `verified` until the last Check is `match`.

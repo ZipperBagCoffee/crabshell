@@ -36,7 +36,7 @@ Excluded: {excluded}
 
 ## Ticket Execution
 
-**Document-first rule:** In each step, write the results to its T section with Write/Edit first, then give the user a brief summary.
+**Document-first rule:** In each step, write the step's results to its T section in one Write/Edit first, then give the user a brief summary.
 
 ### Step A: Parent — Execution
 - Execute the tasks according to the plan and record the result of each work item in `## Execution Results`.
@@ -48,9 +48,9 @@ Excluded: {excluded}
 
 ### Step B: Parent Verification + Optional Independent Review
 - The parent runs the ticket's direct verification, whether or not workers were used.
-- **Deletion check (first):** Run `git diff` on all modified files before any other check. Use `git diff HEAD` when changes are staged or committed. Scan the deleted lines: a function, class or export deleted without mention in the Acceptance Criteria is a finding, and an unintended deletion of existing code fails the check. If the diff is empty, as with new files only or already-committed changes, use an available baseline diff. With no diff available, write "Deletion Check: N/A — {reason}" and proceed.
+- **Deletion check:** Run `git diff` on all modified files in the same batch as the other checks; read the deleted lines before deciding pass or fail. Use `git diff HEAD` when changes are staged or committed. Scan the deleted lines: a function, class or export deleted without mention in the Acceptance Criteria is a finding, and an unintended deletion of existing code fails the check. If the diff is empty, as with new files only or already-committed changes, use an available baseline diff. With no diff available, write "Deletion Check: N/A — {reason}" and proceed.
 - **Record in `## Verification Results`:** for each acceptance criterion, the command run (or the file read), its output line, and pass/fail. A behavior claim is backed by an execution result, a structure claim by what was read. Also record what you tried the way its user would, and what you saw.
-- **Skill check:** for each skill in `## Skill Use`, open the result its `Result:` line names (only that spot), compare it with the skill, and add a `Check:` line. The log guard blocks `done` without a Result and `verified` until each skill's last Check is `match`.
+- **Skill check:** open every result named in `## Skill Use` in one batch, compare each with its skill, and write all `Check:` lines in one edit. The log guard blocks `done` without a Result and `verified` until each skill's last Check is `match`.
 - Verify each work item's runtime behavior (trigger → path → result), that existing functionality still works, and edge-case and exception handling.
 - Use independent review when change risk, shared contracts, security, data loss or user-visible behavior calls for it. Reviewer count never follows worker count.
 - **Independence Protocol:** A reviewer's brief holds the ticket's Acceptance Criteria and Verification sections, never the implementation's conclusions. Ask for the same record per criterion. The parent records each finding and what it did about it.

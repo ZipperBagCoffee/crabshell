@@ -15,7 +15,7 @@ Work the parent does in one pass, from a one-line fix to a small multi-file chan
 
 Create no H document, and change no files before step 2.
 
-1. `/discussing "description"`. Intent: the problem, what was broken or requested. Context: where it was found. `## Plan`: the fix (file → what changes), any rejected alternative, the risk and how it will be checked. Show the plan to the user and record their confirmation. For a one-line fix, one sentence is enough.
+1. `/discussing "description"`. Intent: the problem, what was broken or requested. Context: where it was found. `## Plan`: the fix (file → what changes), any rejected alternative, the risk and how it will be checked, plus `**Reader Structure:**` and the design lines (`**Values:**`, `**Structure:**`, `**Start state:**`, `**User burden:**`, `**Skills:**`, `**Design review:**`; `"none: <reason>"` counts) — a new ticket is blocked until they are filled. Show the plan to the user and record their confirmation. For a one-line fix, one sentence is enough.
 2. `/ticketing D{NNN} "description"`: one ticket under that discussion, with the fix in `## Implementation Details`.
 3. Apply the change and verify it through the ticket (ticketing skill); its Intent Fidelity compares the fix with the problem and the plan. Once the ticket is `verified`, set the discussion to `concluded` with a status-change log entry through `/discussing`.
 4. Write the documents first, then report the discussion and ticket IDs.

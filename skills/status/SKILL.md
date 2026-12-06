@@ -7,7 +7,7 @@ description: "Runs a healthcheck of the Crabshell plugin state. Reports memory, 
 
 # Crabshell Status Healthcheck
 
-Read the plugin state files and report health. Use ✓ (healthy), ! (attention) or ✗ (error or missing).
+Read all five state files below and check the `.crabshell/` directories in one batch (parallel Read calls or one script), then report health in one pass. Use ✓ (healthy), ! (attention) or ✗ (error or missing).
 
 ## Step 1: Plugin Version
 

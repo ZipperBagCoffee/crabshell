@@ -19,7 +19,7 @@ Read them from the project, never assume a layout:
 
 ## 2. Follow references from those entry points
 - Use the language's own unused-code tool when it is already installed (for example knip or ts-prune, vulture, staticcheck, cargo udeps, compiler unused warnings). Do not install one without asking.
-- Without one, search with rg for each file's module path, file name without extension, and each exported name.
+- Without one, batch the candidate searches (each file's module path, file name without extension, and each exported name) in one script rather than calling rg one candidate at a time.
 - Search everywhere, not only code: configs, manifests, templates, docs, string-built paths, dynamic imports, reflection, registries keyed by name. A name found only in a string can still be a real use.
 
 ## 3. Kinds to collect
@@ -32,7 +32,7 @@ Read them from the project, never assume a layout:
 - docs, comments and help text describing what no longer exists
 
 ## 4. Evidence per candidate
-For each item: the searches you ran and that they found nothing outside the item itself, and when its last caller went (`git log -S '<name>'` names the commit). Mark it "dynamic use possible" when a string or registry could still reach it, instead of calling it dead.
+For each item: the searches you ran and that they found nothing outside the item itself, and when its last caller went (`git log -S '<name>'` names the commit; batch the `git log -S` lookups for all candidates in one script, or in the same script as the candidate search). Mark it "dynamic use possible" when a string or registry could still reach it, instead of calling it dead.
 
 ## 5. Report
 One list grouped by kind: path:line, what it is, why nothing reaches it, the evidence, and items that go together (a function, its test and its doc line). Most code removed first.

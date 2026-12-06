@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.201.0)
+# Crabshell Plugin Structure (v21.202.0)
 
-**Version**: 21.201.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.202.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -94,7 +94,7 @@ crabshell/
 │   ├── guard-record.js                      # Development tool: guard record backfill, summary, check (v21.179.0)
 │   ├── guard-experiment.js                  # Development tool: one guard on and off over scenario folders, judged from files, control scenario (v21.185.0)
 │   ├── fixtures/guard-experiments/          # Two seed scenarios: a self-verified fix and a control (tool proof only, v21.185.0)
-│   ├── core/path-policy.js                  # Host-neutral memory path policy (v21.104.0)
+│   ├── core/path-policy.js                  # Host-neutral memory path policy (v21.104.0); other-project read advisory once per session and target project (v21.202.0)
 │   ├── core/shell-writes.js                 # Static Bash analysis: .crabshell paths named and whether written (v21.125.0)
 │   ├── core/post-compact-effects.js         # Compaction log and regressing-state note; Claude SessionStart(compact), Codex PostCompact (v21.125.0)
 │   ├── core/codex-app-server.js             # Codex JSON-RPC/CLI capability client (v21.104.0)
@@ -133,7 +133,7 @@ crabshell/
 │   ├── core/memory-lock.js                  # Shared index/rotation locks; tryWithMemoryIndex/tryWithMemoryRotation skip when busy (v21.127.0)
 │   ├── core/skill-flag.js                   # Document-skill flag: set, read, clear, path check; no load-time side effects (v21.127.0)
 │   ├── core/index-rows.js                   # One reader for INDEX.md rows: bare or wikilinked ID, status, cells, link target (v21.131.0)
-│   ├── core/plan-entry.js                   # Does a discussion have a plan / a ticket its Implementation Details (v21.135.0)
+│   ├── core/plan-entry.js                   # Does a discussion have a plan / a ticket its Implementation Details (v21.135.0); combines missing Reader Structure and design lines in one message (v21.202.0)
 │   ├── core/memory-entry.js                 # Shared summary timestamp format
 │   ├── core/recovery-context.js             # Bounded historical request/check/pause context
 │   ├── core/support-state.js                # Seven-state live doctor model
@@ -148,8 +148,8 @@ crabshell/
 │   ├── _test-codex-windows-hook-command.js  # Windows hook output + loader/rejection fail-open regression
 │   ├── _test-linux-native-hosts.sh          # Disposable Linux Node/current-CLI provisioner
 │   ├── run-orchestration-corpus.js          # Live Codex A/B orchestration behavior runner (v21.105.0)
-│   ├── docs-guard.js                        # PreToolUse D/P/T/I skill bypass prevention (v19.33.0); a new discussion ticket needs the Plan (v21.135.0) and its **Skills:** line (v21.200.0)
-│   ├── log-guard.js                         # PreToolUse ticket status check — done/verified need filled result sections (v21.131.0; Intent Fidelity v21.135.0); planned skills need a Result and a passing Check (v21.200.0)
+│   ├── docs-guard.js                        # PreToolUse D/P/T/I skill bypass prevention (v19.33.0); a new discussion ticket needs the Plan (v21.135.0) and its **Skills:** line (v21.200.0); reports missing Reader Structure and design lines together (v21.202.0)
+│   ├── log-guard.js                         # PreToolUse ticket status check — done/verified need filled result sections (v21.131.0; Intent Fidelity v21.135.0); planned skills need a Result and a passing Check (v21.200.0); combines both failures into one block reason (v21.202.0)
 │   ├── skill-tracker.js                     # Per-session skill flag setter, run inline by the PostToolUse dispatcher (v19.33.0, v21.124.0, v21.125.0)
 │   ├── skill-check.js                       # After the first batch of a prompt with no skill opened: one reminder (PostToolBatch, v21.184.0)
 │   ├── core/prompt-origin.js                # Whether the user typed this prompt, from its transcript entries (promptSource/turnOrigin; v21.188.0)
@@ -178,7 +178,7 @@ crabshell/
 │   ├── _test-counter.js                     # counter.js export + subprocess + lock + pruning + offset tests (v21.10.0)
 │   ├── _test-extract-delta-skip.js          # Skipping the committed L1 prefix equals reading from the start: renamed, shrunk, rewritten, mid-line, abandoned job, earlier baseline (v21.191.0)
 │   ├── _test-refine-raw-sources.js          # L1 keeps typed and queued messages (a late-delivered one timed after the lines before it), notes task notifications, drops compact and meta text, names skills (v21.191.0)
-│   ├── doc-watchdog.js                      # Doc-update omission checks: recordEdit/gateEdit/stopReason, any project file outside .git/ and .crabshell/ counts as code (v21.18.0, v21.125.0, v21.154.0, v21.193.0)
+│   ├── doc-watchdog.js                      # Doc-update omission checks: recordEdit/gateEdit/stopReason, any project file outside .git/ and .crabshell/ counts as code (v21.18.0, v21.125.0, v21.154.0, v21.193.0); skips agent_id (v21.201.0); warns once per un-reset stretch (v21.202.0)
 │   ├── _test-doc-watchdog.js                # doc-watchdog.js integration suite: per-session record, INDEX status, owner, execution turn (v21.18.0, v21.154.0)
 │   ├── _test-post-tool-hot-path.js          # doc-watchdog gates only when regressing is active, records code edits while off, resets on doc writes, and skips outside files (v21.191.0, v21.193.0)
 │   ├── _test-restriction-controls.js        # Lifted restrictions paired with writes that stay blocked (v21.125.0)
@@ -443,13 +443,13 @@ L1 generation:
 
 3. PreToolUse (every tool except Read|Grep|Glob) — one process: adapters/claude/pre-tool-use.js (v21.125.0)
    Each guard in its own try/catch; stdout redirected to stderr while they run; one JSON object out (deny = exit 0 + permissionDecision "deny")
-   ├─> path-guard (shell calls & file writes) — block writes into another project's .crabshell; notice reads; logbook Edit/shrink block
+   ├─> path-guard (shell calls & file writes) — block writes into another project's .crabshell; notice reads once per session and target project (v21.202.0); logbook Edit/shrink block
    ├─> web-guard (WebFetch|WebSearch) — raw-source enforcement (v21.114.0); only this project's search MCP servers count
    ├─> regressing-guard (file writes) — block direct plan/ticket writes during active regressing
-   ├─> docs-guard (file writes) — block writes to .crabshell/ D/P/T/I without this session's skill flag
+   ├─> docs-guard (file writes) — block writes to .crabshell/ D/P/T/I without this session's skill flag; new discussion tickets combine missing Reader Structure and design lines in one reason (v21.202.0)
    ├─> user-quote-guard (file writes) — block a new [User] line in a document that is not the user's quoted words (v21.189.0)
-   ├─> log-guard (file writes) — block a ticket marked done/verified while its result sections are still template text, or a planned skill has no Result (done) or no passing Check (verified)
-   └─> doc-watchdog gate (file writes) — soft notice when in-project code edits >= 5 without a D/P/T doc update during regressing (skips subagent `agent_id` payloads since v21.201.0)
+   ├─> log-guard (file writes) — block a ticket marked done/verified while its result sections are still template text, or a planned skill has no Result (done) or no passing Check (verified), combined into one reason (v21.202.0)
+   └─> doc-watchdog gate (file writes) — soft notice once per un-reset stretch (warnedAt, v21.202.0) when in-project code edits >= 5 without a D/P/T doc update during regressing (skips subagent `agent_id` payloads since v21.201.0)
    (pressure-guard unwired v21.113.0 — I083 R4/R5, deleted v21.130.0; sycophancy-guard restored for file writes v21.166.0, removed v21.180.0; check-watching guards and commit reminder removed v21.193.0; Read|Grep|Glob have no PreToolUse hook since v21.125.0)
 
 3.5. Stop
@@ -469,7 +469,7 @@ L1 generation:
    ├─> rule-source-notice (file writes) — notice when rules are added to rule files, Claude's memory, or [Project] lines (v21.189.0)
    ├─> skill-tracker (Skill) — set this session's skill flag inline (cleared on compaction and SessionEnd)
    ├─> skill-check record (Skill) — the skill opened in this prompt, for the batch check (v21.184.0)
-   ├─> path notice (non-write, non-shell calls) — reading another project's .crabshell
+   ├─> path notice (non-write, non-shell calls) — reading another project's .crabshell (once per session and target project since v21.202.0)
    └─> home-path-notice (shell calls) — after a successful git commit, name added lines holding the home folder path (v21.186.0)
    PostToolUseFailure runs only completion-controller (interrupted calls).
 
@@ -496,6 +496,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.202.0 | D206: `shared-context.js` (`WORKER_PROMPT_CONTRACT` parent handoff for image looks); `skills/verifying/SKILL.md` (one-script sound measurements, combined sheet only on doubt); `doc-watchdog.js` (`warnedAt` once-per-stretch notice, batch wording); `core/plan-entry.js` (`planProblem` combined missing Reader Structure + design lines); `log-guard.js` (combined unfinished sections + skill use reason); `core/path-policy.js` (once-per-session-and-project read advisory, Claude + Codex); 12 skill files (regressing, hotfix, ticketing, ticket-template, investigating, memory-rotate, status, setup-project, finding-dead-code + Codex copies); `_test-doc-watchdog.js`, `_test-plan-first-guards.js`, `_test-log-guard.js`, `_test-path-guard.js`, `_test-codex-hook-contract.js`; `.crabshell/guard-record.json`. |
 | 21.201.0 | D205: `shared-context.js` (`- Batch:` shared checklist line, `WORKER_PROMPT_CONTRACT` batching sentence), `skills/verifying/SKILL.md` (batched App/Game runs, combined-sheet image checks, fix-together loop), `core/rules-text.js` + `CLAUDE.md` (batched VERIFICATION fix wording), `skills/ticketing/references/ticket-template.md` (batched brief line), `counter.js` (`DEFAULT_INTERVAL` 15→30, skip `agent_id`), `doc-watchdog.js` (`recordEdit`/`gateEdit` skip `agent_id`), `_test-counter.js`, `_test-doc-watchdog.js`. |
 | 21.200.1 | Follow-up to D204: the ticket template and the Codex ticket now say to write "none" under `## Skill Use` when the discussion's Skills line is none (it said to leave the section empty, which clashed with ticketing Rule 8); STRUCTURE.md describes the new log-guard and docs-guard checks. |
 | 21.200.0 | A discussion's Plan names the skills the work will use and how (`**Skills:**`, one `- <skill>: <how>` line each; discussing and ticketing are not listed; `none: <reason>` counts), and a new ticket needs that line. Each ticket gets a `## Skill Use` section: per listed skill a `Result:` line (what the skill produced and where) and a `Check:` line from the checker who opened that result and compared it with the skill (`→ match`, or `→ mismatch: <where>`; after a fix a new Check line, the last one counts; after three mismatches, stop and report). log-guard blocks `done` without a Result and `verified` until each skill's last Check is `match` (Claude only; Codex and agy get the template and the new-ticket check). Tickets whose discussion has no Skills line are not checked (D204). |

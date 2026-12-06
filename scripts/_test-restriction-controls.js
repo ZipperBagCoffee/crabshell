@@ -7,12 +7,13 @@ const path = require('path');
 const h = require('./testlib/hook-harness');
 
 const A = 'aaaaaaaa-1111-4111-8111-111111111111';
+const B = 'bbbbbbbb-2222-4222-8222-222222222222';
 const root = h.makeWorkRoot('restriction-controls');
 const report = h.createReporter('restriction-controls');
 const fwd = value => value.replace(/\\/g, '/');
 // A project path outside both this project and the OS temp folder (need not exist).
 const OTHER = fwd(path.join(os.homedir(), 'crabshell-test-other-project'));
-const pathGuard = (project, tool_name, tool_input) => h.runHook(root, 'path-guard.js', [], { hook_event_name: 'PreToolUse', session_id: A, tool_name, tool_input }, project);
+const pathGuard = (project, tool_name, tool_input, sessionId = A) => h.runHook(root, 'path-guard.js', [], { hook_event_name: 'PreToolUse', session_id: sessionId, tool_name, tool_input }, project);
 const context = result => { try { return JSON.parse(result.stdout.trim().split('\n').pop()).hookSpecificOutput.additionalContext || ''; } catch { return ''; } };
 
 // --- path-guard: mentions and reads are not wrong-path writes ---
@@ -40,7 +41,11 @@ const context = result => { try { return JSON.parse(result.stdout.trim().split('
     const result = pathGuard(project, 'Bash', input);
     report.check(name, result.status === 0, `exit=${result.status} ${result.stdout.slice(0, 140)}`);
   }
-  const read = pathGuard(project, 'Read', { file_path: `${OTHER}/.crabshell/memory/logbook.md` });
+  // D206: PG6 already advised session A for OTHER; a repeat read in session A is silent,
+  // while a fresh session (B) still receives the advisory once.
+  const repeatRead = pathGuard(project, 'Read', { file_path: `${OTHER}/.crabshell/memory/logbook.md` }, A);
+  report.check('PG7a repeat Read of the same other project in the same session suppresses the advisory', repeatRead.status === 0 && context(repeatRead) === '', context(repeatRead).slice(0, 160));
+  const read = pathGuard(project, 'Read', { file_path: `${OTHER}/.crabshell/memory/logbook.md` }, B);
   report.check('PG7 the Read tool on another project\'s .crabshell is allowed', read.status === 0, `exit=${read.status}`);
   report.check('PG7 ...and the model is told it is another project\'s memory', context(read).includes(OTHER), context(read).slice(0, 160));
   const config = pathGuard(project, 'Read', { file_path: fwd(path.join(os.homedir(), '.crabshell', 'config.json')) });
