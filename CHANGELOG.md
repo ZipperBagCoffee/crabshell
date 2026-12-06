@@ -1,5 +1,18 @@
 # Changelog
 
+## [21.202.0] - 2026-12-05
+
+### feat: resolve remaining batch-work conflicts in contracts, hooks, and skills (D206)
+
+- **Worker contract & audio verification** (`scripts/shared-context.js`, `skills/verifying/SKILL.md`): `WORKER_PROMPT_CONTRACT` resolves the v21.201.0 contradiction with "Do not start other workers" by telling workers to report measurements as text and tell the parent when a look at images is still needed so the parent hands it to a separate short-lived worker (keeping the split rule). `skills/verifying/SKILL.md` updates the Game sound sentence to measure playback, length, level, clipping, gaps/noise, and source match in one script first, drawing the waveform and spectrogram as one combined sheet and opening it only when the numbers leave a doubt.
+- **No repeated hook notices & combined block reasons** (`scripts/doc-watchdog.js`, `scripts/core/plan-entry.js`, `scripts/log-guard.js`, `scripts/core/path-policy.js`):
+  - `doc-watchdog.js` `gateEdit` records `warnedAt` in per-session state so `DOC-WATCHDOG` fires once per un-reset edit stretch (cleared in `recordEdit` on D/P/T document update) and updates the notice to "Update the relevant ticket/plan log after this batch of edits" (keeping the `agent_id` skip).
+  - `core/plan-entry.js` `planProblem` returns missing `**Reader Structure:**` and missing design lines together in one message once a Plan exists (only the missing-Plan message when no Plan exists yet), covering both Claude `docs-guard` and Codex `codex-docs.js ticket`.
+  - `log-guard.js` evaluates both unfinished result sections (`validatePendingSections`) and planned skill use (`skillUseProblem`) and combines all problems into one block reason.
+  - `core/path-policy.js` records advised target project roots in per-session state (`path-advisory.json`) so reading another project's `.crabshell/` emits the advisory at most once per session and target project on both Claude and Codex while writes remain blocked.
+- **Skill wording aligned with batched work & design-line checks** (`skills/regressing/SKILL.md`, `codex-skills/regressing/SKILL.md`, `skills/hotfix/SKILL.md`, `codex-skills/hotfix/SKILL.md`, `skills/ticketing/SKILL.md`, `skills/ticketing/references/ticket-template.md`, `skills/investigating/SKILL.md`, `skills/memory-rotate/SKILL.md`, `skills/status/SKILL.md`, `skills/setup-project/SKILL.md`, `skills/finding-dead-code/SKILL.md`, `codex-skills/finding-dead-code/SKILL.md`): adds `**Skills:**` to the regressing design-lines list and required `**Reader Structure:**` + design-lines guidance to hotfix; batches cycle ticket creation, INDEX/regressing-state updates, `cycle-verification.md` reads (once per session), ticketing reads/writes and combined done+verified edits (Rule 3, Rule 7, Rule 10), ticket-template deletion/skill checks and one-edit Document-first wording, investigating parallel agent fills and Step 8 filename reuse, memory-rotate parallel background summarizers and single index update, status/setup-project batched reads (setup-project checks from written content without re-reading), and finding-dead-code single-script candidate + `git log -S` search.
+- **Tests & guard record**: updated `_test-doc-watchdog.js`, `_test-plan-first-guards.js`, `_test-log-guard.js`, `_test-path-guard.js`, `_test-codex-hook-contract.js`, and `.crabshell/guard-record.json`.
+
 ## [21.201.0] - 2026-12-05
 
 ### feat: batch work guidance and half memory-save frequency (D205)

@@ -126,7 +126,7 @@ When rule 5 calls for workers, launch them in parallel, each on a different focu
 - **Worker 2, local:** examine local files, code and configurations.
 - **Worker N:** user-specified sources or other distinct angles, as needed.
 
-When a worker returns, replace its `### Agent N` placeholder with its findings.
+When the parallel workers return, fill their `### Agent N` sections in one edit.
 
 ### Step 6: Cross-review
 
@@ -152,7 +152,7 @@ Append a row to `.crabshell/investigation/INDEX.md`:
 ```
 | [[I{NNN}-{slug}|I{NNN}]] | {title} | open | {YYYY-MM-DD} | |
 ```
-`{slug}` is the kebab-case part of the document's file name. Glob `.crabshell/investigation/I{NNN}-*.md` and take the basename without `.md`.
+`{slug}` is the kebab-case part of the document's file name. Use the file name created in Step 4 (take the basename without `.md`).
 
 ### Step 9: Confirm
 

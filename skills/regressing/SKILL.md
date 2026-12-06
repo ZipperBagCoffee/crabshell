@@ -52,23 +52,23 @@ repeat until convergence or cap reached:
 #### Step 4a: Cycle plan — an entry in the D log
 - Invoke `/discussing D{NNN}` and append a `Cycle {n} plan` entry to the D log. New cycles create no plan document.
 - The entry contains: **Intent** (what this cycle improves), **Context** (cycle 2+: the previous cycle's Next Direction), **Scope** (included / excluded), **Steps**, **Reader Structure:** (structuring skill, or none: reason), **Analysis** (evidence inspected), **Intent Check** (against D's IA, at least one risk, approve or reject).
-- The design lines (**Values:**, **Structure:**, **Start state:**, **User burden:**, **Design review:**) stay in the discussion's `## Plan`. A cycle that changes the design adds a `Plan revision` entry carrying them.
+- The design lines (**Values:**, **Structure:**, **Start state:**, **User burden:**, **Skills:**, **Design review:**) stay in the discussion's `## Plan`. A cycle that changes the design adds a `Plan revision` entry carrying them.
 - **Cycle 1**: plan the highest-impact improvements for the current state, completable in this cycle. Do not pre-allocate or partition work across future cycles.
 - **Cycle 2+**: respond directly to the problems the previous cycle diagnosed, not to a set schedule.
 - **Quality gate:** write Analysis and Intent Check in the entry before Step 4b. No hook checks these two; the docs guard does block a new ticket while the Plan lacks its design lines. If you used optional review, record its evidence and how you handled each finding.
 - The `/discussing` call ends the planning phase: the PostToolUse hook moves the regressing state to `ticketing`. `planId` stays `null`.
 
 #### Step 4b: Ticketing — Create T(n,1..M)
-- Invoke `/ticketing D{NNN} "title"` once per ticket under the discussion. Ticket IDs (`D{NNN}_T{NNN}`) continue across cycles. The state file's `ticketIds` and the D log's cycle entries record which tickets belong to this cycle.
+- Invoke `/ticketing D{NNN} "title"` once to load the ticketing skill, then create all tickets of this cycle in one batch and update the ticket INDEX, discussion INDEX and `regressing-state.json` `ticketIds` in one batch. Ticket IDs (`D{NNN}_T{NNN}`) continue across cycles. The state file's `ticketIds` and the D log's cycle entries record which tickets belong to this cycle.
 - Give each ticket 3-5 acceptance criteria. Put independent work items in separate tickets; a single coherent work item is one ticket.
 
-The ticketing skill adds each new ticket to the state file's `ticketIds` (its Regressing state update rule). The PostToolUse hook moves the phase.
+After creating all tickets of the cycle, push their IDs into the state file's `ticketIds` in one command (ticketing's Regressing state update rule). The PostToolUse hook moves the phase.
 
 #### Step 4c: Ticket Execution
 - Execute each T(n,m) with ticketing's parent-owned execution and verification flow. Each ticket is its own independent execution.
 - **Ticket execution ordering:** The parent sets the dependency order before execution begins. Dependent tickets run in order: if T002 needs T001's file changes, T001 completes before T002 starts. Independent tickets may run in parallel.
 - The parent owns each phase, executes in-scope work and appends execution evidence to the T document. Work given to a worker follows the ticket contract.
-- Before each ticket's final verification, read and follow `references/cycle-verification.md`: what a cycle adds to ticketing's verification, namely coherence across the cycle, Intent Fidelity against D's IA and the cycle plan, and Next Direction.
+- Read `references/cycle-verification.md` once per session (re-read after compaction) and apply it to each ticket's final verification: what a cycle adds to ticketing's verification, namely coherence across the cycle, Intent Fidelity against D's IA and the cycle plan, and Next Direction.
 
 After ticket execution, update the regressing state. Set `"phase": "feedback"` and `"lastUpdatedAt": "{ISO}"` with: `"{NODE_PATH}" -e "const f='{PROJECT_DIR}/.crabshell/memory/regressing-state.json';const s=JSON.parse(require('fs').readFileSync(f,'utf8'));s.phase='feedback';s.lastUpdatedAt=new Date().toISOString();require('fs').writeFileSync(f,JSON.stringify(s,null,2))"`
 

@@ -85,7 +85,7 @@ try {
     assert.strictEqual(output.decision, undefined);
   });
 
-  test('native PreToolUse read of another project is allowed with a notice', () => {
+  test('native PreToolUse read of another project is allowed with a notice once per session and target project', () => {
     const payload = {
       ...fixture,
       cwd: projectRoot,
@@ -96,6 +96,9 @@ try {
     const output = JSON.parse(result.stdout.trim());
     assert.strictEqual(output.hookSpecificOutput.permissionDecision, undefined);
     assert.match(output.hookSpecificOutput.additionalContext, /another project's Crabshell folder/);
+    const second = run(payload);
+    assert.strictEqual(second.status, 0, second.stderr);
+    assert.strictEqual(second.stdout, '', 'second read of the same other project in the same session should suppress the advisory');
   });
 
   test('native PreToolUse permits the active project path', () => {

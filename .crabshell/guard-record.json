@@ -826,6 +826,11 @@
           "version": "v21.200.0",
           "ref": "D204",
           "text": "A plan reaching its first ticket without saying which skills the work uses and how."
+        },
+        {
+          "version": "v21.202.0",
+          "ref": "D206",
+          "text": "planProblem returned only the first missing plan field, causing repeated blocks when Reader Structure and design lines were both missing; once a Plan exists, missing Reader Structure and missing design lines are now returned together."
         }
       ],
       "predicts": [
@@ -844,6 +849,11 @@
         {
           "case": "A new ticket is blocked while the discussion Plan has no **Skills:** line (\"none: <reason>\" counts) (D204: observed as predicted).",
           "source": "D204_T001 Verification Results: source adapter pre-tool-use.js, real Write/Edit payloads in a scratch project"
+        },
+        {
+          "case": "A new ticket under a discussion whose Plan lacks both **Reader Structure:** and **Skills:** (or other design lines) is blocked once with a single reason naming both; when no Plan exists yet, only the missing-Plan message is returned.",
+          "source": "D206 Plan (2026-12-06): predicted before measuring",
+          "observed": "D206_T001 (2026-12-05): _test-plan-first-guards.js 44/44 (D8 Claude, D9 Codex) and AC3 real PreToolUse Write payload through adapters/claude/pre-tool-use.js returned one deny naming both **Reader Structure:** and **Skills:**."
         }
       ],
       "misses": [
@@ -918,6 +928,11 @@
           "version": "v21.200.0",
           "change": "changed",
           "ref": "D204"
+        },
+        {
+          "version": "v21.202.0",
+          "change": "changed",
+          "ref": "D206"
         }
       ]
     },
@@ -939,6 +954,11 @@
           "version": "v21.200.0",
           "ref": "D204",
           "text": "Skills opened but not applied: a ticket closed with no record of what each planned skill produced and no check of that result against the skill."
+        },
+        {
+          "version": "v21.202.0",
+          "ref": "D206",
+          "text": "Returned only the first problem (pending sections before skill use), causing two separate blocks when both were missing; now computes both and combines them into one block reason."
         }
       ],
       "predicts": [
@@ -961,6 +981,11 @@
         {
           "case": "Tickets whose discussion has no **Skills:** line, or \"none: <reason>\", are not checked (D204: observed as predicted).",
           "source": "D204_T001 Verification Results: source adapter pre-tool-use.js, real Write/Edit payloads in a scratch project"
+        },
+        {
+          "case": "Moving a ticket to verified when both result-section placeholders and ## Skill Use Result are missing blocks once with one reason naming both.",
+          "source": "D206 Plan (2026-12-06): predicted before measuring",
+          "observed": "D206_T001 (2026-12-05): _test-log-guard.js 49/49 and AC4 real PreToolUse Edit payload on ticket INDEX through adapters/claude/pre-tool-use.js returned one deny naming both unfinished result sections (Execution Results, Verification Results, Final Verification) and missing ## Skill Use Result for verifying."
         }
       ],
       "misses": [
@@ -1025,6 +1050,11 @@
           "version": "v21.200.0",
           "change": "changed",
           "ref": "D204"
+        },
+        {
+          "version": "v21.202.0",
+          "change": "changed",
+          "ref": "D206"
         }
       ]
     },
@@ -1041,6 +1071,11 @@
           "version": "v21.201.0",
           "ref": "D205",
           "text": "Subagent (agent_id) file edits were counted toward the main session's 5-edit threshold and interrupted batched worker edits every 5 edits during regressing; worker payloads are now skipped in recordEdit and gateEdit."
+        },
+        {
+          "version": "v21.202.0",
+          "ref": "D206",
+          "text": "gateEdit repeated the DOC-WATCHDOG warning on every main-session edit after the 5th during regressing and told the model to stop before more edits; it now records warnedAt in session state, warns once per un-reset stretch with \"after this batch of edits\", and clears warnedAt on document update."
         }
       ],
       "predicts": [
@@ -1065,6 +1100,11 @@
           "case": "Edit/Write payloads carrying agent_id neither increment editsSinceDocUpdate in recordEdit nor emit the 5-edit DOC-WATCHDOG notice in gateEdit, while main-session payloads without agent_id continue to count and warn as before.",
           "source": "D205 Plan (2026-12-06): predicted before measuring",
           "observed": "D205_T001 (2026-12-05): _test-doc-watchdog.js 22/22 — D205 recordEdit/gateEdit agent_id cases skip counting and warning while main-session payloads still increment and emit DOC-WATCHDOG."
+        },
+        {
+          "case": "During active regressing, the first main-session PreToolUse edit after 5 code edits emits DOC-WATCHDOG (\"after this batch of edits\"), the next edit in the same un-reset stretch emits nothing, and after a D/P/T doc edit resets editsSinceDocUpdate and warnedAt, 5 more code edits emit DOC-WATCHDOG once again; agent_id payloads remain skipped.",
+          "source": "D206 Plan (2026-12-06): predicted before measuring",
+          "observed": "D206_T001 (2026-12-05): _test-doc-watchdog.js 23/23 and AC2 real PreToolUse/PostToolUse Edit payloads through Claude adapters emitted DOC-WATCHDOG once after 5 edits (\"after this batch of edits\"), emitted empty stdout after the 6th, reset editsSinceDocUpdate=0 and warnedAt=null on doc edit, skipped 5 worker agent_id edits and worker PreToolUse, and emitted DOC-WATCHDOG once again after 5 more main edits."
         }
       ],
       "misses": [
@@ -1114,6 +1154,11 @@
           "version": "v21.201.0",
           "change": "changed",
           "ref": "D205"
+        },
+        {
+          "version": "v21.202.0",
+          "change": "changed",
+          "ref": "D206"
         }
       ]
     },
@@ -1354,6 +1399,11 @@
           "version": "v21.125.0",
           "ref": "D119",
           "text": "Taking another project's .crabshell memory for this project's memory after reading it; reads are allowed and get a notice instead of a block."
+        },
+        {
+          "version": "v21.202.0",
+          "ref": "D206",
+          "text": "Repeated reads of another project's .crabshell files in the same session re-emitted the same advisory every call; core/path-policy.js now records advised target projects in per-session state so the advisory fires at most once per session and target project on both Claude and Codex."
         }
       ],
       "predicts": [
@@ -1368,6 +1418,11 @@
         {
           "case": "A Bash cat of another project's .crabshell path is allowed with a notice.",
           "source": "_test-path-guard.js: \"Bash: cat of wrong path (read — allow + advisory)\""
+        },
+        {
+          "case": "Reading two .crabshell files from the same other project in the same session emits the advisory once and stays silent on the second read (Claude and Codex); reading a different other project or using a different session still emits one advisory, and writes remain blocked.",
+          "source": "D206 Plan (2026-12-06): predicted before measuring",
+          "observed": "D206_T001 (2026-12-05): _test-path-guard.js 171/171, _test-codex-hook-contract.js 13/13, _test-restriction-controls.js 25/25, and AC5 real payloads (Claude post-tool-use Read x2 and Codex pre-tool-use Bash cat x2 in same session) emitted the advisory once on the first read and empty stdout on the second."
         }
       ],
       "misses": [
@@ -1382,6 +1437,11 @@
           "version": "v21.125.0",
           "change": "added",
           "ref": "4ff58ed"
+        },
+        {
+          "version": "v21.202.0",
+          "change": "changed",
+          "ref": "D206"
         }
       ]
     },

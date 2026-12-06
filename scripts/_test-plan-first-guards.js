@@ -181,6 +181,16 @@ const { checkTicketPlan } = require('./docs-guard');
   const refused = run(['ticket', 'Too early', '--parent=D001', '--details=a.js → f()']);
   report.check('D7 Codex refuses a ticket when design-check lines are missing, naming them',
     refused.status === 1 && refused.stderr.includes('**Design review:**') && !fs.readdirSync(path.join(dir, CRAB, 'ticket')).some(f => f.startsWith('D001_T')), refused.stderr.slice(0, 200));
+
+  // D206: missing Reader Structure and missing design lines (e.g. Skills) are reported together in one block.
+  const missingBothDoc = FULL.split('\n').filter(line => !line.startsWith('**Reader Structure:**') && !line.startsWith('**Skills:**')).join('\n');
+  const bothReason = check(missingBothDoc) || '';
+  report.check('D8 (D206) missing Reader Structure and missing Skills return both in one block message',
+    bothReason.includes('**Reader Structure:**') && bothReason.includes('**Skills:**') && /args="D001"/.test(bothReason), bothReason.slice(0, 240));
+  run(['discussion', 'No reader or skills', '--how=**Approach:** x\n**Values:** none: x\n**Structure:** x\n**Start state:** x\n**User burden:** none: x\n**Design review:** none: x']);
+  const bothCodex = run(['ticket', 'Too early both', '--parent=D002', '--details=a.js → f()']);
+  report.check('D9 (D206) Codex refuses with both Reader Structure and Skills in one stderr message',
+    bothCodex.status === 1 && bothCodex.stderr.includes('**Reader Structure:**') && bothCodex.stderr.includes('**Skills:**'), bothCodex.stderr.slice(0, 240));
 }
 
 // D133: the structuring skill reaches both hosts and stays general.

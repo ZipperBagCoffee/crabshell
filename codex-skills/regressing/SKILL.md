@@ -25,9 +25,9 @@ Then add a `## Convergence Criteria` section to the D document. Each item must b
 
 Goal mode keeps Codex running plan-execute-verify cycles until its evaluator confirms the D is concluded. Starting it is the user's choice; without it, continue cycles by hand per step 4. The evaluator reads only the D document, so write each cycle's results into the documents before ending a cycle.
 
-2. For each cycle, append a "Cycle N plan" entry to the D document's log, with the same fields as a discussion's `## Plan`: context from the previous cycle, approach, each file → what changes, order, rejected alternatives and why, risks, the evidence you inspected, and an intent check against the Intent Anchor (approve or reject). There is no separate plan document. The design lines (**Values:**, **Structure:**, **Start state:**, **User burden:**, **Design review:**) live once in the discussion's `## Plan`, where the ticket command requires them. A cycle that changes the design adds a `Plan revision` entry carrying them. A reviewer who did not write the plan does the design review, reading only the plan.
+2. For each cycle, append a "Cycle N plan" entry to the D document's log, with the same fields as a discussion's `## Plan`: context from the previous cycle, approach, each file → what changes, order, rejected alternatives and why, risks, the evidence you inspected, and an intent check against the Intent Anchor (approve or reject). There is no separate plan document. The design lines (**Values:**, **Structure:**, **Start state:**, **User burden:**, **Skills:**, **Design review:**) live once in the discussion's `## Plan`, where the ticket command requires them. A cycle that changes the design adds a `Plan revision` entry carrying them. A reviewer who did not write the plan does the design review, reading only the plan.
 
-3. Create one or more tickets under the discussion:
+3. Create all tickets of this cycle under the discussion in one batch (run the commands in one shell call when there are several):
 
 ```bash
 node "{SKILL_DIR}/scripts/codex-docs.js" ticket "ticket title" --parent="D001" --details="this ticket's part of the cycle plan" --project-dir="{PROJECT_ROOT}"

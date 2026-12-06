@@ -20,7 +20,7 @@ The concept is the text before the file's first `## ` heading. It holds at most 
 Read `{PROJECT_DIR}/.crabshell/project.md`. If it exists, show its content and ask: "Update or keep?"
 
 ### Step 2: Scan sources
-Read the available sources in priority order:
+Read all available sources below in one batch (parallel Read calls or one script), then apply them in priority order:
 1. A manifest such as `package.json` or `pyproject.toml` — name + description fields
 2. `README.md` — first non-empty paragraph after title
 3. Git remote URL — extract repo name
@@ -47,7 +47,7 @@ If the directory does not exist, create it first:
 ```
 
 ### Step 6: Check it
-Read the file back and confirm:
-- It exists at the path above.
+Confirm from the content you just wrote (do not re-read the file):
+- The Write/Edit succeeded at the path above.
 - The concept (the text before the first `## ` heading) has 10 lines or fewer and is under 500 characters.
 - On an existing file, every `## ` section it had before is still there, unchanged; on a new file, `## Constraints` is present (with the extracted constraints or `none declared`).

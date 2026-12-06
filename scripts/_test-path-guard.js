@@ -775,6 +775,48 @@ runTest('Write: other json file (allow)',
 );
 
 // ============================================================
+// SECTION 5: D206 once-per-session-and-target-project advisory
+// ============================================================
+
+console.log('\n--- Unit: D206 advisory once per session and target project ---');
+{
+  const fs = require('fs');
+  const { evaluatePathPolicy } = require('./core/path-policy');
+  const tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell-path-adv-'));
+  fs.mkdirSync(path.join(tmpProject, '.crabshell', 'memory'), { recursive: true });
+  const otherA = path.join(os.homedir(), 'crabshell-other-a').replace(/\\/g, '/');
+  const otherB = path.join(os.homedir(), 'crabshell-other-b').replace(/\\/g, '/');
+  const sess1 = 'pathadv1-1111-4111-8111-111111111111';
+  const sess2 = 'pathadv2-2222-4222-8222-222222222222';
+  try {
+    unitTest('D206: first Read of other project A returns advisory, second Read of A in same session is silent', () => {
+      const r1 = evaluatePathPolicy({ session_id: sess1, tool_name: 'Read', tool_input: { file_path: `${otherA}/.crabshell/memory/logbook.md` } }, tmpProject);
+      const r2 = evaluatePathPolicy({ session_id: sess1, tool_name: 'Read', tool_input: { file_path: `${otherA}/.crabshell/discussion/D001.md` } }, tmpProject);
+      assert(r1 && typeof r1.advisory === 'string', 'first read should advise');
+      assertEq(r2, null, 'second read of same target project in same session should be silent');
+    });
+    unitTest('D206: Bash read of already-advised project A is also silent, while write to A still blocks', () => {
+      const rRead = evaluatePathPolicy({ session_id: sess1, tool_name: 'Bash', tool_input: { command: `cat "${otherA}/.crabshell/memory/logbook.md"` } }, tmpProject);
+      const rWrite = evaluatePathPolicy({ session_id: sess1, tool_name: 'Bash', tool_input: { command: `echo x >> "${otherA}/.crabshell/memory/logbook.md"` } }, tmpProject);
+      assertEq(rRead, null, 'repeat Bash read of same target project should be silent');
+      assert(rWrite && typeof rWrite.reason === 'string', 'write to other project must still block');
+    });
+    unitTest('D206: reading a different other project B in same session still advises once', () => {
+      const rB1 = evaluatePathPolicy({ session_id: sess1, tool_name: 'Read', tool_input: { file_path: `${otherB}/.crabshell/memory/logbook.md` } }, tmpProject);
+      const rB2 = evaluatePathPolicy({ session_id: sess1, tool_name: 'Read', tool_input: { file_path: `${otherB}/.crabshell/memory/index.json` } }, tmpProject);
+      assert(rB1 && typeof rB1.advisory === 'string', 'first read of project B should advise');
+      assertEq(rB2, null, 'second read of project B should be silent');
+    });
+    unitTest('D206: a different session still gets one advisory for project A', () => {
+      const rOtherSession = evaluatePathPolicy({ session_id: sess2, tool_name: 'Read', tool_input: { file_path: `${otherA}/.crabshell/memory/logbook.md` } }, tmpProject);
+      assert(rOtherSession && typeof rOtherSession.advisory === 'string', 'different session should advise once');
+    });
+  } finally {
+    try { fs.rmSync(tmpProject, { recursive: true, force: true }); } catch {}
+  }
+}
+
+// ============================================================
 // Summary
 // ============================================================
 

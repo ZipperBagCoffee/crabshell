@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.201.0)
+# Crabshell Architecture (v21.202.0)
 
 ## Overview
 
@@ -249,7 +249,7 @@ Locks carry an owner token and are taken over only from a dead or stale owner, o
    ├─> path-guard (shell calls & file writes) — core/path-policy.js + core/shell-writes.js
    │   ├─> Bash: deny only a write into another project's .crabshell (redirect, rm/mv/mkdir/tee, cp/rsync/ln destination,
    │   │   sed -i, find -delete, xargs rm, tar/curl/dd, powershell/cmd, $(…), writing code in node -e/python/heredocs)
-   │   ├─> Bash reads of another project's .crabshell: notice only; mentions, temp folders, unknown variables: nothing
+   │   ├─> Bash reads of another project's .crabshell: notice once per session and target project (v21.202.0); mentions, temp folders, unknown variables: nothing
    │   ├─> Block Edit on memory/logbook.md — append-only enforcement (v20.3.0)
    │   ├─> Block Write shrink on logbook.md — line count decrease detection (v20.6.0)
    │   └─> Block direct Write/Edit of the skill flag
@@ -258,14 +258,14 @@ Locks carry an owner token and are taken over only from a dead or stale owner, o
    │   ├─> regressing active + phase=planning + target is .crabshell/plan/ → deny: use /planning
    │   ├─> regressing active + phase=ticketing + target is .crabshell/ticket/ → deny: use /ticketing
    │   └─> ticket doc while the parent plan has empty agent sections (v21.41.0) → deny
-   ├─> docs-guard (file writes) — deny D/P/T/I/H writes without this session's document-skill flag; a new discussion ticket needs the Plan and its Implementation Details (v21.135.0)
+   ├─> docs-guard (file writes) — deny D/P/T/I/H writes without this session's document-skill flag; a new discussion ticket needs the Plan and its Implementation Details (v21.135.0), combining missing Reader Structure and design lines into one block reason (v21.202.0)
    ├─> user-quote-guard (file writes) — v21.189.0: deny a new [User] line in a document that is not the user's quoted words
    │   └─> core/user-quote.js: quotes only (+ source note); each piece found in the person's transcript messages (core/user-words.js),
    │       the file's earlier [User] lines, a cited document or a cited session; unknown transcript → allow
-   ├─> log-guard (file writes) — v21.4.0+, narrowed v21.131.0
-   │   ├─> Deny a ticket → done while Execution Results is still template text
-   │   └─> Deny a ticket → verified while any result section is still template text
-   └─> doc-watchdog gate (file writes) — soft notice when in-project code edits (any file outside .git/ and .crabshell/) >= 5 without a D/P/T doc update (regressing only; skips subagent `agent_id` payloads since v21.201.0)
+   ├─> log-guard (file writes) — v21.4.0+, narrowed v21.131.0; combined pending sections + planned skill-use block reason (v21.202.0)
+   │   ├─> Deny a ticket → done while Execution Results is still template text or a planned skill lacks a Result line
+   │   └─> Deny a ticket → verified while any result section is still template text or a planned skill lacks a Result/matching Check
+   └─> doc-watchdog gate (file writes) — soft notice once per un-reset stretch (warnedAt in session state, v21.202.0) when in-project code edits (any file outside .git/ and .crabshell/) >= 5 without a D/P/T doc update (regressing only; skips subagent `agent_id` payloads since v21.201.0)
    (pressure-guard unwired from PreToolUse in v21.113.0 — I083 R4/R5; deleted v21.130.0; sycophancy-guard restored for file writes v21.166.0, removed v21.180.0; check-watching guards and commit reminder removed v21.193.0)
    Read|Grep|Glob have no PreToolUse hook since v21.125.0; the other-project notice comes from PostToolUse.
 
@@ -294,7 +294,7 @@ Locks carry an owner token and are taken over only from a dead or stale owner, o
    │   not in the project's sources → additionalContext once per file and prompt; never blocks
    ├─> skill-tracker (Skill) — set this session's skill flag before the next tool call (was an async hook)
    ├─> skill-check record (Skill) — the skill opened in this prompt, read by the batch check (v21.184.0)
-   ├─> path notice (non-write, non-shell calls) — reading another project's .crabshell: additionalContext says it is not this project's
+   ├─> path notice (non-write, non-shell calls) — reading another project's .crabshell: additionalContext once per session and target project (v21.202.0) says it is not this project's
    └─> home-path-notice (shell calls) — after a successful git commit, name added lines holding the home folder path (v21.186.0)
 
 4.5. PostToolUseFailure (every tool except Read|Grep|Glob) — same process script
@@ -568,6 +568,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.202.0 | D206: `shared-context.js` (`WORKER_PROMPT_CONTRACT` image-look parent handoff); `skills/verifying/SKILL.md` (one-script sound measurements + combined sheet on doubt); `doc-watchdog.js` (`warnedAt` once-per-stretch notice, batch wording); `core/plan-entry.js` (`planProblem` combined missing Reader Structure + design lines); `log-guard.js` (combined unfinished sections + skill-use reason); `core/path-policy.js` (per-session per-target-project `path-advisory` state, Claude + Codex); 12 skill files updated for batched work and design-line alignment. |
 | 21.201.0 | D205: `shared-context.js` (`CHECKLIST_LINES` `- Batch:` shared line, `WORKER_PROMPT_CONTRACT` batching sentence); `skills/verifying/SKILL.md` (batched App/Game verification and fix-together loop); `core/rules-text.js` + `CLAUDE.md` (batched VERIFICATION sentence); `skills/ticketing/references/ticket-template.md` (batched worker brief); `counter.js` (`DEFAULT_INTERVAL` 15→30, `check()` skips `agent_id`); `doc-watchdog.js` (`recordEdit`/`gateEdit` skip `agent_id`). |
 | 21.200.1 | Follow-up to D204: the ticket template and the Codex ticket now say to write "none" under `## Skill Use` when the discussion's Skills line is none (it said to leave the section empty, which clashed with ticketing Rule 8); STRUCTURE.md describes the new log-guard and docs-guard checks. |
 | 21.200.0 | A discussion's Plan names the skills the work will use and how (`**Skills:**`, one `- <skill>: <how>` line each; discussing and ticketing are not listed; `none: <reason>` counts), and a new ticket needs that line. Each ticket gets a `## Skill Use` section: per listed skill a `Result:` line (what the skill produced and where) and a `Check:` line from the checker who opened that result and compared it with the skill (`→ match`, or `→ mismatch: <where>`; after a fix a new Check line, the last one counts; after three mismatches, stop and report). log-guard blocks `done` without a Result and `verified` until each skill's last Check is `match` (Claude only; Codex and agy get the template and the new-ticket check). Tickets whose discussion has no Skills line are not checked (D204). |
