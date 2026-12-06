@@ -7,10 +7,10 @@ const { getProjectDir, getStorageRoot, readJsonOrDefault, writeJson } = require(
 const { readIndexSafe, estimateTokens, extractTailByTokens } = require('./core/memory-index-file');
 const { SESSIONS_DIR, MEMORY_DIR, MEMORY_FILE, INDEX_FILE, DELTA_TEMP_FILE } = require('./constants');
 const { keepLast, marker } = require('./core/cut');
-const { HAIKU_SAFE_TOKENS, FIRST_RUN_MAX_ENTRIES, DELTA_OUTPUT_TRUNCATE } = require('./core/memory-budgets');
-const { withMemoryIndex, readMemoryIndex } = require('./core/memory-lock');
+const { HAIKU_SAFE_TOKENS, FIRST_RUN_MAX_ENTRIES } = require('./core/memory-budgets');
+const { withMemoryIndex } = require('./core/memory-lock');
 const { preparedInputExists } = require('./core/delta-transaction');
-const { deltaBaseline, recordPending, commitPending, pendingSnapshot, registerExistingSession } = require('./core/session-delta');
+const { deltaBaseline, recordPending, registerExistingSession } = require('./core/session-delta');
 
 // The committed part of a session's L1 is read again only to confirm it is unchanged.
 // sessionDelta[key].committedL1 = { file, offset, sha1, ts }: every line before byte `offset`
@@ -282,111 +282,10 @@ function extractDeltaUnlocked(sessionId) {
   }
 }
 
-// Update timestamp after logbook.md is updated
-// Uses L1 entry timestamp (pendingLastProcessedTs) instead of wall clock time
-// This prevents gaps where entries created between processing and marking get skipped
-function markMemoryUpdatedUnlocked() {
-  try {
-    const projectDir = getProjectDir();
-    const memoryDir = path.join(getStorageRoot(projectDir), MEMORY_DIR);
-    const indexPath = path.join(memoryDir, INDEX_FILE);
-
-    const index = readIndexSafe(indexPath);
-
-    if (index.pendingLastProcessedTs) {
-      commitPending(index, pendingSnapshot(index));
-      index.lastMemoryUpdateTs = index.pendingLastProcessedTs;
-      delete index.pendingLastProcessedTs;
-    } else {
-      // Fallback: wall clock time (backward compatibility)
-      index.lastMemoryUpdateTs = new Date().toISOString();
-    }
-
-    writeJson(indexPath, index);
-
-    console.log('[CRABSHELL] Timestamp updated:', index.lastMemoryUpdateTs);
-    return true;
-  } catch (e) {
-    console.error('[CRABSHELL] Failed to update timestamp:', e.message);
-    return false;
-  }
-}
-
-// Delete temp file (only if logbook.md was physically updated since delta creation)
-function cleanupDeltaTempUnlocked() {
-  try {
-    const projectDir = getProjectDir();
-    const memoryDir = path.join(getStorageRoot(projectDir), MEMORY_DIR);
-    const indexPath = path.join(memoryDir, INDEX_FILE);
-    const deltaPath = path.join(memoryDir, DELTA_TEMP_FILE);
-    const memoryPath = path.join(memoryDir, MEMORY_FILE);
-
-    if (!fs.existsSync(deltaPath)) {
-      console.log('[CRABSHELL] No delta temp file to clean');
-      return true;
-    }
-
-    // Verify logbook.md was physically updated since delta was created
-    const index = readIndexSafe(indexPath);
-    const deltaCreatedMtime = index.deltaCreatedAtMemoryMtime || 0;
-    const currentMemoryMtime = fs.existsSync(memoryPath) ? fs.statSync(memoryPath).mtimeMs : 0;
-
-    if (currentMemoryMtime <= deltaCreatedMtime) {
-      console.error('[CRABSHELL] BLOCKED: logbook.md not updated since delta creation. Write to logbook.md first!');
-      return false;
-    }
-
-    fs.unlinkSync(deltaPath);
-
-    // Clear deltaReady and memoryAppendedInThisRun so inject-rules.js stops triggering
-    index.deltaReady = false;
-    delete index.memoryAppendedInThisRun;
-    writeJson(indexPath, index);
-
-    console.log('[CRABSHELL] Delta temp file cleaned up');
-    return true;
-  } catch (e) {
-    console.error('[CRABSHELL] Failed to cleanup delta temp:', e.message);
-    return false;
-  }
-}
-
-// Set memoryAppendedInThisRun flag in memory-index.json
-function markMemoryAppendedUnlocked() {
-  try {
-    const projectDir = getProjectDir();
-    const memoryDir = path.join(getStorageRoot(projectDir), MEMORY_DIR);
-    const indexPath = path.join(memoryDir, INDEX_FILE);
-
-    const index = readIndexSafe(indexPath);
-    index.memoryAppendedInThisRun = true;
-    writeJson(indexPath, index);
-
-    console.log('[CRABSHELL] memoryAppendedInThisRun set to true');
-    return true;
-  } catch (e) {
-    console.error('[CRABSHELL] Failed to mark memory appended:', e.message);
-    return false;
-  }
-}
-
 function extractDelta(sessionId) {
   try { return withMemoryIndex(getProjectDir(), () => extractDeltaUnlocked(sessionId)); }
   catch (error) { return { success: false, reason: error.message }; }
 }
-
-function legacyMarker(action) {
-  try {
-    return withMemoryIndex(getProjectDir(), directory => {
-      const job = readMemoryIndex(directory).deltaJob;
-      if (job && job.status !== 'complete') throw Error('Prepared delta job exists; use append-memory.js --finalize-delta.');
-      return action();
-    });
-  } catch (error) { console.error('[CRABSHELL] '+error.message); return false; }
-}
-const markMemoryAppended = () => legacyMarker(markMemoryAppendedUnlocked);
-const markMemoryUpdated = () => legacyMarker(markMemoryUpdatedUnlocked);
-const cleanupDeltaTemp = () => legacyMarker(cleanupDeltaTempUnlocked);
 
 // CLI interface
 if (require.main === module) {
@@ -400,22 +299,15 @@ if (require.main === module) {
   const command = process.argv[2];
 
   switch (command) {
-    case 'extract':
+    case 'extract': {
       const result = extractDelta();
       console.log(JSON.stringify(result));
       break;
-    case 'mark-appended':
-      process.exitCode = markMemoryAppended() ? 0 : 1;
-      break;
-    case 'mark-updated':
-      process.exitCode = markMemoryUpdated() ? 0 : 1;
-      break;
-    case 'cleanup':
-      process.exitCode = cleanupDeltaTemp() ? 0 : 1;
-      break;
+    }
     default:
-      console.log('Usage: extract-delta.js <extract|mark-appended|mark-updated|cleanup>');
+      console.error('Usage: extract-delta.js extract');
+      process.exitCode = 1;
   }
 }
 
-module.exports = { extractDelta, markMemoryAppended, markMemoryUpdated, cleanupDeltaTemp, readSessionL1 };
+module.exports = { extractDelta, readSessionL1 };

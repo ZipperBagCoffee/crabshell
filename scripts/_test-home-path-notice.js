@@ -241,13 +241,6 @@ test('a call that is not a finished git commit never runs git', () => {
   const homePathNotice = need('homePathNotice');
   const dir = path.join(work, 'spy');
   fs.mkdirSync(dir, { recursive: true });
-  const transcript = path.join(work, 'codex-rollout.jsonl');
-  const codexRecord = (status, exitCode) => fs.writeFileSync(transcript, JSON.stringify({
-    type: 'event_msg',
-    payload: { type: 'item_completed', thread_id: 's', turn_id: 't',
-      item: { type: 'CommandExecution', id: 'u1', cwd: dir, status, exit_code: exitCode } },
-  }) + '\n');
-  const codex = { tool_response: 'commit output', turn_id: 't', transcript_path: transcript };
   const silent = [
     ['git status', committed(dir, { tool_input: { command: 'git status' } }), {}],
     ['git commit only inside quoted text', committed(dir, { tool_input: { command: 'echo "git commit"' } }), {}],
@@ -258,20 +251,17 @@ test('a call that is not a finished git commit never runs git', () => {
       tool_response: { backgroundTaskId: 'b1' } }), {}],
     ['a file write', { hook_event_name: 'PostToolUse', tool_name: 'Write', cwd: dir,
       tool_input: { file_path: 'a.txt', content: 'git commit' }, tool_response: {} }, {}],
-    ['a Codex commit its transcript records as failed', committed(dir, codex), { host: 'codex', record: ['failed', 1] }],
   ];
   const running = [
     ['git commit', committed(dir), {}, dir],
     ['git commit after cd', committed(dir, { tool_input: { command: 'cd sub && git commit -m x' } }), {}, dir],
-    ['a Codex call with its own workdir', committed(dir, { tool_input: { command: 'git commit -m x', workdir: 'sub' } }), {}, path.join(dir, 'sub')],
-    ['a Codex commit its transcript records as done', committed(dir, codex), { host: 'codex', record: ['completed', 0] }, dir],
+    ['a shell call with its own workdir', committed(dir, { tool_input: { command: 'git commit -m x', workdir: 'sub' } }), {}, path.join(dir, 'sub')],
   ];
   const calls = [];
   const spy = (args, cwd) => { calls.push({ args, cwd }); return ''; };
-  const called = ([, payload, options]) => {
+  const called = ([, payload]) => {
     calls.length = 0;
-    if (options.record) codexRecord(...options.record);
-    homePathNotice(payload, dir, { host: options.host, runGit: spy });
+    homePathNotice(payload, dir, { runGit: spy });
     return calls.slice();
   };
   assert.deepStrictEqual(silent.filter(row => called(row).length).map(row => row[0]), []);

@@ -28,7 +28,8 @@ const { collectUsedNames, classifyEntry } = require('./core/memory-usage');
 const BACKUP_DIR_NAME = 'backup';
 const PLUGIN_ROOT = path.join(__dirname, '..');
 const DELTA_MARKER_RE = /<!--\s*crabshell-delta:([0-9a-f-]+):[0-9a-f]+\s*-->/gi;
-const SESSION_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})/;
+const SESSION_DASH_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})/;
+const SESSION_COMPACT_DATE_RE = /^(\d{4})(\d{2})(\d{2})/;
 const DELTA_JOB_SUMMARY_LIMIT = 5;
 
 function parseArgs(argv = []) {
@@ -89,6 +90,11 @@ function calendarDaysSince(localMidnight, now) {
   return Math.round((today - localMidnight) / (1000 * 60 * 60 * 24));
 }
 
+function isArchivableSessionFile(file) {
+  if (file.includes('week-') || file.startsWith('archive')) return false;
+  return file.endsWith('.l1.jsonl') || file.endsWith('.raw.jsonl') || file.endsWith('.md');
+}
+
 // Read-only count matching counter.js compress() selection (>30 calendar days old).
 function countCompressibleSessions(projectDir, now = new Date()) {
   const sessionsDir = path.join(projectDir, STORAGE_ROOT, SESSIONS_DIR);
@@ -101,8 +107,8 @@ function countCompressibleSessions(projectDir, now = new Date()) {
   }
   let count = 0;
   for (const file of files) {
-    if (!file.endsWith('.md') || file.includes('week-') || file.startsWith('archive')) continue;
-    const match = SESSION_DATE_RE.exec(file);
+    if (!isArchivableSessionFile(file)) continue;
+    const match = SESSION_DASH_DATE_RE.exec(file) || SESSION_COMPACT_DATE_RE.exec(file);
     if (!match) continue;
     const fileDate = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
     if (Number.isNaN(fileDate.getTime())) continue;

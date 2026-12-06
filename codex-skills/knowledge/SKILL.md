@@ -15,7 +15,7 @@ node "{SKILL_DIR}/scripts/codex-docs.js" knowledge "title" --category="fact|tip"
 The script creates `.crabshell/knowledge/K{NNN}-*.md` and appends to `.crabshell/knowledge/INDEX.md`.
 Defaults: `category=fact`, `source=observation`, `what`/`when`=`TBD.` if omitted.
 
-K-pages are append-only. Never edit an existing K-page; create a new one when a fact has changed.
+Create a new K-page when a fact supersedes an earlier one, or append a dated update note.
 
 Before creating a K-page, check that its "What" is a fact about how something behaves; that belongs in knowledge/. A behavioral rule for the assistant belongs in CLAUDE.md.
 If it reads as such a rule, confirm with the user before going on.

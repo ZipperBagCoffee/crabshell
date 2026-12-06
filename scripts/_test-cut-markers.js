@@ -144,15 +144,13 @@ test('inject-rules: matching sections beyond the shown ones are counted', () => 
   assert.ok(cut.length <= 2000 && (CUT.test(cut) || /more snippets/.test(cut)), cut);
 });
 test('project-memory: lines and characters cut by the readers carry markers', () => {
-  const { readProjectConcept, readModelRouting } = require('./core/project-memory');
+  const { readProjectConcept } = require('./core/project-memory');
   const root = project('concept');
   const body = Array.from({ length: 40 }, (_, index) => 'line ' + index).join('\n');
-  fs.writeFileSync(path.join(root, '.crabshell', 'project.md'), body + '\n## Model Routing\n' + 'routing detail\n'.repeat(80));
+  fs.writeFileSync(path.join(root, '.crabshell', 'project.md'), body);
   assert.ok(/\[. \d+ more lines\]/.test(readProjectConcept(root, 20, 1000)));
   const chars = readProjectConcept(root, 40, 100);
   assert.ok(chars.length <= 100 && CUT.test(chars), chars);
-  const routing = readModelRouting(root, 300);
-  assert.ok(routing.length <= 300 && CUT.test(routing), routing);
 });
 test('codex-memory: load and search mark what they leave out', () => {
   const { spawnSync } = require('child_process');

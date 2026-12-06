@@ -117,11 +117,11 @@ console.log(`scanned files: ${[...names].sort().join(' ')}`);
   report.check('S5a no inline read-JSON-or-default outside utils.js', reads.length === 0, show(reads));
   report.check('S5b JSON files are written through writeJson (atomic), not inline writeFileSync', writes.length === 0, show(writes));
 }
-// S6: the document-skill flag is owned by core/skill-flag.js (no load-time side
-// effects, unlike the skill-tracker hook entry, which exits in background runs).
+// S6: loaded-skills session state is owned by core/skill-flag.js (no load-time
+// side effects, and no leftover legacy skill-active references in shipped scripts).
 {
-  const found = hits(line => /\bSKILL_ACTIVE_FILE\b|['"`]skill-active['"`]|skill-active\\?\.json['"/$]/.test(line), { except: ['constants.js', 'core/skill-flag.js'] });
-  report.check('S6 only core/skill-flag.js reads, writes, or clears the skill flag', found.length === 0, show(found));
+  const found = hits(line => /\bSKILL_ACTIVE_FILE\b|['"`]skill-active['"`]|skill-active\\?\.json['"/$]|['"`]skills-loaded['"`]/.test(line), { except: ['constants.js', 'core/skill-flag.js', 'adapters/claude/post-tool-use.js'] });
+  report.check('S6 only core/skill-flag.js owns the loaded-skills state (no legacy skill-active references)', found.length === 0, show(found));
 }
 // S7: one owner-token lock implementation; callers use the with* wrappers.
 {

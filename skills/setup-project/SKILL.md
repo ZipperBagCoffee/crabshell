@@ -3,11 +3,10 @@ name: setup-project
 description: "Auto-generates project.md from codebase analysis (manifest, README.md, git remote). Creates a 2-3 sentence project concept that is loaded at every session start and given to each worker, for drift prevention. Use when project.md doesn't exist or needs updating. Invoke with /setup-project."
 ---
 
-## Paths and models
+## Paths
 
 - `{NODE_PATH}`: the absolute path in your context's "Node.js Path" section; without one, use `node`.
 - `{PROJECT_DIR}`: the path after `Project root:` in the Project Root Anchor section; without one, use the current working directory.
-- Models: follow `## Model Routing` in `.crabshell/project.md`, else the host's default (a first run has none). Checking the concept's quality and fit to the project's intent is judgment work; the rest is mechanical.
 
 # Setup Project
 

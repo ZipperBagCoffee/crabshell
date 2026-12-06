@@ -11,7 +11,7 @@ const { STORAGE_ROOT, TICKET_DIR } = require('../constants');
 //   regressing  its skill advances the regressing phase
 // indexColumns is the INDEX.md header the bundled Codex document tool writes.
 const DOC_TYPES = [
-  { dir: 'discussion', prefix: 'D', title: 'Discussion', skill: 'discussing', workflow: true, creatable: true, linked: true, tracked: true, regressing: true, indexColumns: ['ID', 'Topic', 'Status', 'Date'] },
+  { dir: 'discussion', prefix: 'D', title: 'Discussion', skill: 'discussing', workflow: true, creatable: true, linked: true, tracked: true, regressing: true, indexColumns: ['ID', 'Title', 'Status', 'Created', 'Related'] },
   { dir: 'plan', prefix: 'P', title: 'Plan', skill: 'planning', workflow: true, creatable: false, linked: true, tracked: true, regressing: true, indexColumns: ['ID', 'Plan', 'Status', 'Date', 'Related'] },
   { dir: 'ticket', prefix: 'T', title: 'Ticket', skill: 'ticketing', workflow: true, creatable: true, linked: true, tracked: true, regressing: true, indexColumns: ['ID', 'Ticket', 'Status', 'Date', 'Parent'] },
   { dir: 'investigation', prefix: 'I', title: 'Investigation', skill: 'investigating', workflow: true, creatable: true, linked: true, tracked: true, regressing: true, indexColumns: ['ID', 'Title', 'Status', 'Created', 'Related'] },

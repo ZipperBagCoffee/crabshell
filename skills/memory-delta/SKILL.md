@@ -36,5 +36,5 @@ Skipping the save drops this session from the memory the next session loads.
 - Skill or Agent tool unavailable or denied: leave the input prepared and tell the user memory was not saved.
 - On any error, keep the input and its metadata. Rerun step 1 to recover the open job; it returns the same input and a new summary path.
 - Rerunning finalize for the current completed job does not append it again.
-- Never run legacy `mark-appended`, `mark-updated` or `cleanup` on a prepared job. Never delete `delta_temp.txt` by hand.
+- Finalize prepared jobs only with `append-memory.js --finalize-delta`. Never delete `delta_temp.txt` or `delta-jobs/` by hand.
 - A partial disk write or lost storage is not proof of a successful save; report the actual failure.

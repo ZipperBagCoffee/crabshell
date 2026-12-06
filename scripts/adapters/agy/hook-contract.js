@@ -125,7 +125,6 @@ function normalizeStop(payload) {
   return {
     projectDir: common.projectDir,
     terminationReason,
-    fullyIdle: payload.fullyIdle !== false,
     hookData: {
       hook_event_name: 'Stop',
       session_id: common.sessionId,

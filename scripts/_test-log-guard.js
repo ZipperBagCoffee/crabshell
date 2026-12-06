@@ -366,25 +366,18 @@ test('EC-7: Orphaned INDEX entry (no document file) → fail-open (allow)', () =
   assertEqual(r.exitCode, 0, 'exitCode — fail-open when document file missing');
 });
 
-test('EC-10: No skill-active bypass — blocks regardless of skill state', () => {
+test('EC-10: No loaded-skill bypass — blocks regardless of skills-loaded state', () => {
   createTempDoc(`---
 ### [2026-03-29 10:00] Created
 Test doc initial creation for guard testing.
 `, UNFINISHED_EXEC);
-  const flagPath = path.join(projectDir, '.crabshell', 'memory', 'skill-active.json');
-  let originalFlag = null;
-  try { originalFlag = fs.readFileSync(flagPath, 'utf8'); } catch {}
-
-  const flagDir = path.dirname(flagPath);
-  if (!fs.existsSync(flagDir)) fs.mkdirSync(flagDir, { recursive: true });
-  fs.writeFileSync(flagPath, JSON.stringify({
-    skill: 'ticketing',
-    activatedAt: new Date().toISOString(),
-    ttl: 300000
-  }), 'utf8');
+  const { noteSkillLoaded, clearLoadedSkills } = require('./core/skill-flag');
+  const sessionId = 'log-guard-ec10-session';
+  noteSkillLoaded(projectDir, { session_id: sessionId, tool_name: 'Skill', tool_input: { skill: 'ticketing' } });
 
   try {
     const r = runScript({
+      session_id: sessionId,
       tool_name: 'Edit',
       tool_input: {
         file_path: '.crabshell/ticket/INDEX.md',
@@ -392,14 +385,10 @@ Test doc initial creation for guard testing.
         new_string: '| P999_T001 | Test doc | done | 2026-03-29 | P999 |'
       }
     });
-    assertEqual(r.exitCode, 2, 'exitCode — skill-active should NOT bypass');
+    assertEqual(r.exitCode, 2, 'exitCode — loaded skill should NOT bypass');
   } finally {
     cleanupTempDoc();
-    if (originalFlag !== null) {
-      fs.writeFileSync(flagPath, originalFlag, 'utf8');
-    } else {
-      try { fs.unlinkSync(flagPath); } catch {}
-    }
+    clearLoadedSkills(projectDir, sessionId);
   }
 });
 

@@ -24,10 +24,6 @@ function normalizePreToolUse(payload) {
   if (typeof payload.tool_name !== 'string' || !payload.tool_input || typeof payload.tool_input !== 'object') return null;
   return {
     projectDir: findProjectRoot(payload.cwd),
-    hookData: {
-      tool_name: payload.tool_name,
-      tool_input: payload.tool_input,
-    },
   };
 }
 

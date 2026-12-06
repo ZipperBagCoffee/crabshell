@@ -2,8 +2,6 @@ const fs = require('fs');
 const path = require('path');
 const { STORAGE_ROOT } = require('./constants');
 
-function getProjectName() { return path.basename(getProjectDir()); }
-
 function getProjectDir() {
   // CLAUDE_PROJECT_DIR is set by Claude Code for hooks — always the project root,
   // regardless of Bash cd or session restarts. This is the authoritative source.
@@ -74,4 +72,4 @@ function writeJson(filePath, data) {
   fs.writeFileSync(filePath, content, 'utf8');
 }
 
-module.exports = { getProjectName, getProjectDir, parseProjectDirArg, getStorageRoot, ensureDir, readFileOrDefault, readJsonOrDefault, writeFile, writeJson };
+module.exports = { getProjectDir, parseProjectDirArg, getStorageRoot, ensureDir, readFileOrDefault, readJsonOrDefault, writeFile, writeJson };

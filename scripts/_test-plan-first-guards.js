@@ -25,12 +25,10 @@ const FILLED_PLAN = '# D001 - topic\n\n## Plan\n**Approach:** add a guard\n**Rea
 const CYCLE_PLAN = '# D001 - topic\n\n## Discussion Log\n\n---\n### [2026-09-25 10:00] Cycle 1 plan\n**Approach:** x\n**Reader Structure:** none: no visible result\n**Values:** none: no new names or numbers\n**Structure:** one function\n**Start state:** old discussions keep their tickets\n**User burden:** none: nothing to do\n**Skills:** none: no skill applies\n**Design review:** none: low risk\n';
 const ticket = details => `# D001_T001 - t\n\n## Scope\nIncluded: a\n\n## Implementation Details\n${details}\n\n## Acceptance Criteria\n- AC-1\n`;
 
-// The docs guard runs with the ticketing skill active, as when the skill writes the ticket.
+// The docs guard runs content checks directly on ticket writes.
 function guard(dir, content, { tool = 'Write', existing = false } = {}) {
   const file = path.join(dir, CRAB, 'ticket', 'D001_T001-t.md');
   if (existing) fs.writeFileSync(file, 'old');
-  const flag = path.join(dir, CRAB, 'memory', 'skill-active.json');
-  fs.writeFileSync(flag, JSON.stringify({ skill: 'ticketing', activatedAt: new Date().toISOString(), sessions: { s1: { skill: 'ticketing', activatedAt: new Date().toISOString() } } }));
   const { evaluateDocsGuard } = require('./docs-guard');
   const input = tool === 'Write' ? { file_path: file, content } : { file_path: file, old_string: 'old', new_string: content };
   return evaluateDocsGuard({ tool_name: tool, session_id: 's1', tool_input: input }, dir);

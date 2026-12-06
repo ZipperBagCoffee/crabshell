@@ -65,7 +65,7 @@ const cases = [
   }],
   ['commit with nothing edited', () => pre('Bash', { command: 'git commit -m "x"' })],
   ['read of a project file', d => pre('Read', { file_path: fwd(path.join(d, 'src', 'x.js')) })],
-  ['direct write to the skill flag', d => pre('Write', { file_path: fwd(h.memoryPath(d, 'skill-active.json')), content: '{}' })],
+  ['direct write to a memory json file', d => pre('Write', { file_path: fwd(h.memoryPath(d, 'sample-state.json')), content: '{}' })],
   ['web fetch while this project has a web-search MCP server', d => {
     fs.writeFileSync(path.join(d, '.mcp.json'), JSON.stringify({ mcpServers: { tavily: { command: 'x' } } }));
     return pre('WebFetch', { url: 'https://example.com', prompt: 'x' });

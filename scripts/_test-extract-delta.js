@@ -1,5 +1,5 @@
 // _test-extract-delta.js — Tests for extract-delta.js
-// Covers: extractDelta, markMemoryUpdated, cleanupDeltaTemp, markMemoryAppended
+// Covers: extractDelta, readSessionL1
 'use strict';
 
 const path = require('path');
@@ -80,7 +80,7 @@ const mod = require(scriptPath);
 // 1. Export checks
 // ============================================================
 test('EXPORT: all functions present', function() {
-  const fns = ['extractDelta', 'markMemoryAppended', 'markMemoryUpdated', 'cleanupDeltaTemp'];
+  const fns = ['extractDelta', 'readSessionL1'];
   for (const fn of fns) {
     assert(typeof mod[fn] === 'function', fn + ' not exported as function');
   }
@@ -228,103 +228,7 @@ test('extractDelta: tool_result role skipped', function() {
 });
 
 // ============================================================
-// 9. markMemoryUpdated — uses pendingLastProcessedTs
-// ============================================================
-test('markMemoryUpdated: uses pendingLastProcessedTs when present', function() {
-  const { tmpDir, memDir } = setupProject({
-    index: {
-      version: 1, current: 'logbook.md', rotatedFiles: [], stats: { totalRotations: 0 },
-      lastMemoryUpdateTs: null,
-      pendingLastProcessedTs: '2026-03-01T12:00:00.000Z'
-    }
-  });
-  try {
-    process.env.CLAUDE_PROJECT_DIR = tmpDir;
-    const result = mod.markMemoryUpdated();
-    assert(result, 'returns true');
-    const idx = JSON.parse(fs.readFileSync(path.join(memDir, 'memory-index.json'), 'utf8'));
-    assertEqual(idx.lastMemoryUpdateTs, '2026-03-01T12:00:00.000Z', 'lastMemoryUpdateTs set from pending');
-    assert(!idx.pendingLastProcessedTs, 'pendingLastProcessedTs cleared');
-  } finally {
-    delete process.env.CLAUDE_PROJECT_DIR;
-    cleanupDir(tmpDir);
-  }
-});
-
-// ============================================================
-// 10. markMemoryUpdated — fallback to wall clock when no pending
-// ============================================================
-test('markMemoryUpdated: falls back to wall clock when no pendingLastProcessedTs', function() {
-  const before = Date.now();
-  const { tmpDir, memDir } = setupProject({
-    index: {
-      version: 1, current: 'logbook.md', rotatedFiles: [], stats: { totalRotations: 0 },
-      lastMemoryUpdateTs: null
-    }
-  });
-  try {
-    process.env.CLAUDE_PROJECT_DIR = tmpDir;
-    const result = mod.markMemoryUpdated();
-    assert(result, 'returns true');
-    const idx = JSON.parse(fs.readFileSync(path.join(memDir, 'memory-index.json'), 'utf8'));
-    assert(idx.lastMemoryUpdateTs, 'lastMemoryUpdateTs set');
-    const ts = new Date(idx.lastMemoryUpdateTs).getTime();
-    assert(ts >= before, 'timestamp is recent (>= before)');
-    assert(ts <= Date.now() + 1000, 'timestamp is not in the future');
-  } finally {
-    delete process.env.CLAUDE_PROJECT_DIR;
-    cleanupDir(tmpDir);
-  }
-});
-
-// ============================================================
-// 11. cleanupDeltaTemp — blocked when logbook.md not updated (mtime check)
-// ============================================================
-test('cleanupDeltaTemp: blocked when logbook mtime not newer than deltaCreatedAtMemoryMtime', function() {
-  const { tmpDir, memDir } = setupProject({});
-  try {
-    process.env.CLAUDE_PROJECT_DIR = tmpDir;
-    const deltaPath = path.join(memDir, 'delta_temp.txt');
-    const logbookPath = path.join(memDir, 'logbook.md');
-
-    // Write logbook.md first, record its mtime
-    fs.writeFileSync(logbookPath, 'old content');
-    const logbookMtime = fs.statSync(logbookPath).mtimeMs;
-
-    // Record that delta was created AFTER logbook was written
-    fs.writeFileSync(deltaPath, 'delta content');
-    const idx = JSON.parse(fs.readFileSync(path.join(memDir, 'memory-index.json'), 'utf8'));
-    idx.deltaCreatedAtMemoryMtime = logbookMtime;  // same mtime = not updated since
-    fs.writeFileSync(path.join(memDir, 'memory-index.json'), JSON.stringify(idx));
-
-    const result = mod.cleanupDeltaTemp();
-    assertEqual(result, false, 'cleanupDeltaTemp blocked (returns false)');
-    assert(fs.existsSync(deltaPath), 'delta_temp.txt still exists (not deleted)');
-  } finally {
-    delete process.env.CLAUDE_PROJECT_DIR;
-    cleanupDir(tmpDir);
-  }
-});
-
-// ============================================================
-// 13. markMemoryAppended — sets memoryAppendedInThisRun flag in index
-// ============================================================
-test('markMemoryAppended: sets memoryAppendedInThisRun = true in index', function() {
-  const { tmpDir, memDir } = setupProject({});
-  try {
-    process.env.CLAUDE_PROJECT_DIR = tmpDir;
-    const result = mod.markMemoryAppended();
-    assert(result, 'returns true');
-    const idx = JSON.parse(fs.readFileSync(path.join(memDir, 'memory-index.json'), 'utf8'));
-    assertEqual(idx.memoryAppendedInThisRun, true, 'memoryAppendedInThisRun set to true');
-  } finally {
-    delete process.env.CLAUDE_PROJECT_DIR;
-    cleanupDir(tmpDir);
-  }
-});
-
-// ============================================================
-// 14. extractDelta — delta content appended (not overwritten)
+// 9. extractDelta — delta content appended (not overwritten)
 // ============================================================
 test('extractDelta: appends to delta_temp.txt (does not overwrite)', function() {
   const now = new Date().toISOString();
