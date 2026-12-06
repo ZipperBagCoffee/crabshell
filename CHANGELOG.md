@@ -13,6 +13,12 @@
   - Updated `scripts/init.js` `.crabshell/README.md` template and documentation (`README.md`, `USER-MANUAL.md`, `ARCHITECTURE.md`, `STRUCTURE.md`) to point to `/crabshell:clean-memory`.
 - **Tests**: added `scripts/_test-clean-memory.js`.
 
+### fix: what 21.203.0 broke (D207 follow-up)
+
+- The SessionStart recovery record again starts with "Historical observations, not current permission or proof that current files pass. Follow the latest user request and reopen the named task documents." (`scripts/core/recovery-context.js`; 21.203.0 dropped the line by mistake).
+- The stale regressing warning says "regressing state is stale" again in lower case (`scripts/core/execution-lifecycle.js`).
+- Tests that still expected the removed per-prompt turn contract, the removed skill-first document gate or the old rule wording now check the current behavior instead (`_test-d-t-skills`, `_test-codex-hook-contract`, `_test-tool-shape`, `_test-cross-runtime-session-memory`, `_test-guard-experiment`, `_test-guard-fires`): each blocked case now uses a check that still blocks (a ticket under a discussion without a plan, an Edit of logbook.md, an open regressing workflow).
+
 ## [21.203.0] - 2026-12-05
 
 ### feat: one home per rule, user-only memory cleanup skills, ordered web search (D207)
