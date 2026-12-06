@@ -190,13 +190,14 @@ async function main() {
       timeout: 10000,
       windowsHide: true,
     });
-    test('installed Codex UserPromptSubmit emits the shared compact turn contract without a project write', () => {
+    test('installed Codex UserPromptSubmit emits only turn state (no rules copy) without a project write', () => {
       assert.strictEqual(installedPrompt.status, 0, installedPrompt.stderr || installedPrompt.stdout);
       const installedPromptOutput = JSON.parse(installedPrompt.stdout.trim());
       assert.strictEqual(validateContextOutput(installedPromptOutput), true);
       const context = installedPromptOutput.hookSpecificOutput.additionalContext;
-      assert.match(context, /Crabshell Turn Contract/);
-      assert.match(context, /Rules Quick-Check/);
+      // D207: rules live in CLAUDE.md/AGENTS.md (once at SessionStart when missing); per-turn output is turn state only.
+      assert.match(context, /Project Root Anchor/);
+      assert.doesNotMatch(context, /Crabshell Turn Contract|Rules Quick-Check/);
       // Retired in v21.113.0 (I083 R2/R8): per-response 3-field block
       assert.doesNotMatch(context, /Mandatory Response Ending/);
       assert.doesNotMatch(context, /\[의도\]:/);
