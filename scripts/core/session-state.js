@@ -1,16 +1,26 @@
 'use strict';
-// Per-session state under .crabshell/memory/session-state/<sid8>/, where sid8 is the
-// first 8 characters of the host session_id (the same key the L1 file names use).
+// Per-session state under .crabshell/memory/session-state/<sessionKey>/, where
+// sessionKey is a SHA-256 hex prefix (constants.SESSION_KEY_LENGTH) of the host
+// session_id so time-ordered UUIDv7 ids (Codex) do not collide. Reads fall back
+// to legacy 8-character prefix folders when the hashed state file is absent.
 // Only the owning session writes its directory, so these files need no shared lock.
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { getStorageRoot, readJsonOrDefault, writeJson } = require('../utils');
-const { MEMORY_DIR, SESSION_STATE_DIR, SESSION_STATE_MAX_AGE_MS } = require('../constants');
+const { MEMORY_DIR, SESSION_KEY_LENGTH, SESSION_STATE_DIR, SESSION_STATE_MAX_AGE_MS } = require('../constants');
+
+const LEGACY_KEY_LENGTH = 8;
+
+function legacySessionKey(sessionId) {
+  if (typeof sessionId !== 'string') return null;
+  const key = sessionId.slice(0, LEGACY_KEY_LENGTH).replace(/[^A-Za-z0-9_-]/g, '');
+  return key.length === LEGACY_KEY_LENGTH ? key : null;
+}
 
 function sessionKey(sessionId) {
-  if (typeof sessionId !== 'string') return null;
-  const key = sessionId.slice(0, 8).replace(/[^A-Za-z0-9_-]/g, '');
-  return key.length === 8 ? key : null;
+  if (!legacySessionKey(sessionId)) return null;
+  return crypto.createHash('sha256').update(sessionId).digest('hex').slice(0, SESSION_KEY_LENGTH);
 }
 
 function statesRoot(projectDir) {
@@ -22,9 +32,18 @@ function stateFile(projectDir, sessionId, name) {
   return key ? path.join(statesRoot(projectDir), key, `${name}.json`) : null;
 }
 
+function legacyStateFile(projectDir, sessionId, name) {
+  const key = legacySessionKey(sessionId);
+  return key ? path.join(statesRoot(projectDir), key, `${name}.json`) : null;
+}
+
 function readSessionState(projectDir, sessionId, name, fallback = null) {
   const file = stateFile(projectDir, sessionId, name);
-  return file ? readJsonOrDefault(file, fallback) : fallback;
+  if (!file) return fallback;
+  if (fs.existsSync(file)) return readJsonOrDefault(file, fallback);
+  const legacy = legacyStateFile(projectDir, sessionId, name);
+  if (legacy && legacy !== file && fs.existsSync(legacy)) return readJsonOrDefault(legacy, fallback);
+  return fallback;
 }
 
 function writeSessionState(projectDir, sessionId, name, value) {
@@ -58,6 +77,7 @@ function pruneSessionStates(projectDir, now = Date.now()) {
 }
 
 module.exports = {
+  legacySessionKey,
   pruneSessionStates,
   readSessionState,
   removeSessionState,

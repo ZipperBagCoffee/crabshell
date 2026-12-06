@@ -129,6 +129,13 @@ try {
     const full = run(['--check', '--project-dir', project]);
     assert.equal(full.status, 0, full.stdout);
   });
+
+  check('T7: --check passes against the repository .crabshell/guard-record.json', () => {
+    const repoRoot = path.resolve(__dirname, '..');
+    const repoCheck = run(['--check', '--project-dir', repoRoot]);
+    assert.equal(repoCheck.status, 0, repoCheck.stdout || repoCheck.stderr);
+    assert(repoCheck.stdout.includes('every wired guard is in the record'), repoCheck.stdout);
+  });
 } finally {
   try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
 }

@@ -5,6 +5,22 @@
 // Fail-open: prints {} and exits 0 on error.
 
 const SKILL_READ_PATTERN = /(?:^|[\\/])(?:codex-)?skills[\\/]([^\\/]+)[\\/]SKILL\.md$/i;
+const WORKFLOW_ID_PATTERN = /\b[DP]\d{3,}\b/;
+
+function resolveSkillArgs(payload, hookData, projectDir) {
+  if (hookData && hookData.tool_input && typeof hookData.tool_input.args === 'string' && hookData.tool_input.args.trim()) {
+    return hookData.tool_input.args;
+  }
+  const userText = payload && typeof payload.lastUserInput === 'string' ? payload.lastUserInput.trim() : '';
+  if (userText && WORKFLOW_ID_PATTERN.test(userText)) return userText;
+  const { getRegressingState } = require('../../regressing-state');
+  const state = getRegressingState(projectDir);
+  if (state && (!state.sessionId || state.sessionId === (hookData && hookData.session_id))) {
+    const ids = [state.discussion, state.planId].filter(Boolean).join(' ');
+    if (ids) return userText ? `${userText} ${ids}` : ids;
+  }
+  return userText;
+}
 
 function failOpen(error) {
   if (error) {
@@ -50,7 +66,8 @@ async function main() {
       const { detectRegressingSkillCall, advancePhase } = require('../../core/regressing-phase');
       const regSkill = detectRegressingSkillCall(syntheticSkillCall);
       if (regSkill) {
-        const newPhase = advancePhase(regSkill, projectDir, hookData.session_id);
+        const skillArgs = resolveSkillArgs(payload, hookData, projectDir);
+        const newPhase = advancePhase(regSkill, projectDir, hookData.session_id, skillArgs);
         if (newPhase) process.stderr.write(`[REGRESSING PHASE] ${regSkill} -> ${newPhase}\n`);
       }
     }

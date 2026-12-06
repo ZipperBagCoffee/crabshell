@@ -10,7 +10,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { extractDelta, readSessionL1 } = require('./extract-delta');
-const { dedupeL1 } = require('./counter');
+const { cleanupDuplicateL1 } = require('./counter');
 
 const KEY = 'abcd1234';
 const FIELD = 'committedL1';
@@ -233,18 +233,14 @@ test('a line without ts ends the committed part', () => {
   assert.strictEqual(result.entryCount, 2);
 });
 
-test('dedupeL1 removes the selected file: the other file of the session is read from the start', () => {
+test('cleanupDuplicateL1 removes the selected file: the other file of the session is read from the start', () => {
   const dir = project(ts(5), l1Text(range(1, 12)), l1Name('20260101_000000'));
   fs.writeFileSync(path.join(sessionsOf(dir), l1Name('20260102_000000')), l1Text(range(1, 8)));
   run(dir);
   assert.strictEqual(saved(dir).file, l1Name('20260102_000000'), 'the newer name was read');
   commit(dir);
-  const previous = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = dir;
-  const log = console.log;
-  console.log = () => {};
-  try { dedupeL1(); } finally { console.log = log; if (previous === undefined) delete process.env.CLAUDE_PROJECT_DIR; else process.env.CLAUDE_PROJECT_DIR = previous; }
-  assert(!fs.existsSync(path.join(sessionsOf(dir), l1Name('20260102_000000'))), 'dedupeL1 kept the larger file');
+  cleanupDuplicateL1(path.join(sessionsOf(dir), l1Name('20260101_000000')));
+  assert(!fs.existsSync(path.join(sessionsOf(dir), l1Name('20260102_000000'))), 'cleanupDuplicateL1 kept the larger file');
   const { start, result } = runBoth(dir);
   assert.strictEqual(start, 0);
   assert.strictEqual(result.entryCount, 4, 'lines 9-12');

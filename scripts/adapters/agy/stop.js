@@ -11,6 +11,7 @@ const SUMMARY_LINE_CHARS = 240;
 const SUMMARY_MAX_TOOLS = 8;
 const SUMMARY_MAX_REPLIES = 3;
 const STOP_LOCK_WAIT_MS = 800;
+const DELTA_HEADER_RE = /^--- \[[^\]]*\] session=(\S+) ---$/;
 
 function failOpen(error) {
   if (error) {
@@ -79,6 +80,53 @@ function summarizeNewL1Entries(l1Path, afterTs, projectDir) {
   };
 }
 
+function clearSessionDeltaQueue(memoryDir, deltaTempFile, idx, sessionId8, maxTs, pendingSnapshot) {
+  const deltaPath = path.join(memoryDir, deltaTempFile);
+  let changed = false;
+  const remainingBySession = pendingSnapshot(idx);
+
+  if (fs.existsSync(deltaPath)) {
+    const raw = fs.readFileSync(deltaPath, 'utf8');
+    const lines = raw.split(/\r?\n/);
+    const kept = [];
+    let currentSession = null;
+    for (const line of lines) {
+      const m = DELTA_HEADER_RE.exec(line);
+      if (m) currentSession = m[1];
+      const drop = currentSession
+        ? (sessionId8 ? currentSession === sessionId8 : currentSession === 'unknown')
+        : Object.keys(remainingBySession).length === 0;
+      if (!drop) kept.push(line);
+    }
+    const remaining = kept.join('\n').trim();
+    if (!remaining) {
+      try { fs.unlinkSync(deltaPath); } catch {}
+      if (idx.deltaReady) { idx.deltaReady = false; changed = true; }
+    } else if (remaining !== raw.trim()) {
+      fs.writeFileSync(deltaPath, remaining + '\n', 'utf8');
+    }
+  } else if (idx.deltaReady && Object.keys(remainingBySession).length === 0) {
+    idx.deltaReady = false;
+    changed = true;
+  }
+
+  const remainingTs = Object.values(remainingBySession);
+  if (remainingTs.length === 0) {
+    if (idx.pendingLastProcessedTs && (!maxTs || idx.pendingLastProcessedTs <= maxTs)) {
+      delete idx.pendingLastProcessedTs;
+      changed = true;
+    }
+  } else {
+    const maxRemaining = remainingTs.reduce((a, b) => (a > b ? a : b));
+    if (idx.pendingLastProcessedTs !== maxRemaining) {
+      idx.pendingLastProcessedTs = maxRemaining;
+      changed = true;
+    }
+  }
+
+  return changed;
+}
+
 function captureSessionMemory(projectDir, hookData) {
   const transcriptPath = hookData.transcript_path;
   if (!transcriptPath || !fs.existsSync(transcriptPath)) return { captured: false, reason: 'missing-transcript' };
@@ -92,13 +140,14 @@ function captureSessionMemory(projectDir, hookData) {
 
   const { ensureMemoryStructure } = require('../../init');
   const { getStorageRoot, writeJson, ensureDir } = require('../../utils');
-  const { MEMORY_DIR, MEMORY_FILE, SESSIONS_DIR, INDEX_FILE } = require('../../constants');
+  const { MEMORY_DIR, MEMORY_FILE, SESSIONS_DIR, INDEX_FILE, DELTA_TEMP_FILE } = require('../../constants');
   const { readIndexSafe } = require('../../core/memory-index-file');
   const { tryWithMemoryIndex, tryWithMemoryRotation } = require('../../core/memory-lock');
   const { sessionKey } = require('../../core/session-state');
-  const { markSessionStarted, recordPending, commitPending } = require('../../core/session-delta');
+  const { markSessionStarted, recordPending, commitPending, pendingSnapshot } = require('../../core/session-delta');
   const { formatMemoryEntry } = require('../../core/memory-entry');
-  const { updateSessionL1, findSessionL1 } = require('../../counter');
+  const { checkAndRotate } = require('../../memory-rotation');
+  const { updateSessionL1, findSessionL1, getConfig } = require('../../counter');
 
   ensureMemoryStructure(projectDir);
   const storageRoot = getStorageRoot(projectDir);
@@ -119,9 +168,9 @@ function captureSessionMemory(projectDir, hookData) {
     }
     if (sessionId8 && markSessionStarted(idx, sessionId8)) indexChanged = true;
 
-    const l1Name = findSessionL1(sessionsDir, sessionId8)
-      || fs.readdirSync(sessionsDir).filter(f => f.endsWith('.l1.jsonl')).sort().reverse()[0]
-      || null;
+    const l1Name = sessionId8
+      ? findSessionL1(sessionsDir, sessionId8)
+      : (fs.readdirSync(sessionsDir).filter(f => f.endsWith('.l1.jsonl')).sort().reverse()[0] || null);
     const l1Path = l1Name ? path.join(sessionsDir, l1Name) : null;
     const sessionEntry = sessionId8 && idx.sessionDelta && idx.sessionDelta[sessionId8];
     const afterTs = (sessionEntry && sessionEntry.committedTs) || null;
@@ -146,10 +195,16 @@ function captureSessionMemory(projectDir, hookData) {
           }
           indexChanged = true;
         }
+        if (clearSessionDeltaQueue(memoryDir, DELTA_TEMP_FILE, idx, sessionId8, extracted.maxTs, pendingSnapshot)) {
+          indexChanged = true;
+        }
       }
     }
 
     if (indexChanged) writeJson(indexPath, idx);
+    if (appended) {
+      checkAndRotate(memoryPath, getConfig());
+    }
     return { captured: true, l1Path, appended };
   }, { waitMs: STOP_LOCK_WAIT_MS });
 
