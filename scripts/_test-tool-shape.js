@@ -238,13 +238,14 @@ test('path guard reads shapes: a PowerShell write into another project\'s .crabs
   assert.ok(edit && edit.reason && /append-only/.test(edit.reason), `edit-shaped logbook change was not blocked: ${JSON.stringify(edit)}`);
 });
 
-test('document guard reads shapes: a renamed whole-file write to a discussion without the skill is blocked like Write', () => {
+test('document guard reads shapes: a renamed whole-file write to a ticket under a planless discussion is blocked like Write', () => {
   const { evaluateDocsGuard } = require('./docs-guard');
   const root = tempProject('docsguard');
   fs.mkdirSync(path.join(root, '.crabshell', 'discussion'), { recursive: true });
-  const file = path.join(root, '.crabshell', 'discussion', 'D001-x.md');
-  const named = evaluateDocsGuard({ tool_name: 'Write', session_id: 's', tool_input: { file_path: file, content: 'x' } }, root);
-  const renamed = evaluateDocsGuard({ tool_name: 'mcp__fs__write_file', session_id: 's', tool_input: { path: file, content: 'x' } }, root);
+  fs.writeFileSync(path.join(root, '.crabshell', 'discussion', 'D001-x.md'), '---\nid: D001\nstatus: open\n---\n# D001\n');
+  const file = path.join(root, '.crabshell', 'ticket', 'D001_T001-x.md');
+  const named = evaluateDocsGuard({ tool_name: 'Write', session_id: 's', tool_input: { file_path: file, content: '# D001_T001\n' } }, root);
+  const renamed = evaluateDocsGuard({ tool_name: 'mcp__fs__write_file', session_id: 's', tool_input: { path: file, content: '# D001_T001\n' } }, root);
   assert.ok(named && named.reason, 'Write was not blocked');
   assert.deepStrictEqual(Boolean(renamed && renamed.reason), true, 'a renamed write was not blocked');
 });

@@ -40,7 +40,7 @@ function staleRegressingDiagnostic(memoryDir, now = Date.now()) {
   const state = readJsonOrDefault(path.join(memoryDir, REGRESSING_STATE_FILE), null);
   if (!state || state.active !== true || !state.lastUpdatedAt) return null;
   if (!isRegressingStale(state.lastUpdatedAt, { now })) return null;
-  return `WARNING: regressing state is STALE (last updated: ${state.lastUpdatedAt}). Read the discussion's latest log before continuing.`;
+  return `WARNING: regressing state is stale (last updated: ${state.lastUpdatedAt}). Read the discussion's latest log before continuing.`;
 }
 
 function runExecutionLifecycle(projectDir, hookData = {}, options = {}) {

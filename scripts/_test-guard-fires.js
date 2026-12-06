@@ -55,10 +55,14 @@ function fires(dir) {
 }
 
 const fwd = value => value.replace(/\\/g, '/');
-// A document written without its skill is denied (the D4 case of _test-claude-dispatchers.js).
+// A new ticket under a planless discussion is denied by docs-guard (checkTicketPlan).
 function denyPayload(dir, extra = {}) {
+  const discDir = path.join(dir, '.crabshell', 'discussion');
+  fs.mkdirSync(discDir, { recursive: true });
+  const disc = path.join(discDir, 'D900-x.md');
+  if (!fs.existsSync(disc)) fs.writeFileSync(disc, '---\nid: D900\nstatus: open\n---\n# D900\n');
   return { hook_event_name: 'PreToolUse', session_id: 'sess-1', tool_name: 'Write', tool_use_id: 'w1',
-    tool_input: { file_path: fwd(path.join(dir, '.crabshell', 'ticket', 'P900_T001-x.md')), content: '# x\n' }, ...extra };
+    tool_input: { file_path: fwd(path.join(dir, '.crabshell', 'ticket', 'D900_T001-x.md')), content: '# x\n' }, ...extra };
 }
 
 function transcript(lines) {

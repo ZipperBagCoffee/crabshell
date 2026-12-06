@@ -208,8 +208,8 @@ try {
   });
 
   test('wrong-event and missing-context output mutations fail', () => {
-    assert.throws(() => validateContextOutput({ hookSpecificOutput: { hookEventName: 'Stop', additionalContext: '## Crabshell Turn Contract' } }), /UserPromptSubmit/);
-    assert.throws(() => validateContextOutput({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: 'PASS' } }), /shared Crabshell turn contract/);
+    assert.throws(() => validateContextOutput({ hookSpecificOutput: { hookEventName: 'Stop', additionalContext: '## Project Root Anchor' } }), /UserPromptSubmit/);
+    assert.throws(() => validateContextOutput({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: 'PASS' } }), /project root anchor/);
     assert.throws(() => validateSessionStartOutput({ hookSpecificOutput: { hookEventName: 'Stop', additionalContext: 'Crabshell: memory' } }), /SessionStart/);
     assert.throws(() => validateSessionStartOutput({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'PASS' } }), /memory context/);
     assert.throws(() => validateCompactionOutput({ hookSpecificOutput: { hookEventName: 'PostCompact', additionalContext: '## Crabshell Compaction Recovery Context' } }, 'PreCompact'), /PreCompact/);
