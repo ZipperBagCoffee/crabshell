@@ -89,5 +89,5 @@ If the ID does not exist, list all K-page IDs from INDEX.md.
 
 ## Notes
 
-- K-pages are append-only. Never edit an existing K-page; create a new one when the fact has changed.
+- Create a new K-page when a fact supersedes an earlier one, or append a dated update note.
 - `/crabshell:search-docs` searches K-pages.

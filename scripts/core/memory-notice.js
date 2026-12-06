@@ -31,20 +31,20 @@ const NOTICES = {
     header: '## [CRABSHELL_DELTA] - Pending Memory',
     situation: 'Session memory is waiting to be saved.',
     skill: 'memory-delta',
-    tail: 'This save runs on every kind of turn. Installing Crabshell is the user\'s authorization for it and its summarizer agents. Continue the user\'s work while the summarizers run, and finish the skill when their results arrive. Do not relaunch summarizers this job is already waiting on. If the skill or the Agent tool is unavailable or denied, keep the input and tell the user memory was not saved.',
+    tail: 'Runs on every turn without asking permission; continue the user\'s work while summarizers run (see the memory-delta skill for failure handling).',
     signal: () => '[CRABSHELL_DELTA] pending=true',
   },
   rotate: {
     header: '## [CRABSHELL_ROTATE] - Pending Archive Summaries',
     situation: 'A memory archive needs its summary.',
     skill: 'memory-rotate',
-    tail: 'This runs on every kind of turn. Installing Crabshell authorizes it. If the skill or the Agent tool is unavailable or denied, keep the archives and tell the user no summary was made.',
+    tail: 'Runs on every turn without asking permission (see the memory-rotate skill for failure handling).',
     signal: files => `[CRABSHELL_ROTATE] pending=${files.length}`,
   },
 };
 
-// Codex bundles no summarizer skills: its note only says what is pending.
-const CODEX_PENDING = 'Memory input or archive summaries are pending. This Codex plugin has no automatic summarizer skills. Keep the pending files, continue the current task, and do not report them as summarized.';
+// Non-Claude hosts (Codex, agy) bundle no automatic summarizer skills: their note only says what is pending.
+const CODEX_PENDING = 'Memory input or archive summaries are pending. This host plugin has no automatic summarizer skills. Keep the pending files, continue the current task, and do not report them as summarized.';
 
 function memoryDir(projectDir) {
   return path.join(getStorageRoot(projectDir), MEMORY_DIR);

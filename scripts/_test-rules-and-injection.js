@@ -8,8 +8,8 @@ const path = require('path');
 const h = require('./testlib/hook-harness');
 const { syncRulesToClaudeMd } = require('./inject-rules');
 const { convert } = require('./claude-to-agents');
-const { COMPRESSED_CHECKLIST } = require('./shared-context');
-const { FIRST_TURN_RULES } = require('./core/first-turn-context');
+const { SUBAGENT_CHECKLIST } = require('./shared-context');
+const { buildFirstTurnContext } = require('./core/first-turn-context');
 
 const A = 'aaaaaaaa-1111-4111-8111-111111111111';
 const root = h.makeWorkRoot('rules-and-injection');
@@ -36,8 +36,8 @@ const claudeMd = fs.readFileSync(path.join(rulesProject, 'CLAUDE.md'), 'utf8');
 const agentsMd = convert(claudeMd);
 report.check('R1 synced CLAUDE.md rules carry exactly one advisor line (before an approach, before done, not every turn)',
   count(claudeMd, ADVISOR) === 1, `matches=${count(claudeMd, ADVISOR)}`);
-report.check('R2 the per-prompt checklist and turn contract do not mention the advisor',
-  !/advisor/i.test(COMPRESSED_CHECKLIST) && !/advisor/i.test(FIRST_TURN_RULES));
+report.check('R2 the subagent checklist and per-turn anchor do not mention the advisor',
+  !/advisor/i.test(SUBAGENT_CHECKLIST) && !/advisor/i.test(buildFirstTurnContext(rulesProject)));
 report.check('R3 synced CLAUDE.md rules use the unified wording for the three contradicting rules',
   wordingGaps(claudeMd).length === 0, wordingGaps(claudeMd).join(' | '));
 report.check('R4 the AGENTS.md conversion keeps the advisor line and the unified wording',
@@ -49,11 +49,11 @@ fs.writeFileSync(path.join(project, '.crabshell', 'project.md'), `# Widget\n${MA
 const prompt = { hook_event_name: 'UserPromptSubmit', session_id: A, cwd: project, prompt: 'Fix the failing test in src/app.js and commit' };
 for (const script of ['inject-rules.js', 'adapters/codex/user-prompt-submit.js']) {
   const out = h.runHook(root, script, [], prompt, project, { CRABSHELL_BACKGROUND: '0' });
-  report.check(`R5 ${script} per-prompt context omits the project description`,
-    out.status === 0 && /Crabshell Turn Contract/.test(out.stdout) && !/## Project Concept/.test(out.stdout) && !out.stdout.includes(MARKER),
+  report.check(`R5 ${script} per-prompt context omits the project description and behavioral rule copies`,
+    out.status === 0 && !/## Project Concept/.test(out.stdout) && !out.stdout.includes(MARKER) && !/## Crabshell Turn Contract/.test(out.stdout) && !/## Rules Quick-Check/.test(out.stdout),
     `status=${out.status} concept=${/## Project Concept/.test(out.stdout)} marker=${out.stdout.includes(MARKER)}`);
-  report.check(`R6 control: ${script} still anchors the project root and carries the quick-check`,
-    /Project Root Anchor/.test(out.stdout) && /Rules Quick-Check/.test(out.stdout));
+  report.check(`R6 control: ${script} still anchors the project root`,
+    /Project Root Anchor/.test(out.stdout));
   report.check(`R7 ${script} per-prompt context does not nag about the advisor`, !/advisor/i.test(out.stdout));
 }
 {

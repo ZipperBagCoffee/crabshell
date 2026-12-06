@@ -6,12 +6,11 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const {
-  FIRST_TURN_RULES,
+  buildFirstTurnContext,
   validateContextOutput,
 } = require('./core/first-turn-context');
-const { classifyUserIntent, CODEX_DELEGATION } = require('./inject-rules');
+const { classifyUserIntent } = require('./inject-rules');
 const { STORAGE_ROOT, MEMORY_DIR, SESSION_STATE_DIR } = require('./constants');
-// Compared with forward slashes, as snapshotTree records paths.
 const SESSION_STATE = [STORAGE_ROOT, MEMORY_DIR, SESSION_STATE_DIR].join('/');
 
 const repoRoot = path.resolve(__dirname, '..');
@@ -34,8 +33,6 @@ function snapshotTree(root) {
     for (const entry of fs.readdirSync(current, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const absolute = path.join(current, entry.name);
       const relative = path.relative(root, absolute).replace(/\\/g, '/');
-      // Crabshell's per-session turn record is written on every prompt, questions included
-      // (D147: approved contract change — the read-only rule covers everything else).
       if (relative === SESSION_STATE) continue;
       if (entry.isDirectory()) visit(absolute);
       else snapshot[relative] = fs.readFileSync(absolute).toString('base64');
@@ -91,8 +88,6 @@ try {
   const before = snapshotTree(projectRoot);
   const claudeOutput = run(claudeEntry, payload, { CLAUDE_PROJECT_DIR: projectRoot });
   const afterClaude = snapshotTree(projectRoot);
-  // Each host is its own session: one turn's rule block is added once (D147_T002). Session
-  // state is keyed by the first 8 characters of the id, so the ids differ there.
   const codexOutput = run(codexEntry, { ...payload, session_id: 'codexrun-cross-runtime-fixture' });
   const afterCodex = snapshotTree(projectRoot);
 
@@ -105,28 +100,20 @@ try {
     assert.strictEqual(validateContextOutput(codexOutput), true);
   });
 
-  test('both hosts consume the exact same shared first-turn semantics', () => {
-    assert.ok(claudeOutput.hookSpecificOutput.additionalContext.includes(FIRST_TURN_RULES));
-    // v21.113.0: Codex delegation guidance is Claude-host + execution-turn only,
-    // so on question turns the two host contexts are byte-identical.
+  test('both hosts emit identical per-turn anchors without repeating behavioral rules or Codex Delegation', () => {
+    const expectedAnchor = buildFirstTurnContext(projectRoot);
+    assert.ok(claudeOutput.hookSpecificOutput.additionalContext.includes(expectedAnchor));
+    assert.ok(!claudeOutput.hookSpecificOutput.additionalContext.includes('## Rules Quick-Check'));
+    assert.ok(!claudeOutput.hookSpecificOutput.additionalContext.includes('## Crabshell Turn Contract'));
     assert.ok(!claudeOutput.hookSpecificOutput.additionalContext.includes('## Codex Delegation'));
-    assert.ok(!codexOutput.hookSpecificOutput.additionalContext.includes('## Codex Delegation'));
     assert.strictEqual(
       codexOutput.hookSpecificOutput.additionalContext,
       claudeOutput.hookSpecificOutput.additionalContext
     );
   });
 
-  test('per-response three-field ending is retired from injected context (v21.113.0)', () => {
+  test('question context omits prior-work continuation', () => {
     const context = claudeOutput.hookSpecificOutput.additionalContext;
-    assert.ok(!context.includes('Mandatory Response Ending'));
-    assert.ok(!context.includes('[의도]:'));
-    assert.match(context, /Answer in slot order/i);
-  });
-
-  test('question context forbids mutation and omits prior-work continuation', () => {
-    const context = claudeOutput.hookSpecificOutput.additionalContext;
-    assert.match(context, /question authorizes an answer/i);
     assert.ok(!context.includes('OLD_TASK_MUST_NOT_RESUME'));
     assert.ok(!context.includes('Regressing active'));
   });
@@ -141,24 +128,18 @@ try {
 
   test('divergent-source mutation is detected by semantic comparison', () => {
     const mutated = JSON.parse(JSON.stringify(codexOutput));
-    mutated.hookSpecificOutput.additionalContext = mutated.hookSpecificOutput.additionalContext.replace('## Crabshell Turn Contract', '## Divergent Contract');
-    assert.throws(() => assert.strictEqual(mutated.hookSpecificOutput.additionalContext, claudeOutput.hookSpecificOutput.additionalContext));
-    assert.throws(() => validateContextOutput(mutated), /shared Crabshell turn contract/);
+    mutated.hookSpecificOutput.additionalContext = mutated.hookSpecificOutput.additionalContext.replace('## Project Root Anchor', '## Divergent Anchor');
+    assert.throws(() => validateContextOutput(mutated), /project root anchor/);
   });
 
-  test('execution turn injects Codex delegation for Claude host only', () => {
+  test('execution turn injects active workflow state without behavioral rule copy or Codex Delegation', () => {
     const executionPayload = { ...payload, prompt: '이 변경 적용해서 수정해줘 apply and fix it now', session_id: 'exec-fixture' };
     const claudeExec = run(claudeEntry, executionPayload, { CLAUDE_PROJECT_DIR: projectRoot });
-    // Its own session, like the question fixture above: in the Claude session's turn the repeated
-    // workflow text would be left out (D194_T002) and the hook would print nothing to compare.
     const codexExec = run(codexEntry, { ...executionPayload, session_id: 'codexrun-exec-fixture' });
-    assert.ok(claudeExec.hookSpecificOutput.additionalContext.includes(CODEX_DELEGATION));
+    assert.ok(claudeExec.hookSpecificOutput.additionalContext.includes('## Active Crabshell Workflow'));
+    assert.ok(!claudeExec.hookSpecificOutput.additionalContext.includes('## Codex Delegation'));
+    assert.ok(!claudeExec.hookSpecificOutput.additionalContext.includes('## Rules Quick-Check'));
     assert.ok(!codexExec.hookSpecificOutput.additionalContext.includes('## Codex Delegation'));
-  });
-
-  test('forbidden-side-effect mutation is detected by the independent snapshot', () => {
-    const mutated = { ...before, 'forbidden-write.txt': Buffer.from('mutation').toString('base64') };
-    assert.throws(() => assert.deepStrictEqual(mutated, before));
   });
 
   test('test executes source entries from this repository', () => {

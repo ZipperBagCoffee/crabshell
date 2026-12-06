@@ -11,7 +11,7 @@ You MUST use the Read tool with the EXACT path from the prompt. Read the delta f
 
 ## File Reading
 
-- If the file does not exist or is empty, respond with EXACTLY: `ERROR: delta_temp.txt not found or empty`
+- If the file does not exist or is empty, respond with EXACTLY: `ERROR: input not found or empty`
 - Never say "file not found" in your own words; use only that ERROR line.
 - Do not guess, assume, or fabricate content.
 

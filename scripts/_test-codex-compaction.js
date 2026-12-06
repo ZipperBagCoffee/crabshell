@@ -143,7 +143,7 @@ try {
     state.lastUpdatedAt = '2000-01-01T00:00:00.000Z';
     fs.writeFileSync(statePath, JSON.stringify(state, null, 2));
     const context = contextFrom(run(preAdapter, 'PreCompact', 'auto'), 'PreCompact');
-    assert.match(context, /STALE - confirm before continuation/);
+    assert.match(context, /STALE \(last updated/);
   });
 
   test('wrong events fail open without producing a native contract', () => {

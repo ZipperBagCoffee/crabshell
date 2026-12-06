@@ -67,7 +67,7 @@ Excluded: {excluded}
   | Discussion item (IA-n / Plan decision) | Result | Deviation (none/partial/departed) | Evidence | Reason / user approval |
   |---|---|---|---|---|
   ```
-  Evidence is tool output or a file and line. A row marked departed without the user's approval means the ticket is not verified: fix the result, or ask the user and record their answer. In regressing, every partial or departed row goes into Next Direction. The log guard blocks `verified` while this section holds its placeholder.
+  Evidence is tool output or a file and line. Outside regressing, a row marked departed without the user's approval means the ticket is not verified: fix the result, or ask the user and record their answer. In regressing, notify the user under Rule 1 and carry every partial or departed row into Next Direction so the next cycle resolves it. On Claude, the log guard blocks direct Write/Edit transitions to `verified` on `INDEX.md` while this section holds its placeholder.
 - **Evidence (before evaluating content):** Each criterion needs its Step B record, whether the parent or a worker did it. A criterion without one is observed once before it counts: run it, or read its saved result.
 - 4-factor evaluation:
   1. **Correctness**: Was it done correctly? Cite specific evidence: command output or observed behavior.

@@ -1,6 +1,6 @@
 ---
 name: investigating
-description: "Conducts multi-agent investigations using internet, local, and user-specified sources with cross-review and structured I-document output. Use when thorough investigation of a topic is needed with evidence from multiple sources. Invoke with /investigating \"topic\" to create, or /investigating I001 to update. Not for quick questions — use normal conversation instead."
+description: "Conducts structured investigations using internet, local, and user-specified sources with risk-based cross-review and I-document output. Use when thorough investigation of a topic is needed with evidence from multiple sources. Invoke with /investigating \"topic\" to create, or /investigating I001 to update. Not for quick questions — use normal conversation instead."
 ---
 
 # Investigation Document Skill
@@ -45,7 +45,7 @@ Additional constraints? Silence = proceed.
 ```
 
    Write the confirmed constraints to the I document's `## Constraints` section. They bind every worker in this investigation.
-2. Ask the user:
+2. Infer these from the user's request when clear; ask only for what is missing:
    - **Topic:** what is investigated, and why?
    - **Questions:** which specific questions need answers?
    - **Sources:** any specific URLs, files or codebases to include?
@@ -95,17 +95,14 @@ tags: []
 
 ## Investigation Log
 
-### Agent 1: {focus area}
-{findings}
-
-### Agent 2: {focus area}
+### Findings: {source or focus area}
 {findings}
 
 ## Cross-Review
-{Review Agents challenge each other's findings}
+{Level used (independent reviewers or parent source check) and why; findings}
 
-## Synthesis (Orchestrator)
-{integrated conclusions from all agents}
+## Synthesis
+{integrated conclusions}
 
 ## Conclusions
 - Key findings: ...
@@ -126,7 +123,7 @@ When rule 5 calls for workers, launch them in parallel, each on a different focu
 - **Worker 2, local:** examine local files, code and configurations.
 - **Worker N:** user-specified sources or other distinct angles, as needed.
 
-When the parallel workers return, fill their `### Agent N` sections in one edit.
+When the parallel workers return, fill their `### Findings:` sections in one edit.
 
 ### Step 6: Cross-review
 
@@ -207,5 +204,5 @@ Update the status column in `.crabshell/investigation/INDEX.md`.
 4. Write each result into its I-document section with the Edit tool before summarizing in chat. After each phase's document update, give the user a brief summary. The document is the primary output.
 5. Delegation is risk-based, not mandatory. Use independent workers when source breadth, contested claims or context volume call for them. A parent-led investigation is valid for narrow topics. Worker count is never completion evidence.
 6. Cross-review by risk. Use independent reviewers when conclusions are contested or high-impact. Otherwise the parent's own source check is enough. Record in the document which level you used and why.
-7. Use at least 2 different source types, such as internet + local or internet + user-specified, unless the topic explicitly restricts sources.
+7. Use multiple source types (such as internet + local or internet + user-specified) when the topic benefits from them, unless the topic restricts sources.
 8. I documents are independent. They take no part in the D → T hierarchy or status cascades and have no parent or child. Other documents may reference them.

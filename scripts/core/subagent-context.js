@@ -5,7 +5,7 @@ const path = require('path');
 const { getStorageRoot, readJsonOrDefault } = require('../utils');
 const { REGRESSING_STATE_FILE } = require('../constants');
 const { WORKER_PROMPT_CONTRACT, SUBAGENT_CHECKLIST } = require('../shared-context');
-const { readProjectConcept, readModelRouting } = require('./project-memory');
+const { readProjectConcept } = require('./project-memory');
 const { findDocument, readSection } = require('./doc-lookup');
 
 // This plugin's own agents (the memory summarizers, the files .claude-plugin/plugin.json declares), as the host names them in
@@ -95,15 +95,14 @@ function activeTaskScope(projectDir) {
   const plan = readDocument(storageRoot, 'plan', planId);
   const tickets = ticketIds.map(id => readDocument(storageRoot, 'ticket', id));
   const ticketIntent = tickets.map(ticket => readSection(ticket.content, 'Intent')).filter(Boolean).join(' | ');
-  const ticketAllowed = tickets.map(ticket => readSection(ticket.content, 'Allowed Files')).filter(Boolean).join(' | ');
   const ticketAcceptance = tickets.map(ticket => readSection(ticket.content, 'Acceptance Criteria')).filter(Boolean).join(' | ');
   const planScope = readSection(plan.content, 'Scope');
-  // Discussion-based cycles have no plan: each ticket's own Scope (Included / Excluded) is the boundary.
+  // Each ticket's own Scope (Included / Excluded) is the boundary.
   const ticketScopes = tickets.map(ticket => readSection(ticket.content, 'Scope')).filter(Boolean);
-  const scopePart = (text, excluded) => { const at = text.search(/Excluded:/i); return at < 0 ? text : (excluded ? text.slice(at) : text.slice(0, at)).trim(); };
-  const ticketIncluded = ticketScopes.map(text => scopePart(text, false)).join(' | ');
-  const ticketExcluded = ticketScopes.map(text => scopePart(text, true)).join(' | ');
-  const discussionNonGoals = readSection(discussion.content, 'Non-Goals');
+  const scopePart = (text, excluded) => { const at = text.search(/Excluded:/i); return at < 0 ? (excluded ? '' : text) : (excluded ? text.slice(at) : text.slice(0, at)).trim(); };
+  const ticketIncluded = ticketScopes.map(text => scopePart(text, false)).filter(Boolean).join(' | ');
+  const ticketExcluded = ticketScopes.map(text => scopePart(text, true)).filter(Boolean).join(' | ');
+  const discussionConstraints = readSection(discussion.content, 'Constraints') || readSection(discussion.content, 'Non-Goals');
   const references = [discussion, plan, ...tickets]
     .filter(document => document.id)
     .map(document => document.filePath ? `${document.id} (${path.relative(projectDir, document.filePath)})` : `${document.id} (missing)`)
@@ -113,10 +112,10 @@ function activeTaskScope(projectDir) {
     '## Active Worker Task Scope',
     `Original request / governing intent: ${compact(readSection(discussion.content, 'Intent'), 500) || '<not available>'}`,
     `Exact task: ${compact(ticketIntent || readSection(plan.content, 'Intent'), 600) || '<not available>'}`,
-    `Non-goals: ${compact(discussionNonGoals, 550) || '<not available>'}`,
+    `Constraints: ${compact(discussionConstraints, 550) || '<not available>'}`,
     `Authoritative references: ${references || '<not available>'}`,
-    `Allowed changes: ${compact(ticketAllowed || planScope || ticketIncluded, 650) || '<not available>'}`,
-    `Forbidden changes: ${compact(planScope || ticketExcluded, 550) || '<not available>'}`,
+    `Allowed changes: ${compact(ticketIncluded || planScope, 650) || '<not available>'}`,
+    `Forbidden changes: ${compact(ticketExcluded, 550) || '<not available>'}`,
     `Observable success: ${compact(ticketAcceptance || readSection(plan.content, 'Acceptance Criteria'), 900) || '<not available>'}`,
   ].join('\n');
 }
@@ -128,14 +127,11 @@ function buildSubagentContext(projectDir, options = {}) {
   const nodePath = process.execPath.replace(/\\/g, '/');
   parts.push(
     `## Project Root Anchor\nProject root: \`${projectDir}\`\n` +
-    `Node.js path: \`${nodePath}\`\n` +
-    'All file paths are relative to project root.'
+    `Node.js path: \`${nodePath}\``
   );
 
-  const concept = readProjectConcept(projectDir, 20, 500);
+  const concept = readProjectConcept(projectDir);
   if (concept) parts.push(`## Project Concept\n${concept}`);
-  const routing = readModelRouting(projectDir, 300);
-  if (routing) parts.push(routing);
 
   const storageRoot = getStorageRoot(projectDir);
   const state = readJsonOrDefault(path.join(storageRoot, 'memory', REGRESSING_STATE_FILE), null);

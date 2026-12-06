@@ -4,14 +4,14 @@ const fs = require('fs');
 const path = require('path');
 const { getStorageRoot, readJsonOrDefault } = require('../utils');
 const { REGRESSING_STATE_FILE } = require('../constants');
-const { DOC_TYPES } = require('./doc-types');
+const { DOC_TYPES, TERMINAL_STATUSES } = require('./doc-types');
 const { isRegressingStale } = require('../regressing-state');
 const { buildMemoryContext } = require('./memory-context');
 const { getPostCompactWarning } = require('./first-turn-context');
 const { readIndexRows } = require('./index-rows');
 
 const MAX_CONTEXT_CHARS = 9000;
-const TERMINAL_DOC_STATUSES = new Set(['done', 'concluded', 'verified', 'abandoned']);
+const TERMINAL_DOC_STATUSES = TERMINAL_STATUSES;
 
 function getActiveDocs(projectDir) {
   const storageRoot = getStorageRoot(projectDir);
@@ -66,7 +66,7 @@ function buildCompactionContext(projectDir, options = {}) {
 
   if (regressing) {
     parts.push('### Active Regressing State');
-    parts.push(`Freshness: ${regressing.stale ? 'STALE - confirm before continuation' : 'current'}`);
+    parts.push(`Freshness: ${regressing.stale ? `STALE (last updated ${regressing.lastUpdatedAt || 'unknown'}): read the discussion's latest log before continuing` : 'current'}`);
     parts.push(`Phase: ${regressing.phase || '<unknown>'}`);
     parts.push(`Cycle: ${regressing.cycle ?? '<unknown>'}/${regressing.totalCycles ?? '<unknown>'}`);
     if (regressing.discussion) parts.push(`Discussion: ${regressing.discussion}`);

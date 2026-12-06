@@ -13,11 +13,10 @@ const { spawnSync } = require('child_process');
 
 const turnStart = require('./fixtures/hook-payloads/native/claude-UserPromptSubmit-turn-start.json');
 const queued = require('./fixtures/hook-payloads/native/claude-UserPromptSubmit-queued.json');
-// The fixed rule block is recognized by its heading, taken from the block itself so a
-// reworded heading needs no test change.
-const { FIRST_TURN_RULES } = require('./core/first-turn-context');
-const CONTRACT = FIRST_TURN_RULES.split('\n').find(line => line.startsWith('## '));
-assert.ok(CONTRACT, 'the fixed rule block has a "## " heading to recognize it by');
+// The fixed per-turn anchor block is recognized by its heading (D207: rules live once in CLAUDE.md).
+const { buildFirstTurnContext } = require('./core/first-turn-context');
+const CONTRACT = buildFirstTurnContext(process.cwd()).split('\n').find(line => line.startsWith('## '));
+assert.ok(CONTRACT, 'the fixed per-turn block has a "## " heading to recognize it by');
 const claudeEntry = path.join(__dirname, 'inject-rules.js');
 const codexEntry = path.join(__dirname, 'adapters', 'codex', 'user-prompt-submit.js');
 

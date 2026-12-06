@@ -33,7 +33,7 @@ Read the memory file whose path is in the first message. Output a JSON summary.
       "date": "2026-01-12"
     }
   ],
-  "overallSummary": "Comprehensive summary of entire period (10-15 sentences)"
+  "overallSummary": "Comprehensive summary of entire period (5-8 sentences, under 1200 characters)"
 }
 
 ## Rules

@@ -22,7 +22,9 @@ function designLines(args) {
 // Codex runs a skill by name; a discussion log entry goes through the discussing skill.
 const codexSkillRef = (name, args) => `the ${name} skill${args ? ` for ${args}` : ''}`;
 
-const TYPES = Object.fromEntries(DOC_TYPES.map(type => [type.dir, { dir: type.dir, prefix: type.prefix, title: type.title, index: type.indexColumns }]));
+const ALL_TYPES = Object.fromEntries(DOC_TYPES.map(type => [type.dir, { dir: type.dir, prefix: type.prefix, title: type.title, index: type.indexColumns }]));
+// Only D, T, I, K are created; P, H, W stay readable/log-only.
+const CREATABLE_TYPES = Object.fromEntries(DOC_TYPES.filter(type => type.creatable).map(type => [type.dir, ALL_TYPES[type.dir]]));
 
 function parseArgs(argv) {
   const args = { _: [] };
@@ -60,7 +62,7 @@ function slugify(input) {
 }
 
 function ensureIndex(root, type) {
-  const spec = TYPES[type];
+  const spec = CREATABLE_TYPES[type];
   const dir = path.join(root, STORAGE_ROOT, spec.dir);
   ensureDir(dir);
   const indexPath = path.join(dir, 'INDEX.md');
@@ -81,7 +83,7 @@ function nextId(dir, prefix) {
   return `${prefix}${String(max + 1).padStart(3, '0')}`;
 }
 
-// The parent ID (a discussion D### or a plan P###) in a bare ID or a wikilink.
+// The parent ID (a discussion D### or a legacy plan P###) in a bare ID or a wikilink.
 function parentIdFromLink(input) {
   const match = String(input || '').trim().match(new RegExp(`\\b${TICKET_PARENT_SOURCE}\\b`));
   return match ? match[0] : null;
@@ -103,32 +105,6 @@ function appendIndex(indexPath, row) {
 
 function wikiTarget(filename) {
   return filename.replace(/\.md$/, '');
-}
-
-function createWorklog(root, title, args) {
-  const { dir, indexPath } = ensureIndex(root, 'worklog');
-  const id = nextId(dir, 'W');
-  const slug = slugify(title);
-  const t = nowParts();
-  const filename = `${id}-${slug}.md`;
-  const filePath = path.join(dir, filename);
-  const content = `---\ntype: worklog\nid: ${id}\ntitle: "${title}"\nstatus: in-progress\ncreated: ${t.date}\ntags: []\n---\n\n# ${id} - ${title}\n\n## Header\n**Date:** ${t.minute}\n**Source:** ${args.source || 'Codex user request'}\n**Scope estimate:** ${args.scope || 'Risk and dependency boundary: TBD.'}\n\n## Task Contract (internal)\n- **original_request:** ${args['original-request'] || args.task || title}\n- **required_outcomes:** ${args['required-outcomes'] || 'TBD before implementation.'}\n- **non_goals:** ${args['non-goals'] || 'TBD before implementation.'}\n- **named_references:** ${args['named-references'] || 'None named.'}\n- **allowed_changes:** ${args['allowed-changes'] || 'TBD before implementation.'}\n- **forbidden_side_effects:** ${args['forbidden-side-effects'] || 'TBD before implementation.'}\n- **observable_success:** ${args['observable-success'] || 'TBD before implementation.'}\n- **blocking_unknowns:** ${args['blocking-unknowns'] || 'None currently identified.'}\n\n## Task\n${args.task || title}\n\n## Problem\n${args.problem || 'TBD by Codex before implementation.'}\n\n## Approach\n${args.approach || 'TBD by Codex before implementation.'}\n\n## Files Changed\n| File | Change Description |\n|------|--------------------|\n| TBD | TBD |\n\n## Verification\n| Criterion | Prediction | Observation | Gap | Result |\n|-----------|------------|-------------|-----|--------|\n| TBD | TBD | TBD | TBD | TBD |\n\n## Experiment Log\nTBD.\n\n## User Testing Needed\nTBD.\n\n## Result\nTBD.\n`;
-  fs.writeFileSync(filePath, content, 'utf8');
-  appendIndex(indexPath, `| [[${wikiTarget(filename)}|${id}]] | ${title} | in-progress | ${t.date} | ${args.related || ''} |`);
-  console.log(path.relative(root, filePath));
-}
-
-function createHotfix(root, title, args) {
-  const { dir, indexPath } = ensureIndex(root, 'hotfix');
-  const id = nextId(dir, 'H');
-  const slug = slugify(title);
-  const t = nowParts();
-  const filename = `${id}-${slug}.md`;
-  const filePath = path.join(dir, filename);
-  const content = `---\ntype: hotfix\nid: ${id}\ntitle: "${title}"\nstatus: done\ncreated: ${t.date}\ntags: []\n---\n\n# ${id} - ${title}\n\n## Problem\n${args.problem || 'TBD.'}\n\n## Fix\n${args.fix || 'TBD.'}\n\n## Verification\n${args.verification || 'TBD.'}\n\n## Log\n### [${t.minute}] Created\n${args.context || 'Created from Codex hotfix skill.'}\n`;
-  fs.writeFileSync(filePath, content, 'utf8');
-  appendIndex(indexPath, `| [[${wikiTarget(filename)}|${id}]] | ${title} | done | ${t.date} |`);
-  console.log(path.relative(root, filePath));
 }
 
 function listFromArg(value, fallback) {
@@ -176,9 +152,9 @@ function createInvestigation(root, title, args) {
     'What evidence supports the conclusion?',
     'What gaps or risks remain?'
   ]);
-  const constraints = listFromArg(args.constraints, '- [Inferred] Use at least two source types unless the user explicitly restricts sources.');
-  const sources = listFromArg(args.sources, '- Internet: TBD\n- Local: TBD\n- User-specified: TBD');
-  const content = `---\ntype: investigation\nid: ${id}\ntitle: "${title}"\nstatus: open\ncreated: ${t.date}\ntags: []\n---\n\n# ${id} - ${title}\n\n## Topic\n${topic}\n\n## Constraints\n${constraints}\n\n## Questions\n${questions}\n\n## Sources\n${sources}\n\n## Investigation Log\n\n### Workstream 1: Internet or external sources\nTBD. Record queries, URLs, dates, and source-specific evidence.\n\n### Workstream 2: Local project evidence\nTBD. Record files, commands, code paths, and observed outputs.\n\n### Workstream 3: Additional angle\nTBD. Use for user-specified sources, comparative analysis, or an independent counter-hypothesis.\n\n## Cross-Review\nTBD. Compare workstreams, list contradictions, weak evidence, and findings that survived review.\n\n## Synthesis\nTBD. Integrate the reviewed evidence into a coherent answer.\n\n## Conclusions\n- Key findings: TBD\n- Confidence level: TBD\n- Gaps/unknowns: TBD\n\n## Log\n### [${t.minute}] Investigation started\nCreated from Codex investigating skill. Update the workstream sections before reporting final conclusions.\n`;
+  const constraints = listFromArg(args.constraints, '- [Project] none declared');
+  const sources = listFromArg(args.sources, '- Internet: TBD\n- Local: TBD\n- User-specified: none');
+  const content = `---\ntype: investigation\nid: ${id}\ntitle: "${title}"\nstatus: open\ncreated: ${t.date}\ntags: []\n---\n\n# ${id} - ${title}\n\n## Topic\n${topic}\n\n## Constraints\n${constraints}\n\n## Questions\n${questions}\n\n## Sources\n${sources}\n\n## Investigation Log\n\n### Findings: {source or focus area}\nTBD. Record queries, URLs, files, commands, dates, and observed outputs.\n\n## Cross-Review\nCross-review level used and why (independent reviewer or parent source check): TBD.\n\n## Synthesis\nTBD. Integrate the reviewed evidence into a coherent answer.\n\n## Conclusions\n- Key findings: TBD\n- Confidence level: TBD\n- Gaps/unknowns: TBD\n\n## Log\n### [${t.minute}] Investigation started\nCreated from Codex investigating skill.\n`;
   fs.writeFileSync(filePath, content, 'utf8');
   appendIndex(indexPath, `| [[${wikiTarget(filename)}|${id}]] | ${title} | open | ${t.date} | ${args.related || ''} |`);
   console.log(path.relative(root, filePath));
@@ -186,22 +162,20 @@ function createInvestigation(root, title, args) {
 
 function createSimple(root, type, title, args) {
   const { dir, indexPath, spec } = ensureIndex(root, type);
-  // --parent names the ticket's discussion (D###) or plan (P###); --plan is the older spelling.
   const parentRef = args.parent || args.plan;
   const parentId = type === 'ticket' ? parentIdFromLink(parentRef) : null;
   if (type === 'ticket' && !parentId) {
-    console.error('ERROR: ticket creation requires --parent with the discussion (D###) or plan (P###) it belongs to, e.g. --parent=D001');
+    console.error('ERROR: ticket creation requires --parent with the discussion (D###) or existing plan (P###) it belongs to, e.g. --parent=D001');
     process.exit(1);
   }
   if (type === 'ticket') {
-    const parentDir = path.join(root, STORAGE_ROOT, TYPES[parentId.startsWith('D') ? 'discussion' : 'plan'].dir);
+    const parentType = parentId.startsWith('D') ? 'discussion' : 'plan';
+    const parentDir = path.join(root, STORAGE_ROOT, ALL_TYPES[parentType].dir);
     const parentFile = fs.existsSync(parentDir) && fs.readdirSync(parentDir).find(file => file.startsWith(`${parentId}-`) && file.endsWith('.md'));
     if (!parentFile) {
       console.error(`ERROR: parent ${parentId} does not exist under ${path.relative(root, parentDir) || parentDir}; create it first.`);
       process.exit(1);
     }
-    // A discussion parent carries the plan: no ticket before it, none without its part.
-    // The check and its words are the Claude docs guard's (plan-entry planProblem).
     const problem = parentId.startsWith('D')
       ? planProblem(fs.readFileSync(path.join(parentDir, parentFile), 'utf8'), parentId, { skillRef: codexSkillRef })
       : null;
@@ -219,15 +193,28 @@ function createSimple(root, type, title, args) {
   const t = nowParts();
   const filename = `${id}-${slug}.md`;
   const filePath = path.join(dir, filename);
-  const status = type === 'discussion' ? 'open' : type === 'ticket' ? 'todo' : 'draft';
-  const plan = type === 'discussion' ? `## Plan\n${typeof args.how === 'string' && args.how.trim() ? args.how : '(placeholder — plan before tickets: approach, each file → what changes, order, rejected alternatives, risks, intent check, user confirmation)'}${typeof args.reader === 'string' && args.reader.trim() ? `\n**Reader Structure:** ${args.reader}` : ''}${designLines(args)}\n\n` : '';
-  const details = type === 'ticket' ? `## Implementation Details\n${typeof args.details === 'string' && args.details.trim() ? args.details : 'TBD.'}\n\n` : '';
-  const fidelity = type === 'ticket' ? `## Skill Use\n(placeholder — one "### <skill>" per skill on the discussion's **Skills:** line; when that line is "none", write "none" here. After the work: "Result: <what the skill produced and where>". At verification: "Check: <what you opened> → match", or "→ mismatch: <where>"; after a fix add a new Check line, the last one counts; after three mismatches on one skill, stop and report to the user.)\n\n## Reader Check\n(placeholder — person check: who used or read the result and what they did, or "not confirmed"; correction sweep: the user's words, defect type, same defect in N places, fixed, left, or "none")\n\n## Intent Fidelity\n(placeholder — parent compares the result with the discussion's Intent Anchor and Plan here)\n\n` : '';
-  const body = `---\ntype: ${type}\nid: ${id}\ntitle: "${title}"\nstatus: ${status}\ncreated: ${t.date}\ntags: []\n---\n\n# ${id} - ${title}\n\n## Intent\n${args.intent || title}\n\n## Context\n${args.context || 'TBD.'}\n\n${plan}${details}## Acceptance Criteria\n${args.ac || '- TBD'}\n\n${fidelity}## Log\n### [${t.minute}] Created\nCreated from Codex ${type} skill.\n`;
+  let body;
+  let status;
+  if (type === 'discussion') {
+    status = 'open';
+    const constraints = listFromArg(args.constraints, '- [Project] none declared');
+    const ia = listFromArg(args.ia, 'IA-1: TBD');
+    const convergence = args.convergence || 'Not applicable.';
+    const planBody = typeof args.how === 'string' && args.how.trim()
+      ? args.how
+      : '(placeholder — plan before tickets: approach, each file → what changes, order, rejected alternatives, risks, intent check, user confirmation)';
+    const reader = typeof args.reader === 'string' && args.reader.trim() ? `\n**Reader Structure:** ${args.reader}` : '';
+    body = `---\ntype: discussion\nid: ${id}\ntitle: "${title}"\nstatus: ${status}\ncreated: ${t.date}\ntags: []\n---\n\n# ${id} - ${title}\n\n## Intent\n${args.intent || title}\n\n## Context\n${args.context || 'TBD.'}\n\n## Constraints\n${constraints}\n\n## Intent Anchor\n${ia}\n\n## IA Source Mapping\n| IA Item | User Statement (verbatim or near-verbatim) | Mapping Type |\n|---------|---------------------------------------------|-------------|\n\n## Convergence Criteria\n${convergence}\n\n## Plan\n${planBody}${reader}${designLines(args)}\n\n## Discussion Log\n\n---\n### [${t.minute}] Started\nCreated from Codex discussion skill.\n`;
+  } else {
+    status = 'todo';
+    const scope = args.scope || 'Included: TBD\nExcluded: TBD';
+    const details = typeof args.details === 'string' && args.details.trim() ? args.details : 'TBD.';
+    const verification = args.verification || '- Verify each acceptance criterion with a runnable command or direct observation.';
+    body = `---\ntype: ticket\nid: ${id}\ntitle: "${title}"\nstatus: ${status}\ncreated: ${t.date}\ntags: []\n---\n\n# ${id} - ${title}\n\n## Parent\n- Parent: ${parentRef || parentId}\n\n## Intent\n${args.intent || title}\n\n## Scope\n${scope}\n\n## Implementation Details\n${details}\n\n## Acceptance Criteria\n${args.ac || '- [ ] TBD'}\n\n## Verification\n${verification}\n\n## Execution Results\n(placeholder — parent writes implementation evidence here)\n\n## Skill Use\n(placeholder — one "### <skill>" per skill on the discussion's **Skills:** line; when that line is "none", write "none" here. After the work: "Result: <what the skill produced and where>". At verification: "Check: <what you opened> → match", or "→ mismatch: <where>"; after a fix add a new Check line, the last one counts; after three mismatches on one skill, stop and report to the user.)\n\n## Verification Results\n(placeholder — per acceptance criterion: the command run or file read, its output line, pass/fail)\n\n## Reader Check\n(placeholder — person check: who used or read the result and what they did, or "not confirmed"; correction sweep: the user's words, defect type, same defect in N places, fixed, left, or "none")\n\n## Intent Fidelity\n(placeholder — parent compares the result with the discussion's Intent Anchor and Plan here)\n\n## Final Verification\n(placeholder — parent writes the final evaluation here)\n### Correctness\n### Coherence\n### Improvement Opportunities\n### Next Direction\n\n## Log\n\n---\n### [${t.minute}] Created\nCreated from Codex ticket skill.\n`;
+  }
   fs.writeFileSync(filePath, body, 'utf8');
   const link = `[[${wikiTarget(filename)}|${id}]]`;
-  if (type === 'plan') appendIndex(indexPath, `| ${link} | ${title} | ${status} | ${t.date} | ${args.related || ''} |`);
-  else if (type === 'ticket') appendIndex(indexPath, `| ${link} | ${title} | ${status} | ${t.date} | ${parentRef || ''} |`);
+  if (type === 'ticket') appendIndex(indexPath, `| ${link} | ${title} | ${status} | ${t.date} | ${parentRef || ''} |`);
   else appendIndex(indexPath, `| ${link} | ${title} | ${status} | ${t.date} |`);
   console.log(path.relative(root, filePath));
 }
@@ -243,19 +230,16 @@ function main(argv = process.argv.slice(2), options = {}) {
   const title = args._.join(' ').trim() || args.title;
   const root = path.resolve(args['project-dir'] || process.cwd());
   if (!command || !title) {
-    console.error(`Usage: node scripts/codex-docs.js <${Object.keys(TYPES).join('|')}> <title>`);
+    console.error(`Usage: node scripts/codex-docs.js <${Object.keys(CREATABLE_TYPES).join('|')}> <title>`);
     process.exit(1);
   }
-  if (command === 'worklog') return createWorklog(root, title, args);
-  if (command === 'hotfix') return createHotfix(root, title, args);
   if (command === 'investigation' || command === 'investigating') return createInvestigation(root, title, args);
   if (command === 'knowledge') return createKnowledge(root, title, args);
-  // Every other document type uses the plain template.
-  if (Object.prototype.hasOwnProperty.call(TYPES, command)) return createSimple(root, command, title, args);
-  console.error(`Unknown command: ${command}`);
+  if (Object.prototype.hasOwnProperty.call(CREATABLE_TYPES, command)) return createSimple(root, command, title, args);
+  console.error(`Unknown or retired command: ${command}. Supported types: ${Object.keys(CREATABLE_TYPES).join(', ')}`);
   process.exit(1);
 }
 
 if (require.main === module) main();
 
-module.exports = { main, createWorklog, createHotfix, createInvestigation, createKnowledge, createSimple, slugify };
+module.exports = { main, createInvestigation, createKnowledge, createSimple, slugify };

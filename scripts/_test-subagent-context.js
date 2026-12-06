@@ -138,19 +138,15 @@ test('additionalContext contains the worker contract and the worker checklist, w
     // Every line of the worker contract and the worker checklist reaches the worker (taken from
     // the source, so a reworded line still passes — D151_T005). The parent-only lines (the user's
     // approval, the Plan, starting workers, the reply format) stay out (D188_T002).
-    const { WORKER_PROMPT_CONTRACT, COMPRESSED_CHECKLIST, SUBAGENT_CHECKLIST } = require('./shared-context');
+    const { WORKER_PROMPT_CONTRACT, SUBAGENT_CHECKLIST } = require('./shared-context');
     const toLines = text => text.split('\n').map(line => line.trim()).filter(Boolean);
     const workerLines = toLines(SUBAGENT_CHECKLIST);
-    const parentOnly = toLines(COMPRESSED_CHECKLIST).filter(line => !workerLines.includes(line));
     const missing = toLines(WORKER_PROMPT_CONTRACT + '\n' + SUBAGENT_CHECKLIST).filter(line => !ctx.includes(line));
-    const leaked = parentOnly.filter(line => ctx.includes(line));
-    // Line labels, so an empty split cannot pass: the claim check stays, the reply format and
-    // the correction line are parent-only.
-    const notWorker = ['- Before reporting progress or writing "verified"', '- Code:'].filter(label => !workerLines.some(line => line.startsWith(label)));
-    const notParent = ['- Answer in slot order:', '- When the user corrects you:'].filter(label => !parentOnly.some(line => line.startsWith(label)));
+    const notWorker = ['- **Anti-Deception**:', '- **Code**:'].filter(label => !workerLines.some(line => line.startsWith(label)));
     assert(missing.length === 0, 'missing from the worker context: ' + missing.slice(0, 2).join(' | '));
-    assert(leaked.length === 0, 'parent-only lines in the worker context: ' + leaked.slice(0, 2).join(' | '));
-    assert(notWorker.length === 0 && notParent.length === 0, 'split lost a line: worker ' + notWorker.join(' | ') + '; parent ' + notParent.join(' | '));
+    assert(!ctx.includes('Simple Communication'), 'parent-only communication rule in worker context');
+    assert(!ctx.includes('Before every answer'), 'parent-only best-answer rule in worker context');
+    assert(notWorker.length === 0, 'worker rules missing: ' + notWorker.join(' | '));
   } finally {
     cleanupDir(tmpDir);
   }
@@ -240,16 +236,17 @@ test('Logs SubagentStart to stderr', function() {
 // ============================================================
 // Test 10: additionalContext contains model routing
 // ============================================================
-test('additionalContext contains model routing', function() {
+test('additionalContext omits standalone Model Routing table from worker injection (D207 Gap A f4)', function() {
   const tmpDir = makeTempDir('subagent-test');
   try {
+    const padding = Array.from({ length: 22 }, (_, i) => `Concept detail line ${i + 1}.`).join('\n');
     setupProject(tmpDir, {
-      projectConcept: 'Test project.\n\n## Model Routing\n| Tier | Model | When |\n|------|-------|------|\n| T1 | Opus | Analysis |\n| T2 | Sonnet | Implementation |\n| T3 | Haiku | Summarization |'
+      projectConcept: padding + '\n\n## Model Routing\n| Tier | Model | When |\n|------|-------|------|\n| T1 | Opus | Analysis |\n| T2 | Sonnet | Implementation |\n| T3 | Haiku | Summarization |'
     });
     const { stdout } = runScript(tmpDir);
     const parsed = JSON.parse(stdout.trim());
     const ctx = parsed.hookSpecificOutput.additionalContext;
-    assert(ctx.includes('Model Routing'), 'should include Model Routing section, ctx: ' + ctx.substring(0, 400));
+    assert(!ctx.includes('## Model Routing'), 'should not inject standalone Model Routing table to workers');
   } finally {
     cleanupDir(tmpDir);
   }

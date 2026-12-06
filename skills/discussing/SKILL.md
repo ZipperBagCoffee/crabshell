@@ -51,7 +51,7 @@ Additional constraints? Silence = proceed.
 ```
 4. Write the confirmed constraints to the D document's `## Constraints` section.
 
-Ask the user:
+Infer these from the user's request when clear; ask only for what is missing:
 1. **Intent:** Why is this discussion needed? What decision is being made?
 2. **Context:** Related files, issues, prior discussions?
 3. **Intent Anchor:** What are the specific, measurable outcomes? (IA items)
@@ -184,4 +184,4 @@ On a status change, update this ID's status column in `.crabshell/discussion/IND
 4. **The discussion carries the plan.** The user confirms the `## Plan` before any ticket. The docs guard blocks a new ticket while a design line is empty. Each ticket's `## Implementation Details` carries the plan's specifics for its part, and its `## Intent Fidelity` compares the result with this discussion. In regressing, each `Cycle {n} plan` log entry uses the fields regressing Step 4a lists, and its Intent Check approves it; the design lines stay in the `## Plan`. Tickets name this discussion as parent (`D{NNN}_T{NNN}`, created with `/ticketing D{NNN} "title"`) and are listed in INDEX.md's Related column. A discussion linked to an existing plan keeps its "→ See [[P{NNN}-{slug}|P{NNN}]]" entries.
 5. **No parent transition while children incomplete:** Do not set a D to `concluded` while any of its tickets is neither `verified` nor `abandoned`, or a related existing plan is not `done`. Exception: a regressing Final Report that records the cycle cap or a user stop concludes the D and lists the open tickets.
 6. **Concluding:** A discussion that is its tickets' parent is never concluded by the ticketing cascade; it concludes with its regressing Final Report or an explicit status change entry. Only a discussion linked to an existing plan auto-concludes when that plan becomes `done`.
-7. **Intent Anchor reference:** The parent must reference this discussion's Intent Anchor when writing each plan entry and while executing tickets. IA items are read-only evaluation criteria; never change them.
+7. **Intent Anchor reference:** The parent references this discussion's Intent Anchor when writing each plan entry and while executing tickets. IA items stay fixed unless the user explicitly revises them (record any revision in the Discussion Log).

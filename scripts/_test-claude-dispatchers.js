@@ -50,8 +50,8 @@ const OTHER = fwd(path.join(os.homedir(), 'crabshell-test-other-project'));
 {
   const project = h.makeProject(root, 'observers');
   h.runHook(root, POST, [], { hook_event_name: 'PostToolUse', session_id: A, tool_name: 'Skill', tool_use_id: 's1', tool_input: { skill: 'crabshell:ticketing' }, tool_response: { success: true } }, project);
-  const flag = h.readJson(path.join(project, '.crabshell', 'memory', 'session-state', A.slice(0, 8), 'skill-active.json'));
-  report.check('D3 a document skill call sets this session\'s skill flag before the hook returns', flag && flag.skill === 'ticketing', JSON.stringify(flag));
+  const loaded = h.readJson(path.join(project, '.crabshell', 'memory', 'session-state', A.slice(0, 8), 'skills-loaded.json'));
+  report.check('D3 a skill call records the skill as loaded for this session before the hook returns', loaded && Array.isArray(loaded.skills) && loaded.skills.includes('ticketing'), JSON.stringify(loaded));
   fs.mkdirSync(path.join(project, 'src'), { recursive: true });
   fs.writeFileSync(path.join(project, 'src', 'x.js'), 'module.exports = 1;\n');
   h.runHook(root, POST, [], { hook_event_name: 'PostToolUse', session_id: A, tool_name: 'Edit', tool_use_id: 'e1', tool_input: { file_path: fwd(path.join(project, 'src', 'x.js')), old_string: '1', new_string: '2' }, tool_response: {} }, project);
@@ -79,10 +79,12 @@ const OTHER = fwd(path.join(os.homedir(), 'crabshell-test-other-project'));
 // D4: a denied write is reported in the documented format (exit 0, JSON deny).
 {
   const project = h.makeProject(root, 'deny');
-  const result = h.runHook(root, PRE, [], { hook_event_name: 'PreToolUse', session_id: A, tool_name: 'Write', tool_use_id: 'w1', tool_input: { file_path: fwd(path.join(project, '.crabshell', 'ticket', 'P900_T001-x.md')), content: '# x\n' } }, project);
+  fs.mkdirSync(path.join(project, '.crabshell', 'discussion'), { recursive: true });
+  fs.writeFileSync(path.join(project, '.crabshell', 'discussion', 'D900-no-plan.md'), '# D900\n\n## Plan\n(placeholder)\n');
+  const result = h.runHook(root, PRE, [], { hook_event_name: 'PreToolUse', session_id: A, tool_name: 'Write', tool_use_id: 'w1', tool_input: { file_path: fwd(path.join(project, '.crabshell', 'ticket', 'D900_T001-x.md')), content: '# x\n' } }, project);
   const output = lastJson(result) || {};
-  report.check('D4 a document written without its skill is denied with permissionDecision "deny"',
-    result.status === 0 && output.hookSpecificOutput && output.hookSpecificOutput.permissionDecision === 'deny' && /ticketing/.test(output.hookSpecificOutput.permissionDecisionReason),
+  report.check('D4 a ticket written under a planless discussion is denied with permissionDecision "deny"',
+    result.status === 0 && output.hookSpecificOutput && output.hookSpecificOutput.permissionDecision === 'deny' && /no plan yet/.test(output.hookSpecificOutput.permissionDecisionReason),
     `exit=${result.status} ${result.stdout.slice(0, 160)}`);
 }
 

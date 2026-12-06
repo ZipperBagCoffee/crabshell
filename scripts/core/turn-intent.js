@@ -1,5 +1,9 @@
 'use strict';
 
+const { EMERGENCY_KEYWORDS } = require('./doc-types');
+const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const EMERGENCY_STOP_PATTERN = new RegExp(`^(?:그만|멈춰|중단해|중지해|취소해|${EMERGENCY_KEYWORDS.map(escapeRegExp).join('|')})(?:\\s|[.!]|$)`, 'i');
+
 const KOREAN_EXECUTION_PATTERNS = /해라|진행해|작업\s*진행|수정해|만들어|구현해|실행해|시작해|고쳐|적용해|재발주해|저장해|기록해|남겨줘|append\s*해/;
 const ENGLISH_EXECUTION_PATTERNS = /\b(do it|proceed|continue|fix|create|implement(?:ing|ed|s)?|build(?:ing|s)?|execut(?:e|ing|ed|es)|start(?:ing|ed|s)?|apply(?:ing|ied|ies)?|append|save)\b/i;
 const KOREAN_QUESTION_PATTERNS = /(?:\?|？)|(?:뭐|왜|어떻게|무슨|어디|언제|누가|설명해|알려줘|뜻이|맞아|맞냐|인가|건가|거야|하냐|하나요|해요)(?:\s|$|[?.!])/;
@@ -41,7 +45,7 @@ function unquotedPrompt(userPrompt) {
 function isStopRequest(userPrompt) {
   const prompt = unquotedPrompt(userPrompt).trim();
   return /^(?:please\s+)?(?:stop|pause|cancel)(?:\s+(?:now|this|the|work|execution|task)\b|[.!]|$)/i.test(prompt)
-    || /^(?:그만|멈춰|중단해|중지해|취소해|아시발멈춰|BRAINMELT)(?:\s|[.!]|$)/i.test(prompt)
+    || EMERGENCY_STOP_PATTERN.test(prompt)
     || /(?:작업|실행|진행)\s*(?:을\s*)?(?:멈춰|중단해|중지해|하지\s*마)/.test(prompt);
 }
 

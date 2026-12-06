@@ -15,9 +15,8 @@ const turnStart = require('./fixtures/hook-payloads/native/claude-UserPromptSubm
 const queued = require('./fixtures/hook-payloads/native/claude-UserPromptSubmit-queued.json');
 const { MEMORY_DIR, INDEX_FILE, DELTA_TEMP_FILE } = require('./constants');
 const { noticeText, NOTICES } = require('./core/memory-notice');
-const { FIRST_TURN_RULES } = require('./core/first-turn-context');
-// Expected texts come from their sources, so rewording a notice or the rules breaks nothing here.
-const CONTRACT = FIRST_TURN_RULES.trim();
+// D207: per-turn fixed context is the Project Root Anchor (rules live once in CLAUDE.md).
+const ANCHOR = '## Project Root Anchor';
 const DELTA = NOTICES.delta.header;
 const SIGNAL = NOTICES.delta.signal([]);
 const firm = noticeText('delta', { firm: true });
@@ -72,7 +71,7 @@ const request = (payload, promptId) => ({ ...payload, prompt_id: promptId || pay
     assert.ok(first.stderr.includes(SIGNAL));
     const second = run(root, queued);
     assert.ok(!second.context.includes(DELTA), 'queued prompt repeats the notice');
-    assert.ok(!second.context.includes(CONTRACT), 'queued prompt repeats the fixed block');
+    assert.ok(!second.context.includes(ANCHOR), 'queued prompt repeats the fixed anchor');
     assert.ok(!second.stderr.includes(SIGNAL), 'queued prompt prints the trigger line');
     const next = run(root, question(turnStart, 'd149-timing-next-turn'));
     assert.ok(next.context.includes(DELTA), 'next turn has the notice again');
@@ -92,13 +91,13 @@ const request = (payload, promptId) => ({ ...payload, prompt_id: promptId || pay
     assert.ok(next.includes(firm), next);
   });
 
-  await test('with rulesInjectionFrequency 2, an execution prompt that skips the rule block still gets the save notice', () => {
+  await test('with rulesInjectionFrequency 2, an execution prompt that skips the per-turn anchor still gets the save notice', () => {
     const out = run(project({ config: { rulesInjectionFrequency: 2 } }), request(turnStart));
-    assert.ok(!out.context.includes(CONTRACT), 'this prompt was meant to skip the fixed block');
+    assert.ok(!out.context.includes(ANCHOR), 'this prompt was meant to skip the fixed anchor');
     assert.ok(out.context.includes(DELTA), 'notice dropped with the skipped block');
   });
 
-  await test('when the hook falls back to the basic rules after an error, the save notice is still there', async () => {
+  await test('when the hook falls back after an error, the save notice is still there', async () => {
     const root = project();
     const firstTurn = require('./core/first-turn-context');
     const original = firstTurn.buildFirstTurnContext;
@@ -119,7 +118,6 @@ const request = (payload, promptId) => ({ ...payload, prompt_id: promptId || pay
       delete require.cache[require.resolve('./inject-rules')];
     }
     const context = lines.map(line => JSON.parse(line).hookSpecificOutput.additionalContext).join('\n');
-    assert.ok(context.includes(CONTRACT), 'basic rules missing from the fallback');
     assert.ok(context.includes(DELTA), 'save notice missing from the fallback');
   });
 

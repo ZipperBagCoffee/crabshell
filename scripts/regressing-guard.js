@@ -35,15 +35,21 @@ function evaluateRegressingGuard(hookData, projectDir) {
 
   const { phase } = state;
 
+  const targetId = state.discussion || state.planId || '';
+
   if (phase === 'planning' && isPlanDoc) {
-    return { reason: 'Regressing phase "planning": invoke the Skill tool with skill="crabshell:planning" first; do not write the plan document directly.' };
+    const call = state.planId
+      ? `skill="crabshell:planning", args="${state.planId}"`
+      : targetId ? `skill="crabshell:discussing", args="${targetId}"` : 'skill="crabshell:discussing"';
+    return { reason: `Regressing phase "planning": invoke the Skill tool with ${call} first; do not write the plan document directly.` };
   }
 
   if (phase === 'ticketing' && isTicketDoc) {
-    return { reason: 'Regressing phase "ticketing": invoke the Skill tool with skill="crabshell:ticketing" first; do not write the ticket document directly.' };
+    const call = targetId ? `skill="crabshell:ticketing", args="${targetId} ..."` : 'skill="crabshell:ticketing"';
+    return { reason: `Regressing phase "ticketing": invoke the Skill tool with ${call} first; do not write the ticket document directly.` };
   }
 
-  // IA-2: Block ticketing when parent plan's agent sections are empty
+  // Legacy plan-parent cycles: block ticketing when the parent P-plan's agent sections are empty.
   if (isTicketDoc) {
     const planId = state.planId;
     if (planId) {

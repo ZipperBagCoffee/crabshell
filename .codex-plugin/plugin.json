@@ -20,7 +20,7 @@
   "interface": {
     "displayName": "Crabshell",
     "shortDescription": "Native project memory, verification, and workflows for Codex.",
-    "longDescription": "Adds native Codex lifecycle hooks for shared project memory, task context, compaction recovery, subagents, and parent-owned completion, plus skills for memory and D/P/T/I/H/W workflows.",
+    "longDescription": "Adds native Codex lifecycle hooks for shared project memory, task context, compaction recovery, subagents, and parent-owned completion, plus skills for memory and D/T/I/K workflows.",
     "developerName": "ZipperBagCoffee",
     "category": "Productivity",
     "capabilities": [

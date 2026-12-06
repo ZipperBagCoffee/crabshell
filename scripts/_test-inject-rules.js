@@ -55,7 +55,7 @@ test('EXPORT: all functions present', function() {
 
 test('EXPORT: all constants present', function() {
   const consts = [
-    'RULES', 'MARKER_START', 'MARKER_END', 'COMPRESSED_CHECKLIST',
+    'RULES', 'MARKER_START', 'MARKER_END',
     'EMERGENCY_STOP_CONTEXT',
     'EMERGENCY_KEYWORDS',
   ];
@@ -611,15 +611,13 @@ test('SUBPROCESS: output contains key context items', function() {
     const parsed = JSON.parse(stdout.trim());
     const ctx = parsed.hookSpecificOutput.additionalContext;
 
-    assert(ctx.includes('Rules Quick-Check'), 'COMPRESSED_CHECKLIST present');
+    assert(!ctx.includes('Rules Quick-Check'), 'behavioral rules checklist omitted per-turn (D207)');
+    assert(!ctx.includes('Crabshell Turn Contract'), 'behavioral turn contract omitted per-turn (D207)');
     assert(ctx.includes('Node.js Path'), 'Node.js Path present');
     assert(ctx.includes('Project Root Anchor'), 'Project Root Anchor present');
-    // v21.113.0 (I083 R2/R8): the per-response three-field ending is retired.
     assert(!ctx.includes('Mandatory Response Ending'), 'response-ending block retired (v21.113.0)');
     assert(!ctx.includes('[의도]:'), 'intent field retired');
     assert(ctx.includes('TZ_OFFSET'), 'TZ_OFFSET present');
-    // v21.117.0 (D115): the checklist's guidance (slot order, verification method) must reach
-    // the turn itself — _test-rule-wording.js W1 checks every checklist line in the hook output.
   } finally {
     cleanupDir(tmpDir);
   }
@@ -809,8 +807,8 @@ test('CONSTANTS: EMERGENCY_STOP_CONTEXT contains DIAGNOSTIC RESET', function() {
   assert(mod.EMERGENCY_STOP_CONTEXT.includes('DIAGNOSTIC RESET'));
 });
 
-test('CONSTANTS: COMPRESSED_CHECKLIST contains Rules Quick-Check', function() {
-  assert(mod.COMPRESSED_CHECKLIST.includes('Rules Quick-Check'));
+test('CONSTANTS: RULES contains CRITICAL RULES header', function() {
+  assert(mod.RULES.includes('## CRITICAL RULES'));
 });
 
 // ============================================================
@@ -959,55 +957,56 @@ function writeOriginTranscript(tmpDir, name, rows) {
   return file;
 }
 
-test('D198_T005: user-typed turns (typed, queued, suggestionAccepted) include the best-answer checklist line', function() {
+test('D198_T005/D207: user-typed turns record userTyped=true in turn-state without injecting behavioral rule copies', function() {
   for (const kind of ['typed', 'queued', 'suggestionAccepted']) {
     const tmpDir = makeTempDir('inject-origin-' + kind);
     try {
       ensureDir(path.join(tmpDir, '.crabshell', 'memory', 'logs'));
       const promptId = 'prompt-' + kind;
       const transcriptPath = writeOriginTranscript(tmpDir, kind, [['scheduled', 'prompt-earlier'], [kind, promptId]]);
-      const ctx = runInjectHook(tmpDir, {
+      const hookData = {
         hook_event_name: 'UserPromptSubmit',
         session_id: 'sess-' + kind,
         prompt_id: promptId,
         transcript_path: transcriptPath,
         cwd: tmpDir,
         prompt: ORIGIN_ENTRIES[kind].message.content,
-      });
-      assert(ctx.includes(BEST_ANSWER_LINE_PREFIX), kind + ' should include the best-answer checklist line');
-      assert(ctx.includes('Rules Quick-Check'), kind + ' should keep the checklist heading');
+      };
+      const ctx = runInjectHook(tmpDir, hookData);
+      assert(ctx.includes('Project Root Anchor'), kind + ' keeps anchor');
+      assert(!ctx.includes('Rules Quick-Check'), kind + ' omits behavioral rule copy');
+      assertEqual(require('./core/turn-state').promptUserTyped(tmpDir, hookData), true, kind + ' stores userTyped=true');
     } finally {
       cleanupDir(tmpDir);
     }
   }
 });
 
-test('D198_T005: task-notification, subagent hand-back (peer) and cron turns omit the best-answer checklist line', function() {
+test('D198_T005/D207: task-notification, subagent hand-back (peer) and cron turns record userTyped=false', function() {
   for (const kind of ['taskNotification', 'peer', 'scheduled']) {
     const tmpDir = makeTempDir('inject-origin-' + kind);
     try {
       ensureDir(path.join(tmpDir, '.crabshell', 'memory', 'logs'));
       const promptId = 'prompt-' + kind;
       const transcriptPath = writeOriginTranscript(tmpDir, kind, [['typed', 'prompt-earlier'], [kind, promptId]]);
-      const ctx = runInjectHook(tmpDir, {
+      const hookData = {
         hook_event_name: 'UserPromptSubmit',
         session_id: 'sess-' + kind,
         prompt_id: promptId,
         transcript_path: transcriptPath,
         cwd: tmpDir,
         prompt: ORIGIN_ENTRIES[kind].message.content,
-      });
-      assert(!ctx.includes(BEST_ANSWER_LINE_PREFIX), kind + ' must omit the best-answer checklist line');
-      assert(ctx.includes('Rules Quick-Check'), kind + ' should still include the rest of the checklist');
-      assert(ctx.includes('- Common sense:'), kind + ' should keep surrounding checklist lines');
-      assert(ctx.includes('- Code:'), kind + ' should keep surrounding checklist lines');
+      };
+      const ctx = runInjectHook(tmpDir, hookData);
+      assert(!ctx.includes('Rules Quick-Check'), kind + ' omits behavioral rule copy');
+      assertEqual(require('./core/turn-state').promptUserTyped(tmpDir, hookData), false, kind + ' stores userTyped=false');
     } finally {
       cleanupDir(tmpDir);
     }
   }
 });
 
-test('D198_T005: host-wrapped task-notification and cross-session prompts omit the line even without a transcript entry', function() {
+test('D198_T005/D207: host-wrapped task-notification and cross-session prompts record userTyped=false even without transcript', function() {
   const queuedPeer = JSON.parse(fs.readFileSync(
     path.join(__dirname, 'fixtures', 'hook-payloads', 'native', 'claude-UserPromptSubmit-queued.json'), 'utf8'
   ));
@@ -1027,8 +1026,7 @@ test('D198_T005: host-wrapped task-notification and cross-session prompts omit t
         prompt,
       };
       const ctx = runInjectHook(tmpDir, hookData);
-      assert(!ctx.includes(BEST_ANSWER_LINE_PREFIX), label + ' must omit the best-answer checklist line');
-      assert(ctx.includes('Rules Quick-Check'), label + ' should still include the rest of the checklist');
+      assert(!ctx.includes('Rules Quick-Check'), label + ' omits behavioral rule copy');
       assertEqual(require('./core/turn-state').promptUserTyped(tmpDir, hookData), false, label + ' stores userTyped=false in turn-state');
     } finally {
       cleanupDir(tmpDir);
@@ -1036,7 +1034,7 @@ test('D198_T005: host-wrapped task-notification and cross-session prompts omit t
   }
 });
 
-test('D198_T005: a scheduled (cron) prompt without a transcript entry fails open and keeps the line', function() {
+test('D198_T005/D207: a scheduled (cron) prompt without a transcript entry fails open to userTyped=true', function() {
   const tmpDir = makeTempDir('inject-scheduled-notranscript');
   try {
     ensureDir(path.join(tmpDir, '.crabshell', 'memory', 'logs'));
@@ -1048,18 +1046,17 @@ test('D198_T005: a scheduled (cron) prompt without a transcript entry fails open
       prompt: ORIGIN_ENTRIES.scheduled.message.content,
     };
     const ctx = runInjectHook(tmpDir, hookData);
-    assert(ctx.includes(BEST_ANSWER_LINE_PREFIX), 'unwrapped scheduled prompt without transcript fails open to keeping the line');
-    assert(ctx.includes('Rules Quick-Check'), 'scheduled prompt without transcript should include the checklist');
+    assert(ctx.includes('Project Root Anchor'), 'anchor present');
     assertEqual(require('./core/turn-state').promptUserTyped(tmpDir, hookData), true, 'no-transcript scheduled prompt stores userTyped=true');
   } finally {
     cleanupDir(tmpDir);
   }
 });
 
-test('D198_T005: SUBAGENT_CHECKLIST omits the best-answer checklist line', function() {
-  const { SUBAGENT_CHECKLIST, COMPRESSED_CHECKLIST } = require('./shared-context');
-  assert(COMPRESSED_CHECKLIST.includes(BEST_ANSWER_LINE_PREFIX), 'parent checklist keeps the line');
-  assert(!SUBAGENT_CHECKLIST.includes(BEST_ANSWER_LINE_PREFIX), 'subagent checklist must omit the line');
+test('D198_T005/D207: SUBAGENT_CHECKLIST omits the best-answer rule while RULES keeps it', function() {
+  const { SUBAGENT_CHECKLIST } = require('./shared-context');
+  assert(mod.RULES.includes('Before every answer and handover'), 'RULES keeps the best-answer rule');
+  assert(!SUBAGENT_CHECKLIST.includes('Before every answer'), 'subagent checklist must omit the line');
 });
 
 // ============================================================

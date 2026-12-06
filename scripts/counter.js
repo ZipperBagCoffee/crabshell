@@ -289,7 +289,6 @@ async function final() {
   if (!outcome.ran) updateL1({});
   if (sessionId8) {
     removeSessionState(getProjectDir(), sessionId, 'counter');
-    require('./core/skill-flag').clearSkillActive(getProjectDir(), sessionId);
   }
   try { pruneSessionStates(getProjectDir()); } catch {}
 

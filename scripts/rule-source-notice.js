@@ -1,6 +1,6 @@
 'use strict';
 
-// D193 IA-4: a later session reads rule files and memory as rules, and a document's
+// D193 IA-4: a later session reads rule files as rules, and a document's
 // [Project] lines as the project's constraints. After a write adds lines to one of them, the
 // model is told once per file and prompt where such a line must come from. A notice; it
 // never blocks (those files have no "the user's words" format to check against).
@@ -8,9 +8,7 @@
 //       .claude/rules|agents|commands or under the configuration folder's rules|agents|
 //       commands; the project description file (.crabshell/project.md or its earlier place
 //       .crabshell/memory/project.md, core/project-memory, read without moving it);
-//   (b) Claude's auto memory: any file under <configuration folder>/projects/<project>/memory/
-//       (core/claude-config-dir);
-//   (c) a document (core/doc-types folders, core/user-quote documentPath) whose added
+//   (b) a document (core/doc-types folders, core/user-quote documentPath) whose added
 //       [Project] line is not, word for word, in its sources: the ## Constraints section of
 //       the project description file, or the project instruction files outside Crabshell's
 //       managed rules block (core/claude-md-rules MARKER_START..MARKER_END). Compared in
@@ -47,9 +45,6 @@ const CLAUDE_FOLDER = '.claude';
 const RULE_SUBDIRS = ['rules', 'agents', 'commands'];
 const RULE_DIRS = RULE_SUBDIRS.map(name => `${CLAUDE_FOLDER}/${name}`);
 const RULE_EXTENSION = '.md';
-// The configuration folder's per-project folder and its auto memory folder.
-const PROJECTS_FOLDER = 'projects';
-const MEMORY_FOLDER = 'memory';
 // The project instruction files a [Project] line may come from (the discussing and
 // investigating skills read the same two), and the description file's section.
 const PROJECT_INSTRUCTION_FILES = ['CLAUDE.md', 'AGENTS.md'];
@@ -95,15 +90,10 @@ function addedLines(payload, write) {
   return added.filter(line => line.trim());
 }
 
-// What kind of file a path is: 'rule', 'memory', 'document' (with its storage root), or null.
+// What kind of file a path is: 'rule', 'document' (with its storage root), or null.
 function fileKind(file, projectDir, env) {
   const target = comparable(file);
   const config = comparable(claudeConfigDir(env));
-  const memoryRoot = `${config}/${PROJECTS_FOLDER}/`;
-  if (target.startsWith(memoryRoot)) {
-    const parts = target.slice(memoryRoot.length).split('/');
-    if (parts.length > 2 && parts[1] === MEMORY_FOLDER) return { kind: 'memory' };
-  }
   const name = target.split('/').pop();
   if (RULE_FILE_NAMES.some(rule => comparable(rule) === name)) return { kind: 'rule' };
   if (target.endsWith(comparable(RULE_EXTENSION))) {
@@ -200,7 +190,7 @@ function ruleSourceNotice(payload, projectDir, options = {}) {
       const key = comparable(file);
       if (noticed.has(key)) continue;
       let notice = null;
-      if (kind.kind === 'rule' || kind.kind === 'memory') {
+      if (kind.kind === 'rule') {
         notice = RULE_NOTICE(displayPath(file, projectDir));
       } else {
         const projectRoot = path.dirname(kind.storageRoot);

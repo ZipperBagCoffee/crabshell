@@ -17,7 +17,7 @@
  *
  * KNOWN LIMITATION: a Bash command that edits INDEX.md directly is not seen.
  *
- * Matcher: Write|Edit (registered in hooks.json PreToolUse)
+ * Run inside scripts/adapters/claude/pre-tool-use.js (routed by core/tool-shape isFileWrite)
  */
 
 const path = require('path');
@@ -30,7 +30,7 @@ if (process.env.CRABSHELL_BACKGROUND === '1') { process.exit(0); }
 
 const { getProjectDir } = require('./utils');
 const { STORAGE_ROOT } = require('./constants');
-const { TICKET_ID_SOURCE, docDirsPattern } = require('./core/doc-types');
+const { COMPLETION_STATUSES, TICKET_ID_SOURCE, docDirsPattern } = require('./core/doc-types');
 const { parseIndexRow } = require('./core/index-rows');
 const { fileWrites } = require('./core/tool-shape');
 const { planSkills, skillKey, sectionBody } = require('./core/plan-entry');
@@ -47,8 +47,8 @@ const ALL_STATUSES = new Set([
   'open', 'concluded'                                                    // discussions/investigations
 ]);
 
-// Statuses that claim completion
-const TERMINAL_STATUSES = new Set(['done', 'verified', 'concluded']);
+// Statuses that claim completion (defined once in core/doc-types.js)
+const TERMINAL_STATUSES = COMPLETION_STATUSES;
 
 const TICKET_ID = new RegExp(`^${TICKET_ID_SOURCE}$`);
 

@@ -5,8 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const h = require('./testlib/hook-harness');
-const { clearedSkillLine, getPostCompactWarning } = require('./core/first-turn-context');
-const { DOC_SKILLS } = require('./core/doc-types');
+const { getPostCompactWarning } = require('./core/first-turn-context');
 
 const A = 'aaaaaaaa-1111-4111-8111-111111111111';
 const B = 'bbbbbbbb-2222-4222-8222-222222222222';
@@ -54,14 +53,14 @@ const stop = (project, sid, file) => h.runHook(root, 'completion-controller.js',
   report.check('S17 control: a workflow without an owner still asks the executing session to continue (legacy)', result.status === 2, `exit=${result.status}`);
 }
 {
-  const project = h.makeProject(root, 's20-own-worklog');
+  const project = h.makeProject(root, 's20-readonly-worklog');
   fs.writeFileSync(h.memoryPath(project, 'regressing-state.json'), JSON.stringify({ active: true, phase: 'execution', cycle: 1, totalCycles: 1, discussion: 'D900', sessionId: A, lastUpdatedAt: new Date().toISOString() }));
   fs.mkdirSync(path.join(project, '.crabshell', 'worklog'), { recursive: true });
   fs.writeFileSync(path.join(project, '.crabshell', 'worklog', 'W900-fixture.md'), '---\nid: W900\nstatus: in-progress\n---\n# W900\n\n## Outcomes\n- [ ] finish the fixture\n');
   const tB = transcript('s20-B', 'Implement the B fixture change.');
   prompt(project, B, 'Implement the B fixture change.', tB);
   const result = stop(project, B, tB);
-  report.check('S20 another session\'s regressing run does not switch off this session\'s active worklog', result.status === 2, `exit=${result.status}`);
+  report.check('S20 (E6) read-only legacy worklog does not block Stop while another session owns regressing', result.status === 0, `exit=${result.status}`);
 }
 {
   const project = h.makeProject(root, 's21-ownership-moves');
@@ -88,74 +87,38 @@ const stop = (project, sid, file) => h.runHook(root, 'completion-controller.js',
   report.check('S11 (R8) a background-task notification is not recorded as the user\'s request', !start.stdout.includes('task-notification'), start.stdout.slice(0, 200));
 }
 
-// --- Skill flag for document writes ---
+// --- Loaded skills & document guard (D207: skill-first block retired; content checks remain) ---
 function docProject(name) {
   const project = h.makeProject(root, name);
   const inv = path.join(project, '.crabshell', 'investigation');
   fs.mkdirSync(inv, { recursive: true });
   fs.writeFileSync(path.join(inv, 'I900-fixture.md'), '# I900\n\n## Constraints\n- fixture\n');
-  return { project, invDoc: h.forward(path.join(inv, 'I900-fixture.md')), planDoc: h.forward(path.join(project, '.crabshell', 'plan', 'P900-fixture.md')) };
+  return { project, invDoc: h.forward(path.join(inv, 'I900-fixture.md')) };
 }
-const activate = (project, sid, skill) => h.runHook(root, 'skill-tracker.js', [], { hook_event_name: 'PostToolUse', session_id: sid, tool_name: 'Skill', tool_input: { skill } }, project);
+const noteSkill = (project, sid, skill) => h.runHook(root, 'adapters/claude/post-tool-use.js', [], {
+  hook_event_name: 'PostToolUse', session_id: sid, tool_name: 'Skill', tool_input: { skill },
+}, project);
 const docWrite = (project, sid, file, tool = 'Edit') => h.runHook(root, 'docs-guard.js', [], {
   hook_event_name: 'PreToolUse', session_id: sid, tool_name: tool,
   tool_input: tool === 'Edit' ? { file_path: file, old_string: 'fixture', new_string: 'fixture2' } : { file_path: file, content: 'x' },
 }, project);
-function ageSkillFlags(project, minutes) {
-  const stack = [h.memoryPath(project)];
-  while (stack.length) {
-    const dir = stack.pop();
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const file = path.join(dir, entry.name);
-      if (entry.isDirectory()) stack.push(file);
-      else if (/skill-active.*\.json$/.test(entry.name)) {
-        const data = h.readJson(file);
-        if (data && data.activatedAt) { data.activatedAt = new Date(Date.now() - minutes * 60000).toISOString(); fs.writeFileSync(file, JSON.stringify(data)); }
-      }
-    }
-  }
+{
+  const { project, invDoc } = docProject('s12-no-skill-flag-block');
+  report.check('S12 (D207) docs-guard allows a valid document edit without a prior skill call', docWrite(project, A, invDoc).status === 0);
 }
 {
-  const { project, invDoc } = docProject('s12-control');
-  report.check('S12 control: a document write without any skill is blocked', docWrite(project, A, invDoc).status === 2);
-  activate(project, A, 'crabshell:investigating');
-  report.check('S12 control: the session that invoked the skill may write', docWrite(project, A, invDoc).status === 0);
-}
-{
-  const { project, invDoc, planDoc } = docProject('s13-shared-flag');
-  activate(project, A, 'crabshell:investigating');
-  const bWrite = docWrite(project, B, planDoc, 'Write');
-  report.check('S13 (E1) A\'s skill does not let B write documents without a skill', bWrite.status === 2, `exit=${bWrite.status}`);
-  prompt(project, B, 'Implement the B fixture change.', transcript('s13-B', 'Implement the B fixture change.'));
-  const aWrite = docWrite(project, A, invDoc);
-  report.check('S13 (E1) B\'s first prompt does not remove A\'s skill flag', aWrite.status === 0, `exit=${aWrite.status}`);
-}
-{
-  const { project, invDoc } = docProject('s14-long-skill');
-  activate(project, A, 'crabshell:investigating');
-  ageSkillFlags(project, 16);
-  const result = docWrite(project, A, invDoc);
-  report.check('S14 (R5) a skill used for more than 15 minutes still lets its session write its document', result.status === 0, `exit=${result.status}`);
-}
-{
-  const { project, invDoc } = docProject('s15-compaction');
-  activate(project, A, 'crabshell:investigating');
+  const { project } = docProject('s15-compaction-loaded-skills');
+  noteSkill(project, A, 'crabshell:memory-delta');
+  noteSkill(project, B, 'crabshell:memory-delta');
   const compacted = h.runHook(root, 'load-memory.js', [], { hook_event_name: 'SessionStart', session_id: A, source: 'compact', cwd: project }, project);
-  const result = docWrite(project, A, invDoc);
-  report.check('S15 after compaction the session must invoke the skill again before writing documents', result.status === 2, `exit=${result.status}`);
-  // D189_T003: the flag is still cleared, and the warning says which skill to open again.
   const context = modelContext(compacted);
-  report.check('S15 the post-compaction warning names the document skill compaction cleared',
-    context.includes(clearedSkillLine('investigating')), context.slice(0, 600));
-}
-{
-  // Control: only another session has a document skill; this session's warning names none.
-  const { project } = docProject('s15-compaction-other-session');
-  activate(project, B, 'crabshell:investigating');
-  const context = modelContext(h.runHook(root, 'load-memory.js', [], { hook_event_name: 'SessionStart', session_id: A, source: 'compact', cwd: project }, project));
-  const named = DOC_SKILLS.filter(skill => context.includes(clearedSkillLine(skill)));
-  report.check('S15 control: another session\'s document skill is not named in this session\'s warning',
-    context.includes(getPostCompactWarning(project).trim().split('\n')[0]) && named.length === 0, named.join(', ') || context.slice(0, 300));
+  report.check('S15 compaction emits post-compact warning without legacy cleared-skill nag',
+    context.includes(getPostCompactWarning(project).trim().split('\n')[0]) && !context.includes('re-invoke it before editing'),
+    context.slice(0, 400));
+  const { loadedSkills } = require('./core/skill-flag');
+  report.check('S15 compaction clears A\'s loaded skills without clearing B\'s',
+    !loadedSkills(project, A).includes('memory-delta') && loadedSkills(project, B).includes('memory-delta'),
+    `A=${loadedSkills(project, A).join(',')} B=${loadedSkills(project, B).join(',')}`);
 }
 
 report.finish();

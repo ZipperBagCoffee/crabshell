@@ -91,19 +91,14 @@ try {
     if (fs.existsSync(path.join(memoryDir, 'delta_temp.txt'))) throw new Error('stale delta_temp.txt remains');
   });
 
-  test('execution session preserves stale skill flag cleanup', () => {
-    if (fs.existsSync(path.join(memoryDir, 'skill-active.json'))) throw new Error('stale skill-active.json remains');
-  });
-
   test('execution session preserves automatic Claude rule synchronization', () => {
     const claudeMd = fs.readFileSync(path.join(projectRoot, 'CLAUDE.md'), 'utf8');
     if (!claudeMd.includes('CRITICAL RULES')) throw new Error('CLAUDE.md was not synchronized');
   });
 
-  test('execution session preserves the Claude built-in memory distinction warning', () => {
+  test('execution session leaves Claude built-in auto memory untouched (D207 AC3)', () => {
     const content = fs.readFileSync(builtInMemoryPath, 'utf8');
-    if (!content.includes('These are SEPARATE systems')) throw new Error('built-in memory warning missing');
-    if (!content.includes('a note Claude keeps')) throw new Error('existing built-in memory line was lost');
+    if (content !== '- [Topic](topic.md) — a note Claude keeps\n') throw new Error('built-in memory was modified');
   });
 
   test('session marker is stored outside the project under Claude plugin data', () => {
@@ -113,18 +108,18 @@ try {
     if (JSON.stringify(markers).includes(projectRoot)) throw new Error('marker name exposes project path');
   });
 
-  fs.writeFileSync(path.join(memoryDir, 'skill-active.json'), '{"skill":"current-session"}\n');
+  fs.writeFileSync(path.join(memoryDir, 'delta_temp.txt'), 'CURRENT_SESSION_DELTA\n');
   const repeat = run(userPrompt, { hook_event_name: 'UserPromptSubmit', prompt: 'Implement the next requested change.', session_id: 'preservation-session-1' });
 
   test('same session does not repeat cleanup', () => {
     if (repeat.status !== 0) throw new Error(repeat.stderr || repeat.stdout);
-    if (!fs.existsSync(path.join(memoryDir, 'skill-active.json'))) throw new Error('current-session skill flag was removed');
+    if (!fs.existsSync(path.join(memoryDir, 'delta_temp.txt'))) throw new Error('current-session delta was removed');
   });
 
   const nextSession = run(userPrompt, { hook_event_name: 'UserPromptSubmit', prompt: 'Implement the final requested change.', session_id: 'preservation-session-2' });
   test('new Claude session runs cleanup again', () => {
     if (nextSession.status !== 0) throw new Error(nextSession.stderr || nextSession.stdout);
-    if (fs.existsSync(path.join(memoryDir, 'skill-active.json'))) throw new Error('new-session skill flag cleanup did not run');
+    if (fs.existsSync(path.join(memoryDir, 'delta_temp.txt'))) throw new Error('new-session stale delta cleanup did not run');
   });
 
   test('question-only Claude lifecycle leaves project, plugin data, and Claude home unchanged', () => {
@@ -185,7 +180,6 @@ try {
     });
     if (result.status !== 0) throw new Error(result.stderr || result.stdout);
     if (fs.existsSync(path.join(codexMemory, 'delta_temp.txt'))) throw new Error('Codex stale delta remains');
-    if (fs.existsSync(path.join(codexMemory, 'skill-active.json'))) throw new Error('Codex stale skill flag remains');
     if (fs.readFileSync(path.join(codexProject, 'CLAUDE.md'), 'utf8') !== claudeBefore) throw new Error('Codex changed CLAUDE.md');
     if (JSON.stringify(treeSnapshot(codexClaudeConfig)) !== JSON.stringify(configBefore)) throw new Error('Codex wrote Claude built-in memory');
     const markers = fs.readdirSync(path.join(codexData, 'session-lifecycle')).filter(file => file.endsWith('.json'));

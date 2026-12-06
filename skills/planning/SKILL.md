@@ -51,6 +51,6 @@ Update the status column, the Tickets column, or both in `.crabshell/plan/INDEX.
 
 ## Rules (existing plans)
 
-1. **Never modify existing content.** Only append to the Log section, the Tickets section, and the result sections: Analysis Results, Review Results, Intent Check.
-2. **Plan checkboxes:** Never modify them. Track progress in Log entries.
-3. **INDEX.md** is the only file where status may be modified.
+1. **Keep existing content intact.** Append updates to the Log section, the Tickets section, and the result sections: Analysis Results, Review Results, Intent Check.
+2. **Plan checkboxes:** Track progress in Log entries rather than rewriting completed items.
+3. **INDEX.md** holds the authoritative status column.

@@ -72,7 +72,6 @@ function makeSandbox(prefix) {
     'log-guard.js',
     'path-guard.js',
     'regressing-guard.js',
-    'skill-tracker.js',
     'subagent-context.js'
   ];
 

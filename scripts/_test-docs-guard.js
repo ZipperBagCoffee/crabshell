@@ -213,8 +213,8 @@ unitTest('TC5d: Edit discussion/INDEX.md + NO skill-active → allow (exit 0)', 
   } finally { proj.cleanup(); }
 });
 
-console.log('\n--- Subprocess: TC5e — Edit investigation/I001-test.md + NO skill-active → exit 2 (regression guard) ---');
-unitTest('TC5e: Edit investigation/I001-test.md + NO skill-active → block (exit 2)', () => {
+console.log('\n--- Subprocess: TC5e — Edit investigation/I001-test.md WITH ## Constraints + NO skill-active → exit 0 (D207 AC4) ---');
+unitTest('TC5e: Edit investigation/I001-test.md WITH ## Constraints + NO skill-active → allow (exit 0)', () => {
   const proj = createTempProject(null); // no skill flag
   try {
     const invDir = path.join(proj.dir, '.crabshell', 'investigation');
@@ -223,10 +223,10 @@ unitTest('TC5e: Edit investigation/I001-test.md + NO skill-active → block (exi
     fs.writeFileSync(filePath, '# I001\n\n## Constraints\n- fail-open\n');
     const hookData = {
       tool_name: 'Edit',
-      tool_input: { file_path: filePath, old_string: 'old', new_string: 'new' }
+      tool_input: { file_path: filePath, old_string: 'fail-open', new_string: 'fail-open updated' }
     };
     const code = runScript(hookData, { CLAUDE_PROJECT_DIR: proj.dir });
-    assert(code === 2, `expected exit 2, got ${code}`);
+    assert(code === 0, `expected exit 0, got ${code}`);
   } finally { proj.cleanup(); }
 });
 
@@ -326,8 +326,18 @@ unitTest('TC_D4: Discussion Edit + regressing active=true + discussing skill →
   } finally { proj.cleanup(); }
 });
 
-// ============================================================
-// SECTION 2: Unit tests — checkInvestigationConstraints
+console.log('\n--- TC_D5: Discussion Write replacing body during regressing → exit 2 (E7) ---');
+unitTest('TC_D5: Discussion full Write changing body + regressing active=true → block (exit 2)', () => {
+  const proj = createTempProjectWithState(null, { active: true, discussion: 'D001', cycle: 1 });
+  try {
+    const hookData = {
+      tool_name: 'Write',
+      tool_input: { file_path: proj.filePath, content: '# D001\n\n## Intent\nChanged\n\n## Discussion Log\n\n---\n### [2026-01-01 00:00] Started\nTest\n' }
+    };
+    const code = runScript(hookData, { CLAUDE_PROJECT_DIR: proj.dir });
+    assert(code === 2, `expected exit 2, got ${code}`);
+  } finally { proj.cleanup(); }
+});
 // ============================================================
 
 const { checkInvestigationConstraints } = require('./docs-guard.js');

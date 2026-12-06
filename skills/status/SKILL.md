@@ -7,7 +7,7 @@ description: "Runs a healthcheck of the Crabshell plugin state. Reports memory, 
 
 # Crabshell Status Healthcheck
 
-Read all five state files below and check the `.crabshell/` directories in one batch (parallel Read calls or one script), then report health in one pass. Use ✓ (healthy), ! (attention) or ✗ (error or missing).
+Read all four state files below and check the `.crabshell/` directories in one batch (parallel Read calls or one script), then report health in one pass. Use ✓ (healthy), ! (attention) or ✗ (error or missing).
 
 ## Step 1: Plugin Version
 
@@ -35,15 +35,9 @@ Read `{PROJECT_DIR}/.crabshell/memory/regressing-state.json`.
 - If active: `! Regressing: ACTIVE — {discussion} cycle {cycle}/{totalCycles} phase:{phase}`
 - If missing/inactive: `✓ Regressing: no active session`
 
-## Step 5: Active Skill
+## Step 5: Directory Structure
 
-Read `{PROJECT_DIR}/.crabshell/memory/session-state/{SID8}/skill-active.json`; without a session ID, the legacy `{PROJECT_DIR}/.crabshell/memory/skill-active.json`, whose `ttl` limits how long it counts.
-- If active: `! Skill: {skill} (since {activatedAt})`
-- If missing: `✓ No skill active`
-
-## Step 6: Directory Structure
-
-Check that these exist under `.crabshell/`: memory/, discussion/, plan/, ticket/, investigation/
+Check that these exist under `.crabshell/`: memory/, discussion/, ticket/, investigation/
 
 For each: `✓ .crabshell/{dir}/` or `✗ .crabshell/{dir}/ MISSING`
 

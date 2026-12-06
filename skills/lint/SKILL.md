@@ -56,7 +56,7 @@ Found N violations. Options:
 3. Skip — address manually
 ```
 
-Wait for the user's choice. Never auto-fix without an explicit user request.
+In check mode, report violations and list the fix options above; run `/lint fix` only when requested.
 
 ---
 

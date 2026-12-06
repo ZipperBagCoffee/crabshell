@@ -25,5 +25,5 @@ Before planning, read `## Constraints` from `.crabshell/project.md`; if the file
   - **Start state:** existing callers, users and data after the change.
   - **User burden:** what the user has to do.
   - **Skills:** each skill the work uses and how, as `<skill>: <how>; <skill>: <how>` (not discussing or ticketing); each ticket records what it produced and the check against the skill.
-  - **Design review:** a reviewer of the same or higher tier who did not write the plan reads only the plan and records findings → fixes.
-Without `--how`, `## Plan` starts as a placeholder; fill it. The ticket command refuses a discussion with no plan. After the design review, show the plan to the user and get their confirmation before creating tickets. The plan may be revised until the first ticket exists; later changes are `Plan revision` log entries. Tickets name the discussion as parent (`--parent="D001"`, IDs such as `D001_T001`).
+  - **Design review:** when risk warrants it, a reviewer of the same or higher tier who did not write the plan reads only the plan and records findings → fixes (or `none: <reason>` when risk is low).
+Without `--how`, `## Plan` starts as a placeholder; fill it. The ticket command refuses a discussion with no plan. Show the plan to the user and get their confirmation before creating tickets. The plan may be revised until the first ticket exists; later changes are `Plan revision` log entries. Tickets name the discussion as parent (`--parent="D001"`, IDs such as `D001_T001`).

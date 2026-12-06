@@ -17,22 +17,11 @@ function projectDirFromArgs(argv = process.argv.slice(2)) {
 async function main(options = {}) {
   const hookData = options.hookData || await readStdin(3000) || {};
   const projectDir = options.projectDir || projectDirFromArgs(options.argv);
-  // The document skill this compaction cleared, named in the post-compaction warning.
-  let clearedSkill = null;
   if (hookData.source === 'compact') {
-    // After compaction Claude Code re-attaches only the first 5,000 tokens of each
-    // invoked skill (older skills can be dropped), so document writes must go
-    // through the skill again (docs-guard reads this session's flag). The flag is read
-    // before it is cleared so the warning can say which skill to open again. The
-    // session's loaded-skill record goes too: notices ask for the Skill call again.
+    // After compaction, loaded-skill records are cleared so memory notices ask
+    // to reopen memory-delta/memory-rotate if needed.
     if (hookData.session_id) {
-      let skillFlag = null;
-      try { skillFlag = require('./core/skill-flag'); } catch {}
-      if (skillFlag) {
-        try { clearedSkill = skillFlag.getActiveSkill(projectDir, hookData.session_id); } catch {}
-        try { skillFlag.clearSkillActive(projectDir, hookData.session_id); } catch {}
-        try { skillFlag.clearLoadedSkills(projectDir, hookData.session_id); } catch {}
-      }
+      try { require('./core/skill-flag').clearLoadedSkills(projectDir, hookData.session_id); } catch {}
     }
     // Claude has no PostCompact wiring (its output reaches no model); its effects
     // run here: the compaction is logged.
@@ -43,9 +32,8 @@ async function main(options = {}) {
     // D187_T004: a session started with guards switched off says so in one line.
     try { notices.push(require('./core/guards-off').guardsOffNotice()); } catch {}
     // The managed rules block of an existing CLAUDE.md follows the installed
-    // plugin as soon as a session starts (D148). Claude Code has already read
-    // the file, so the new text applies from the next session. Only the block
-    // between the markers is replaced; no file is created and nothing is prepended.
+    // plugin as soon as a session starts (D148). Only the block between the
+    // markers is replaced; no file is created and nothing is prepended.
     try {
       const synced = require('./core/rules-text').syncClaudeMdRules(projectDir, { updateOnly: true });
       if (synced.error) process.stderr.write(`[CRABSHELL SESSION START] Claude rule synchronization failed: ${synced.error}\n`);
@@ -58,7 +46,6 @@ async function main(options = {}) {
     sessionId: hookData.session_id,
     tailLines: options.tailLines,
     notices,
-    clearedSkill,
   });
   const output = createSessionStartOutput(context);
   // D187: guards switched off are shown to the person as well, not only told to the model.

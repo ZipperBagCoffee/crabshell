@@ -10,33 +10,66 @@ const { readStdin, normalizePath } = require('./transcript-utils');
 if (process.env.CRABSHELL_BACKGROUND === '1') { process.exit(0); }
 
 const { getProjectDir, readJsonOrDefault } = require('./utils');
-const { DOC_TYPES, docDirsPattern } = require('./core/doc-types');
-const { getActiveSkill } = require('./core/skill-flag');
-const { leadingId } = require('./core/index-rows');
+const { docDirsPattern } = require('./core/doc-types');
 const { planProblem, ticketHasDetails } = require('./core/plan-entry');
 const { fileWrites } = require('./core/tool-shape');
 
-// Document folders only a document skill may write (core/doc-types DOC_TYPES skillOnly)
-const PROTECTED_DOCS_PATTERN = new RegExp(`${docDirsPattern(type => type.skillOnly)}/`);
+// Workflow document folders checked for content invariants (D/P/T/I/H).
+const WORKFLOW_DOCS_PATTERN = new RegExp(`${docDirsPattern(type => type.workflow)}/`);
+
+const LOG_HEADING = /^## Discussion Log\b.*$/m;
+
+// Text before the discussion's log section (including the heading), normalized to LF.
+function discussionBodyBeforeLog(content) {
+  const normalized = String(content || '').replace(/\r\n/g, '\n');
+  const match = LOG_HEADING.exec(normalized);
+  if (!match) return null;
+  return normalized.slice(0, match.index + match[0].length);
+}
 
 /**
- * Check if a Discussion document Edit is blocked by an active regressing session.
- * Approach B: full file-level block for any non-discussing skill during active regressing.
+ * Check if a Discussion document write modifies body sections during an active
+ * regressing session (E7: checks both Edit and full Write; appending to
+ * ## Discussion Log is allowed, altering body sections before it is blocked).
  * Returns null if allowed, error string if blocked.
  */
-function checkDiscussionRegressingBlock(filePath, kind, activeSkill, projectDir) {
-  // Only apply to string edits (core/tool-shape kind 'edit') on discussion/ paths
-  if (kind !== 'edit') return null;
+function checkDiscussionRegressingBlock(filePath, write, projectDir) {
   if (!filePath.includes('discussion/') && !filePath.includes('discussion\\')) return null;
 
-  // Absent or unreadable state → allow (fail-open)
   const data = readJsonOrDefault(path.join(projectDir, STORAGE_ROOT, MEMORY_DIR, REGRESSING_STATE_FILE), null);
   if (!data || data.active !== true) return null;
 
-  // Regressing is active — discussing skill is the only legitimate actor for log appends
-  if (activeSkill === 'discussing') return null;
+  const nativePath = filePath.replace(/\//g, path.sep);
+  let existing;
+  try {
+    if (!fs.existsSync(nativePath)) return null; // new discussion creation → allow
+    existing = fs.readFileSync(nativePath, 'utf8');
+  } catch {
+    return null; // fail-open
+  }
 
-  return 'A regressing session is active, so the discussion body cannot change. Only /discussing may edit it, and only to append to its log. End the regressing session before amending body sections.';
+  const existingBody = discussionBodyBeforeLog(existing);
+  let nextContent = null;
+  if (write && typeof write === 'object') {
+    if (write.kind === 'whole' && typeof write.content === 'string') {
+      nextContent = write.content;
+    } else if (write.kind === 'edit' && typeof write.oldString === 'string' && typeof write.newString === 'string') {
+      const idx = existing.indexOf(write.oldString);
+      if (idx === -1) return null; // unmatched edit fails in the tool itself
+      nextContent = existing.slice(0, idx) + write.newString + existing.slice(idx + write.oldString.length);
+    }
+  } else {
+    // Legacy signature: checkDiscussionRegressingBlock(filePath, kind, ..., projectDir)
+    return null;
+  }
+
+  if (nextContent === null) return null;
+  const nextBody = discussionBodyBeforeLog(nextContent);
+  if (existingBody !== null && nextBody === existingBody) {
+    return null; // body before ## Discussion Log is unchanged (log-only update)
+  }
+
+  return 'A regressing session is active, so the discussion body cannot change — only append entries to ## Discussion Log. End the regressing session before amending body sections.';
 }
 
 /**
@@ -47,15 +80,13 @@ function checkInvestigationConstraints(filePath, kind) {
   if (!filePath.includes('investigation/') && !filePath.includes('investigation\\')) {
     return null;
   }
-  // A whole-file write to a non-existent file = first creation → allow
   if (kind === 'whole') {
     try {
-      if (!fs.existsSync(filePath)) return null;
+      if (!fs.existsSync(filePath.replace(/\//g, path.sep))) return null;
     } catch { return null; }
   }
-  // Check existing file for ## Constraints
   try {
-    const content = fs.readFileSync(filePath, 'utf8');
+    const content = fs.readFileSync(filePath.replace(/\//g, path.sep), 'utf8');
     if (!content.includes('## Constraints')) {
       return 'This investigation document has no ## Constraints section. Add its constraints before further edits.';
     }
@@ -105,47 +136,25 @@ function evaluateWrite(hookData, write, projectDir) {
   const filePath = normalizePath(write.path);
   if (!filePath) return null;
 
-  // Only guard protected .crabshell/ D/P/T/I paths
-  if (!PROTECTED_DOCS_PATTERN.test(filePath)) return null;
-
-  // INDEX.md files are simple listing files — never require skill-active protection
+  if (!WORKFLOW_DOCS_PATTERN.test(filePath)) return null;
   if (path.basename(filePath) === 'INDEX.md') return null;
 
-  // Check if a legitimate skill is active
-  const activeSkill = getActiveSkill(projectDir, hookData.session_id);
-  if (activeSkill) {
-    // Skill is active — check Discussion body edit during regressing before allowing
-    const discussionRegressingError = checkDiscussionRegressingBlock(filePath, kind, activeSkill, projectDir);
-    if (discussionRegressingError) {
-      return { reason: discussionRegressingError, log: `[DOCS_GUARD] Blocked ${toolName} to ${filePath} — discussion body edit during regressing` };
-    }
-    // Check investigation Constraints before allowing
-    const constraintError = checkInvestigationConstraints(filePath, kind);
-    if (constraintError) {
-      return { reason: constraintError, log: `[DOCS_GUARD] Blocked ${toolName} to ${filePath} — ${constraintError}` };
-    }
-    const planError = checkTicketPlan(filePath, kind, write.content, projectDir);
-    if (planError) {
-      return { reason: planError, log: `[DOCS_GUARD] Blocked ${toolName} to ${filePath} — ticket before its discussion's plan or details` };
-    }
-    return null;
+  const discussionRegressingError = checkDiscussionRegressingBlock(filePath, write, projectDir);
+  if (discussionRegressingError) {
+    return { reason: discussionRegressingError, log: `[DOCS_GUARD] Blocked ${toolName} to ${filePath} — discussion body edit during regressing` };
   }
 
-  // No active skill — block the write
-  const docType = filePath.match(PROTECTED_DOCS_PATTERN);
-  const category = docType ? docType[1] : 'docs';
+  const constraintError = checkInvestigationConstraints(filePath, kind);
+  if (constraintError) {
+    return { reason: constraintError, log: `[DOCS_GUARD] Blocked ${toolName} to ${filePath} — ${constraintError}` };
+  }
 
-  const typeRow = DOC_TYPES.find(type => type.dir === category);
-  const suggestedSkill = (typeRow && typeRow.skill) || 'the appropriate document skill';
-  // An existing document is continued in the skill's update mode, called with its ID.
-  const docId = leadingId(path.basename(filePath, '.md'));
-  const existing = Boolean(docId) && fs.existsSync(filePath.replace(/\//g, path.sep));
-  const call = existing ? `skill="${suggestedSkill}", args="${docId}"` : `skill="${suggestedSkill}"`;
+  const planError = checkTicketPlan(filePath, kind, write.content, projectDir);
+  if (planError) {
+    return { reason: planError, log: `[DOCS_GUARD] Blocked ${toolName} to ${filePath} — ticket before its discussion's plan or details` };
+  }
 
-  return {
-    reason: `Direct write to .crabshell/${category}/ blocked: this session has not loaded the ${suggestedSkill} skill, or compaction may have dropped it. Invoke the Skill tool first (${call})${existing ? `; ${docId} exists, so this call opens it in update mode` : ''}. Re-invoking reloads the instructions and does not redo one-time setup.`,
-    log: `[DOCS_GUARD] Blocked ${toolName} to ${filePath} — no active skill`,
-  };
+  return null;
 }
 
 async function main() {
