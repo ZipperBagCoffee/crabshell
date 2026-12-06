@@ -73,7 +73,6 @@ try {
     rotatedFiles: [],
   }, null, 2));
   fs.writeFileSync(path.join(memoryDir, 'delta_temp.txt'), 'STALE_DELTA\n');
-  fs.writeFileSync(path.join(memoryDir, 'skill-active.json'), '{"skill":"regressing"}\n');
   // Claude Code creates the auto memory MEMORY.md; SessionStart only annotates an existing one (D192).
   const builtInMemoryPath = path.join(claudeConfigRoot, 'projects', projectRoot.replace(/[^a-zA-Z0-9-]/g, '-'), 'memory', 'MEMORY.md');
   fs.mkdirSync(path.dirname(builtInMemoryPath), { recursive: true });
@@ -159,7 +158,6 @@ try {
     fs.mkdirSync(codexClaudeConfig, { recursive: true });
     fs.writeFileSync(path.join(codexProject, 'CLAUDE.md'), '# CODEX MUST NOT CHANGE THIS\n');
     fs.writeFileSync(path.join(codexMemory, 'delta_temp.txt'), 'STALE\n');
-    fs.writeFileSync(path.join(codexMemory, 'skill-active.json'), '{"skill":"stale"}\n');
     fs.writeFileSync(path.join(codexMemory, 'memory-index.json'), JSON.stringify({
       deltaReady: false,
       rulesInjectionFrequency: 1,

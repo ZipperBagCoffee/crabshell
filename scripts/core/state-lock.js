@@ -21,7 +21,7 @@ function createStateLock({ holderWaitMs = STATE_LOCK_HOLDER_WAIT_MS, budgetMs = 
     waitedMs += result.waitMs;
     if (!result.acquired) {
       const refusal = result.error && result.error !== 'EEXIST' ? ` (${result.error})` : '';
-      throw new Error(`Verification state is busy${refusal}; no result was recorded.`);
+      throw new Error(`State file is busy${refusal}; no result was recorded.`);
     }
     try { return action(); }
     finally { releaseFileLock(lock); }

@@ -495,6 +495,35 @@ test('compress: empty sessions dir no crash', function() {
   }
 });
 
+test('compress: archives 30+ day .l1.jsonl and .raw.jsonl files while keeping recent ones', function() {
+  const tmpDir = makeTempDir('compress-jsonl');
+  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
+  ensureDir(sessDir);
+  const origEnv = process.env.CLAUDE_PROJECT_DIR;
+  process.env.CLAUDE_PROJECT_DIR = tmpDir;
+  try {
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const oldL1 = '2020-02-10_0100_111111111111.l1.jsonl';
+    const oldRaw = '20200215_020000_222222222222.raw.jsonl';
+    const recentL1 = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}_0100_333333333333.l1.jsonl`;
+    fs.writeFileSync(path.join(sessDir, oldL1), '{"ts":"2020-02-10T01:00:00Z","role":"user","text":"old l1"}\n');
+    fs.writeFileSync(path.join(sessDir, oldRaw), '{"type":"user","text":"old raw"}\n');
+    fs.writeFileSync(path.join(sessDir, recentL1), '{"ts":"2026-12-05T01:00:00Z","role":"user","text":"recent l1"}\n');
+
+    mod.compress();
+
+    assert(!fs.existsSync(path.join(sessDir, oldL1)), 'old l1 archived');
+    assert(!fs.existsSync(path.join(sessDir, oldRaw)), 'old raw archived');
+    assert(fs.existsSync(path.join(sessDir, recentL1)), 'recent l1 preserved');
+    assert(fs.existsSync(path.join(sessDir, 'archive', '2020-02.l1.jsonl')), 'l1 archive created');
+    assert(fs.existsSync(path.join(sessDir, 'archive', '2020-02.raw.jsonl')), 'raw archive created');
+  } finally {
+    process.env.CLAUDE_PROJECT_DIR = origEnv;
+    cleanupDir(tmpDir);
+  }
+});
+
 // ============================================================
 // 8. Subprocess: reset
 // ============================================================

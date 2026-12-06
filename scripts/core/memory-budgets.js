@@ -16,7 +16,6 @@ module.exports = {
   // Delta extraction settings
   HAIKU_SAFE_TOKENS: Math.floor(200000 * 0.95),  // 190K tokens
   FIRST_RUN_MAX_ENTRIES: 50,    // First run limit
-  DELTA_OUTPUT_TRUNCATE: 300,   // Truncate tool output to this length
 
   // L1 (refined session log) entry sizes; a cut is marked by core/cut.js
   L1_COMMAND_CHARS: 200,        // shell command kept per tool entry
@@ -37,7 +36,6 @@ module.exports = {
   // Project description readers (core/project-memory.js)
   PROJECT_CONCEPT_LINES: 20,
   PROJECT_CONCEPT_CHARS: 1000,
-  MODEL_ROUTING_CHARS: 300,
 
   // Codex memory command defaults (codex-memory.js)
   CODEX_TAIL_LINES: 80,

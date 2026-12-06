@@ -19,7 +19,6 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { isGitCommit, isToolFailure, shellCommand } = require('./core/tool-shape');
-const { readCodexCommandResult } = require('./core/host-tool-result');
 
 const DEFAULTS = Object.freeze({
   maxShown: 5, // places named in the notice; the rest are counted
@@ -146,9 +145,8 @@ function commitDir(payload, projectDir) {
 
 // A shell call that ran git commit and ended without failing, in the foreground. A
 // background launch has not committed yet when the hook runs. Claude sends a failed call
-// to PostToolUseFailure; Codex sends it to PostToolUse with the output as plain text, so
-// its exit code comes from the command's record in the Codex transcript, when there is one.
-function finishedCommit(payload, projectDir, options = {}) {
+// to PostToolUseFailure.
+function finishedCommit(payload) {
   if (!payload || typeof payload !== 'object') return false;
   if (payload.hook_event_name === 'PostToolUseFailure' || payload.is_interrupt === true) return false;
   const command = shellCommand(payload);
@@ -159,10 +157,6 @@ function finishedCommit(payload, projectDir, options = {}) {
   if (response && typeof response === 'object'
     && (response.backgroundTaskId != null || response.background_task_id != null || response.running === true
       || /^(running|pending|in_progress|in-progress)$/i.test(response.status || ''))) return false;
-  if (options.host === 'codex') {
-    const native = readCodexCommandResult(payload, projectDir);
-    if (native && (native.interrupted || native.status !== 'completed' || (native.exit_code !== null && native.exit_code !== 0))) return false;
-  }
   return true;
 }
 
@@ -173,11 +167,11 @@ function noticeText(hits, maxShown = DEFAULTS.maxShown) {
   return `[CRABSHELL] The last commit adds your home folder path: ${shown.join(', ')}${more}. Amend it before pushing (RULES: Personal data).`;
 }
 
-// PostToolUse of a shell call: the notice, or null. options: host ('claude' by default),
-// home, maxShown, timeoutMs, maxBuffer, and runGit(args, cwd, options) in place of git.
+// PostToolUse of a shell call: the notice, or null. options: home, maxShown,
+// timeoutMs, maxBuffer, and runGit(args, cwd, options) in place of git.
 function homePathNotice(payload, projectDir, options = {}) {
   try {
-    if (!finishedCommit(payload, projectDir, options)) return null;
+    if (!finishedCommit(payload)) return null;
     const pattern = homePathPattern(options.home === undefined ? os.homedir() : options.home);
     if (!pattern) return null;
     const cwd = commitDir(payload, projectDir);

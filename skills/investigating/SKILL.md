@@ -55,7 +55,6 @@ Additional constraints? Silence = proceed.
 |-----------|---------------|-----------|
 | Worker count | 0 (parent-led) for narrow topics; 2–5 for broad or contested topics | Delegate by risk (rule 5) |
 | Specialist roles | _{distinct roles relevant to topic}_ | Each worker must have a unique expert view, e.g. "Forensic Auditor", "Systems Engineer" |
-| Model tier | Follow `## Model Routing` in `.crabshell/project.md` if present, else the host's default | T1 for analysis and judgment, T2 for mechanical searches |
 
    Then state: **"Silence = proceed with these parameters. Adjust any parameter before I continue."** If the user does not answer, proceed with them.
 

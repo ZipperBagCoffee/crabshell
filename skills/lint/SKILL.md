@@ -35,7 +35,7 @@ The script writes `.crabshell/lint-report.md` or prints to stdout. Read the outp
 - **BROKEN_WIKILINK** — `[[target]]` where target file does not exist in `.crabshell/`
 - **INDEX_SYNC** — document exists but has no corresponding INDEX.md row, or vice versa
 - **ORPHAN** — document not reachable from any INDEX.md
-- **STALE_STATUS** — document status in frontmatter differs from INDEX.md row
+- **STALE_STATUS** — document with a non-terminal status (not in `TERMINAL_STATUSES`) whose last log entry is older than 30 days
 
 ### Step 3: Show the report as a table
 

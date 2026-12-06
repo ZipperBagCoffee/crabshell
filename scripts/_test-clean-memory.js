@@ -231,6 +231,50 @@ try {
     assert.strictEqual(fs.existsSync(path.join(sessions, 'archive', '2020-01.md')), true);
   });
 
+  test('D209_T004 T5: 30+ day .l1.jsonl and .raw.jsonl session files are counted and bundled into archive/ while recent ones stay', () => {
+    const proj = path.join(tempRoot, 'proj-t5-real-sessions');
+    const mem = path.join(proj, '.crabshell', 'memory');
+    const sessions = path.join(mem, 'sessions');
+    fs.mkdirSync(path.join(proj, '.git'), { recursive: true });
+    fs.mkdirSync(sessions, { recursive: true });
+    fs.writeFileSync(path.join(mem, 'logbook.md'), '## 2026-12-05_0000\n- Active\n');
+
+    const oldL1 = '2020-01-15_0100_aaaaaaaaaaaa.l1.jsonl';
+    const oldCompactL1 = '20200120_120000_bbbbbbbbbbbb.l1.jsonl';
+    const oldRaw = '2020-01-15_0100_aaaaaaaaaaaa.raw.jsonl';
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const recentL1 = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_1000_cccccccccccc.l1.jsonl`;
+    const recentRaw = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_1000_cccccccccccc.raw.jsonl`;
+
+    fs.writeFileSync(path.join(sessions, oldL1), '{"ts":"2020-01-15T01:00:00Z","role":"user","text":"old dash l1"}\n');
+    fs.writeFileSync(path.join(sessions, oldCompactL1), '{"ts":"2020-01-20T12:00:00Z","role":"user","text":"old compact l1"}\n');
+    fs.writeFileSync(path.join(sessions, oldRaw), '{"type":"user","text":"old raw"}\n');
+    fs.writeFileSync(path.join(sessions, recentL1), '{"ts":"2026-12-05T10:00:00Z","role":"user","text":"recent l1"}\n');
+    fs.writeFileSync(path.join(sessions, recentRaw), '{"type":"user","text":"recent raw"}\n');
+
+    const preview = runClean([`--project-dir=${proj}`]);
+    assert.strictEqual(preview.status, 0, preview.stderr);
+    assert.ok(preview.stdout.includes('30일 지난 세션 묶기 대상: 3개'), preview.stdout);
+
+    const apply = runClean(['--confirm', `--project-dir=${proj}`]);
+    assert.strictEqual(apply.status, 0, apply.stderr);
+    assert.ok(apply.stdout.includes('30일 지난 세션 묶기: 3개 묶음'), apply.stdout);
+
+    assert.strictEqual(fs.existsSync(path.join(sessions, oldL1)), false);
+    assert.strictEqual(fs.existsSync(path.join(sessions, oldCompactL1)), false);
+    assert.strictEqual(fs.existsSync(path.join(sessions, oldRaw)), false);
+    assert.strictEqual(fs.existsSync(path.join(sessions, recentL1)), true);
+    assert.strictEqual(fs.existsSync(path.join(sessions, recentRaw)), true);
+
+    const archivedL1 = fs.readFileSync(path.join(sessions, 'archive', '2020-01.l1.jsonl'), 'utf8');
+    const archivedRaw = fs.readFileSync(path.join(sessions, 'archive', '2020-01.raw.jsonl'), 'utf8');
+    assert.ok(archivedL1.includes('old dash l1') && archivedL1.includes('old compact l1'), archivedL1);
+    assert.ok(archivedRaw.includes('old raw'), archivedRaw);
+    for (const line of archivedL1.trim().split('\n')) JSON.parse(line);
+    for (const line of archivedRaw.trim().split('\n')) JSON.parse(line);
+  });
+
   test('(d) folder without .crabshell/memory exits 0 and writes nothing', () => {
     const emptyProj = path.join(tempRoot, 'proj-no-memory');
     fs.mkdirSync(emptyProj, { recursive: true });

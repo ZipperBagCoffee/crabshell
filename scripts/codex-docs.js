@@ -215,7 +215,7 @@ function createSimple(root, type, title, args) {
   fs.writeFileSync(filePath, body, 'utf8');
   const link = `[[${wikiTarget(filename)}|${id}]]`;
   if (type === 'ticket') appendIndex(indexPath, `| ${link} | ${title} | ${status} | ${t.date} | ${parentRef || ''} |`);
-  else appendIndex(indexPath, `| ${link} | ${title} | ${status} | ${t.date} |`);
+  else appendIndex(indexPath, `| ${link} | ${title} | ${status} | ${t.date} | ${args.related || ''} |`);
   console.log(path.relative(root, filePath));
 }
 

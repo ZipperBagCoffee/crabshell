@@ -14,14 +14,12 @@ const {
   getStorageRoot,
   readFileOrDefault,
   readJsonOrDefault,
-  writeJson,
   ensureDir
 } = require('./utils');
 const {
   MEMORY_DIR,
   MEMORY_FILE,
-  INDEX_FILE,
-  COUNTER_FILE
+  INDEX_FILE
 } = require('./constants');
 
 function parseArgs(argv) {
@@ -122,7 +120,6 @@ function save(args) {
   try {
     withMemoryIndex(projectDir, directory => withMemoryRotation(directory, () => {
       fs.appendFileSync(memoryPath, entry, 'utf8');
-      writeJson(path.join(memoryDir, COUNTER_FILE), { counter: 0 });
     }));
   } catch (error) {
     console.error(`Crabshell memory is busy; nothing was written. Retry the save. (${error.message})`);

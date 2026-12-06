@@ -18,12 +18,10 @@
  *   ],
  *   "stats": { "totalRotations": 0, "lastRotation": null }
  * }
- *
- * counter.json format: { "counter": 0 }
  */
 const fs = require('fs');
 const path = require('path');
-const { STORAGE_ROOT, MEMORY_DIR, SESSIONS_DIR, LOGS_DIR, WORKFLOW_DIR, INDEX_FILE, COUNTER_FILE, MEMORY_FILE, SUMMARY_SUFFIX } = require('./constants');
+const { STORAGE_ROOT, MEMORY_DIR, SESSIONS_DIR, LOGS_DIR, WORKFLOW_DIR, INDEX_FILE, MEMORY_FILE, SUMMARY_SUFFIX } = require('./constants');
 const { DOC_TYPES } = require('./core/doc-types');
 const { writeJson } = require('./utils');
 const { tryWithMemoryIndex } = require('./core/memory-lock');
@@ -65,14 +63,6 @@ function migrateFromLegacy(projectDir) {
     copyDirRecursive(legacyMemory, newMemory);
     console.error(`[CRABSHELL] Copied .claude/memory/ -> ${STORAGE_ROOT}/memory/`);
 
-    // Copy verification/ if exists
-    const legacyVerification = path.join(projectDir, '.claude', 'verification');
-    if (fs.existsSync(legacyVerification)) {
-      const newVerification = path.join(projectDir, STORAGE_ROOT, 'verification');
-      copyDirRecursive(legacyVerification, newVerification);
-      console.error(`[CRABSHELL] Copied .claude/verification/ -> ${STORAGE_ROOT}/verification/`);
-    }
-
     console.error(`[CRABSHELL] Migration complete.`);
   } catch (e) {
     console.error(`[CRABSHELL] Migration error: ${e.message}`);
@@ -108,42 +98,51 @@ function ensureCrabshellReadme(storageRoot) {
 This directory is managed by the **crabshell** plugin. Do not edit files here manually.
 
 ## What is Crabshell?
-Claude Code plugin with three pillars:
-1. **Session memory** — Auto-saves context across sessions (delta extraction, Haiku summarization, token-based rotation)
-2. **Behavioral correction** — Injects verification-first rules and interference pattern detection every prompt. Guard hooks block overcorrection and shortcuts at runtime
-3. **Structured workflows** — D/P/T/I document system with skills for planning, investigating, and iterative improvement
+Multi-runtime plugin (Claude Code, Codex, Antigravity CLI) with two core pillars:
+1. **Session memory** — Auto-saves context across sessions (L1 delta extraction, Haiku summarization, token-based rotation) and restores memory at session start
+2. **Behavioral correction & guards** — Single-source rules synced to project instruction files (\`CLAUDE.md\`, \`AGENTS.md\`/\`GEMINI.md\`), deterministic runtime guards, direct-use verification, and structured D/T/I/K workflows
 
 ## Available Skills
 - \`/crabshell:save-memory\` — Manual memory save
 - \`/crabshell:load-memory\` — Load full memory context
 - \`/crabshell:search-memory\` — Search past sessions
-- \`/crabshell:clean-memory\` — 메모리 폴더 정리(지우지 않고 옮김)
-- \`/crabshell:setup-project\` — Generate project.md concept
-- \`/crabshell:discussing\` — Create/update discussion documents
-- \`/crabshell:planning\` — Create/update plan documents
-- \`/crabshell:ticketing\` — Create/update ticket documents
-- \`/crabshell:investigating\` — Multi-agent investigation
-- \`/crabshell:regressing\` — Iterative optimization cycles
+- \`/crabshell:clean-memory\` — Move unused memory files, \`.bak\` copies, and finished delta jobs to backup and bundle 30+ day sessions (user-only)
+- \`/crabshell:clean-claude\` — Back up and clean global Claude instructions and configure settings (user-only)
+- \`/crabshell:clear-claude-memory\` — Move Claude built-in auto memory folders to backup without deleting (user-only)
+- \`/crabshell:setup-project\` — Generate project.md concept and constraints
+- \`/crabshell:discussing\` — Create/update discussion documents (D, carries the plan)
+- \`/crabshell:ticketing\` — Create/update ticket documents (T) under a discussion
+- \`/crabshell:planning\` — Append log entries to existing plan documents (P)
+- \`/crabshell:investigating\` — Multi-source investigation documents (I)
+- \`/crabshell:regressing\` — Iterative D→T optimization cycles
 - \`/crabshell:hotfix\` — One-pass work: a discussion with a confirmed Plan, one ticket, then the change
-- \`/crabshell:verifying\` — Verification tool management
+- \`/crabshell:verifying\` — Direct-use verification (run, operate, and inspect what you built the way its user would)
+- \`/crabshell:finding-dead-code\` — Find unused code, tests, configs, and docs from declared entry points
+- \`/crabshell:structuring\` — Organize screens, docs, or outputs around the reader's tasks
+- \`/crabshell:codex-delegation\` — Guidelines for delegating tasks from Claude Code to Codex
+- \`/crabshell:knowledge\` — Create or view project knowledge pages (K)
+- \`/crabshell:status\` — Healthcheck of plugin state
+- \`/crabshell:lint\` — Run Obsidian document lint checks
+- \`/crabshell:search-docs\` — Full-text search across D/P/T/I/H/W/K documents
+
 ## Folder Structure
 \`\`\`
 .crabshell/
-├── project.md          # Project concept (loaded at session start)
+├── project.md          # Project concept and constraints (loaded at session start and subagent start)
 ├── README.md           # This file
-├── memory/             # Session memory (logbook.md, index, sessions, delta)
-├── verification/       # Verification manifest and tools
-├── discussion/         # D-documents (decisions, dialogues)
-├── plan/               # P-documents (implementation plans)
-├── ticket/             # T-documents (executable work units)
-└── investigation/      # I-documents (multi-agent investigations)
+├── memory/             # Session memory (logbook.md, index, sessions, delta-jobs, session-state)
+├── discussion/         # D-documents (decisions, dialogues, and confirmed plans)
+├── ticket/             # T-documents (executable work units tied to a discussion)
+├── investigation/      # I-documents (multi-source investigations)
+└── knowledge/          # K-pages (verified facts and operational tips)
 \`\`\`
+Existing \`plan/\`, \`hotfix/\`, and \`worklog/\` folders remain readable when present.
 
 ## Auto-managed
 - Memory saves automatically (no manual action needed)
-- CLAUDE.md rules block synced at session start and on work requests
-- Guard hooks run on PreToolUse/Stop events
-- .crabshell/ is gitignored
+- Rules block synced in \`CLAUDE.md\` (Claude) and \`AGENTS.md\`/\`GEMINI.md\` (Codex/agy)
+- Deterministic guards run on PreToolUse/PostToolUse/Stop events
+- \`.crabshell/\` is gitignored
 `);
   } catch (e) {
     // Silently fail
@@ -317,20 +316,6 @@ function ensureMemoryStructure(projectDir) {
     }
   } else {
     writeJson(indexPath, defaults);
-  }
-
-  // Counter file setup (migrated from memory-index.json)
-  const counterPath = path.join(storageRoot, MEMORY_DIR, COUNTER_FILE);
-  if (!fs.existsSync(counterPath)) {
-    // Migrate counter from memory-index.json if it exists
-    let counterValue = 0;
-    try {
-      const existingIndex = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
-      if (existingIndex.counter !== undefined) {
-        counterValue = existingIndex.counter;
-      }
-    } catch (e) { /* use default 0 */ }
-    writeJson(counterPath, { counter: counterValue });
   }
 }
 

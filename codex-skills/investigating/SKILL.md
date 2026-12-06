@@ -16,7 +16,7 @@ node "{SKILL_DIR}/scripts/codex-docs.js" investigation "topic" --topic="what is 
 
 The script creates `.crabshell/investigation/INNN-*.md` and appends to `.crabshell/investigation/INDEX.md`.
 
-Before creating the document, read `## Constraints` from `.crabshell/project.md`; if the file or section is missing, read the project's own rules in the host's project instruction file (`CLAUDE.md` or `AGENTS.md`), outside Crabshell's managed rules block; if neither has any, record `none declared`. Pass each rule under `[Project]` in `--constraints`, copied word for word (a whole sentence or a clause of it, optionally followed by its source in parentheses), alongside any `[Inferred]` task constraints; a reworded, summarized or translated rule is `[Inferred]`. For model routing, follow `## Model Routing` in `.crabshell/project.md` if present, else the host's default.
+Before creating the document, read `## Constraints` from `.crabshell/project.md`; if the file or section is missing, read the project's own rules in the host's project instruction file (`CLAUDE.md` or `AGENTS.md`), outside Crabshell's managed rules block; if neither has any, record `none declared`. Pass each rule under `[Project]` in `--constraints`, copied word for word (a whole sentence or a clause of it, optionally followed by its source in parentheses), alongside any `[Inferred]` task constraints; a reworded, summarized or translated rule is `[Inferred]`.
 
 ## Investigation Workflow
 

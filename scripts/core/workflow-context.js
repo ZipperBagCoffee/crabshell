@@ -25,23 +25,6 @@ function readPath(filePath) {
   try { return fs.readFileSync(filePath, 'utf8'); } catch { return ''; }
 }
 
-function activeWorklogs(storageRoot) {
-  const directory = path.join(storageRoot, 'worklog');
-  let names;
-  try { names = fs.readdirSync(directory).filter(name => /^W\d+.*\.md$/i.test(name)).sort(); }
-  catch { return []; }
-  return names.map(name => {
-    const filePath = path.join(directory, name);
-    const content = readPath(filePath);
-    return {
-      id: frontmatterField(content, 'id') || path.basename(name).match(/^W\d+/i)?.[0] || name,
-      status: (frontmatterField(content, 'status') || 'unknown').toLowerCase(),
-      filePath,
-      content,
-    };
-  }).filter(item => !TERMINAL_STATUSES.has(item.status));
-}
-
 function regressingContext(projectDir, state, now) {
   if (!state || state.active !== true) return '';
   const storageRoot = getStorageRoot(projectDir);
@@ -78,22 +61,6 @@ function regressingContext(projectDir, state, now) {
     `Unmet outcomes: ${compact(outcomeSource, 1400) || '<not available>'}`,
     `Freshness: ${stale ? `STALE (last updated ${state.lastUpdatedAt || 'unknown'}): read the discussion's latest log before continuing` : 'current'}`,
   ].join('\n');
-}
-
-function worklogContext(projectDir, worklogs) {
-  if (worklogs.length === 0) return '';
-  const items = worklogs.map(worklog => {
-    const contract = readSection(worklog.content, 'Task Contract (internal)');
-    const verification = readSection(worklog.content, 'Verification');
-    return [
-      `### Light workflow ${worklog.id}`,
-      `Status: ${worklog.status}`,
-      `Authoritative document: ${path.relative(projectDir, worklog.filePath)}`,
-      `Task contract: ${compact(contract, 900) || '<not available>'}`,
-      `Unmet verification: ${compact(verification, 900) || '<not available>'}`,
-    ].join('\n');
-  });
-  return items.join('\n\n');
 }
 
 function buildWorkflowContext(projectDir, options = {}) {
@@ -135,10 +102,8 @@ function validateWorkflowContext(context, options = {}) {
 module.exports = {
   MAX_WORKFLOW_CONTEXT_CHARS,
   TERMINAL_STATUSES,
-  activeWorklogs,
   buildWorkflowContext,
   frontmatterField,
   regressingContext,
   validateWorkflowContext,
-  worklogContext,
 };

@@ -50,23 +50,15 @@ function runScript(hookData, envOverrides) {
 }
 
 /**
- * Create a temporary project-like directory with .crabshell/memory/skill-active.json.
- * Returns { dir, flagPath, cleanup }.
+ * Create a temporary project-like directory with .crabshell/memory/.
+ * Returns { dir, cleanup }.
  */
-function createTempProject(skillName) {
+function createTempProject() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'docs-guard-test-'));
   const memDir = path.join(dir, '.crabshell', 'memory');
   fs.mkdirSync(memDir, { recursive: true });
-  const flagPath = path.join(memDir, 'skill-active.json');
-  if (skillName) {
-    fs.writeFileSync(flagPath, JSON.stringify({
-      skill: skillName,
-      activatedAt: new Date().toISOString(),
-      ttl: 900000
-    }));
-  }
   const cleanup = () => { try { fs.rmSync(dir, { recursive: true }); } catch {} };
-  return { dir, flagPath, cleanup };
+  return { dir, cleanup };
 }
 
 /**
@@ -246,9 +238,9 @@ unitTest('TC5b: Edit investigation/INDEX.md + active skill → allow (exit 0)', 
   } finally { proj.cleanup(); }
 });
 
-console.log('\n--- Subprocess: TC5c — Edit investigation/INDEX.md + NO skill-active → exit 0 (INDEX bypasses skill check) ---');
-unitTest('TC5c: Edit investigation/INDEX.md + NO skill-active → allow (exit 0)', () => {
-  const proj = createTempProject(null); // no skill flag
+console.log('\n--- Subprocess: TC5c — Edit investigation/INDEX.md → exit 0 (INDEX excluded) ---');
+unitTest('TC5c: Edit investigation/INDEX.md → allow (exit 0)', () => {
+  const proj = createTempProject();
   try {
     const invDir = path.join(proj.dir, '.crabshell', 'investigation');
     fs.mkdirSync(invDir, { recursive: true });
@@ -263,9 +255,9 @@ unitTest('TC5c: Edit investigation/INDEX.md + NO skill-active → allow (exit 0)
   } finally { proj.cleanup(); }
 });
 
-console.log('\n--- Subprocess: TC5d — Edit discussion/INDEX.md + NO skill-active → exit 0 (INDEX bypasses skill check) ---');
-unitTest('TC5d: Edit discussion/INDEX.md + NO skill-active → allow (exit 0)', () => {
-  const proj = createTempProject(null); // no skill flag
+console.log('\n--- Subprocess: TC5d — Edit discussion/INDEX.md → exit 0 (INDEX excluded) ---');
+unitTest('TC5d: Edit discussion/INDEX.md → allow (exit 0)', () => {
+  const proj = createTempProject();
   try {
     const discDir = path.join(proj.dir, '.crabshell', 'discussion');
     fs.mkdirSync(discDir, { recursive: true });
@@ -280,9 +272,9 @@ unitTest('TC5d: Edit discussion/INDEX.md + NO skill-active → allow (exit 0)', 
   } finally { proj.cleanup(); }
 });
 
-console.log('\n--- Subprocess: TC5e — Edit investigation/I001-test.md WITH ## Constraints + NO skill-active → exit 0 (D207 AC4) ---');
-unitTest('TC5e: Edit investigation/I001-test.md WITH ## Constraints + NO skill-active → allow (exit 0)', () => {
-  const proj = createTempProject(null); // no skill flag
+console.log('\n--- Subprocess: TC5e — Edit investigation/I001-test.md WITH ## Constraints → exit 0 (D207 AC4) ---');
+unitTest('TC5e: Edit investigation/I001-test.md WITH ## Constraints → allow (exit 0)', () => {
+  const proj = createTempProject();
   try {
     const invDir = path.join(proj.dir, '.crabshell', 'investigation');
     fs.mkdirSync(invDir, { recursive: true });
@@ -316,20 +308,13 @@ unitTest('TC6: Edit I doc WITHOUT ## Constraints + NO active skill → block (ex
 // ============================================================
 
 /**
- * Create a temp project with optional regressing-state.json and optional skill-active flag.
- * Returns { dir, cleanup }.
+ * Create a temp project with optional regressing-state.json.
+ * Returns { dir, filePath, cleanup }.
  */
-function createTempProjectWithState(skillName, regressingState) {
+function createTempProjectWithState(_unusedSkill, regressingState) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'docs-guard-disc-'));
   const memDir = path.join(dir, '.crabshell', 'memory');
   fs.mkdirSync(memDir, { recursive: true });
-  if (skillName) {
-    fs.writeFileSync(path.join(memDir, 'skill-active.json'), JSON.stringify({
-      skill: skillName,
-      activatedAt: new Date().toISOString(),
-      ttl: 900000
-    }));
-  }
   if (regressingState !== undefined) {
     fs.writeFileSync(path.join(memDir, 'regressing-state.json'), JSON.stringify(regressingState));
   }

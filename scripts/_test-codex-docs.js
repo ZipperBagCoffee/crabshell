@@ -7,6 +7,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell document skills '));
+try {
 const installed = path.join(temp, 'plugin location with spaces');
 const consumer = path.join(temp, 'ordinary project with spaces');
 fs.mkdirSync(path.join(installed, 'scripts'), { recursive: true });
@@ -75,3 +76,6 @@ for (const skill of skills) {
   console.log(`PASS: ${skill} documented commands create consumer documents from both directories; missing target rejected`);
 }
 console.log(`RESULT: ${passed} passed, 0 failed`);
+} finally {
+  fs.rmSync(temp, { recursive: true, force: true });
+}

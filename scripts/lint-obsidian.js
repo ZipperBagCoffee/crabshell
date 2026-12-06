@@ -17,7 +17,7 @@
 const fs = require('fs');
 const path = require('path');
 const { STORAGE_ROOT } = require('./constants');
-const { DOC_TYPES } = require('./core/doc-types');
+const { DOC_TYPES, TERMINAL_STATUSES } = require('./core/doc-types');
 const { readIndexRows } = require('./core/index-rows');
 
 // ---------- CLI parsing ----------
@@ -263,7 +263,8 @@ function checkStale(crabshellDir) {
     if (!rawFm) continue;
     const fm = parseFrontmatter(rawFm);
 
-    if (fm.status !== 'open') continue;
+    const status = String(fm.status || '').toLowerCase();
+    if (!status || TERMINAL_STATUSES.has(status)) continue;
 
     const last = lastLogDate(content);
     if (!last) continue;
@@ -272,7 +273,7 @@ function checkStale(crabshellDir) {
     if (diffDays > STALE_DAYS) {
       issues.push({
         file: f,
-        message: `Stale: status=open, last log ${Math.floor(diffDays)} days ago (${last.toISOString().slice(0, 10)})`,
+        message: `Stale: status=${status}, last log ${Math.floor(diffDays)} days ago (${last.toISOString().slice(0, 10)})`,
       });
     }
   }

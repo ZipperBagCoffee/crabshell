@@ -425,6 +425,27 @@ function pruneOldL1({ keep = null } = {}) {
   return pruned;
 }
 
+function parseSessionFileDate(fileName) {
+  const dashMatch = fileName.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const compactMatch = !dashMatch && fileName.match(/^(\d{4})(\d{2})(\d{2})/);
+  const match = dashMatch || compactMatch;
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  if (Number.isNaN(date.getTime())) return null;
+  return { date, yearMonth: `${match[1]}-${match[2]}` };
+}
+
+function sessionArchiveExtension(fileName) {
+  if (fileName.includes('week-') || fileName.startsWith('archive')) return null;
+  if (fileName.endsWith('.l1.jsonl')) return '.l1.jsonl';
+  if (fileName.endsWith('.raw.jsonl')) return '.raw.jsonl';
+  if (fileName.endsWith('.md')) return '.md';
+  return null;
+}
+
 function compress() {
   const projectDir = getProjectDir();
   const sessionsDir = path.join(getStorageRoot(projectDir), SESSIONS_DIR);
@@ -434,23 +455,26 @@ function compress() {
   const now = new Date();
 
   try {
-    const files = fs.readdirSync(sessionsDir).filter(f =>
-      f.endsWith('.md') && !f.includes('week-') && !f.startsWith('archive')
-    );
+    const files = fs.readdirSync(sessionsDir).filter(f => sessionArchiveExtension(f) !== null);
 
     files.forEach(file => {
-      const match = file.match(/^(\d{4})-(\d{2})-(\d{2})/);
-      if (!match) return;
+      const parsed = parseSessionFileDate(file);
+      if (!parsed) return;
 
-      const fileDate = new Date(match[1], match[2] - 1, match[3]);
-      const daysOld = calendarDaysSince(fileDate, now);
+      const daysOld = calendarDaysSince(parsed.date, now);
 
       if (daysOld > 30) {
+        const ext = sessionArchiveExtension(file);
         const archiveDir = path.join(sessionsDir, 'archive');
         ensureDir(archiveDir);
-        const archiveFile = path.join(archiveDir, `${match[1]}-${match[2]}.md`);
+        const archiveFile = path.join(archiveDir, `${parsed.yearMonth}${ext}`);
         const content = readFileOrDefault(path.join(sessionsDir, file), '');
-        fs.appendFileSync(archiveFile, `\n\n---\n\n${content}`);
+        if (ext === '.md') {
+          fs.appendFileSync(archiveFile, `\n\n---\n\n${content}`);
+        } else {
+          const payload = content.endsWith('\n') || !content ? content : content + '\n';
+          fs.appendFileSync(archiveFile, payload);
+        }
         fs.unlinkSync(path.join(sessionsDir, file));
         console.log(`[CRABSHELL] Archived: ${file}`);
       }

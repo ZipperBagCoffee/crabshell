@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { getStorageRoot } = require('../utils');
 const { keepHead, keepFirst } = require('./cut');
-const { PROJECT_CONCEPT_LINES, PROJECT_CONCEPT_CHARS, MODEL_ROUTING_CHARS } = require('./memory-budgets');
+const { PROJECT_CONCEPT_LINES, PROJECT_CONCEPT_CHARS } = require('./memory-budgets');
 
 // The description file's place and its earlier place (memory/project.md), without moving anything.
 function projectMemoryLocations(projectDir) {
@@ -55,30 +55,4 @@ function readProjectConcept(projectDir, maxLines = PROJECT_CONCEPT_LINES, maxCha
   }
 }
 
-/**
- * Reads the `## Model Routing` section from .crabshell/project.md.
- * Returns section content (including the header) up to maxChars.
- * Returns empty string if section not found or file doesn't exist.
- * @param {string} projectDir
- * @param {number} maxChars
- * @returns {string}
- */
-function readModelRouting(projectDir, maxChars = MODEL_ROUTING_CHARS) {
-  try {
-    const projectMdPath = getProjectMemoryPath(projectDir);
-    if (!fs.existsSync(projectMdPath)) return '';
-    const content = fs.readFileSync(projectMdPath, 'utf8');
-    const headerIndex = content.indexOf('## Model Routing');
-    if (headerIndex === -1) return '';
-    // Find the next ## header after the Model Routing header
-    const afterHeader = content.indexOf('\n## ', headerIndex + 1);
-    const section = afterHeader === -1
-      ? content.substring(headerIndex)
-      : content.substring(headerIndex, afterHeader);
-    return keepHead(section.trim(), maxChars, { lineBoundary: true });
-  } catch (e) {
-    return '';
-  }
-}
-
-module.exports = { getProjectMemoryPath, projectMemoryLocations, readableProjectMemoryPath, readProjectConcept, readModelRouting };
+module.exports = { getProjectMemoryPath, projectMemoryLocations, readableProjectMemoryPath, readProjectConcept };

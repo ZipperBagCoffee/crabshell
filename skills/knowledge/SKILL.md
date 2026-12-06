@@ -75,7 +75,7 @@ tags: [{tag1}, {tag2}]
 Append a row to `.crabshell/knowledge/INDEX.md`:
 
 ```
-| {K-ID} | {title} | {cat} | {tags} | {source} |
+| [[{K-ID}-{slug}|{K-ID}]] | {title} | {cat} | {tags} | {source} |
 ```
 
 ---
