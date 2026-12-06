@@ -1,5 +1,18 @@
 # Changelog
 
+## [21.204.0] - 2026-12-05
+
+### feat: clean-memory replaces clear-memory (D208)
+
+- **Replace `/crabshell:clear-memory` with `/crabshell:clean-memory`** (`scripts/core/memory-usage.js`, `scripts/clean-memory.js`, `skills/clean-memory/SKILL.md`, deleted `skills/clear-memory/SKILL.md`, `scripts/init.js`):
+  - Removed `/crabshell:clear-memory` (and its destructive delete commands).
+  - Added `scripts/core/memory-usage.js`: scans runtime `.js` files under `scripts/` (excluding `_test-*`, `fixtures/`, `testlib/`) for exact entry names and prefix literals/template heads referenced in `.crabshell/memory/` (no hardcoded leftover list); classifies `*.bak` copies as backup targets even when the base name is referenced.
+  - Added `scripts/clean-memory.js` and user-only skill `skills/clean-memory/SKILL.md` (`disable-model-invocation: true`):
+    - Preview mode (no arguments): read-only listing of items to move (name, KB/MB size, reason: unused by any plugin script / backup copy / finished delta job), items to keep, and count of 30+ day session files eligible for compression. Inspects `delta-jobs/` using `append-memory.js` / `core/delta-transaction.js` completion markers (`memory-index.json` `deltaJob.status === 'complete'` or `<!-- crabshell-delta:<id>:<sha> -->` in `logbook*.md`) and keeps in-progress or undetermined jobs.
+    - Confirm mode (`확인` / `--confirm`): moves targets into `.crabshell/backup/<YYYYMMDD_HHMMSS>/memory/<originalName>` via `scripts/core/claude-backup.js` without deleting any file, then runs `counter.js compress` for the same `--project-dir`. Exits 0 cleanly with `None (없음)` when nothing needs moving or when `.crabshell/memory` does not exist.
+  - Updated `scripts/init.js` `.crabshell/README.md` template and documentation (`README.md`, `USER-MANUAL.md`, `ARCHITECTURE.md`, `STRUCTURE.md`) to point to `/crabshell:clean-memory`.
+- **Tests**: added `scripts/_test-clean-memory.js`.
+
 ## [21.203.0] - 2026-12-05
 
 ### feat: one home per rule, user-only memory cleanup skills, ordered web search (D207)

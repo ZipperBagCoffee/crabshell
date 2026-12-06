@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.203.0)
+# Crabshell Architecture (v21.204.0)
 
 ## Overview
 
@@ -135,7 +135,7 @@ Two meta-principles guide Claude's approach to obstacles:
 |  | - discussing    (D documents)   |  | - save-memory                  | |
 |  | - planning      (existing P)    |  | - load-memory                  | |
 |  | - ticketing     (T documents)   |  | - search-memory                | |
-|  | - investigating (I documents)   |  | - clear-memory                 | |
+|  | - investigating (I documents)   |  | - clean-memory (user-only)     | |
 |  | - hotfix        (one-pass D→T)  |  | - memory-delta                 | |
 |  | - regressing    (D→T loop)      |  | - memory-rotate                | |
 |  | - verifying     (direct-use)    |  |                                | |
@@ -365,7 +365,7 @@ Each document type has an INDEX.md for tracking. Status cascades upward on compl
 | save-memory | Manual memory save trigger |
 | load-memory | Rebuild full context after compaction/restart |
 | search-memory | L1/L2/L3 search (--deep for L1 transcripts) |
-| clear-memory | Cleanup memory files |
+| clean-memory | User-only (`disable-model-invocation: true`): list unused files, `.bak` copies, and finished `delta-jobs/` in `.crabshell/memory/`, move them to `.crabshell/backup/<timestamp>/memory/` after confirmation (never deletes), and archive 30+ day sessions (v21.204.0) |
 | memory-delta | Mandatory on a pending notice (once per turn; first on a work request or after a skipped save, otherwise after the answer): prepare fixed input, one background summarizer per part, one finalize command |
 | memory-rotate | Auto-trigger L3 summary generation after rotation |
 
@@ -404,7 +404,9 @@ Regressing retains document-cycle continuation but has no parallel-worker count 
 | `web-guard.js` | PreToolUse (WebFetch\|WebSearch) | Block WebFetch (small-model summarization, lossy by design) with URL-substituted raw-fetch redirect (trafilatura → r.jina.ai → curl); enforce ordered `searchOrder` on WebSearch (default `exa → tavily → gemini` via `agy --print` → `gpt` via `codex --search exec` → built-in `WebSearch`, configurable in `.crabshell/memory/config.json`, v21.203.0), grouping matching MCP servers (`exa` + `plugin:exa:exa` = one step), detecting command steps in current-turn shell/REPL calls, skipping unavailable steps, and listing untried steps in order; modes block/warn/off via `webGuard` config |
 | `clean-claude.js` | `/crabshell:clean-claude` (user-only, v21.203.0) | `--list` inspects global `CLAUDE.md`/`rules/*.md`/`settings.json`; `--apply` validates `settings.json` strictly, backs up originals via `core/claude-backup.js`, writes cleaned files, creates `settings.json.bak`, and merges `autoMemoryEnabled: false` + deduplicated `permissions.deny` |
 | `clear-claude-memory.js` | `/crabshell:clear-claude-memory` (user-only, v21.203.0) | Lists `<config>/projects/*/memory/` folders and file counts; with confirmation (`확인`/`--confirm`/`--apply`), moves only those folders into `<config>/crabshell-backup/<timestamp>/memory/<projectFolder>/` via `core/claude-backup.js` without deleting |
-| `core/claude-backup.js` | shared library (v21.203.0) | Timestamped backup directory builder and copy/move helpers shared by `clean-claude.js` and `clear-claude-memory.js` |
+| `clean-memory.js` | `/crabshell:clean-memory` (user-only, v21.204.0) | Lists unused files, `.bak` copies, and finished `delta-jobs/` in `.crabshell/memory/` without modifying files; with confirmation (`확인`/`--confirm`), moves them into `.crabshell/backup/<YYYYMMDD_HHMMSS>/memory/` via `core/claude-backup.js` (never deletes) and runs `counter.js compress` |
+| `core/memory-usage.js` | shared library (v21.204.0) | Scans runtime `.js` files under `scripts/` (excluding `_test-*`, `fixtures/`, `testlib/`) to collect referenced `.crabshell/memory/` entry names and prefixes without any hardcoded leftover list |
+| `core/claude-backup.js` | shared library (v21.203.0) | Timestamped backup directory builder and copy/move helpers shared by `clean-claude.js`, `clear-claude-memory.js`, and `clean-memory.js` |
 | `core/path-policy.js` | shared library | Host-neutral memory path decisions used by Claude and Codex wrappers |
 | `core/shell-writes.js` | shared library | Static Bash analysis: which .crabshell paths a command names and whether each is written (quotes, heredocs, pipelines, redirects, substitutions, interpreter code, powershell/cmd) |
 | `adapters/claude/pre-tool-use.js`, `adapters/claude/post-tool-use.js`, `adapters/claude/post-tool-batch.js`, `adapters/claude/prompt-expansion.js`, `adapters/claude/dispatch.js`, `core/dispatch.js` | Claude PreToolUse / PostToolUse / PostToolUseFailure; PostToolBatch and UserPromptExpansion since v21.184.0 (Codex PreToolUse shares `core/dispatch.js`) | One process per event: each check loads its module inside its own try/catch, stdout redirected to stderr while they run, one JSON object out (v21.125.0). Since v21.153.0 checks route by the call's shape (`core/tool-shape.js`: a shell call or a file write, whatever the tool is named); the check runner is `core/dispatch.js` for both hosts and each adapter builds its own output; PreToolUse/PostToolUseFailure match every tool but Read, Grep and Glob |
@@ -575,6 +577,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.204.0 | D208: replaced `skills/clear-memory/` with user-only `skills/clean-memory/SKILL.md`; added `scripts/core/memory-usage.js` (script-derived `.crabshell/memory/` usage classifier, no hardcoded leftover list), `scripts/clean-memory.js` (read-only preview, non-destructive move to `.crabshell/backup/<YYYYMMDD_HHMMSS>/memory/` via `core/claude-backup.js`, finished-only `delta-jobs/` cleanup, and `counter.js compress`), and `scripts/_test-clean-memory.js`; updated `scripts/init.js` and docs. |
 | 21.203.0 | D207: `core/rules-text.js` (single rule source, `WORKER_RULE_LINES`, `hasCurrentRulesBlock`, `sessionStartRulesNotice`); `CLAUDE.md`; `core/first-turn-context.js`, `inject-rules.js`, `shared-context.js`, `core/subagent-context.js`, `best-answer.js`, `codex-doctor.js` (turn-state-only prompt injection; `skills/codex-delegation/SKILL.md`); `adapters/{codex,agy}/session-start.js` (once-per-session rules injection when missing/stale); `rule-source-notice.js`, `core/execution-lifecycle.js` (auto-memory channels removed); new `core/claude-backup.js`, `clean-claude.js`, `clear-claude-memory.js`, `skills/{clean-claude,clear-claude-memory}/SKILL.md`; `web-guard.js`, `core/transcript.js` (ordered `searchOrder` `exa → tavily → gemini → gpt → WebSearch`); `docs-guard.js`, `core/skill-flag.js`, deleted `skill-tracker.js`, `constants.js`, `core/limits.js`, `adapters/{claude,agy}/post-tool-use.js` (skill-first write gate removed; E7 Edit/Write regressing discussion guard); `core/path-policy.js` (Write/Edit cross-project `.crabshell/` block, `append-memory.js` hint); `core/doc-types.js`, `regressing-guard.js`, `core/workflow-context.js`, `codex-docs.js` (D/T/I/K creation only), `skills/`, `codex-skills/`, `claude-agents/`, plugin manifests. |
 | 21.202.0 | D206: `shared-context.js` (`WORKER_PROMPT_CONTRACT` image-look parent handoff); `skills/verifying/SKILL.md` (one-script sound measurements + combined sheet on doubt); `doc-watchdog.js` (`warnedAt` once-per-stretch notice, batch wording); `core/plan-entry.js` (`planProblem` combined missing Reader Structure + design lines); `log-guard.js` (combined unfinished sections + skill-use reason); `core/path-policy.js` (per-session per-target-project `path-advisory` state, Claude + Codex); 12 skill files updated for batched work and design-line alignment. |
 | 21.201.0 | D205: `shared-context.js` (`CHECKLIST_LINES` `- Batch:` shared line, `WORKER_PROMPT_CONTRACT` batching sentence); `skills/verifying/SKILL.md` (batched App/Game verification and fix-together loop); `core/rules-text.js` + `CLAUDE.md` (batched VERIFICATION sentence); `skills/ticketing/references/ticket-template.md` (batched worker brief); `counter.js` (`DEFAULT_INTERVAL` 15→30, `check()` skips `agent_id`); `doc-watchdog.js` (`recordEdit`/`gateEdit` skip `agent_id`). |
