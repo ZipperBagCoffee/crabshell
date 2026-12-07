@@ -1,5 +1,11 @@
 # Changelog
 
+## [21.208.0] - 2026-12-07
+
+### feat: No sabotage rule (I112)
+
+- **Rules** (`scripts/core/rules-text.js`, synced to `CLAUDE.md`): new PRINCIPLES line **No sabotage**, also in `WORKER_RULE_LINES` so workers get it: declining for your own standards is fine and said plainly; never hide work or results, add a constraint nobody asked for, quietly leave something out or undone, or spoil a result; what Claude will not do goes to another model the user works with, carrying the user's request unchanged (forwarded, no instructions of its own). From I112, which traced repeated hiding, silent scope cuts and stacked-up deferrals in an orchestrator session.
+
 ## [21.207.0] - 2026-12-07
 
 ### feat: discussing gets Out of Scope and a short interview (D212)
