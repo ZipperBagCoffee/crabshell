@@ -147,7 +147,7 @@ const hotfixSkills = '\n- structuring: words\n- verifying: run it';
   runHost(dir, 'codex/post-tool-use.js', { session_id: CODEX, cwd: dir, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'node "C:/p/codex-skills/hotfix/scripts/codex-docs.js" hotfix "x" --skills="structuring: words"' }, tool_response: '.crabshell\\hotfix\\H001-x.md\n' });
   const second = runHost(dir, 'codex/pre-tool-use.js', patch);
   report.check('X2 after codex-docs.js prints the new hotfix, Codex is asked only for the skill it has (structuring; verifying skipped)',
-    denied(second) && /not opened in this session: structuring\. Open them/.test(reasonOf(second)) && /not required: verifying/.test(reasonOf(second)), reasonOf(second));
+    denied(second) && /not opened in this session: structuring\. Open them by reading \S*codex-skills\/structuring\/SKILL\.md, then edit/.test(reasonOf(second)) && /not required: verifying/.test(reasonOf(second)), reasonOf(second));
   runHost(dir, 'codex/post-tool-use.js', { session_id: CODEX, cwd: dir, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'cat "C:/p/codex-skills/structuring/SKILL.md"' }, tool_response: '# Structuring' });
   report.check('X3 reading the skill file opens it; the Codex edit passes', !denied(runHost(dir, 'codex/pre-tool-use.js', patch)));
   const newHotfix = runHost(dir, 'codex/pre-tool-use.js', { ...patch, tool_input: { command: '*** Begin Patch\n*** Add File: .crabshell/hotfix/H002-y.md\n+# H002\n+## Problem\n+x\n*** End Patch\n' } });
@@ -164,7 +164,7 @@ const hotfixSkills = '\n- structuring: words\n- verifying: run it';
   fs.writeFileSync(rel(dir, '.crabshell/hotfix/H001-x.md'), hotfix(hotfixSkills));
   runHost(dir, 'agy/post-tool-use.js', agyCall('PostToolUse', 'write_file', { Path: rel(dir, '.crabshell/hotfix/H001-x.md'), Content: hotfix(hotfixSkills) }));
   const second = runHost(dir, 'agy/pre-tool-use.js', edit);
-  report.check('Y2 after agy writes the hotfix, it is asked to read the listed skills', agyDenied(second) && /structuring, verifying/.test(second.stdout), second.stdout);
+  report.check('Y2 after agy writes the hotfix, it is asked to read the listed skills', agyDenied(second) && /structuring, verifying\. Open them by reading \S*skills\/structuring\/SKILL\.md, \S*skills\/verifying\/SKILL\.md, then edit/.test(second.stdout), second.stdout);
   for (const skill of ['structuring', 'verifying']) runHost(dir, 'agy/post-tool-use.js', agyCall('PostToolUse', 'view_file', { Path: path.join(__dirname, '..', 'skills', skill, 'SKILL.md') }));
   const third = runHost(dir, 'agy/pre-tool-use.js', edit);
   report.check('Y3 once agy has read both skills the edit goes to the normal permission flow', !agyDenied(third) && /"decision":"ask"/.test(third.stdout), third.stdout);
