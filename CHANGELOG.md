@@ -1,5 +1,13 @@
 # Changelog
 
+## [21.209.0] - 2026-12-07
+
+### feat: discussing interview asks round by round (D213)
+
+- **`skills/discussing/SKILL.md`, `codex-skills/discussing/SKILL.md`**: the **Interview** block replaces the D212 short interview, which asked up to 5 questions in one batch and left out the textbook-answer filter and the no-progress stop that I113 recommended. Now: look things up first; ask nothing when who, goal and why, success, constraint and out of scope are clear; one question per round, the first in plain text with no guess or options, later ones from the biggest open branch of the previous answer; a filter question for textbook or buzzword goals; trade-offs as two balanced options with costs, neither marked recommended; a prototype offer for look- or feel-heavy work after 2–3 rounds; no fixed cap, a check at round 8, a stop after 3 rounds with no new decision; a 6-line restate (Outcome / User / Why now / Success / Constraint / Out of scope) and one undiscussed trade-off probe; vague consent (including 좋아요 and 알아서 해) is not a yes and Claude's own picks stay open until confirmed; the D document is written after the explicit yes, or with blockers when the interview stops; when nobody can answer, nothing is asked and the missing slots become blockers.
+- **`skills/discussing/SKILL.md`**: the convergence question is skipped when the request already states the criteria.
+- **`codex-skills/discussing/SKILL.md`**: documents `--out-of-scope` (added to `codex-docs.js` in 21.207.0 but not to the Codex skill).
+
 ## [21.208.0] - 2026-12-07
 
 ### feat: No sabotage rule (I112)

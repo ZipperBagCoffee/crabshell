@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.208.0)
+# Crabshell Plugin Structure (v21.209.0)
 
-**Version**: 21.208.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.209.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -495,6 +495,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.209.0 | D213: `skills/discussing/SKILL.md` and `codex-skills/discussing/SKILL.md` **Interview** block replaces the D212 short interview: one question per round from the previous answer's biggest open branch, open first question with no guess, textbook-answer filter, two balanced options with costs (none marked recommended), no fixed cap (round-8 check, stop after 3 rounds without a decision), 6-line restate and one undiscussed trade-off probe, vague consent is not a yes, D document written after the explicit yes or with blockers when the interview stops, nothing asked when nobody can answer; convergence question skipped when the request states the criteria; Codex skill gets `--out-of-scope`. |
 | 21.208.0 | I112: `core/rules-text.js` PRINCIPLES and `WORKER_RULE_LINES` get **No sabotage** (declining for your own standards is fine and said plainly; hiding work, adding unasked constraints, quietly leaving things out or spoiling a result is never allowed; what Claude will not do goes unchanged to another model the user works with). |
 | 21.207.0 | D212: `skills/discussing/SKILL.md` Out of Scope question, short interview (only when the why, success or out of scope is missing and readings differ; one AskUserQuestion call, at most 5 questions, open first question with no guess, two balanced options with costs, one probe before the Plan is confirmed), `## Out of Scope` template section, new-session hint in Step 5; `scripts/codex-docs.js` discussion template `## Out of Scope` (`--out-of-scope`, default `- none stated`). |
 | 21.206.0 | D211: `core/rules-text.js` User's words and Own it plainly (PRINCIPLES, `WORKER_RULE_LINES`), New instructions, repeated lines removed, contract five fields; user-quote-guard deleted (`core/user-quote.js`, its test; `documentPath` moved to `rule-source-notice.js`); `core/completion-control.js`/`core/recovery-context.js` store and show no request text; `adapters/agy/stop.js` no Request line; templates and `codex-docs.js` ask for generalizations; summarizer agents; `clean-memory` English. |
