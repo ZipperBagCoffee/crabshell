@@ -85,17 +85,23 @@ function runHost(dir, script, payload) {
   const patch = turn => ({ session_id: CODEX, turn_id: turn, cwd: dir, hook_event_name: 'PostToolUse', tool_name: 'apply_patch',
     tool_input: { command: "*** Begin Patch\n*** Update File: src/a.js\n@@\n-  if (a) go();\n+  if (a && b !== 'legacy') go();\n*** End Patch\n" }, tool_response: 'Success.' });
   const bash = turn => ({ session_id: CODEX, turn_id: turn, cwd: dir, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' } });
+  fs.writeFileSync(path.join(dir, 'src/a.js'), "function f(a, b) {\n  const x = 1;\n\n  if (a && b !== 'legacy') go();\n}\n");
   runHost(dir, 'codex/post-tool-use.js', patch('t1'));
   const denied = runHost(dir, 'codex/pre-tool-use.js', { ...patch('t1'), hook_event_name: 'PreToolUse' });
   report.check('X1 Codex: a denied call carries no line and leaves the queue', /"deny"/.test(denied.stdout) && lineCount(denied) === 0, denied.stdout);
   const first = runHost(dir, 'codex/pre-tool-use.js', bash('t1'));
   let context = '';
   try { context = JSON.parse(first.stdout).hookSpecificOutput.additionalContext; } catch {}
-  report.check('X2 Codex: the next PreToolUse gives the line as additionalContext', shown({ stdout: context }) === "src/a.js ('legacy')", first.stdout + first.stderr);
+  report.check('X2 Codex: the next PreToolUse gives the line as additionalContext, with the line number read from the patched file', shown({ stdout: context }) === "src/a.js:4 ('legacy')", first.stdout + first.stderr);
   runHost(dir, 'codex/post-tool-use.js', patch('t1'));
   report.check('X3 Codex: not again in the same turn', lineCount(runHost(dir, 'codex/pre-tool-use.js', bash('t1'))) === 0);
   runHost(dir, 'codex/post-tool-use.js', patch('t2'));
   report.check('X4 Codex: the next turn gets its line', lineCount(runHost(dir, 'codex/pre-tool-use.js', bash('t2'))) === 1);
+  const gone = patch('t3');
+  gone.tool_input.command = gone.tool_input.command.replace('src/a.js', 'src/gone.js');
+  runHost(dir, 'codex/post-tool-use.js', gone);
+  const noFile = runHost(dir, 'codex/pre-tool-use.js', bash('t3'));
+  report.check('X5 Codex: a file that cannot be read keeps the line without a number', shown({ stdout: (() => { try { return JSON.parse(noFile.stdout).hookSpecificOutput.additionalContext; } catch { return ''; } })() }) === "src/gone.js ('legacy')", noFile.stdout + noFile.stderr);
 }
 {
   const dir = project();
@@ -104,10 +110,11 @@ function runHost(dir, script, payload) {
   const edit = () => runHost(dir, 'agy/post-tool-use.js', { hookEventName: 'PostToolUse', conversationId: AGY, workspacePaths: [dir],
     toolCall: { id: 't', name: 'replace_file_content', args: { Path: path.join(dir, 'src/a.js'), Target: '  if (a) go();', Replacement: "  if (a && b !== 'legacy') go();" } } });
   const injected = result => { try { return JSON.parse(result.stdout).injectSteps.map(step => step.systemMessage.systemMessage).join('\n'); } catch { return ''; } };
+  fs.writeFileSync(path.join(dir, 'src/a.js'), "function f(a, b) {\n  if (a && b !== 'legacy') go();\n}\n");
   pre(0);
   edit();
   const later = pre(1);
-  report.check('Y1 agy: an edit, then the next model call in the turn (invocationNum 1) gets the line', shown({ stdout: injected(later) }) === "src/a.js ('legacy')", later.stdout + later.stderr);
+  report.check('Y1 agy: an edit, then the next model call in the turn (invocationNum 1) gets the line, with the line number read from the edited file', shown({ stdout: injected(later) }) === "src/a.js:2 ('legacy')", later.stdout + later.stderr);
   edit();
   report.check('Y2 agy: not again in the same turn', lineCount({ stdout: injected(pre(2)) }) === 0);
   edit();

@@ -8,6 +8,7 @@
 // "**Kind:**" line, the model has already named the assumption, and nothing is shown.
 // No model calls; never throws; CRABSHELL_GUARDS_OFF=special-case-notice turns off both halves.
 
+const fs = require('fs');
 const path = require('path');
 const { findSpecialCases, writeChanges } = require('./special-case');
 const { fileWrites } = require('./tool-shape');
@@ -29,6 +30,19 @@ function displayPath(file, projectDir) {
 }
 
 // PostToolUse of a file write: queue its candidates. Returns how many were queued.
+// Only Claude's structuredPatch carries line numbers; other writes (agy edits, Codex apply_patch)
+// have already landed when PostToolUse runs, so the line is read back from the file.
+function withLineNumbers(hits, absolute) {
+  if (!hits.some(hit => !hit.line)) return hits;
+  let lines;
+  try { lines = fs.readFileSync(absolute, 'utf8').split(/\r?\n/).map(text => text.trim()); } catch { return hits; }
+  return hits.map(hit => {
+    if (hit.line) return hit;
+    const index = lines.indexOf(hit.text);
+    return index < 0 ? hit : { ...hit, line: index + 1 };
+  });
+}
+
 function record(payload, projectDir, options = {}) {
   try {
     if (!payload || typeof payload !== 'object' || payload.agent_id || isOff()) return 0;
@@ -38,8 +52,9 @@ function record(payload, projectDir, options = {}) {
     const writes = fileWrites(payload);
     const hits = [];
     for (const write of writes) {
-      const file = displayPath(path.resolve(base || '.', write.path), projectDir);
-      hits.push(...findSpecialCases({ file, ...writeChanges(write, payload, writes.length === 1) }, { mode: 'diff', skipTests: true }));
+      const absolute = path.resolve(base || '.', write.path);
+      const file = displayPath(absolute, projectDir);
+      hits.push(...withLineNumbers(findSpecialCases({ file, ...writeChanges(write, payload, writes.length === 1) }, { mode: 'diff', skipTests: true }), absolute));
     }
     if (!hits.length) return 0;
     const saved = readSessionState(projectDir, session, QUEUE_STATE, null);
