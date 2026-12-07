@@ -8,7 +8,7 @@
 //       .claude/rules|agents|commands or under the configuration folder's rules|agents|
 //       commands; the project description file (.crabshell/project.md or its earlier place
 //       .crabshell/memory/project.md, core/project-memory, read without moving it);
-//   (b) a document (core/doc-types folders, core/user-quote documentPath) whose added
+//   (b) a document (core/doc-types folders, documentPath below) whose added
 //       [Project] line is not, word for word, in its sources: the ## Constraints section of
 //       the project description file, or the project instruction files outside Crabshell's
 //       managed rules block (core/claude-md-rules MARKER_START..MARKER_END). Compared in
@@ -35,7 +35,20 @@ const { projectMemoryLocations, readableProjectMemoryPath } = require('./core/pr
 const { readSessionState, writeSessionState } = require('./core/session-state');
 const { fileWrites } = require('./core/tool-shape');
 const { sessionId, turnId } = require('./core/turn-id');
-const { documentPath } = require('./core/user-quote');
+const { docDirsPattern } = require('./core/doc-types');
+
+// "<before>.crabshell/<document folder>/": group 1 the text before the storage root, group 3
+// the folder (moved here from core/user-quote.js when user-quote-guard was retired, D211).
+const DOC_PATH = new RegExp(`(^|/)(${docDirsPattern(() => true)})/`);
+
+// The document a path is in: { storageRoot, folder } (forward slashes), or null.
+function documentPath(filePath) {
+  const normalized = String(filePath).replace(/\\/g, '/');
+  if (!/\.md$/i.test(normalized)) return null;
+  const match = DOC_PATH.exec(normalized);
+  if (!match) return null;
+  return { storageRoot: normalized.slice(0, match.index + match[1].length) + STORAGE_ROOT, folder: match[3] };
+}
 const { squeeze } = require('./core/user-words');
 
 // Instruction, skill and rule files the hosts load as rules.

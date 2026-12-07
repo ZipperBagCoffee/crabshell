@@ -1,6 +1,6 @@
 ---
 name: codex-delegation
-description: "Guidelines for delegating tasks from Claude Code to Codex via /codex:rescue (stuck tasks, second opinions, or large handoffs). Open when delegating work to Codex rather than injecting on every turn."
+description: "Guidelines for delegating tasks from Claude Code to Codex via /codex:rescue (stuck tasks, second opinions, or large handoffs). Open when delegating work to Codex rather than injecting on every turn. Korean requests: Codex에 맡기기, 코덱스 위임."
 ---
 
 # Codex Delegation

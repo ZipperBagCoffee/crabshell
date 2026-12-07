@@ -66,8 +66,6 @@ function loadState(projectDir, ref) {
 function saveState(projectDir, state, ref) {
   const next = { ...defaultState(), ...state, updatedAt: new Date().toISOString() };
   next.recovery = {
-    initialRequest: state.recovery?.initialRequest || state.requestExcerpt || null,
-    latestRequest: state.requestExcerpt || state.recovery?.latestRequest || null,
     status: state.suspended ? 'paused' : state.lastStop?.action === 'block' ? 'unfinished' : 'observed',
     remaining: state.suspended ? 'User interrupted. Do not resume from this record.'
       : (state.lastStop?.reason ? keepHead(state.lastStop.reason, 700) : '') || 'Consult current task documents; completion has not been inferred.',
@@ -113,7 +111,6 @@ function noteExecutionAuthorizationUnlocked(projectDir, payload = {}, options = 
     authorizedSessionId: sessionId(payload),
     authorizedTurnId: nextTurnId,
     authorizedPromptHash: nextPromptHash,
-    requestExcerpt: keepHead(prompt, 1000),
     recovery: current.authorizedSessionId === sessionId(payload) ? current.recovery : null,
     suspended: false,
   }, payload);
@@ -189,7 +186,6 @@ function interruptWork(projectDir, payload = {}) {
   const result = withStateLock(statePath(projectDir), () => {
     const state = loadState(projectDir, payload);
     return saveState(projectDir, { ...state, suspended: true,
-      requestExcerpt: payload.prompt ? keepHead(payload.prompt, 1000) : state.requestExcerpt,
       lastStop: { action: 'allow', reason: 'User interrupted; no automatic continuation.' } }, payload);
   });
   return { recorded: true, state: result };

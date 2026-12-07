@@ -40,3 +40,4 @@ Read the memory file whose path is in the first message. Output a JSON summary.
 - Output ONLY the JSON format above
 - No additional explanations or markdown
 - Maximum 10 items each for themes, keyDecisions, issues
+- Record the user's feedback and instructions as a short, plain generalization of what they meant; never quote their words, and leave nothing that could distort the meaning.

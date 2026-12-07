@@ -1,6 +1,6 @@
 ---
 name: search-memory
-description: "Searches past sessions, memory archives, and session history for keywords, decisions, or context. Use when looking up previous session content, finding historical decisions, or querying memory by topic. Invoke with /search-memory \"keyword\"."
+description: "Searches past sessions, memory archives, and session history for keywords, decisions, or context. Use when looking up previous session content, finding historical decisions, or querying memory by topic. Invoke with /search-memory \"keyword\". Korean requests: 지난 세션 찾기, 기억 검색, 예전에 뭐 했지."
 ---
 
 ## Paths

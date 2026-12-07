@@ -1,6 +1,6 @@
 ---
 name: investigating
-description: "Conducts structured investigations using internet, local, and user-specified sources with risk-based cross-review and I-document output. Use when thorough investigation of a topic is needed with evidence from multiple sources. Invoke with /investigating \"topic\" to create, or /investigating I001 to update. Not for quick questions — use normal conversation instead."
+description: "Conducts structured investigations using internet, local, and user-specified sources with risk-based cross-review and I-document output. Use when thorough investigation of a topic is needed with evidence from multiple sources. Invoke with /investigating \"topic\" to create, or /investigating I001 to update. Not for quick questions — use normal conversation instead. Korean requests: 조사, 자료 조사, 원인 조사."
 ---
 
 # Investigation Document Skill
@@ -80,7 +80,7 @@ tags: []
 ## Constraints
 - [Project] {a rule copied word for word from project.md or the project instruction file — a whole sentence or a clause of it, optionally followed by its source in parentheses — or "none declared"; a reworded, summarized or translated rule goes on an [Inferred] line}
 - [Inferred] {your own reading of the task or of the user's words — Claude's judgment, not the user's}
-- [User] 「the user's own words」 (source, if from an earlier session) — only words the user said; leave the line out when there are none
+- [User] {what the user asked or decided, as a short plain generalization in your own words, never their quoted words} (source, if from an earlier session) — leave the line out when there is none
 
 ## Questions
 1. {question 1}

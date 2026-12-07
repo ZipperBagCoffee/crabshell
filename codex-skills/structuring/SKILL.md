@@ -1,6 +1,6 @@
 ---
 name: structuring
-description: Use before making or changing anything a person will see or read, such as a screen, menu, app, document or report, and when someone says it is confusing, badly organized, hard to find, too long or not intuitive. Sets who it is for, what belongs where, what comes first and what is cut, before anything is built. Not for internal code structure.
+description: Use before making or changing anything a person will see or read, such as a screen, menu, app, document or report, and when someone says it is confusing, badly organized, hard to find, too long or not intuitive. Sets who it is for, what belongs where, what comes first and what is cut, before anything is built. Not for internal code structure. Korean requests: 헷갈림, 정리가 안 됨, 찾기 어려움, 너무 김, 직관적이지 않음.
 ---
 
 # Structuring

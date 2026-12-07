@@ -30,6 +30,7 @@ Write 1 sentence per ~200 words of content. Estimate the word count and scale ac
 - Focus on WHAT was done (files changed, features added, bugs fixed)
 - Include specific names: file names, function names, version numbers
 - Skip meta-discussion: greetings, clarifications, fixed errors
+- Record the user's feedback and instructions as a short, plain generalization of what they meant; never quote their words, and leave nothing that could distort the meaning.
 
 ## Examples
 

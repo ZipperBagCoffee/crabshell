@@ -1,6 +1,6 @@
 ---
 name: setup-project
-description: "Auto-generates project.md from codebase analysis (manifest, README.md, git remote). Creates a 2-3 sentence project concept that is loaded at every session start and given to each worker, for drift prevention. Use when project.md doesn't exist or needs updating. Invoke with /setup-project."
+description: "Auto-generates project.md from codebase analysis (manifest, README.md, git remote). Creates a 2-3 sentence project concept that is loaded at every session start and given to each worker, for drift prevention. Use when project.md doesn't exist or needs updating. Invoke with /setup-project. Korean requests: 프로젝트 설정, project.md 만들기."
 ---
 
 ## Paths

@@ -30,7 +30,7 @@ Run the script without arguments to list every auto memory folder and its file c
 Only after the user explicitly confirms:
 
 ```bash
-"{NODE_PATH}" "{SCRIPTS_PATH}/clear-claude-memory.js" 확인
+"{NODE_PATH}" "{SCRIPTS_PATH}/clear-claude-memory.js" --confirm
 ```
 
 Report the backup folder path and the number of folders and files moved.

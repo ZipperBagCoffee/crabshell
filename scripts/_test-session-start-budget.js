@@ -40,7 +40,7 @@ const codexStart = (project, sid) => h.runHook(root, 'adapters/codex/session-sta
   const other = contextOf(claudeStart(project, C, 'startup'));
   report.check('B1 Claude SessionStart stays under the 10,000-character inline limit', other.length > 0 && other.length < HOST_INLINE_LIMIT, `length=${other.length}`);
   report.check('B1 the newest memory entry survives the budget', other.includes('LATEST-MEMORY-MARKER'));
-  report.check('B1 another session\'s recovery record is not shown', !other.includes('B-RECOVERY-MARKER'));
+  report.check('B1 another session\'s recovery record is not shown', !other.includes('Last Work Record'));
 
   const codexFirst = contextOf(codexStart(project, C));
   const rulesMarker = '\n## CRITICAL RULES (Core Principles Alignment)';
@@ -58,7 +58,7 @@ const codexStart = (project, sid) => h.runHook(root, 'adapters/codex/session-sta
   report.check('B2b Codex second SessionStart keeps the newest memory entry', codexSecond.includes('LATEST-MEMORY-MARKER'));
 
   const own = contextOf(claudeStart(project, B, 'resume'));
-  report.check('B3 the resuming session still sees its own recovery record', own.includes('Last Work Record') && own.includes('B-RECOVERY-MARKER'), `length=${own.length}`);
+  report.check('B3 the resuming session still sees its own recovery record, without the user\'s words (D211)', own.includes('Last Work Record') && !own.includes('B-RECOVERY-MARKER'), `length=${own.length}`);
   report.check('B3 the resumed context also stays under the inline limit', own.length < HOST_INLINE_LIMIT, `length=${own.length}`);
 }
 {

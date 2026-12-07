@@ -86,7 +86,7 @@ try {
     const file = path.join(mem, control.STATE_FILE);
     const original = '{"schemaVersion":5,"sessions":{"a":{"x":1}},"lastSessionId":"a"}';
     fs.writeFileSync(file, original);
-    const err = quiet(() => control.saveState(dir, { requestExcerpt: 'hi' }, 's1'));
+    const err = quiet(() => control.saveState(dir, { suspended: true }, 's1'));
     assert.strictEqual(fs.readFileSync(file, 'utf8'), original);
     assert.ok(/not overwritten/.test(err), err);
   });
@@ -110,9 +110,9 @@ try {
     const { dir, mem } = project();
     const file = path.join(mem, control.STATE_FILE);
     fs.writeFileSync(file, '{broken');
-    control.saveState(dir, { requestExcerpt: 'hi' }, 's1');
+    control.saveState(dir, { suspended: true }, 's1');
     assert.strictEqual(copiesOf(mem, control.STATE_FILE).length, 1);
-    assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).sessions.s1.requestExcerpt, 'hi');
+    assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).sessions.s1.suspended, true);
   });
 
   check('AC3: delta_temp.txt stays when the index is corrupt or newer, goes when it is fine', () => {
@@ -129,14 +129,11 @@ try {
     const { dir, mem } = project();
     const long = 'x'.repeat(5000);
     control.saveState(dir, {
-      requestExcerpt: 'r',
       lastStop: { action: 'block', reason: long },
     }, 's1');
     const entry = JSON.parse(fs.readFileSync(path.join(mem, control.STATE_FILE), 'utf8')).sessions.s1;
     assert.ok(/\[… \d+ chars cut\]$/.test(entry.recovery.remaining));
     assert.ok(entry.recovery.remaining.length <= 700);
-    const started = control.noteExecutionAuthorization(dir, { session_id: 's2', prompt: '구현해줘 ' + long, hook_event_name: 'UserPromptSubmit' });
-    if (started.recorded) assert.ok(/\[… \d+ chars cut\]$/.test(started.state.requestExcerpt));
     assert.strictEqual(keepHead('short', 10), 'short');
   });
 } finally {

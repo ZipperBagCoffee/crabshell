@@ -1,6 +1,6 @@
 ---
 name: verifying
-description: "How to check work: use what you built the way its user would - run it, operate it, look at the result, and report what you saw. Use before calling any change done, when asked to check, test or verify something, after a fix. Covers apps, web pages, games, command-line tools, hooks, plugins, libraries and documents."
+description: "How to check work: use what you built the way its user would - run it, operate it, look at the result, and report what you saw. Use before calling any change done, when asked to check, test or verify something, after a fix. Covers apps, web pages, games, command-line tools, hooks, plugins, libraries and documents. Korean requests: 확인해봐, 검증, 테스트, 직접 써보기."
 ---
 
 # Verifying: use it the way its user would

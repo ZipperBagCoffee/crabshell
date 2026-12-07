@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.205.1)
+# Crabshell Plugin Structure (v21.206.0)
 
-**Version**: 21.205.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.206.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -157,7 +157,6 @@ crabshell/
 │   ├── core/prompt-origin.js                # Whether the user typed this prompt, from its transcript entries (promptSource/turnOrigin; v21.188.0)
 │   ├── home-path-notice.js                  # After a successful git commit: added lines that hold the home folder path, named file:line (PostToolUse, v21.186.0)
 │   ├── core/user-words.js                   # The person's words in a session transcript: typed, queued, accepted suggestion, desktop prompt, queued_command human (v21.189.0); question answers, denial notes, typed command args, in-order quotes, forward index in session state (v21.190.0)
-│   ├── core/user-quote.js                   # user-quote-guard: a new [User] line in a document holds only the user's quoted words (PreToolUse, v21.189.0)
 │   ├── core/claude-config-dir.js            # Claude Code's configuration folder: CLAUDE_CONFIG_DIR or ~/.claude (v21.189.0)
 │   ├── rule-source-notice.js                # After rules are added to a rule file or a new [Project] line: where they must come from (PostToolUse, v21.189.0; Claude auto-memory branch removed v21.203.0)
 │   ├── _test-clean-claude.js                # /crabshell:clean-claude list/apply, backup, strict settings.json validation and deduplicated deny merge (v21.203.0)
@@ -170,7 +169,6 @@ crabshell/
 │   ├── _test-best-answer.js                 # Question once per prompt, deferral, other checks after it, settings, -p skip (v21.178.0)
 │   ├── _test-skill-check.js                 # Reminder once per prompt, opened-skill records, subagents skipped, real payloads (v21.184.0)
 │   ├── _test-home-path-notice.js            # Spellings of the home path, added lines only, no git call off a finished commit, the Claude hook output (v21.186.0)
-│   ├── _test-user-quote-guard.js            # Quotes only, found in the person's words or a cited source; summaries, workers, -p prompts are not the user's (v21.189.0)
 │   ├── _test-rule-source-notice.js          # Rule files, memory and [Project] lines noticed once per file and prompt; none declared; earlier layout read only (v21.189.0)
 │   ├── _test-user-words.js                  # Comparison form, in-order quotes in one message, new sources and their twins, index resume and time budget (v21.190.0)
 │   ├── _test-cut-markers.js                 # Markers at the limit, at limit+1, and at each cutting place of the memory path (v21.185.0)
@@ -449,10 +447,9 @@ L1 generation:
    ├─> web-guard (WebFetch|WebSearch) — raw-source enforcement (v21.114.0) + ordered searchOrder (exa → tavily → gemini → gpt → WebSearch, v21.203.0)
    ├─> regressing-guard (file writes) — block direct plan/ticket writes during active regressing (includes ID in args; points discussion cycles to discussing)
    ├─> docs-guard (file writes) — content-only checks (skill-first gate removed v21.203.0): new discussion tickets need Plan, Implementation Details, Reader Structure, design/Skills lines (combined reason); investigations require ## Constraints on incoming Write/Edit content (v21.205.0); regressing discussions stay append-only in ## Discussion Log for both Edit and Write
-   ├─> user-quote-guard (file writes) — block a new [User] line in a document that is not the user's quoted words (v21.189.0)
    ├─> log-guard (file writes) — block a ticket marked done/verified while its result sections are still template text, or a planned skill has no Result (done) or no passing Check (verified), combined into one reason (v21.202.0)
    └─> doc-watchdog gate (file writes) — soft notice once per un-reset stretch (warnedAt, v21.202.0) when in-project code edits >= 5 without a D/P/T doc update during regressing (skips subagent `agent_id` payloads since v21.201.0)
-   (pressure-guard unwired v21.113.0 — I083 R4/R5, deleted v21.130.0; sycophancy-guard restored for file writes v21.166.0, removed v21.180.0; check-watching guards and commit reminder removed v21.193.0; Read|Grep|Glob have no PreToolUse hook since v21.125.0)
+   (pressure-guard unwired v21.113.0 — I083 R4/R5, deleted v21.130.0; sycophancy-guard restored for file writes v21.166.0, removed v21.180.0; check-watching guards and commit reminder removed v21.193.0; user-quote-guard deleted v21.206.0; Read|Grep|Glob have no PreToolUse hook since v21.125.0)
 
 3.5. Stop
    └─> completion-controller.js (single Stop owner, v21.107.0)
@@ -498,6 +495,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.206.0 | D211: `core/rules-text.js` User's words and Own it plainly (PRINCIPLES, `WORKER_RULE_LINES`), New instructions, repeated lines removed, contract five fields; user-quote-guard deleted (`core/user-quote.js`, its test; `documentPath` moved to `rule-source-notice.js`); `core/completion-control.js`/`core/recovery-context.js` store and show no request text; `adapters/agy/stop.js` no Request line; templates and `codex-docs.js` ask for generalizations; summarizer agents; `clean-memory` English. |
 | 21.205.1 | D210: `counter.js` `adoptLegacySession` + `core/session-delta.js` `adoptLegacyEntry` move a running session's L1 files and `sessionDelta` entry from the 8-char key to the 12-char key, so the first save after the 21.205.0 update does not re-queue the whole transcript; `core/memory-context.js` `isSessionL1` recognizes the old key; `_test-session-key-upgrade.js` added. |
 | 21.205.0 | D209: `core/claude-md-rules.js`, `core/rules-text.js`, `adapters/{codex,agy}/session-start.js`, `hooks/codex-hooks.json` (`additionalContextLimit: 5000`), `core/memory-context.js` (`extraContext`), `docs-guard.js` (incoming-content investigation Constraints); `core/memory-usage.js`, `clean-memory.js`, `counter.js` (`saveCountSkipTools`, `.l1.jsonl`/`.raw.jsonl` bundling, removed 7 uncalled subcommands), `core/delta-transaction.js`, `clean-claude.js`; `inject-rules.js` (once-per-session snippets, removed `rulesInjectionFrequency`), `core/session-intent.js`, `adapters/agy/{stop,post-tool-use,hook-contract}.js`, `core/agy-transcript.js`, `core/tool-shape.js`, `core/path-policy.js` (Codex `apply_patch` `logbook.md`), `constants.js` + `core/session-state.js` (`SESSION_KEY_LENGTH: 12`), `web-guard.js` (`searchTools` precedence), `.crabshell/guard-record.json`; deleted `scripts/legacy-migration.js` and `scripts/core/host-tool-result.js`, removed dead exports/markers (`workflow-context.js`, `project-memory.js`, `memory-budgets.js`, `extract-delta.js`, `home-path-notice.js`, `utils.js`, `state-lock.js`, `codex/hook-contract.js`), updated `init.js`, `codex-memory.js`, `core/doc-types.js`, `codex-docs.js`, `lint-obsidian.js`, skills, docs, and added `_test-d209-t003.js` and `_test-agy-adapters.js`. |
 | 21.204.0 | D208: new `scripts/core/memory-usage.js`, `scripts/clean-memory.js`, `skills/clean-memory/SKILL.md`, `scripts/_test-clean-memory.js`; deleted `skills/clear-memory/SKILL.md`; updated `scripts/init.js`, `README.md`, `USER-MANUAL.md`, `ARCHITECTURE.md`, `STRUCTURE.md`, `CHANGELOG.md`, and the four plugin manifests. |

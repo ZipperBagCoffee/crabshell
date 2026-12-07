@@ -1,6 +1,6 @@
 ---
 name: ticketing
-description: "Creates and updates ticket documents as executable work units tied to a discussion (or an existing plan). Use when breaking planned work into session-sized tasks with acceptance criteria and verification steps. Invoke with /ticketing D001 \"topic\" to create, or /ticketing D001_T001 to update. Each ticket uses parent-owned execution and verification; independent parts go to parallel workers."
+description: "Creates and updates ticket documents as executable work units tied to a discussion (or an existing plan). Use when breaking planned work into session-sized tasks with acceptance criteria and verification steps. Invoke with /ticketing D001 \"topic\" to create, or /ticketing D001_T001 to update. Each ticket uses parent-owned execution and verification; independent parts go to parallel workers. Korean requests: 티켓, 작업 나누기, 작업 단위."
 ---
 
 # Ticket Document Skill
