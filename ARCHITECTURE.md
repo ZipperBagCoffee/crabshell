@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.212.1)
+# Crabshell Architecture (v21.213.0)
 
 ## Overview
 
@@ -118,7 +118,7 @@ Verification is using what you built the way its user would (`skills/verifying/S
 +--------------------------------------------------------------------------+
 |  Skills Layer (host-native skill bundles)                                |
 |  +---------------------------------+  +--------------------------------+ |
-|  | Operational Skills (14)         |  | Memory Skills (6)              | |
+|  | Operational Skills (15)         |  | Memory Skills (6)              | |
 |  | - discussing    (D documents)   |  | - save-memory                  | |
 |  | - planning      (existing P)    |  | - load-memory                  | |
 |  | - ticketing     (T documents)   |  | - search-memory                | |
@@ -127,6 +127,7 @@ Verification is using what you built the way its user would (`skills/verifying/S
 |  | - regressing    (D→T loop)      |  | - memory-rotate                | |
 |  | - verifying     (direct-use)    |  |                                | |
 |  | - finding-dead-code             |  | Setup & Cleanup Skills (3)     | |
+|  | - finding-special-cases         |  |                                | |
 |  | - structuring   (reader-first)  |  | - setup-project                | |
 |  | - codex-delegation              |  | - clean-claude (user-only)     | |
 |  | - knowledge     (K pages)       |  | - clear-claude-memory (user)   | |
@@ -281,7 +282,8 @@ Locks carry an owner token and are taken over only from a dead or stale owner, o
    ├─> doc-watchdog record (file writes) — in-project code edits (any file outside .git/ and .crabshell/) and D/P/T doc edits in this session's session-state record (v21.154.0); other files write nothing (v21.191.0); skips subagent `agent_id` payloads (v21.201.0)
    ├─> rule-source-notice (file writes) — v21.189.0: lines added to a rule file or a document's [Project] line
    │   not in the project's sources → additionalContext once per file and prompt; never blocks (Claude auto-memory branch removed v21.203.0)
-   ├─> skills-loaded (Skill) — record loaded skills in session state via core/skill-flag.noteSkillLoaded (skill-tracker.js deleted v21.203.0)
+   ├─> special-case-record (file writes) — queue one-case edit candidates in session state (core/special-case-notice, v21.213.0)
+   ├─> skills-loaded-record (Skill) — record loaded skills in session state via core/skill-flag.noteSkillLoaded (skill-tracker.js deleted v21.203.0; renamed v21.213.0)
    ├─> skill-check record (Skill) — the skill opened in this prompt, read by the batch check (v21.184.0)
    ├─> path notice (non-write, non-shell calls) — reading another project's .crabshell: additionalContext once per session and target project (v21.202.0) says it is not this project's
    └─> home-path-notice (shell calls) — after a successful git commit, name added lines holding the home folder path (v21.186.0)
@@ -291,9 +293,11 @@ Locks carry an owner token and are taken over only from a dead or stale owner, o
        └─> Suspend active work on interruption
 
 4.6. PostToolBatch (Claude) — one process: adapters/claude/post-tool-batch.js (v21.184.0)
-   └─> skill-check — the prompt's first batch, main agent only: no skill opened in the prompt (Skill call recorded at PostToolUse,
-       a typed /skill recorded at UserPromptExpansion by adapters/claude/prompt-expansion.js, or a Skill call in the batch)
-       → additionalContext reminder once; state in session-state/<sid8>/skill-check.json
+   ├─> skill-check — the prompt's first batch, main agent only: no skill opened in the prompt (Skill call recorded at PostToolUse,
+   │   a typed /skill recorded at UserPromptExpansion by adapters/claude/prompt-expansion.js, or a Skill call in the batch)
+   │   → additionalContext reminder once; state in session-state/<sid8>/skill-check.json
+   └─> special-case-notice — the queued one-case edits → one additionalContext line per prompt (v21.213.0); Codex shows it at
+       PreToolUse (not on a denied call), agy at PreInvocation (agy turn counted at invocationNum 0)
 
 5. SessionEnd
    └─> counter.js final
@@ -334,11 +338,12 @@ Each document type has an INDEX.md for tracking. Status cascades upward on compl
 
 | Skill | Purpose |
 |-------|---------|
-| hotfix | A small change (a few lines in one or two files, no hook, guard or gate code): an H document with Problem, Fix, Skills and Check written right before the edit, its skills opened, the fix, then the check and status done (H creation came back in v21.212.0 after a pause since v21.130.0). Replaced light-workflow in v21.112.0 (D113). |
+| hotfix | A small change (a few lines in one or two files, no hook, guard or gate code): an H document with Problem, Fix, Skills and Check (and an optional Kind line naming the broken assumption, v21.213.0) written right before the edit, its skills opened, the fix, then the check and status done (H creation came back in v21.212.0 after a pause since v21.130.0). Replaced light-workflow in v21.112.0 (D113). |
 | lint | Obsidian document linter — 5 checks (orphans, broken wikilinks, stale status, missing frontmatter, INDEX inconsistencies). |
 | search-docs | BM25 full-text search across D/P/T/I/W documents with field boosting (title 3x, tags 2x, id 1.5x). |
 | regressing | Iterative D->P->T loop. Each cycle targets the current verified gap; an explicit user count is a cap, not a partition target. |
 | verifying | Direct-use verification: run, operate and inspect what you built the way its user would and report what you saw (rewritten v21.193.0). |
+| finding-special-cases | List edits that fix only one case (`scripts/special-cases.js --diff/--all`) and judge each: the broken assumption, every place it holds, fix or keep (v21.213.0) |
 | finding-dead-code | Find code nothing reaches from the project's declared entry points (check code and docs included), any language, with evidence per item (v21.194.0) |
 | structuring | Reader-first structure for anything a person will see or read (v21.144.0) |
 | codex-delegation | Guidelines for delegating tasks from Claude Code to Codex via `/codex:rescue` (relocated from per-turn injection in v21.203.0) |
@@ -563,6 +568,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.213.0 | D215: one-case edits are flagged. `core/special-case.js` (new) reads four shapes (literal appended to a condition, ternary bypass, item added to an exception list, two-name path pattern); `core/special-case-notice.js` (new) queues at PostToolUse and shows one line per prompt before the next model call (Claude PostToolBatch, Codex PreToolUse, agy PreInvocation), skipping subagents, test files and a filled Kind line; `/crabshell:finding-special-cases` and `scripts/special-cases.js` (--diff, --all); rules define a problem by the broken assumption; hotfix and ticket templates get a Kind line; `core/once-notice.js`, `core/doc-types.js` `documentPathIn`, `tool-shape` Update File lines, `home-path-notice` `diffLines`; guard-experiment `setupBlocking`, plan-entry `isNoneEntry`, check `skills-loaded-record`. |
 | 21.212.1 | D214 follow-up: `core/work-gate.js` `skillFolders` returns `installed` and `skillFile`; on Codex and agy the missing-skill block names the SKILL.md file to read (those hosts count a skill as open only when its file is read). USER-MANUAL: hotfix creation and `CRABSHELL_GUARDS_OFF` host wording. |
 | 21.212.0 | D214: `core/work-gate.js` (new; `work-gate` in the Claude, Codex and agy PreToolUse adapters): in a project with Crabshell documents, a project file edit (file-write tools, Codex `apply_patch`, or a shell command that writes a file — `core/shell-writes.js` `writtenShellPaths`) needs a ticket or hotfix this session wrote that is still open, and the skills its Skills line lists opened first (a skill not installed on that host is named, not required). Hotfix (H) documents are creatable again (`core/doc-types.js`, `codex-docs.js hotfix --skills`, `skills/hotfix`, `codex-skills/hotfix`); docs-guard blocks a new hotfix without a Skills line and now also runs on Codex. Recorders: Codex PostToolUse (doc writes, `codex-docs.js` output paths, SKILL.md reads), agy PostToolUse (doc writes, skill reads), Claude `prompt-expansion.js` (slash-command skills, `skills-loaded-expansion`); `completion-controller.js` `respond`. `core/rules-text.js` Workflows, When criticized and Documents lines; `core/plan-entry.js` reads `- none: <reason>` as no skill; guard-experiment keeps work-gate off unless it is the guard measured. |
 | 21.211.0 | `core/rules-text.js` **Asking & Human Oversight**: never ask what the conversation, files or data already answer; look them up first (the discussing skill had this, the global rule did not). |

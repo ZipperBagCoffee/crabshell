@@ -74,33 +74,42 @@ function diffPath(raw) {
 
 const HUNK = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
-// The lines a diff adds: [{ file, line, text }], line numbered in the new file. Read by
-// state, not by prefix: inside a hunk its header's counts decide which lines are content,
-// so an added line whose text starts with "++" is still an added line, and "+++" is a file
-// header only before a hunk.
-function addedLines(diff, options = {}) {
+// The lines a diff adds and removes: [{ file, line, text, sign, newFile }], an added line
+// numbered in the new file, a removed one in the old file; newFile when the diff creates the
+// file (--- /dev/null). Read by state, not by prefix: inside a hunk its header's counts decide
+// which lines are content, so an added line whose text starts with "++" is still an added
+// line, and "+++" is a file header only before a hunk.
+function diffLines(diff, options = {}) {
   const prefix = options.dstPrefix === undefined ? 'b/' : options.dstPrefix;
-  const added = [];
+  const lines = [];
   let file = null;
+  let newFile = false;
   let newLine = 0;
+  let oldLine = 0;
   let oldLeft = 0;
   let newLeft = 0;
   for (const line of String(diff || '').split('\n')) {
     if (oldLeft > 0 || newLeft > 0) {
       if (line.startsWith('\\')) continue; // "\ No newline at end of file"
       if (line.startsWith('+')) {
-        if (file) added.push({ file, line: newLine, text: line.slice(1).replace(/\r$/, '') });
+        if (file) lines.push({ file, line: newLine, text: line.slice(1).replace(/\r$/, ''), sign: '+', newFile });
         newLine++;
         newLeft--;
         continue;
       }
-      if (line.startsWith('-')) { oldLeft--; continue; }
-      if (line.startsWith(' ')) { newLine++; oldLeft--; newLeft--; continue; }
+      if (line.startsWith('-')) {
+        if (file) lines.push({ file, line: oldLine, text: line.slice(1).replace(/\r$/, ''), sign: '-', newFile });
+        oldLine++;
+        oldLeft--;
+        continue;
+      }
+      if (line.startsWith(' ')) { newLine++; oldLine++; oldLeft--; newLeft--; continue; }
       // Not hunk content, so the counts were off: the hunk ends and the line is read below.
       oldLeft = 0;
       newLeft = 0;
     }
-    if (line.startsWith('diff ')) { file = null; continue; }
+    if (line.startsWith('diff ')) { file = null; newFile = false; continue; }
+    if (line.startsWith('--- ')) { newFile = diffPath(line.slice(4)) === '/dev/null'; continue; }
     if (line.startsWith('+++ ')) {
       const name = diffPath(line.slice(4));
       file = name === '/dev/null' ? null : name.startsWith(prefix) ? name.slice(prefix.length) : name;
@@ -108,12 +117,18 @@ function addedLines(diff, options = {}) {
     }
     const hunk = line.match(HUNK);
     if (hunk) {
+      oldLine = Number(hunk[0].match(/^@@ -(\d+)/)[1]);
       oldLeft = hunk[1] === undefined ? 1 : Number(hunk[1]);
       newLine = Number(hunk[2]);
       newLeft = hunk[3] === undefined ? 1 : Number(hunk[3]);
     }
   }
-  return added;
+  return lines;
+}
+
+// The lines a diff adds: [{ file, line, text }], line numbered in the new file.
+function addedLines(diff, options = {}) {
+  return diffLines(diff, options).filter(item => item.sign === '+').map(({ file, line, text }) => ({ file, line, text }));
 }
 
 // Where a diff adds the home folder path: [{ file, line }].
@@ -185,6 +200,6 @@ function homePathNotice(payload, projectDir, options = {}) {
 }
 
 module.exports = {
-  DEFAULTS, SHOW_ARGS, addedLines, commitDir, finishedCommit, homePathHits,
+  DEFAULTS, SHOW_ARGS, addedLines, diffLines, commitDir, finishedCommit, homePathHits,
   homePathNotice, homePathPattern, noticeText,
 };

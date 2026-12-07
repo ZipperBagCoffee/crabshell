@@ -120,7 +120,7 @@ console.log(`scanned files: ${[...names].sort().join(' ')}`);
 // S6: loaded-skills session state is owned by core/skill-flag.js (no load-time
 // side effects, and no leftover legacy skill-active references in shipped scripts).
 {
-  const found = hits(line => /\bSKILL_ACTIVE_FILE\b|['"`]skill-active['"`]|skill-active\\?\.json['"/$]|['"`]skills-loaded['"`]/.test(line), { except: ['constants.js', 'core/skill-flag.js', 'adapters/claude/post-tool-use.js', 'adapters/codex/post-tool-use.js'] });
+  const found = hits(line => /\bSKILL_ACTIVE_FILE\b|['"`]skill-active['"`]|skill-active\\?\.json['"/$]|['"`]skills-loaded['"`]/.test(line), { except: ['constants.js', 'core/skill-flag.js'] });
   report.check('S6 only core/skill-flag.js owns the loaded-skills state (no legacy skill-active references)', found.length === 0, show(found));
 }
 // S7: one owner-token lock implementation; callers use the with* wrappers.

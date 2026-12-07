@@ -11,8 +11,10 @@ Resolve `{SKILL_DIR}` to the directory containing this `SKILL.md` and
 `{PROJECT_ROOT}` to the absolute active project root.
 
 ```bash
-node "{SKILL_DIR}/scripts/codex-docs.js" hotfix "what to fix" --problem="what is wrong and where" --fix="file → what changes" --skills="skill: how; skill: how" --check="how it is checked" --project-dir="{PROJECT_ROOT}"
+node "{SKILL_DIR}/scripts/codex-docs.js" hotfix "what to fix" --problem="what is wrong and where" --fix="file → what changes" --skills="skill: how; skill: how" --kind="the assumption that broke; same kind elsewhere: places" --check="how it is checked" --project-dir="{PROJECT_ROOT}"
 ```
+
+`--kind` (optional) names the assumption that broke and where else it holds: "<assumption>; same kind elsewhere: <places>". Fix every such place, not only the case that showed it.
 
 `--skills` is required: each installed skill the fix uses and how, or `"none: <reason>"`. Read each listed skill's SKILL.md before editing. The document starts `in-progress`; after the fix, write what you tried and saw under `## Check` and set its INDEX row to `done`.
 

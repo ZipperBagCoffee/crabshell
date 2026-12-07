@@ -237,6 +237,8 @@ function checkNames() {
   addChecks('./adapters/claude/post-tool-batch', ['CHECKS']);
   addChecks('./adapters/claude/prompt-expansion', ['CHECKS']);
   addChecks('./adapters/codex/pre-tool-use', ['CHECKS']);
+  addChecks('./adapters/codex/post-tool-use', ['CHECKS']);
+  addChecks('./adapters/agy/pre-tool-use', ['CHECKS']);
   const controller = require('./completion-controller');
   for (const name of [...controller.STOP_CHECK_NAMES, ...controller.RECORDED_NAMES]) names.add(name);
   return { names, dispatchers };

@@ -45,6 +45,14 @@ async function main() {
     recordSent(normalized.projectDir, collected, 'reason', payload);
     return;
   }
+  // D215: the special-case edits PostToolUse queued, once per prompt. Not a check in CHECKS:
+  // a deny carries no context, so the line is taken from the queue only when it can be sent.
+  let special = null;
+  try { special = require('../../core/special-case-notice').flush(payload, normalized.projectDir); } catch {} // never drops the checks' output
+  if (special) {
+    collected.contexts.push(special);
+    collected.fired.push({ guard: 'special-case-notice', channel: 'context', text: special });
+  }
   // Codex adds PreToolUse hookSpecificOutput.additionalContext to the model's context.
   if (collected.contexts.length) {
     console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: collected.contexts.join('\n') } }));

@@ -118,6 +118,7 @@ Multi-runtime plugin (Claude Code, Codex, Antigravity CLI) with two core pillars
 - \`/crabshell:hotfix\` — One-pass work: a discussion with a confirmed Plan, one ticket, then the change
 - \`/crabshell:verifying\` — Direct-use verification (run, operate, and inspect what you built the way its user would)
 - \`/crabshell:finding-dead-code\` — Find unused code, tests, configs, and docs from declared entry points
+- \`/crabshell:finding-special-cases\` — List edits that fix only one case and judge each by the broken assumption
 - \`/crabshell:structuring\` — Organize screens, docs, or outputs around the reader's tasks
 - \`/crabshell:codex-delegation\` — Guidelines for delegating tasks from Claude Code to Codex
 - \`/crabshell:knowledge\` — Create or view project knowledge pages (K)

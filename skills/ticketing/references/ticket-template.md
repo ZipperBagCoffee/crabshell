@@ -23,7 +23,7 @@ Included: {included}
 Excluded: {excluded}
 
 ## Implementation Details
-{This ticket's part of the discussion's Plan, specific enough to build from this ticket alone: each file → function/section → what changes; formats, names, order.}
+{This ticket's part of the discussion's Plan, specific enough to build from this ticket alone: each file → function/section → what changes; formats, names, order. For a fix, a "**Kind:**" line: the assumption that broke and every place it holds.}
 
 ## Acceptance Criteria
 - [ ] {criterion 1}

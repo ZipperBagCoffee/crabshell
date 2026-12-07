@@ -40,8 +40,14 @@ const POST_CHECKS = [
     },
   },
   {
+    // D215: an edit that fixes one case is queued; PostToolBatch shows it once per prompt.
+    name: 'special-case-record',
+    accepts: isFileWrite,
+    run: (payload, projectDir) => { require('../../core/special-case-notice').record(payload, projectDir); return null; },
+  },
+  {
     // Note loaded skills for this session so memory notices avoid redundant Skill calls.
-    name: 'skills-loaded',
+    name: 'skills-loaded-record',
     tools: ['Skill'],
     run: (payload, projectDir) => {
       require('../../core/skill-flag').noteSkillLoaded(projectDir, payload);

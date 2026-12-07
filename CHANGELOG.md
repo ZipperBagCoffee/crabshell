@@ -1,5 +1,19 @@
 # Changelog
 
+## [21.213.0] - 2026-12-07
+
+### feat: flag edits that fix only one case (D215)
+
+- **`scripts/core/special-case.js`** (new): finds edits that fix only the case that showed a problem, from the line text alone (no model calls): a literal comparison appended to an existing condition (`&& x !== 'one'`), a ternary that returns the literal it compared (`x === 'one' ? [] : ['one']`), a literal added to an except, skip, ignore, allow, deny, off or bypass list written in place, and a regex group of two or three names next to a path separator. Declared constants, lists built by code, type and length checks, new files and (for notices) test files are not read. Replaying 22,371 past code edits flagged 22 (0.10%); 15 of them were one-case patches.
+- **Notice to the working model** (`scripts/core/special-case-notice.js`, new): PostToolUse queues the candidates of an edit; the hook before the next model call shows one line per prompt — Claude `PostToolBatch`, Codex `PreToolUse` (not on a denied call), agy `PreInvocation` (also on later model calls of a turn; agy counts its turns at `invocationNum` 0). The line names the places and asks to name the broken assumption and fix every place it holds, or go on when the branch is intended. Subagent edits are not queued; a filled `**Kind:**` line in the active ticket or hotfix keeps it quiet. `CRABSHELL_GUARDS_OFF=special-case-notice` turns it off.
+- **`/crabshell:finding-special-cases`** (new skill, Claude and Codex; `scripts/special-cases.js`): lists candidates in the working tree (`--diff [base]`) or every line under a path (`--all`), as `file:line  kind  'literal'`, then judges each: the broken assumption, every place it holds, fix or keep.
+- **Rules** (`scripts/core/rules-text.js`, `CLAUDE.md`): Scope Preservation defines a problem as the broken assumption, not one case; Code says to name the broken assumption before fixing and fix every place it holds (64 characters added).
+- **Kind line**: the hotfix template (`skills/hotfix`, `codex-skills/hotfix`, `codex-docs.js hotfix --kind`) and the ticket template's Implementation Details carry an optional `**Kind:**` line (the assumption that broke; where else it holds). Not enforced.
+- **Crabshell's own one-case patches, generalized**: guard-experiment switches off every guard the record marks `setupBlocking` (work-gate) instead of naming work-gate in code; `core/plan-entry.js` reads "none" the same way inline and in any list position; the Claude and Codex check `skills-loaded` is renamed `skills-loaded-record` so the single-source test needs no exception for it; Codex records any document type `codex-docs.js` prints through the new `core/doc-types.js` `documentPathIn` (also used by `rule-source-notice.js`).
+- **Shared pieces**: `core/once-notice.js` (new; once per prompt and key, used by `rule-source-notice.js` and the new notice); `core/tool-shape.js` `patchWrites` keeps an `apply_patch` Update File section's added and removed lines; `home-path-notice.js` `diffLines` reads removed lines and new files (`addedLines` unchanged).
+- **`guard-record.js --check`** also reads the Codex PostToolUse and agy PreToolUse checks; `.crabshell/guard-record.json` adds `special-case-notice`, `special-case-record`, `doc-watchdog-command`.
+- **Tests**: `_test-special-case.js` (33), `_test-special-case-notice.js` (16; real Claude, Codex and agy hook processes), `_test-work-gate.js` W2c, W2d.
+
 ## [21.212.1] - 2026-12-07
 
 ### fix: Codex and agy are told which skill file to read

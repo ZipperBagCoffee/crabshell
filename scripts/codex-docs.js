@@ -174,7 +174,7 @@ function createHotfix(root, title, args) {
   const filename = `${id}-${slugify(title)}.md`;
   const filePath = path.join(dir, filename);
   const skillLines = /^none\b/i.test(skills) ? ` ${skills}` : '\n' + skills.split(/\s*;\s*/).filter(Boolean).map(item => `- ${item}`).join('\n');
-  const content = `---\ntype: hotfix\nid: ${id}\ntitle: "${title}"\nstatus: in-progress\ncreated: ${t.date}\ntags: []\n---\n\n# ${id} - ${title}\n\n## Problem\n${args.problem || title}\n\n## Fix\n${args.fix || 'TBD (file → what changes).'}\n\n**Skills:**${skillLines}\n\n## Check\n${args.check || 'TBD (how the fix is checked, then the result).'}\n\n## Log\n\n---\n### [${t.minute}] Created\nCreated from Codex hotfix skill.\n`;
+  const content = `---\ntype: hotfix\nid: ${id}\ntitle: "${title}"\nstatus: in-progress\ncreated: ${t.date}\ntags: []\n---\n\n# ${id} - ${title}\n\n## Problem\n${args.problem || title}\n${args.kind ? `\n**Kind:** ${args.kind}\n` : ''}\n## Fix\n${args.fix || 'TBD (file → what changes).'}\n\n**Skills:**${skillLines}\n\n## Check\n${args.check || 'TBD (how the fix is checked, then the result).'}\n\n## Log\n\n---\n### [${t.minute}] Created\nCreated from Codex hotfix skill.\n`;
   fs.writeFileSync(filePath, content, 'utf8');
   appendIndex(indexPath, `| [[${wikiTarget(filename)}|${id}]] | ${title} | in-progress | ${t.date} |`);
   console.log(path.relative(root, filePath));

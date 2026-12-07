@@ -50,6 +50,16 @@ function ticketDocPattern() {
   return `${escape(STORAGE_ROOT)}\\/${escape(TICKET_DIR)}\\/${TICKET_ID_SOURCE}`;
 }
 
+// The first document path in a text: { path, folder, before } with forward slashes, where path
+// is "<STORAGE_ROOT>/<folder>/<name>.md" and before is the text ahead of it; or null. Any run
+// of / or \ counts as one separator, as hosts, shells and JSON print paths (D215). filter: the
+// DOC_TYPES rows to accept, every row by default.
+function documentPathIn(text, filter = () => true) {
+  const normalized = String(text == null ? '' : text).replace(/[\\/]+/g, '/');
+  const match = new RegExp(`(?:^|(?<=[/\\s"'(=]))(${docDirsPattern(filter)}\\/[^\\s"'<>|]+?\\.md)(?=$|[\\s"'<>|)])`, 'i').exec(normalized);
+  return match ? { path: match[1], folder: match[2], before: normalized.slice(0, match.index) } : null;
+}
+
 module.exports = {
   DOC_TYPES,
   TICKET_PARENT_SOURCE,
@@ -60,5 +70,6 @@ module.exports = {
   ACTIVE_TICKET_STATUSES,
   EMERGENCY_KEYWORDS,
   docDirsPattern,
+  documentPathIn,
   ticketDocPattern,
 };
