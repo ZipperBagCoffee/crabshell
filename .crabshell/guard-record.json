@@ -2458,6 +2458,11 @@
           "version": "v21.190.0",
           "change": "widened: quote pairs, written forms, order within one message, table and bold lines, question answers, denial notes, command args, transcript index",
           "ref": "D193"
+        },
+        {
+          "version": "v21.206.0",
+          "change": "deleted: the user's rule now forbids quoting their words, and a [User] line holds a short generalization of what they meant, which this guard blocked. Bring it back from git history (D193) if Claude again records its own standards as the user's.",
+          "ref": "D211"
         }
       ]
     },
