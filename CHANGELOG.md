@@ -1,5 +1,11 @@
 # Changelog
 
+## [21.210.0] - 2026-12-07
+
+### fix: discussing interview asks no generic questions
+
+- **`skills/discussing/SKILL.md`, `codex-skills/discussing/SKILL.md`**: round 1 used to ask the goal and who it is for in plain text with no guess, so a user who had already explained everything was asked again what they want and what result they expect. Now Claude fills the five slots from what the user already said in the conversation, then the files and earlier documents; it never asks in general terms what to do, what the goal is or what result is wanted, and asks only about a slot that is still open: its current reading in one line, then one concrete question (a choice as two options with costs). The textbook-answer filter no longer asks what the user would actually want; it asks which concrete case is meant, as two readings to choose from.
+
 ## [21.209.0] - 2026-12-07
 
 ### feat: discussing interview asks round by round (D213)
