@@ -1,6 +1,6 @@
 ---
 name: status
-description: "Runs a healthcheck of the Crabshell plugin state. Reports memory, regressing, counter values, and plugin version with ✓/!/✗ indicators. Invoke with /status."
+description: "Runs a healthcheck of the Crabshell plugin state. Reports memory, regressing, counter values, and plugin version with ✓/!/✗ indicators. Invoke with /status. Korean requests: 상태 확인, 플러그인 상태."
 ---
 
 `{PROJECT_DIR}` is the path after `Project root:` in the Project Root Anchor section; without one, use the current working directory. `{PLUGIN_ROOT}` is this skill's base directory without `/skills/status`. `{SID8}` is the first 8 characters of this session's ID (environment variable `CLAUDE_CODE_SESSION_ID`); per-session state lives in `{PROJECT_DIR}/.crabshell/memory/session-state/{SID8}/`.

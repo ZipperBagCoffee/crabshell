@@ -1,6 +1,6 @@
 ---
 name: load-memory
-description: "Loads full hierarchical memory context including project info, L3 summaries, and rolling memory. Use after session restart, context compaction, or when memory context feels incomplete or stale. Invoke with /load-memory."
+description: "Loads full hierarchical memory context including project info, L3 summaries, and rolling memory. Use after session restart, context compaction, or when memory context feels incomplete or stale. Invoke with /load-memory. Korean requests: 기억 불러오기."
 ---
 
 ## Paths

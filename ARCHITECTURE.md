@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.205.1)
+# Crabshell Architecture (v21.206.0)
 
 ## Overview
 
@@ -34,7 +34,7 @@ Verification is using what you built the way its user would (`skills/verifying/S
 |  | load-memory   |  | inject-rules      |  | (not Read|Grep|Glob)         ||
 |  | (compact:     |  |                   |  | adapters/claude/pre-tool-use ||
 |  |  post-compact |  +-------------------+  | path·web·regressing·docs·    ||
-|  |  effects)     |                         | user-quote·log·watchdog      ||
+|  |  effects)     |                         | log·watchdog                 ||
 |  +---------------+  +-------------------+  +------------------------------+|
 |  | Stop          |  | PostToolUse(.*) + |                                  |
 |  | completion-   |  | PostToolUseFailure|  +------------+  +--------------+|
@@ -248,9 +248,6 @@ Locks carry an owner token and are taken over only from a dead or stale owner, o
    │   ├─> regressing active + phase=ticketing + target is .crabshell/ticket/ → deny: use /ticketing with active discussion/plan ID
    │   └─> ticket doc while the parent plan has empty agent sections (v21.41.0) → deny
    ├─> docs-guard (file writes) — content-only checks (skill-first write gate removed v21.203.0): a new discussion ticket needs the Plan and its Implementation Details (v21.135.0), combining missing Reader Structure and design/Skills lines into one block reason (v21.202.0); investigations require ## Constraints evaluated on incoming Write/Edit content (v21.205.0); regressing discussions allow append-only ## Discussion Log updates and block body edits on both Edit and Write (v21.203.0)
-   ├─> user-quote-guard (file writes) — v21.189.0: deny a new [User] line in a document that is not the user's quoted words
-   │   └─> core/user-quote.js: quotes only (+ source note); each piece found in the person's transcript messages (core/user-words.js),
-   │       the file's earlier [User] lines, a cited document or a cited session; unknown transcript → allow
    ├─> log-guard (file writes) — v21.4.0+, narrowed v21.131.0; combined pending sections + planned skill-use block reason (v21.202.0)
    │   ├─> Deny a ticket → done while Execution Results is still template text or a planned skill lacks a Result line
    │   └─> Deny a ticket → verified while any result section is still template text or a planned skill lacks a Result/matching Check
@@ -369,7 +366,7 @@ inspect -> implement -> direct behavioral verification -> report
             (bounded evidence; no completion authority)
 ```
 
-The internal contract has eight fields: `original_request`, `required_outcomes`, `non_goals`, `named_references`, `allowed_changes`, `forbidden_side_effects`, `observable_success`, and `blocking_unknowns`. The parent may delegate bounded work when it helps, but it retains named-reference resolution, diff inspection, decisive execution, side-effect checks, and completion authority. Explore/review workers are read-only and workers do not fan out.
+The internal contract has five fields (v21.206.0): `original_request`, `required_outcomes`, `non_goals`, `observable_success`, and `blocking_unknowns`. The parent may delegate bounded work when it helps, but it retains named-reference resolution, diff inspection, decisive execution, side-effect checks, and completion authority. Explore/review workers are read-only and workers do not fan out.
 
 Regressing retains document-cycle continuation but has no parallel-worker count or parent-write delegation gate. Light-workflow also uses risk-based optional delegation without fixed agent counts or Work/Review pairing.
 
@@ -383,7 +380,6 @@ Regressing retains document-cycle continuation but has no parallel-worker count 
 | `counter.js` | PostToolUse, SessionEnd | Main engine: counter, L1 creation, rotation, regressing phase detection |
 | `regressing-guard.js` | PreToolUse (Write\|Edit) | Block direct plan/ticket writes during active regressing; force Skill tool with active discussion/plan ID (`discussing` for discussion cycles, v21.203.0); validate P doc agent sections before ticketing (v21.41.0) |
 | `docs-guard.js` | PreToolUse (Write\|Edit) | Content-only document guard (skill-first write gate removed v21.203.0): block a new `D###_T###` ticket whose discussion lacks a Plan, Reader Structure, design/Skills lines, or ticket Implementation Details (`core/plan-entry.js`); require `## Constraints` on incoming `Write`/`Edit` content of investigations (v21.205.0); keep regressing discussions append-only in `## Discussion Log` for both `Edit` and `Write` |
-| `core/user-quote.js` (+ `core/user-words.js`) | PreToolUse (Write\|Edit), CHECKS `user-quote-guard` (v21.189.0) | Deny a write that adds a [User] line to a Crabshell document unless the line is the user's words in 「」/“” quotes plus an optional source note, each quote found in the person's own messages of the session transcript (typed, queued, accepted suggestion, desktop prompt, queued_command human; question answers, denial notes and typed slash-command args since v21.190.0; read forward into a session-state index so later calls read only new bytes, one time budget per hook call), the file's earlier [User] lines, a cited document or a cited session, each quote's parts in the order written within one message (v21.190.0); a transcript with no person's message or not read to its end within the budget → allow; fail-open |
 | `rule-source-notice.js` | PostToolUse (Write\|Edit), POST_CHECKS `rule-source-notice` (v21.189.0) | After a write adds lines to a rule file (CLAUDE.md, CLAUDE.local.md, AGENTS.md, GEMINI.md, SKILL.md, .claude/rules\|agents\|commands, .crabshell/project.md) or a document's [Project] line not copied word for word from the project's sources (whitespace and `*`/backticks aside, a trailing note naming the source file allowed — v21.190.0): one notice per file and prompt (session state `rule-source-notice`); reads another project's description without writing (`readableProjectMemoryPath`). Claude auto-memory branch removed v21.203.0 |
 | `log-guard.js` | PreToolUse (Write\|Edit) | Block a ticket marked done (Execution Results) or verified (every result section, Intent Fidelity included since v21.135.0) in INDEX.md while those sections still hold template text; rows read with `core/index-rows.js` |
 | `verify-guard.js` | deleted (v21.171.0; unwired v21.153.0) | Formerly blocked Final Verification writes until the declared checks ran; unwired because it re-ran the check the work had just run |
@@ -563,6 +559,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.206.0 | D211: `core/rules-text.js` User's words and Own it plainly (PRINCIPLES, `WORKER_RULE_LINES`), New instructions, repeated lines removed, contract five fields; user-quote-guard deleted (`core/user-quote.js`, its test; `documentPath` moved to `rule-source-notice.js`); `core/completion-control.js`/`core/recovery-context.js` store and show no request text; `adapters/agy/stop.js` no Request line; templates and `codex-docs.js` ask for generalizations; summarizer agents; `clean-memory` English. |
 | 21.205.1 | D210: `counter.js` `adoptLegacySession` + `core/session-delta.js` `adoptLegacyEntry` move a running session's L1 files and `sessionDelta` entry from the 8-char key to the 12-char key, so the first save after the 21.205.0 update does not re-queue the whole transcript; `core/memory-context.js` `isSessionL1` recognizes the old key; `_test-session-key-upgrade.js` added. |
 | 21.205.0 | D209: host-specific Codex/agy rules sync (`AGENTS.md`/`GEMINI.md`) and `RULES` via `extraContext` outside the 9,500-char SessionStart memory budget (Codex `additionalContextLimit: 5000`); safe `claude-md-rules.js` heading/marker handling; incoming-content `docs-guard.js` investigation Constraints check; hardened `clean-memory` (live `.lock`/`.tmp`/`.steal` preservation, memory-index lock, partial-failure continuation, `.l1.jsonl`/`.raw.jsonl` 30+ day bundling) and `clean-claude` (timestamped `settings.json` backup, `Edit(//...)` under `CLAUDE_CONFIG_DIR`, `--apply`/`--rule` validation); `delta-transaction.js` empty `delta-jobs/` removal; `counter.js` `saveCountSkipTools` (default `["Poll"]`) and 7 uncalled subcommands removed; `inject-rules.js` once-per-session snippets and `rulesInjectionFrequency` removed; `session-intent.js` mutating-tool persistence over trailing question; `agy` Stop queue cleanup/rotation/L1 isolation, PostToolUse `skillArgs`, multi-hunk `edit_file`, Codex `apply_patch` `logbook.md` protection; 12-char SHA-256 session keys (`SESSION_KEY_LENGTH: 12`) with 8-char fallback; `web-guard` `searchTools` order/exclusion; `.crabshell/guard-record.json` updated; dead code (`legacy-migration.js`, `core/host-tool-result.js`, legacy `extract-delta.js` markers, unused helpers) removed; `init.js` `.crabshell/README.md` updated; `doc-types.js`/skills/lint aligned; `_test-agy-adapters.js` and `_test-d209-t003.js` added. |
 | 21.204.0 | D208: replaced `skills/clear-memory/` with user-only `skills/clean-memory/SKILL.md`; added `scripts/core/memory-usage.js` (script-derived `.crabshell/memory/` usage classifier, no hardcoded leftover list), `scripts/clean-memory.js` (read-only preview, non-destructive move to `.crabshell/backup/<YYYYMMDD_HHMMSS>/memory/` via `core/claude-backup.js`, finished-only `delta-jobs/` cleanup, and `counter.js compress`), and `scripts/_test-clean-memory.js`; updated `scripts/init.js` and docs. |

@@ -1,6 +1,6 @@
 ---
 name: regressing
-description: "Runs convergence-based iterative optimization cycles wrapped by a single Discussion. Use when a topic needs repeated improvement through plan-execute-verify-feedback loops. Invoke with /regressing \"topic\" N (N = cycle cap, not target). Cycles continue until convergence or cap. Not for one-shot tasks — use a discussion with a Plan and one ticket instead."
+description: "Runs convergence-based iterative optimization cycles wrapped by a single Discussion. Use when a topic needs repeated improvement through plan-execute-verify-feedback loops. Invoke with /regressing \"topic\" N (N = cycle cap, not target). Cycles continue until convergence or cap. Not for one-shot tasks — use a discussion with a Plan and one ticket instead. Korean requests: 반복 개선, 될 때까지 개선."
 ---
 
 # Regressing Skill

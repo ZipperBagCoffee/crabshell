@@ -91,7 +91,7 @@ Excluded: {excluded}
 (placeholder — per acceptance criterion: the command run or file read, its output line, pass/fail; append optional independent findings when used)
 
 ## Reader Check
-(placeholder — person check: who used or read the result and what they did, or "not confirmed"; correction sweep: the user's words, defect type, same defect in N places, fixed, left, or "none")
+(placeholder — person check: who used or read the result and what they did, or "not confirmed"; correction sweep: what the user corrected (generalized), defect type, same defect in N places, fixed, left, or "none")
 
 ## Intent Fidelity
 (placeholder — parent compares the result with the discussion's Intent Anchor and Plan here)

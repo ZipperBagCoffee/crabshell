@@ -1,6 +1,6 @@
 ---
 name: knowledge
-description: "Create and manage project-specific knowledge pages in .crabshell/knowledge/. Stores verified facts and operational tips discovered through project work. Invoke with /knowledge 'title' to create, or /knowledge K001 to view."
+description: "Create and manage project-specific knowledge pages in .crabshell/knowledge/. Stores verified facts and operational tips discovered through project work. Invoke with /knowledge 'title' to create, or /knowledge K001 to view. Korean requests: 지식 문서, 알게 된 사실 기록."
 ---
 
 # Knowledge Skill

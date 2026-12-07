@@ -17,8 +17,6 @@ function buildRecoveryContext(projectDir, sessionId) {
     'Historical observations, not current permission or proof that current files pass. Follow the latest user request and reopen the named task documents.',
     `Source: ${file}`,
     `Observed: ${state.updatedAt || 'unknown'}; status: ${record.status}`,
-    `Initial request excerpt: ${record.initialRequest || 'unrecorded'}`,
-    `Latest request/correction excerpt: ${record.latestRequest || 'unrecorded'}`,
     `Remaining: ${record.remaining}`,
   ];
   return keepHead(output.join('\n'),RECOVERY_CONTEXT_CHARS,{lineBoundary:true})+'\n';

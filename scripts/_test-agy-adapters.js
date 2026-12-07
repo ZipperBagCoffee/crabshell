@@ -211,7 +211,7 @@ try {
     assert.deepStrictEqual(allowRes, { decision: 'allow' });
     const logbook = fs.readFileSync(path.join(project, '.crabshell', 'memory', 'logbook.md'), 'utf8');
     assert.ok(logbook.includes('### Agy session'), 'working session appended to logbook.md');
-    assert.ok(logbook.includes('Add helper function in app.js'), 'user request captured');
+    assert.ok(!logbook.includes('Add helper function in app.js'), 'user request not copied into the logbook (D211)');
 
     // Active regressing execution workflow should block stop with decision: "continue"
     const blockProject = makeProject('stop-block');

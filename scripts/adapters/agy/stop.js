@@ -43,7 +43,6 @@ function formatToolDetail(detail, projectDir) {
 function summarizeNewL1Entries(l1Path, afterTs, projectDir) {
   if (!l1Path || !fs.existsSync(l1Path)) return null;
   const lines = fs.readFileSync(l1Path, 'utf8').split(/\r?\n/).filter(line => line.trim());
-  const prompts = [];
   const tools = [];
   const replies = [];
   let maxTs = null;
@@ -53,9 +52,8 @@ function summarizeNewL1Entries(l1Path, afterTs, projectDir) {
     try { entry = JSON.parse(line); } catch { continue; }
     if (afterTs && entry.ts && entry.ts <= afterTs) continue;
     if (entry.ts && (!maxTs || entry.ts > maxTs)) maxTs = entry.ts;
-    if (entry.role === 'user' && entry.text) {
-      prompts.push(oneLine(entry.text, SUMMARY_LINE_CHARS));
-    } else if (entry.role === 'assistant' && entry.text) {
+    // The user's prompt is not copied into the logbook (D211: their words are not quoted).
+    if (entry.role === 'assistant' && entry.text) {
       replies.push(oneLine(entry.text, SUMMARY_LINE_CHARS));
     } else if (entry.role === 'tool' && entry.name) {
       const detail = entry.target || entry.cmd || entry.pattern || entry.skill || entry.desc || '';
@@ -63,10 +61,9 @@ function summarizeNewL1Entries(l1Path, afterTs, projectDir) {
     }
   }
 
-  if (!prompts.length && !replies.length && !tools.length) return null;
+  if (!replies.length && !tools.length) return null;
 
   const bullets = [];
-  if (prompts.length) bullets.push(`- Request: ${prompts.slice(-2).join(' | ')}`);
   if (tools.length) {
     const shown = tools.slice(0, SUMMARY_MAX_TOOLS).join(', ');
     const extra = tools.length > SUMMARY_MAX_TOOLS ? ` (+${tools.length - SUMMARY_MAX_TOOLS} more)` : '';

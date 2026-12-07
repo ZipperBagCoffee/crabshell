@@ -1,5 +1,17 @@
 # Changelog
 
+## [21.206.0] - 2026-12-06
+
+### feat: user's words are generalized, never quoted; rules trimmed (D211)
+
+- **Rules** (`scripts/core/rules-text.js`, synced to `CLAUDE.md`): new PRINCIPLES lines **User's words** (never quote the user's words anywhere; restate what they meant as a short, plain generalization that cannot distort or be misread) and **Own it plainly** (state what you did and its effect directly; no wording that dodges responsibility), both also in `WORKER_RULE_LINES` so workers get them; new ADDITIONAL RULES line **New instructions** (a new instruction that conflicts with existing ones is reconciled as far as possible, otherwise the new one wins). Removed lines Claude had added that repeated other rules: Urgency, "A user correction overrides…", the When-criticized "ask only when two readings…" clause, "confirm before deleting" in Temporary files, "Review by actual risk" in Workflows, and "Inspect via git status/git diff" in Git. The internal task contract keeps five fields (original_request, required_outcomes, non_goals, observable_success, blocking_unknowns). Rules block 8,284 characters.
+- **user-quote-guard deleted** (`scripts/core/user-quote.js`, `_test-user-quote-guard.js`; `adapters/claude/pre-tool-use.js` no longer runs it): it allowed only the user's exact words on a `[User]` line, which the new rule forbids. `rule-source-notice.js` keeps `documentPath` locally. `.crabshell/guard-record.json` records the deletion and when to bring it back.
+- **Templates**: discussing and investigating `[User]` lines, the discussion IA Source Mapping column ("What the user asked (generalized, not quoted)"), the Plan's User confirmation line, and the ticket Reader Check (Claude and `scripts/codex-docs.js`) ask for a generalization instead of the user's words.
+- **No stored request text**: `core/completion-control.js` no longer keeps the user's prompt (`requestExcerpt`, `recovery.initialRequest`/`latestRequest`), `core/recovery-context.js` no longer prints request excerpts at SessionStart, and agy's Stop summary (`adapters/agy/stop.js`) no longer copies the user's prompt into `logbook.md`.
+- **Summarizers**: `claude-agents/delta-summarizer.md` and `memory-summarizer.md` record the user's feedback as a generalization, never a quote.
+- **Skills**: `clean-memory` is in English and its command uses `--confirm` (`clear-claude-memory` too; a chat answer of "확인" or "confirm" still counts). Model-chosen Crabshell skills (and Codex `structuring`) end their description with Korean request words.
+- Tests: `_test-recovery-checkpoint.js`, `_test-state-files.js`, `_test-session-start-budget.js`, `_test-agy-adapters.js` now check that no request text is stored or shown.
+
 ## [21.205.1] - 2026-12-05
 
 ### fix: sessions started before 21.205.0 no longer re-save their whole conversation (D210)

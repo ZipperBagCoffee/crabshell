@@ -1,6 +1,6 @@
 ---
 name: discussing
-description: "Creates and updates discussion documents for recording decisions and ongoing dialogues. Use when starting a new discussion, recording a decision, or when the regressing skill needs a top-level container. Invoke with /discussing \"topic\" to create, or /discussing D001 to update. Not for investigation — use investigating skill instead."
+description: "Creates and updates discussion documents for recording decisions and ongoing dialogues. Use when starting a new discussion, recording a decision, or when the regressing skill needs a top-level container. Invoke with /discussing \"topic\" to create, or /discussing D001 to update. Not for investigation — use investigating skill instead. Korean requests: 논의 문서, 결정 기록, 계획 세우기."
 ---
 
 # Discussion Document Skill
@@ -83,7 +83,7 @@ tags: []
 ## Constraints
 - [Project] {a rule copied word for word from project.md or the project instruction file — a whole sentence or a clause of it, optionally followed by its source in parentheses — or "none declared"; a reworded, summarized or translated rule goes on an [Inferred] line}
 - [Inferred] {your own reading of the task or of the user's words — Claude's judgment, not the user's}
-- [User] 「the user's own words」 (source, if from an earlier session) — only words the user said; leave the line out when there are none
+- [User] {what the user asked or decided, as a short plain generalization in your own words, never their quoted words} (source, if from an earlier session) — leave the line out when there is none
 
 ## Intent Anchor
 - IA-1: {first intent anchor item}
@@ -91,7 +91,7 @@ tags: []
 (Finalized after confirmation with user)
 
 ## IA Source Mapping
-| IA Item | User Statement (verbatim or near-verbatim) | Mapping Type |
+| IA Item | What the user asked (generalized, not quoted) | Mapping Type |
 |---------|---------------------------------------------|-------------|
 
 **Unmapped check:** Every user-stated goal maps to at least one IA item. If a user statement has no IA mapping, stop and ask the user to confirm its exclusion.
@@ -116,7 +116,7 @@ Mapping Type: `direct` (user explicitly stated) or `inferred` (derived from cont
 **Design review:** {a reviewer of the same or a higher model tier who did not write the plan reads only the plan and its files: "findings → fixes"; "none: <reason>" when the risk is low}
 **Analysis:** {the evidence inspected — files, functions, measurements}
 **Intent Check:** {every IA item maps to a change; at least one risk; approve or reject}
-**User confirmation:** {the user's words approving this plan, with date — or "pending"}
+**User confirmation:** {that the user approved this plan, generalized, with date — or "pending"}
 
 ## Discussion Log
 
