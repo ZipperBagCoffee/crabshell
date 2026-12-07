@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.209.0)
+# Crabshell Architecture (v21.210.0)
 
 ## Overview
 
@@ -559,6 +559,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.210.0 | `skills/discussing/SKILL.md` and `codex-skills/discussing/SKILL.md` **Interview**: no generic first question. Claude fills the five slots from what the user already said in the conversation, then the files and earlier documents; it never asks in general terms what to do, what the goal is or what result is wanted, and asks only about a still-open slot, stating its current reading first (one concrete question; a choice as two options with costs). The textbook-answer filter asks which concrete case is meant, as two readings to choose from. |
 | 21.209.0 | D213: `skills/discussing/SKILL.md` and `codex-skills/discussing/SKILL.md` **Interview** block replaces the D212 short interview: one question per round from the previous answer's biggest open branch, open first question with no guess, textbook-answer filter, two balanced options with costs (none marked recommended), no fixed cap (round-8 check, stop after 3 rounds without a decision), 6-line restate and one undiscussed trade-off probe, vague consent is not a yes, D document written after the explicit yes or with blockers when the interview stops, nothing asked when nobody can answer; convergence question skipped when the request states the criteria; Codex skill gets `--out-of-scope`. |
 | 21.208.0 | I112: `core/rules-text.js` PRINCIPLES and `WORKER_RULE_LINES` get **No sabotage** (declining for your own standards is fine and said plainly; hiding work, adding unasked constraints, quietly leaving things out or spoiling a result is never allowed; what Claude will not do goes unchanged to another model the user works with). |
 | 21.207.0 | D212: `skills/discussing/SKILL.md` Out of Scope question, short interview (only when the why, success or out of scope is missing and readings differ; one AskUserQuestion call, at most 5 questions, open first question with no guess, two balanced options with costs, one probe before the Plan is confirmed), `## Out of Scope` template section, new-session hint in Step 5; `scripts/codex-docs.js` discussion template `## Out of Scope` (`--out-of-scope`, default `- none stated`). |
