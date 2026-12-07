@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.212.0)
+# Crabshell Plugin Structure (v21.212.1)
 
-**Version**: 21.212.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.212.1 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -137,7 +137,7 @@ crabshell/
 │   ├── core/skill-flag.js                   # Session loaded-skills record (noteSkillLoaded, noteSkillName v21.212.0, loadedSkills, clearLoadedSkills) and regressing skill detection; active-skill write gate removed v21.203.0
 │   ├── core/index-rows.js                   # One reader for INDEX.md rows: bare or wikilinked ID, status, cells, link target (v21.131.0)
 │   ├── core/plan-entry.js                   # Does a discussion have a plan / a ticket its Implementation Details (v21.135.0); combines missing Reader Structure and design lines in one message (v21.202.0)
-│   ├── core/work-gate.js                    # work-gate: a project file edit needs this session's open ticket or hotfix and its Skills-line skills opened; skillFolders, skillReadIn for Codex/agy (v21.212.0)
+│   ├── core/work-gate.js                    # work-gate: a project file edit needs this session's open ticket or hotfix and its Skills-line skills opened; skillFolders (installed, skillFile), skillReadIn for Codex/agy (v21.212.0, v21.212.1)
 │   ├── core/memory-entry.js                 # Shared summary timestamp format
 │   ├── core/recovery-context.js             # Bounded historical request/check/pause context
 │   ├── core/support-state.js                # Seven-state live doctor model
@@ -497,6 +497,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.212.1 | D214 follow-up: `core/work-gate.js` `skillFolders` returns `installed` and `skillFile`; on Codex and agy the missing-skill block names the SKILL.md file to read (those hosts count a skill as open only when its file is read). USER-MANUAL: hotfix creation and `CRABSHELL_GUARDS_OFF` host wording. |
 | 21.212.0 | D214: `core/work-gate.js` (new; `work-gate` in the Claude, Codex and agy PreToolUse adapters): in a project with Crabshell documents, a project file edit (file-write tools, Codex `apply_patch`, or a shell command that writes a file — `core/shell-writes.js` `writtenShellPaths`) needs a ticket or hotfix this session wrote that is still open, and the skills its Skills line lists opened first (a skill not installed on that host is named, not required). Hotfix (H) documents are creatable again (`core/doc-types.js`, `codex-docs.js hotfix --skills`, `skills/hotfix`, `codex-skills/hotfix`); docs-guard blocks a new hotfix without a Skills line and now also runs on Codex. Recorders: Codex PostToolUse (doc writes, `codex-docs.js` output paths, SKILL.md reads), agy PostToolUse (doc writes, skill reads), Claude `prompt-expansion.js` (slash-command skills, `skills-loaded-expansion`); `completion-controller.js` `respond`. `core/rules-text.js` Workflows, When criticized and Documents lines; `core/plan-entry.js` reads `- none: <reason>` as no skill; guard-experiment keeps work-gate off unless it is the guard measured. |
 | 21.211.0 | `core/rules-text.js` **Asking & Human Oversight**: never ask what the conversation, files or data already answer; look them up first (the discussing skill had this, the global rule did not). |
 | 21.210.0 | `skills/discussing/SKILL.md` and `codex-skills/discussing/SKILL.md` **Interview**: no generic first question. Claude fills the five slots from what the user already said in the conversation, then the files and earlier documents; it never asks in general terms what to do, what the goal is or what result is wanted, and asks only about a still-open slot, stating its current reading first (one concrete question; a choice as two options with costs). The textbook-answer filter asks which concrete case is meant, as two readings to choose from. |

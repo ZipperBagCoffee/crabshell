@@ -1,5 +1,12 @@
 # Changelog
 
+## [21.212.1] - 2026-12-07
+
+### fix: Codex and agy are told which skill file to read
+
+- **`scripts/core/work-gate.js`**, **`scripts/adapters/codex/pre-tool-use.js`**, **`scripts/adapters/agy/pre-tool-use.js`**: Codex counts a skill as open only when a shell command reads its SKILL.md, and agy only when it reads the file, but the block said only "Open them, then edit", so a model could open the skill another way and stay blocked. The block now names each file to read (`Open them by reading <path>/SKILL.md, then edit.`). Claude's message is unchanged.
+- **`USER-MANUAL.md`**: One-Pass Tasks no longer says `codex-docs.js` creates only D/T/I/K documents (it creates H again since 21.212.0); the guard on/off section says the dispatcher is shared by all three hosts.
+
 ## [21.212.0] - 2026-12-07
 
 ### feat: edits need an active ticket or hotfix (D214)

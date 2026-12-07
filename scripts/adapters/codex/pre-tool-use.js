@@ -14,7 +14,7 @@ const os = require('os');
 const PLUGIN_ROOT = path.join(__dirname, '..', '..', '..');
 // Codex skills: this plugin's codex-skills/ and the user's ~/.codex/skills/ (D214).
 const codexWorkGate = () => ({
-  installed: require('../../core/work-gate').skillFolders([path.join(PLUGIN_ROOT, 'codex-skills'), path.join(os.homedir(), '.codex', 'skills')]),
+  ...require('../../core/work-gate').skillFolders([path.join(PLUGIN_ROOT, 'codex-skills'), path.join(os.homedir(), '.codex', 'skills')]),
   hotfixRef: 'Write a hotfix first (the hotfix skill: codex-docs.js hotfix)',
 });
 const isFileWrite = payload => require('../../core/tool-shape').isFileWrite(payload);

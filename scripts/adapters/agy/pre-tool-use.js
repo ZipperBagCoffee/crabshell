@@ -16,7 +16,7 @@ const path = require('path');
 const PLUGIN_ROOT = path.join(__dirname, '..', '..', '..');
 // agy skills: this plugin's skills/ folder (D214).
 const agyWorkGate = () => ({
-  installed: require('../../core/work-gate').skillFolders([path.join(PLUGIN_ROOT, 'skills')]),
+  ...require('../../core/work-gate').skillFolders([path.join(PLUGIN_ROOT, 'skills')]),
   hotfixRef: 'Write a hotfix first (read the hotfix skill and follow it)',
 });
 

@@ -103,18 +103,22 @@ function projectTargets(payload, projectDir, { shell }) {
   return targets.map(resolve).filter(target => isCodeFile(projectDir, target));
 }
 
-function blockText(toolName, target, projectDir, problem, hotfixRef) {
+function blockText(toolName, target, projectDir, problem, hotfixRef, skillFile) {
   const where = path.relative(projectDir, target).split(path.sep).join('/');
   if (!problem.doc) {
     return `[CRABSHELL] ${toolName} on ${where} blocked: no ticket or hotfix is active in this session. ${hotfixRef}, or add a log entry to the ticket you are working on; then edit.`;
   }
   const skipped = problem.skipped.length ? ` Not installed here, so not required: ${problem.skipped.join(', ')}.` : '';
-  return `[CRABSHELL] ${toolName} on ${where} blocked: ${problem.doc.id} lists skills not opened in this session: ${problem.missing.join(', ')}. Open them, then edit.${skipped}`;
+  // Hosts that open a skill by reading its file get the file to read (D214: Codex, agy).
+  const files = skillFile ? problem.missing.map(skillFile).filter(Boolean) : [];
+  const how = files.length ? `Open them by reading ${files.join(', ')}, then edit.` : 'Open them, then edit.';
+  return `[CRABSHELL] ${toolName} on ${where} blocked: ${problem.doc.id} lists skills not opened in this session: ${problem.missing.join(', ')}. ${how}${skipped}`;
 }
 
 // { reason, log } when the call must wait, otherwise null.
 // options.installed(name): whether the skill exists on this host (default: every skill).
 // options.hotfixRef: how this host tells the model to write a hotfix.
+// options.skillFile(name): the SKILL.md to read on hosts that open a skill by reading it.
 function evaluateWorkGate(payload, projectDir, options = {}) {
   if (!payload || !projectDir) return null;
   const session = sessionId(payload);
@@ -128,13 +132,25 @@ function evaluateWorkGate(payload, projectDir, options = {}) {
   if (!problem) return null;
   const targets = projectTargets(payload, projectDir, { shell: fileWrites ? null : shell });
   if (!targets.length) return null;
-  const reason = blockText(payload.tool_name || 'Edit', targets[0], projectDir, problem, options.hotfixRef || claudeHotfixRef);
+  const reason = blockText(payload.tool_name || 'Edit', targets[0], projectDir, problem, options.hotfixRef || claudeHotfixRef, options.skillFile);
   return { reason, log: `[WORK-GATE] ${reason}` };
 }
 
-// installed(name) for a host whose skills are folders holding SKILL.md (Codex, agy).
+// For a host whose skills are folders holding SKILL.md (Codex, agy): the file a skill name
+// opens (forward slashes, as a shell command or read tool takes it), or null.
+function skillFileIn(dirs) {
+  return name => {
+    for (const dir of dirs) {
+      const file = path.join(dir, name, 'SKILL.md');
+      try { if (fs.existsSync(file)) return file.split(path.sep).join('/'); } catch {}
+    }
+    return null;
+  };
+}
+// The work-gate options for such a host: installed() and skillFile() from the same folders.
 function skillFolders(dirs) {
-  return name => dirs.some(dir => { try { return fs.existsSync(path.join(dir, name, 'SKILL.md')); } catch { return false; } });
+  const skillFile = skillFileIn(dirs);
+  return { installed: name => Boolean(skillFile(name)), skillFile };
 }
 
 // The skill a shell command or file read opens: ".../skills/<name>/SKILL.md" (D214, hosts
