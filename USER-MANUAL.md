@@ -1,4 +1,4 @@
-# Crabshell User Manual (v21.208.0)
+# Crabshell User Manual (v21.209.0)
 
 ## Why Do You Need This?
 
@@ -166,7 +166,7 @@ All available skills (slash commands):
 
 | Command | What It Does |
 |---------|-------------|
-| `/crabshell:discussing "topic"` | Create or update a Discussion document (D); records what it will not do (`## Out of Scope`) and asks a short interview (at most 5 questions) only when the why, success or out of scope is missing (v21.207.0) |
+| `/crabshell:discussing "topic"` | Create or update a Discussion document (D); records what it will not do (`## Out of Scope`) and, only when the why, success or out of scope is missing, interviews you one question at a time until they are clear, then shows a summary to confirm (v21.209.0) |
 | `/crabshell:planning P001` | Append to an existing Plan document (P); new plans are written into the discussion |
 | `/crabshell:ticketing D001 "title"` | Create or update a Ticket (T) under a discussion (`D001_T001`; `P001` for an existing plan) |
 | `/crabshell:investigating "topic"` | Run a multi-agent Investigation (I) |
