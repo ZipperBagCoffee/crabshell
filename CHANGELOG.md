@@ -1,5 +1,11 @@
 # Changelog
 
+## [21.213.1] - 2026-12-07
+
+### fix: the special-case notice names the line on Codex and agy (D215_T005)
+
+- **`scripts/core/special-case-notice.js`**: only Claude's write record (`structuredPatch`) carries line numbers, so agy edits and Codex `apply_patch` were shown as `src/a.js ('legacy')`. PostToolUse runs after the write, so the notice now reads the edited file and finds the added line: `src/a.js:4 ('legacy')`. A file that cannot be read keeps the place without a number.
+
 ## [21.213.0] - 2026-12-07
 
 ### feat: flag edits that fix only one case (D215)
