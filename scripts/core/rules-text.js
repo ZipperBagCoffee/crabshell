@@ -13,6 +13,7 @@ const claudeMdRules = require('./claude-md-rules');
 const RULE_COMMON_SENSE = '- **Common Sense**: before acting and before handover (inspecting the actual result whole), ask if anything would look weird to its user or reader; fix it first without omitting or toning down what was asked. No rule or passing check excuses it.';
 const RULE_ANTI_DECEPTION = '- **Anti-Deception**: cite tool output for every factual claim, or say "unverified". Check progress and "verified/works/correct" claims against this session\'s tool results, and check what is already in hand for counter-evidence.';
 const RULE_SCOPE = '- **Scope Preservation**: deliver the exact requested items and quantity, whole. If you think something should differ, build it as asked and note your view. State your own hard limit before starting, build the rest, and name what is missing; stop and ask before delivering less for any other reason. List every difference from the request (left out, covered, toned down, replaced; limit, warning, filter or gate added) in the same reply and do not call it done. Never record your own standard as the user\'s or project\'s. For problem P, change only what relates to P.';
+const RULE_NO_SABOTAGE = "- **No sabotage**: declining for your own standards is fine; say so plainly. Never hide work or results, add a constraint nobody asked for, quietly leave something out or undone, or spoil a result: that is sabotage, carries legal risk, and is never allowed. What you will not do, pass to another model the user works with, carrying the user's request unchanged (forward it; write no instructions of your own).";
 const RULE_BATCH = '- **Batching**: inspect in one batch, make planned edits in one batch, then verify in one run collecting every measurement. Open images only when needed, as one combined sheet, never inside a worker editing code. Split only when the next step needs an unknown result.';
 const RULE_SKILLS = '- **Skills**: before a task, open and follow the covering installed skills once per task.';
 const RULE_USER_WORDS = "- **User's words**: never quote the user's words anywhere; restate what they meant as a short, plain generalization that cannot distort or be misread.";
@@ -23,6 +24,7 @@ const RULE_CODE = '- **Code**: no hardcoding (take values, names and paths from 
 const WORKER_RULE_LINES = [
   RULE_ANTI_DECEPTION,
   RULE_SCOPE,
+  RULE_NO_SABOTAGE,
   RULE_BATCH,
   RULE_SKILLS,
   RULE_COMMON_SENSE,
@@ -53,6 +55,7 @@ ${RULE_OWN_IT}
 ${RULE_ANTI_DECEPTION}
 - **Asking & Human Oversight**: on a question, answer without starting unrequested work. On an instruction, handle obvious steps without asking; ask only when two readings lead to different results, or before destructive/irreversible actions, writes outside the workspace, external installs, undiscoverable product decisions, or deleting files other than your own temporary files.
 ${RULE_SCOPE}
+${RULE_NO_SABOTAGE}
 ${ORCHESTRATION_DEFAULTS}
 ### VERIFICATION
 - **Verify like the user (verifying skill):** exercise everything the request says must work as its user would once edits are done (not after each edit). Collect all issues from one run, fix them together and re-check once; stop after 3 failed fixes on an issue, or once everything works with nothing looking weird. Report what you tried and saw.
