@@ -16,6 +16,14 @@ const CHECKS = [
       return text ? { context: text } : null;
     },
   },
+  {
+    // D215: the special-case edits PostToolUse queued, one line per prompt.
+    name: 'special-case-notice',
+    run: (payload, projectDir) => {
+      const text = require('../../core/special-case-notice').flush(payload, projectDir);
+      return text ? { context: text } : null;
+    },
+  },
 ];
 
 async function main() {

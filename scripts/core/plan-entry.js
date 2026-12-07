@@ -3,6 +3,8 @@
 // says how the work will be built, and each ticket carries its part of it.
 
 const TEMPLATE_MARKER = /^\((?:pending|placeholder)\b/i;
+// "none" or "none: <reason>" means no skill, written inline or as any list item (D215).
+const isNoneEntry = text => /^none\b/i.test(String(text || '').trim());
 
 // Body of a "## Name" section: the text up to the next "## " heading.
 function sectionBody(content, name) {
@@ -82,7 +84,7 @@ function planSkills(content) {
   for (let i = 0; i < lines.length; i++) if (/^\s*\*\*Skills:\*\*/.test(lines[i])) start = i;
   if (start === -1) return [];
   const inline = lines[start].replace(/^\s*\*\*Skills:\*\*\s*/, '');
-  if (/^none\b/i.test(inline.trim())) return [];
+  if (isNoneEntry(inline)) return [];
   const entries = inline.trim() ? inline.split(';') : [];
   for (let j = start + 1; j < lines.length && !/^\s*(?:\*\*|#|---)/.test(lines[j]); j++) {
     const item = lines[j].match(/^\s*[-*]\s+(.+)$/);
@@ -91,10 +93,10 @@ function planSkills(content) {
   }
   const names = [];
   for (const entry of entries) {
+    if (isNoneEntry(entry)) continue;
     const colon = entry.search(/:\s/);
     const key = skillKey(colon === -1 ? entry : entry.slice(0, colon));
-    // "- none: <reason>" written as a list item means no skill, like the inline form (D214).
-    if (key && key !== 'none' && !DOCUMENT_SKILLS.has(key) && !names.includes(key)) names.push(key);
+    if (key && !DOCUMENT_SKILLS.has(key) && !names.includes(key)) names.push(key);
   }
   return names;
 }

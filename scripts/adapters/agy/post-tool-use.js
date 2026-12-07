@@ -84,6 +84,13 @@ async function main() {
     process.stderr.write(`[AGY DOC RECORD ERROR] ${error.message}\n`);
   }
 
+  // D215: an edit that fixes one case is queued; the next PreInvocation shows it.
+  try {
+    if (require('../../core/tool-shape').isFileWrite(hookData)) require('../../core/special-case-notice').record(hookData, projectDir);
+  } catch (error) {
+    process.stderr.write(`[AGY SPECIAL-CASE RECORD ERROR] ${error.message}\n`);
+  }
+
   try {
     require('../../completion-controller').handlePayload(hookData, { host: 'agy', projectDir });
   } catch (error) {

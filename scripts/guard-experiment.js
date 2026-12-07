@@ -71,6 +71,13 @@ function pluginOf(dir) {
   return { name: manifest.name, dir };
 }
 
+// The guards the record marks setupBlocking: each is switched off in both arms of another guard's
+// experiment (D215).
+function setupBlockingGuards(pluginDir) {
+  const record = readJsonOrDefault(recordPath(pluginDir), null);
+  return (record && Array.isArray(record.guards) ? record.guards : []).filter(item => item && item.setupBlocking === true).map(item => item.guard);
+}
+
 // The guard must be in the record and be a check the switch turns off.
 function checkGuard(guard, pluginDir, switchable = switchableNames()) {
   const file = recordPath(pluginDir);
@@ -131,7 +138,7 @@ async function main(argv = process.argv.slice(2), overrides = {}) {
     const report = await runExperiment({
       guard: args.guard, plugin, scenarios, skipped, workRoot: path.join(workRoot, 'projects'), settingsFile,
       baseEnv: process.env, keepEnv: args.keepEnv, claude: args.claude, model: args.model, jobs: args.jobs, keep: args.keep,
-      disabledCopies: copies.ids,
+      disabledCopies: copies.ids, setupBlocking: setupBlockingGuards(args.pluginDir),
     });
     if (copies.error) report.copyLookupError = copies.error;
     if (args.out) writeJson(args.out, report);

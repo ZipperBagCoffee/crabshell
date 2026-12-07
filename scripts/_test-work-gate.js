@@ -70,6 +70,17 @@ const hotfix = (skills) => `---\ntype: hotfix\nid: H001\nstatus: in-progress\n--
   indexRow(dir, 'hotfix', '| [[H001-x|H001]] | t | in-progress | 2026-12-07 |');
   writeDoc(dir, '.crabshell/hotfix/H001-x.md', hotfix('\n- none: one-word typo'));
   report.check('W2b a Skills list item "- none: <reason>" requires no skill', !denied(pre(dir, write(dir, 'src/a.js'))));
+  // D215: "none" is read the same way wherever the entry stands, inline or in any list position.
+  const { planSkills } = require('./core/plan-entry');
+  report.check('W2c a "none" entry among real skills is skipped; the others stay required',
+    JSON.stringify(planSkills(hotfix('\n- verifying: run it\n- none: n/a\n- structuring: words'))) === JSON.stringify(['verifying', 'structuring'])
+    && JSON.stringify(planSkills(hotfix(' none: tiny'))) === '[]');
+  // D215: one document-path reader for every document type, slashes of any kind.
+  const { documentPathIn } = require('./core/doc-types');
+  const found = ['.crabshell\\hotfix\\H001-x.md\n', '{"out":".crabshell\\\\discussion\\\\D002-y.md"}', 'wrote C:/p/.crabshell/investigation/I003-z.md', 'notes/crabshell/ticket/x.md']
+    .map(text => (documentPathIn(text) || {}).path || null);
+  report.check('W2d documentPathIn reads any document type with / or \\ (single or JSON-escaped) and nothing else',
+    JSON.stringify(found) === JSON.stringify(['.crabshell/hotfix/H001-x.md', '.crabshell/discussion/D002-y.md', '.crabshell/investigation/I003-z.md', null]), JSON.stringify(found));
 }
 // AC3: ticket done passes, verified denies; the parent discussion's Skills apply.
 {

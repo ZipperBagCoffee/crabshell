@@ -12,25 +12,29 @@ const responseText = payload => {
   if (typeof response === 'string') return response;
   try { return JSON.stringify(response || ''); } catch { return ''; }
 };
-// The document path codex-docs.js prints for a new ticket or hotfix.
-const CREATED_DOC = /(\.crabshell[\\/]+(?:ticket|hotfix)[\\/]+[^\s"'\\]+\.md)/;
 
 const CHECKS = [
   // A document written with apply_patch counts as this session's work document.
   { name: 'doc-watchdog', accepts: isFileWrite, run: (payload, projectDir) => { require('../../doc-watchdog').recordEdit(payload, projectDir); return null; } },
   {
-    // A ticket or hotfix made by codex-docs.js (a shell command that prints its path).
+    // A document made by codex-docs.js (a shell command that prints its path; any document type).
     name: 'doc-watchdog-command',
     accepts: payload => isShellCall(payload) && /codex-docs\.js/.test(shellCommand(payload) || ''),
     run: (payload, projectDir) => {
-      const match = CREATED_DOC.exec(responseText(payload).replace(/\\\\/g, '\\'));
-      if (match) require('../../doc-watchdog').recordDocWrite(payload, projectDir, match[1].replace(/\\+/g, '/'));
+      const found = require('../../core/doc-types').documentPathIn(responseText(payload));
+      if (found) require('../../doc-watchdog').recordDocWrite(payload, projectDir, found.path);
       return null;
     },
   },
   {
+    // D215: an apply_patch that fixes one case is queued; the next PreToolUse shows it.
+    name: 'special-case-record',
+    accepts: isFileWrite,
+    run: (payload, projectDir) => { require('../../core/special-case-notice').record(payload, projectDir); return null; },
+  },
+  {
     // Codex opens a skill by reading its SKILL.md.
-    name: 'skills-loaded',
+    name: 'skills-loaded-record',
     accepts: isShellCall,
     run: (payload, projectDir) => {
       const name = require('../../core/work-gate').skillReadIn(shellCommand(payload));

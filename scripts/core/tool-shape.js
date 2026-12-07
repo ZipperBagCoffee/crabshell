@@ -45,17 +45,23 @@ function shellCommand(payload) {
 function patchWrites(text) {
   const writes = [];
   let adding = null;
+  let updating = null; // an Update File section: its + and - lines (D215)
   for (const line of text.split(/\r?\n/)) {
     const header = line.match(PATCH_HEADER);
     if (header) {
       adding = null;
+      updating = null;
       const write = { path: header[2].trim(), kind: 'patch' };
       if (header[1] === 'Add File') { write.content = ''; adding = write; adding.lines = []; }
+      if (header[1] === 'Update File') { write.added = []; write.removed = []; updating = write; }
       writes.push(write);
     } else if (adding && line.startsWith('+')) {
       adding.lines.push(line.slice(1));
+    } else if (updating && (line.startsWith('+') || line.startsWith('-'))) {
+      (line.startsWith('+') ? updating.added : updating.removed).push(line.slice(1));
     } else if (/^\*\*\* /.test(line)) {
       adding = null;
+      updating = null;
     }
   }
   return writes.map(({ lines, ...write }) => (lines ? { ...write, content: lines.join('\n') } : write));

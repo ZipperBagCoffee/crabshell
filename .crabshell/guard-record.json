@@ -2554,7 +2554,7 @@
       ]
     },
     {
-      "guard": "skills-loaded",
+      "guard": "skills-loaded-record",
       "kind": "recorder",
       "why": [
         {
@@ -2579,6 +2579,11 @@
           "version": "v21.203.0",
           "change": "added (narrowed replacement for retired skill-tracker)",
           "ref": "D207"
+        },
+        {
+          "version": "v21.213.0",
+          "change": "renamed from skills-loaded: the check name no longer repeats the session state name core/skill-flag owns",
+          "ref": "D215_T003"
         }
       ]
     },
@@ -2647,7 +2652,8 @@
           "change": "added",
           "ref": "D214"
         }
-      ]
+      ],
+      "setupBlocking": true
     },
     {
       "guard": "skills-loaded-expansion",
@@ -2671,6 +2677,126 @@
           "version": "v21.212.0",
           "change": "added",
           "ref": "D214"
+        }
+      ]
+    },
+    {
+      "guard": "special-case-notice",
+      "kind": "notice",
+      "why": [
+        {
+          "version": "v21.213.0",
+          "ref": "D215",
+          "text": "Claude fixed only the case that showed a problem (a literal added to one condition, a bypass ternary for one name, an item added to an exception list, a two-name regex group) and left the broken assumption in place; the user called it hardcoding. In D214 alone four such patches shipped (experiment-run.js 'work-gate', plan-entry.js 'none', _test-single-source.js except list, codex post-tool-use.js ticket|hotfix)."
+        }
+      ],
+      "predicts": [
+        {
+          "case": "The original D214 diffs of the four known patches are each flagged (appended-literal, bypass-ternary, list-item, path-alternation).",
+          "source": "D215_T001 AC1"
+        },
+        {
+          "case": "Ordinary branches (a type or kind comparison, a tool-name check in a reader function, an item added to a declared constant list, a status regex) and new files are not flagged.",
+          "source": "D215_T001 AC2"
+        },
+        {
+          "case": "Replaying past code-file Edits from session transcripts, at most 2% of edits are flagged, and at least half of 25 sampled hits are one-case patches.",
+          "source": "D215_T001 AC5 (predicted before measuring)"
+        },
+        {
+          "case": "In a prompt with flagged edits the model gets one line before its next call (Claude PostToolBatch, Codex PreToolUse, agy PreInvocation), none for subagent edits, none when the active ticket or hotfix has a filled Kind line, and no second line in the same prompt.",
+          "source": "D215_T002 AC1-AC2"
+        }
+      ],
+      "misses": [
+        {
+          "date": "2026-12-07",
+          "text": "Patches of other shapes (a new function for one input, a special file path, a copied block) are not seen; the detector reads only the four shapes.",
+          "source": "D215 Plan"
+        },
+        {
+          "date": "2026-12-07",
+          "text": "A regex closing tag written as <\\/(?:A|B)> is read as a path pattern (static audit: core/agy-transcript.js:10).",
+          "source": "D215_T003"
+        }
+      ],
+      "history": [
+        {
+          "version": "v21.213.0",
+          "change": "added",
+          "ref": "D215"
+        }
+      ],
+      "observed": [
+        {
+          "date": "2026-12-07",
+          "text": "The four D214 patches are flagged from their original diffs; ordinary branches, declared constant lists, status regexes and new files are not (_test-special-case 33 checks).",
+          "source": "D215_T001"
+        },
+        {
+          "date": "2026-12-07",
+          "text": "Replaying 22,371 past code-file Edits from 2,612 session transcripts: 22 flagged (0.10%); all 22 judged, 15 one-case patches (68%). A first round flagged 28 (0.13%, 14 of 25 patches); its false hits (a name containing \"off\", lists built by comprehensions, a regex start read as a path) were removed by general rules.",
+          "source": "D215_T001"
+        },
+        {
+          "date": "2026-12-07",
+          "text": "Hook processes on Claude, Codex and agy give one line per prompt, none for subagents, test files, ordinary edits, a filled Kind line or the guard switched off (16 checks). A live claude -p session: one Edit, then PostToolBatch carried \"Special-case edit: src/a.js:4 ('legacy')\".",
+          "source": "D215_T002"
+        }
+      ]
+    },
+    {
+      "guard": "doc-watchdog-command",
+      "kind": "recorder",
+      "why": [
+        {
+          "version": "v21.212.0",
+          "ref": "D214",
+          "text": "Codex makes tickets and hotfixes with codex-docs.js, a shell command, not a file write; the path it prints marks the document this session works on, so the work gate sees it."
+        }
+      ],
+      "predicts": [
+        {
+          "case": "A codex-docs.js command whose output names a .crabshell document records it as written in this session; since v21.213.0 any document type, read through core/doc-types documentPathIn.",
+          "source": "_test-work-gate.js X2"
+        }
+      ],
+      "misses": [],
+      "history": [
+        {
+          "version": "v21.212.0",
+          "change": "added",
+          "ref": "D214"
+        },
+        {
+          "version": "v21.213.0",
+          "change": "any document type through doc-types documentPathIn instead of a ticket|hotfix pattern",
+          "ref": "D215_T003"
+        }
+      ]
+    },
+    {
+      "guard": "special-case-record",
+      "kind": "recorder",
+      "why": [
+        {
+          "version": "v21.213.0",
+          "ref": "D215",
+          "text": "PostToolUse half of special-case-notice: queues the candidates of a file write (core/special-case) so the hook before the next model call shows one line per prompt."
+        }
+      ],
+      "predicts": [
+        {
+          "case": "A main-agent edit with a special-case shape is queued; a subagent edit, a test file and an ordinary edit are not.",
+          "source": "_test-special-case-notice.js C1-C6"
+        }
+      ],
+      "misses": [],
+      "history": [
+        {
+          "version": "v21.213.0",
+          "change": "added",
+          "ref": "D215"
         }
       ]
     }

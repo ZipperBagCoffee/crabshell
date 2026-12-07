@@ -32,22 +32,17 @@ const { claudeConfigDir } = require('./core/claude-config-dir');
 const { MARKER_END, MARKER_START } = require('./core/claude-md-rules');
 const { readSection } = require('./core/doc-lookup');
 const { projectMemoryLocations, readableProjectMemoryPath } = require('./core/project-memory');
-const { readSessionState, writeSessionState } = require('./core/session-state');
+const { saveShownKeys, shownKeys } = require('./core/once-notice');
 const { fileWrites } = require('./core/tool-shape');
 const { sessionId, turnId } = require('./core/turn-id');
-const { docDirsPattern } = require('./core/doc-types');
+const { documentPathIn } = require('./core/doc-types');
 
-// "<before>.crabshell/<document folder>/": group 1 the text before the storage root, group 3
-// the folder (moved here from core/user-quote.js when user-quote-guard was retired, D211).
-const DOC_PATH = new RegExp(`(^|/)(${docDirsPattern(() => true)})/`);
-
-// The document a path is in: { storageRoot, folder } (forward slashes), or null.
+// The document a path is in: { storageRoot, folder } (forward slashes), or null. The path must
+// end at the document (core/doc-types documentPathIn, D215).
 function documentPath(filePath) {
-  const normalized = String(filePath).replace(/\\/g, '/');
-  if (!/\.md$/i.test(normalized)) return null;
-  const match = DOC_PATH.exec(normalized);
-  if (!match) return null;
-  return { storageRoot: normalized.slice(0, match.index + match[1].length) + STORAGE_ROOT, folder: match[3] };
+  const found = documentPathIn(filePath);
+  if (!found || found.before + found.path !== String(filePath).replace(/[\\/]+/g, '/')) return null;
+  return { storageRoot: found.before + STORAGE_ROOT, folder: found.folder };
 }
 const { squeeze } = require('./core/user-words');
 
@@ -196,10 +191,7 @@ function ruleSourceNotice(payload, projectDir, options = {}) {
       if (!kind) continue;
       const lines = addedLines(payload, write);
       if (!lines.length) continue;
-      if (!noticed) {
-        const saved = session ? readSessionState(projectDir, session, STATE_NAME, null) : null;
-        noticed = new Set(saved && saved.promptId === prompt && Array.isArray(saved.files) ? saved.files : []);
-      }
+      if (!noticed) noticed = shownKeys(projectDir, session, STATE_NAME, prompt);
       const key = comparable(file);
       if (noticed.has(key)) continue;
       let notice = null;
@@ -214,11 +206,7 @@ function ruleSourceNotice(payload, projectDir, options = {}) {
       noticed.add(key);
     }
     if (!notices.length) return null;
-    if (session) {
-      try {
-        writeSessionState(projectDir, session, STATE_NAME, { promptId: prompt, files: [...noticed], updatedAt: new Date().toISOString() });
-      } catch {} // unsaved: the next write of the file in this prompt is noticed again
-    }
+    saveShownKeys(projectDir, session, STATE_NAME, prompt, noticed); // unsaved: the next write of the file in this prompt is noticed again
     return notices.join('\n');
   } catch {
     return null;
