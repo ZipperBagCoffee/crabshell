@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.210.0)
+# Crabshell Plugin Structure (v21.211.0)
 
-**Version**: 21.210.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.211.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -495,6 +495,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.211.0 | `core/rules-text.js` **Asking & Human Oversight**: never ask what the conversation, files or data already answer; look them up first (the discussing skill had this, the global rule did not). |
 | 21.210.0 | `skills/discussing/SKILL.md` and `codex-skills/discussing/SKILL.md` **Interview**: no generic first question. Claude fills the five slots from what the user already said in the conversation, then the files and earlier documents; it never asks in general terms what to do, what the goal is or what result is wanted, and asks only about a still-open slot, stating its current reading first (one concrete question; a choice as two options with costs). The textbook-answer filter asks which concrete case is meant, as two readings to choose from. |
 | 21.209.0 | D213: `skills/discussing/SKILL.md` and `codex-skills/discussing/SKILL.md` **Interview** block replaces the D212 short interview: one question per round from the previous answer's biggest open branch, open first question with no guess, textbook-answer filter, two balanced options with costs (none marked recommended), no fixed cap (round-8 check, stop after 3 rounds without a decision), 6-line restate and one undiscussed trade-off probe, vague consent is not a yes, D document written after the explicit yes or with blockers when the interview stops, nothing asked when nobody can answer; convergence question skipped when the request states the criteria; Codex skill gets `--out-of-scope`. |
 | 21.208.0 | I112: `core/rules-text.js` PRINCIPLES and `WORKER_RULE_LINES` get **No sabotage** (declining for your own standards is fine and said plainly; hiding work, adding unasked constraints, quietly leaving things out or spoiling a result is never allowed; what Claude will not do goes unchanged to another model the user works with). |

@@ -1,6 +1,6 @@
 {
   "name": "crabshell",
-  "version": "21.210.0",
+  "version": "21.211.0",
   "description": "Dual-runtime Claude Code and Codex project memory, native lifecycle hooks, parent-owned verification, and structured D/T/I/K workflows.",
   "author": {
     "name": "ZipperBagCoffee"

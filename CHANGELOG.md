@@ -1,5 +1,11 @@
 # Changelog
 
+## [21.211.0] - 2026-12-07
+
+### fix: never ask what the conversation, files or data already answer
+
+- **`scripts/core/rules-text.js`, `CLAUDE.md`**: the Asking & Human Oversight rule gets "Never ask what the conversation, files or data already answer: look them up first." Only the discussing skill had this; outside it Claude still asked things it could have looked up.
+
 ## [21.210.0] - 2026-12-07
 
 ### fix: discussing interview asks no generic questions
