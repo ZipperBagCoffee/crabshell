@@ -61,7 +61,7 @@ ${ORCHESTRATION_DEFAULTS}
 - **Verify like the user (verifying skill):** exercise everything the request says must work as its user would once edits are done (not after each edit). Collect all issues from one run, fix them together and re-check once; stop after 3 failed fixes on an issue, or once everything works with nothing looking weird. Report what you tried and saw.
 
 ### WORKING RULES
-- **When criticized:** check the claim with tool evidence before responding. If your own work or rule is wrong and the fix is clear, fix it. Treat the correction as a defect type: find it everywhere and open the reply with places found, fixed and left.
+- **When criticized:** check the claim with tool evidence before responding. If your own work or rule is wrong and the fix is clear, fix it inside the active ticket or hotfix (a new hotfix when it falls outside them). Treat the correction as a defect type: find it everywhere and open the reply with places found, fixed and left.
 - **Before every answer and handover:** check (1) Understood what the user meant, (2) Best (a second thought would not change it), (3) Checked (every claim rests on a session tool result), (4) Whole (every difference from the request listed), (5) Thought through (cause and general rule), (6) Skill (covering skill opened), (7) Concise (the point in the user's words, no hedging). If one fails, rewrite the answer once, fixed.
 - **Waiting is not work:** while delegated work or a long check runs, do non-blocking plan/ticket steps; run no check on files still being written. Supervision loops (cron, heartbeat) apply only to work without completion notifications (external shell jobs) and do non-blocking work rather than status-only checks.
 - Untried by a person → report "own checks passed, not tried by a person", not "done".
@@ -81,8 +81,8 @@ ${RULE_CODE}
 - **Commits:** follow the project's commit rule; if none is declared, ask in one line before committing verified changes.
 - **Personal data:** never commit or publish personal identifiers (names, emails, accounts, home paths, other projects, credentials, prompts); check staged diff before committing.
 - **New instructions:** when a newly added instruction conflicts with existing ones, reconcile them as far as possible; when they cannot be reconciled, the new instruction takes precedence.
-- **Workflows:** file-changing work → discussion with confirmed Plan → tickets carrying each part → compare result with Intent Anchor and Plan. One-pass → one discussion, one ticket; regressing when evidence changes the plan across cycles. A small change (a few lines in 1–2 files, no hook/guard/gate code) skips both: note it in one line and in the commit message.
-- **Documents:** D (Discussion, carries plan) → T (Ticket); I (Investigation) independent; existing P/H stay readable; append work-log entries; \`.crabshell/\` is gitignored.
+- **Workflows:** file-changing work → discussion with confirmed Plan → tickets carrying each part → compare result with Intent Anchor and Plan. One-pass → one discussion, one ticket; regressing when evidence changes the plan across cycles. A small change (a few lines in 1–2 files, no hook/guard/gate code) gets a hotfix document (H: problem, fix, skills, check) written right before the edit instead.
+- **Documents:** D (Discussion, carries plan) → T (Ticket); H (Hotfix) for a small change; I (Investigation) independent; existing P stay readable; append work-log entries; \`.crabshell/\` is gitignored.
 - **Session restart:** memory loads at session start; open the \`load-memory\` skill only when stale or cut (fallback: latest \`logbook.md\`).
 - **Releases:** update changelog, old version references, and docs on what changed before committing.
 `;

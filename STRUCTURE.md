@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.211.0)
+# Crabshell Plugin Structure (v21.212.0)
 
-**Version**: 21.211.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.212.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -99,7 +99,7 @@ crabshell/
 │   ├── core/claude-backup.js                # Shared timestamped backup helper for clean-claude, clear-claude-memory, and clean-memory (v21.203.0)
 │   ├── core/memory-usage.js                 # Derives used .crabshell/memory/ entry names, prefixes, and runtime suffixes (.lock/.tmp/.steal) from runtime scripts without a hardcoded leftover list (v21.204.0, v21.205.0)
 │   ├── core/path-policy.js                  # Host-neutral memory path policy: blocks Bash, Write/Edit, and Codex apply_patch writes into another project's .crabshell or logbook.md (v21.203.0, v21.205.0); other-project read advisory once per session and target project (v21.202.0)
-│   ├── core/shell-writes.js                 # Static Bash analysis: .crabshell paths named and whether written (v21.125.0)
+│   ├── core/shell-writes.js                 # Static Bash analysis: .crabshell paths named and whether written (v21.125.0); writtenShellPaths, the files a command writes (v21.212.0)
 │   ├── core/post-compact-effects.js         # Compaction log and regressing-state note; Claude SessionStart(compact), Codex PostCompact (v21.125.0)
 │   ├── core/codex-app-server.js             # Codex JSON-RPC/CLI capability client (v21.104.0)
 │   ├── core/first-turn-context.js           # Runtime anchors (Node.js Path, Project Root Anchor, Timezone) and post-compaction warning (per-turn rules copy removed v21.203.0)
@@ -117,7 +117,7 @@ crabshell/
 │   ├── core/dispatch.js                     # One check runner for Claude and Codex hooks: lazy load and try per check (v21.153.0)
 │   ├── core/guard-fires.js                  # One line per guard block or notice a hook sent, after the output (v21.179.0)
 │   ├── core/rules-text.js                   # Sole source of behavioral rules (RULES, WORKER_RULE_LINES, hasCurrentRulesBlock, sessionStartRulesNotice) and CLAUDE.md sync wrapper (v21.203.0)
-│   ├── core/doc-types.js                    # Single source of DOC_TYPES (creatable D/T/I/K), terminal/active status sets, emergency keywords, ticket sources, and document path patterns (v21.203.0)
+│   ├── core/doc-types.js                    # Single source of DOC_TYPES (creatable D/T/I/H/K, H again since v21.212.0), terminal/active status sets, emergency keywords, ticket sources, and document path patterns (v21.203.0)
 │   ├── core/limits.js                       # Time limits: regressing staleness (SKILL_ACTIVE_TTL_MS removed v21.203.0)
 │   ├── core/memory-budgets.js               # Memory size budgets (PREVIOUS_SUMMARY_CHARS: 1200, v21.203.0) and archive timestamps
 │   ├── core/memory-index-file.js            # Memory index read/update, token estimates, L1 timestamps (from utils, v21.158.0)
@@ -134,9 +134,10 @@ crabshell/
 │   ├── core/hook-capture.js                 # Optional raw inputs and separate capture metadata
 │   ├── core/delta-transaction.js            # Fixed input, retry-aware finalization, owned-file cleanup, and empty delta-jobs/<id> folder removal (v21.205.0)
 │   ├── core/memory-lock.js                  # Shared index/rotation locks; tryWithMemoryIndex/tryWithMemoryRotation skip when busy (v21.127.0)
-│   ├── core/skill-flag.js                   # Session loaded-skills record (noteSkillLoaded, loadedSkills, clearLoadedSkills) and regressing skill detection; active-skill write gate removed v21.203.0
+│   ├── core/skill-flag.js                   # Session loaded-skills record (noteSkillLoaded, noteSkillName v21.212.0, loadedSkills, clearLoadedSkills) and regressing skill detection; active-skill write gate removed v21.203.0
 │   ├── core/index-rows.js                   # One reader for INDEX.md rows: bare or wikilinked ID, status, cells, link target (v21.131.0)
 │   ├── core/plan-entry.js                   # Does a discussion have a plan / a ticket its Implementation Details (v21.135.0); combines missing Reader Structure and design lines in one message (v21.202.0)
+│   ├── core/work-gate.js                    # work-gate: a project file edit needs this session's open ticket or hotfix and its Skills-line skills opened; skillFolders, skillReadIn for Codex/agy (v21.212.0)
 │   ├── core/memory-entry.js                 # Shared summary timestamp format
 │   ├── core/recovery-context.js             # Bounded historical request/check/pause context
 │   ├── core/support-state.js                # Seven-state live doctor model
@@ -188,6 +189,7 @@ crabshell/
 │   ├── _test-doc-watchdog.js                # doc-watchdog.js integration suite: per-session record, INDEX status, owner, execution turn (v21.18.0, v21.154.0)
 │   ├── _test-post-tool-hot-path.js          # doc-watchdog gates only when regressing is active, records code edits while off, resets on doc writes, and skips outside files (v21.191.0, v21.193.0)
 │   ├── _test-restriction-controls.js        # Lifted restrictions paired with writes that stay blocked (v21.125.0)
+│   ├── _test-work-gate.js                   # work-gate through real Claude, Codex and agy hook processes; codex-docs hotfix and the docs-guard H check (v21.212.0)
 │   ├── _test-tool-shape.js                  # Shell calls and file writes known by shape; hook routing (v21.153.0)
 │   ├── _test-skill-text-contract.js         # Skill texts match the plugin (v21.153.0)
 │   ├── _test-turn-state.js                  # One rule block per host turn; latest user intent (real captured payloads) (v21.154.0)
@@ -252,7 +254,7 @@ crabshell/
 │   ├── knowledge/SKILL.md            # /crabshell:knowledge (K-page creation + view) (v21.74.0)
 │   ├── finding-dead-code/SKILL.md    # /crabshell:finding-dead-code (find code nothing reaches, check code included) (v21.194.0)
 │   ├── structuring/SKILL.md          # /crabshell:structuring (structure for the person who receives the result) (v21.144.0)
-│   └── hotfix/SKILL.md               # /crabshell:hotfix (one-pass D→T workflow; append to existing H records) (v21.75.0)
+│   └── hotfix/SKILL.md               # /crabshell:hotfix (a small change: H document written right before the edit; append to existing H records) (v21.75.0, v21.212.0)
 │
 ├── codex-skills/                     # Codex-native bundled skills (14 total)
 │   ├── load-memory/scripts/          # Installed-cache memory wrapper
@@ -288,7 +290,7 @@ The repository intentionally keeps Claude and Codex runtime surfaces side by sid
 | `hooks/codex-hooks.json` | Codex | Synchronous native lifecycle and Interrupt events with loader/rejection fail-open launchers; prevents default Claude-hook discovery |
 | `codex-skills/` | Codex | Memory/doctor wrappers and seven document launchers requiring an absolute project target |
 | `scripts/codex-memory.js` | Codex | Explicit memory load/save/search/status with shared project-description resolution |
-| `scripts/codex-docs.js` | Codex | Shared document engine (creates D/T/I/K only since v21.203.0; P/H/W stay readable/log-only); installed launchers require absolute `--project-dir` |
+| `scripts/codex-docs.js` | Codex | Shared document engine (creates D/T/I/K since v21.203.0, H again since v21.212.0 with required `--skills`; P/W stay readable/log-only); installed launchers require absolute `--project-dir` |
 | `scripts/codex-doctor.js` | Shared status | Live Claude/Codex installed, activated, trusted, behavior-verified, degraded, drifted, and unsupported diagnosis |
 | `scripts/core/path-policy.js` | Shared | Host-neutral path policy used by Claude and Codex adapters |
 | `scripts/core/{first-turn-context,memory-context,workflow-context,compaction-context,subagent-context,completion-control}.js` | Shared | Runtime anchors, canonical project memory/workflow recovery, and active-workflow completion control consumed by native hook manifests |
@@ -495,6 +497,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.212.0 | D214: `core/work-gate.js` (new; `work-gate` in the Claude, Codex and agy PreToolUse adapters): in a project with Crabshell documents, a project file edit (file-write tools, Codex `apply_patch`, or a shell command that writes a file — `core/shell-writes.js` `writtenShellPaths`) needs a ticket or hotfix this session wrote that is still open, and the skills its Skills line lists opened first (a skill not installed on that host is named, not required). Hotfix (H) documents are creatable again (`core/doc-types.js`, `codex-docs.js hotfix --skills`, `skills/hotfix`, `codex-skills/hotfix`); docs-guard blocks a new hotfix without a Skills line and now also runs on Codex. Recorders: Codex PostToolUse (doc writes, `codex-docs.js` output paths, SKILL.md reads), agy PostToolUse (doc writes, skill reads), Claude `prompt-expansion.js` (slash-command skills, `skills-loaded-expansion`); `completion-controller.js` `respond`. `core/rules-text.js` Workflows, When criticized and Documents lines; `core/plan-entry.js` reads `- none: <reason>` as no skill; guard-experiment keeps work-gate off unless it is the guard measured. |
 | 21.211.0 | `core/rules-text.js` **Asking & Human Oversight**: never ask what the conversation, files or data already answer; look them up first (the discussing skill had this, the global rule did not). |
 | 21.210.0 | `skills/discussing/SKILL.md` and `codex-skills/discussing/SKILL.md` **Interview**: no generic first question. Claude fills the five slots from what the user already said in the conversation, then the files and earlier documents; it never asks in general terms what to do, what the goal is or what result is wanted, and asks only about a still-open slot, stating its current reading first (one concrete question; a choice as two options with costs). The textbook-answer filter asks which concrete case is meant, as two readings to choose from. |
 | 21.209.0 | D213: `skills/discussing/SKILL.md` and `codex-skills/discussing/SKILL.md` **Interview** block replaces the D212 short interview: one question per round from the previous answer's biggest open branch, open first question with no guess, textbook-answer filter, two balanced options with costs (none marked recommended), no fixed cap (round-8 check, stop after 3 rounds without a decision), 6-line restate and one undiscussed trade-off probe, vague consent is not a yes, D document written after the explicit yes or with blockers when the interview stops, nothing asked when nobody can answer; convergence question skipped when the request states the criteria; Codex skill gets `--out-of-scope`. |

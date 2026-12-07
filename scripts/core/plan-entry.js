@@ -93,7 +93,8 @@ function planSkills(content) {
   for (const entry of entries) {
     const colon = entry.search(/:\s/);
     const key = skillKey(colon === -1 ? entry : entry.slice(0, colon));
-    if (key && !DOCUMENT_SKILLS.has(key) && !names.includes(key)) names.push(key);
+    // "- none: <reason>" written as a list item means no skill, like the inline form (D214).
+    if (key && key !== 'none' && !DOCUMENT_SKILLS.has(key) && !names.includes(key)) names.push(key);
   }
   return names;
 }

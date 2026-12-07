@@ -8,6 +8,17 @@
 const { readStdin } = require('../../transcript-utils');
 const { denyOutput, normalizePreToolUse } = require('./hook-contract');
 const { runChecks } = require('../../core/dispatch');
+const path = require('path');
+const os = require('os');
+
+const PLUGIN_ROOT = path.join(__dirname, '..', '..', '..');
+// Codex skills: this plugin's codex-skills/ and the user's ~/.codex/skills/ (D214).
+const codexWorkGate = () => ({
+  installed: require('../../core/work-gate').skillFolders([path.join(PLUGIN_ROOT, 'codex-skills'), path.join(os.homedir(), '.codex', 'skills')]),
+  hotfixRef: 'Write a hotfix first (the hotfix skill: codex-docs.js hotfix)',
+});
+const isFileWrite = payload => require('../../core/tool-shape').isFileWrite(payload);
+const shellOrWrite = payload => isFileWrite(payload) || require('../../core/tool-shape').isShellCall(payload);
 
 const CHECKS = [
   {
@@ -17,6 +28,9 @@ const CHECKS = [
       return result ? { reason: result.reason, context: result.advisory, log: result.diagnostic } : null;
     },
   },
+  // D214: the same document checks as Claude (a new hotfix needs its Skills line), and the work gate.
+  { name: 'docs-guard', accepts: isFileWrite, run: (payload, projectDir) => require('../../docs-guard').evaluateDocsGuard(payload, projectDir) },
+  { name: 'work-gate', accepts: shellOrWrite, run: (payload, projectDir) => require('../../core/work-gate').evaluateWorkGate(payload, projectDir, codexWorkGate()) },
 ];
 
 async function main() {

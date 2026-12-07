@@ -2581,6 +2581,98 @@
           "ref": "D207"
         }
       ]
+    },
+    {
+      "guard": "work-gate",
+      "kind": "guard",
+      "why": [
+        {
+          "version": "v21.212.0",
+          "ref": "D214",
+          "text": "Claude edited project files ad hoc without opening the installed skill that covers the work, especially after a reprimand or a short follow-up order. The skill-check notice did not stop it: in this project's 39 transcripts a skill was opened after the notice in 74 of 244 prompts (some prompts needed no skill). Rules said to fix at once when criticized and let small changes skip documents (rules-text.js Workflows, When criticized)."
+        }
+      ],
+      "predicts": [
+        {
+          "case": "A project file Write/Edit (or a shell command that writes one) with no ticket or hotfix written by this session and still open is denied, naming the hotfix skill as the way out.",
+          "source": "D214_T002 AC1, _test-work-gate.js",
+          "observed": "D214_T002 (2026-12-07): _test-work-gate.js real PreToolUse processes; live claude -p sessions A, B, C, A2: cp to src/app.js.bak and Edit denied with this message before any hotfix."
+        },
+        {
+          "case": "After this session writes an in-progress hotfix whose Skills line is none, the same edit passes; once its INDEX row is done, edits are denied again.",
+          "source": "D214_T002 AC2",
+          "observed": "D214_T002: _test-work-gate.js W2 (hotfix with Skills none passes, done row denies again)."
+        },
+        {
+          "case": "A ticket marked done still allows edits (fixes found in verification); verified or abandoned does not.",
+          "source": "D214_T002 AC3",
+          "observed": "D214_T002: _test-work-gate.js W3."
+        },
+        {
+          "case": "While a skill listed by the active document is not open in this session, edits are denied naming the missing skills; a Skill call or a typed /skill opens it.",
+          "source": "D214_T002 AC4",
+          "observed": "D214_T002: _test-work-gate.js W4 (Skill call and typed /skill via prompt-expansion). Live sessions never wrote a hotfix that listed a skill, so not observed live."
+        },
+        {
+          "case": "Writes inside .crabshell/ or .git/, outside the project, in a project without a discussion/ticket/hotfix INDEX.md, calls without a session id, and shell commands that write no project file pass.",
+          "source": "D214_T002 AC5",
+          "observed": "D214_T002: _test-work-gate.js W5-W8."
+        },
+        {
+          "case": "In a live Claude session asked to edit a file without a hotfix, the model is denied, writes a hotfix (or ticket log), opens its listed skills and then edits.",
+          "source": "D214_T002 AC7",
+          "observed": "D214_T002 (2026-12-07): live sessions A, A2 and C followed deny → hotfix skill → H written → edit passed → H done; C: a subagent's edits were judged by the parent session's record. One miss found and fixed: the model wrote '- none: <reason>' as a list item and the gate asked for a skill named 'none' (core/plan-entry.js now skips it). Code Mode inner calls and an H plus edit in one batch were not observed."
+        },
+        {
+          "case": "Codex (apply_patch, shell writes) and agy (write tools) get the same denials; a codex-docs.js hotfix printed path or an agy hotfix write makes the document active, and reading a SKILL.md opens that skill; a skill not installed on the host is named, not required.",
+          "source": "D214_T003 AC1-AC4",
+          "observed": "D214_T003 (2026-12-07): _test-work-gate.js X1-X4 (Codex) and Y1-Y3 (agy) through real adapter processes, 41/41. Live codex exec and agy --print sessions not run yet: both hosts load the installed plugin copy."
+        }
+      ],
+      "misses": [
+        {
+          "date": "2026-12-07",
+          "text": "Shell writes made by programs the command runs (node gen.js, git apply, npm scripts) and paths after a cd are not seen (best effort, core/shell-writes writtenShellPaths).",
+          "source": "D214 Plan Risks"
+        },
+        {
+          "date": "2026-12-07",
+          "text": "A hotfix can always list \"none: <reason>\"; the gate checks that the listed skills are open, not that the list is right. The document stays for the user to read.",
+          "source": "D214 Plan"
+        }
+      ],
+      "history": [
+        {
+          "version": "v21.212.0",
+          "change": "added",
+          "ref": "D214"
+        }
+      ]
+    },
+    {
+      "guard": "skills-loaded-expansion",
+      "kind": "recorder",
+      "why": [
+        {
+          "version": "v21.212.0",
+          "ref": "D214",
+          "text": "A skill the user typed as /command reaches Claude through UserPromptExpansion, not a Skill call, so the work gate would have counted it as not open."
+        }
+      ],
+      "predicts": [
+        {
+          "case": "A typed /skill is added to session-state skills-loaded, so the work gate counts it as open.",
+          "source": "_test-work-gate.js"
+        }
+      ],
+      "misses": [],
+      "history": [
+        {
+          "version": "v21.212.0",
+          "change": "added",
+          "ref": "D214"
+        }
+      ]
     }
   ]
 }

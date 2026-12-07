@@ -32,14 +32,20 @@ function detectRegressingSkillCall(hookData) {
  * id nothing is noted. Never throws; returns the noted name or null.
  */
 function noteSkillLoaded(projectDir, hookData) {
+  if (!hookData || hookData.agent_id) return null;
+  return noteSkillName(projectDir, hookData.session_id, skillCallName(hookData));
+}
+
+// Note one skill by name ("crabshell:x" or "/x" counts as "x"): a typed /command, or a
+// host that opens skills by reading SKILL.md (D214). Never throws.
+function noteSkillName(projectDir, sessionId, rawName) {
   try {
-    if (!hookData || hookData.agent_id) return null;
-    const name = skillCallName(hookData);
-    if (!name || !sessionKey(hookData.session_id)) return null;
-    const skills = loadedSkills(projectDir, hookData.session_id);
+    const name = typeof rawName === 'string' ? rawName.trim().replace(/^\//, '').split(':').pop() : '';
+    if (!name || !sessionKey(sessionId)) return null;
+    const skills = loadedSkills(projectDir, sessionId);
     if (skills.includes(name)) return name;
     const data = { skills: [...skills, name], updatedAt: new Date().toISOString() };
-    return writeSessionState(projectDir, hookData.session_id, LOADED_STATE_NAME, data) ? name : null;
+    return writeSessionState(projectDir, sessionId, LOADED_STATE_NAME, data) ? name : null;
   } catch {
     return null;
   }
@@ -63,6 +69,7 @@ module.exports = {
   skillCallName,
   detectRegressingSkillCall,
   noteSkillLoaded,
+  noteSkillName,
   loadedSkills,
   clearLoadedSkills,
 };

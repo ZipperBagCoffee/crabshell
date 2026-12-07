@@ -5,7 +5,7 @@ const { STORAGE_ROOT, TICKET_DIR } = require('../constants');
 // Document types, one row per folder under STORAGE_ROOT. Each flag names a
 // feature that covers the folder, so consumers derive their list from here:
 //   workflow    D/P/T/I/H documents (doc watchdog, INDEX log guard, docs guard)
-//   creatable   types Crabshell creates today (D/T/I/K; P/H/W are read/log-only)
+//   creatable   types Crabshell creates today (D/T/I/H/K; P/W are read/log-only)
 //   linked      Obsidian link lint and frontmatter migration
 //   tracked     listed as active work in compaction recovery context
 //   regressing  its skill advances the regressing phase
@@ -15,7 +15,7 @@ const DOC_TYPES = [
   { dir: 'plan', prefix: 'P', title: 'Plan', skill: 'planning', workflow: true, creatable: false, linked: true, tracked: true, regressing: true, indexColumns: ['ID', 'Plan', 'Status', 'Date', 'Related'] },
   { dir: 'ticket', prefix: 'T', title: 'Ticket', skill: 'ticketing', workflow: true, creatable: true, linked: true, tracked: true, regressing: true, indexColumns: ['ID', 'Ticket', 'Status', 'Date', 'Parent'] },
   { dir: 'investigation', prefix: 'I', title: 'Investigation', skill: 'investigating', workflow: true, creatable: true, linked: true, tracked: true, regressing: true, indexColumns: ['ID', 'Title', 'Status', 'Created', 'Related'] },
-  { dir: 'hotfix', prefix: 'H', title: 'Hotfix', skill: 'hotfix', workflow: true, creatable: false, linked: true, indexColumns: ['ID', 'Title', 'Status', 'Date'] },
+  { dir: 'hotfix', prefix: 'H', title: 'Hotfix', skill: 'hotfix', workflow: true, creatable: true, linked: true, indexColumns: ['ID', 'Title', 'Status', 'Date'] },
   { dir: 'worklog', prefix: 'W', title: 'Worklog', creatable: false, linked: true, indexColumns: ['ID', 'Task', 'Status', 'Date', 'Related'] },
   { dir: 'knowledge', prefix: 'K', title: 'Knowledge', creatable: true, indexColumns: ['ID', 'Title', 'Cat', 'Tags', 'Source'] },
 ];
