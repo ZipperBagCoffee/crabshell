@@ -95,6 +95,22 @@ function recordEdit(hookData, projectDir) {
   writeState(projectDir, hookData, state);
 }
 
+// A document written by a command, not a file-write tool (Codex runs codex-docs.js, which
+// prints the new document's path): recorded the same way as a written document (D214).
+function recordDocWrite(hookData, projectDir, filePath) {
+  if (!hookData || hookData.agent_id || !sessionId(hookData)) return;
+  const absolute = path.resolve(projectDir, filePath);
+  if (!isDocFile(projectDir, absolute)) return;
+  const state = readState(projectDir, hookData);
+  const now = new Date().toISOString();
+  state.editsSinceDocUpdate = 0;
+  state.warnedAt = null;
+  state.lastDocUpdateAt = now;
+  state.lastDocUpdateFile = normalizePath(absolute);
+  state.docsWritten = { ...(state.docsWritten || {}), [projectRelative(projectDir, absolute)]: now };
+  writeState(projectDir, hookData, state);
+}
+
 // PreToolUse: a soft warning (never a block) after too many code edits during regressing.
 // Returns { context, log } or null.
 function gateEdit(hookData, projectDir) {
@@ -196,4 +212,4 @@ if (require.main === module) {
   else process.exit(0);
 }
 
-module.exports = { recordEdit, gateEdit, stopReason, STATE_NAME };
+module.exports = { recordEdit, recordDocWrite, gateEdit, stopReason, isCodeFile, projectRelative, STATE_NAME };

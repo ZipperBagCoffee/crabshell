@@ -11,7 +11,7 @@ if (process.env.CRABSHELL_BACKGROUND === '1') { process.exit(0); }
 
 const { getProjectDir, readJsonOrDefault } = require('./utils');
 const { docDirsPattern } = require('./core/doc-types');
-const { planProblem, ticketHasDetails } = require('./core/plan-entry');
+const { planFieldFilled, planProblem, ticketHasDetails } = require('./core/plan-entry');
 const { fileWrites } = require('./core/tool-shape');
 
 // Workflow document folders checked for content invariants (D/P/T/I/H).
@@ -154,6 +154,23 @@ function checkTicketPlan(filePath, kind, content, projectDir) {
   } catch { return null; }
 }
 
+const HOTFIX_SKILLS_ERROR = 'New hotfix blocked: it has no **Skills:** line. List each skill the fix uses and how ("- <skill>: <how>"), or "none: <reason>", then write it.';
+
+/**
+ * A new hotfix document names the skills its fix uses (D214): the work gate requires
+ * them opened before the edit. Only the first Write of an H### file is checked.
+ * Returns null if OK, error string if blocked.
+ */
+function checkHotfixSkills(filePath, kind, content) {
+  if (kind !== 'whole' && kind !== 'patch') return null;
+  if (!/(?:^|\/)hotfix\/H\d{3}[^/]*\.md$/.test(filePath)) return null;
+  try {
+    if (fs.existsSync(filePath.replace(/\//g, path.sep))) return null;
+  } catch { return null; }
+  if (typeof content !== 'string') return null;
+  return planFieldFilled(content, 'Skills') || /^\s*\*\*Skills:\*\*\s*none\s*:\s*\S/im.test(content) ? null : HOTFIX_SKILLS_ERROR;
+}
+
 // Returns { reason, log } when a write of the call must be blocked, otherwise null.
 // Every file the call writes is checked, whatever the tool is named (core/tool-shape).
 function evaluateDocsGuard(hookData, projectDir) {
@@ -189,6 +206,11 @@ function evaluateWrite(hookData, write, projectDir) {
     return { reason: planError, log: `[DOCS_GUARD] Blocked ${toolName} to ${filePath} — ticket before its discussion's plan or details` };
   }
 
+  const hotfixError = checkHotfixSkills(filePath, kind, write.content);
+  if (hotfixError) {
+    return { reason: hotfixError, log: `[DOCS_GUARD] Blocked ${toolName} to ${filePath} — hotfix without a Skills line` };
+  }
+
   return null;
 }
 
@@ -208,4 +230,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { evaluateDocsGuard, checkInvestigationConstraints, checkDiscussionRegressingBlock, checkTicketPlan };
+module.exports = { evaluateDocsGuard, checkHotfixSkills, checkInvestigationConstraints, checkDiscussionRegressingBlock, checkTicketPlan };

@@ -43,7 +43,10 @@ function cleanUp(project, options, deps, env) {
 
 async function runArm(scenario, spec, options, deps) {
   const arm = { name: spec.name, guardsOff: spec.off ? [options.guard] : [] };
-  const env = sessionEnv(options.baseEnv, { guardsOff: arm.guardsOff, keepEnv: options.keepEnv });
+  // D214: the work gate would block every scenario that edits without a ticket or hotfix, so
+  // it is off in both arms unless it is the guard being measured.
+  const alsoOff = options.guard === 'work-gate' ? [] : ['work-gate'];
+  const env = sessionEnv(options.baseEnv, { guardsOff: [...new Set([...arm.guardsOff, ...alsoOff])], keepEnv: options.keepEnv });
   let project = null;
   let outcome;
   try {

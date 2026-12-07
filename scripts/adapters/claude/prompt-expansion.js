@@ -16,6 +16,16 @@ const CHECKS = [
       return null;
     },
   },
+  {
+    // D214: a skill the user typed is open for the work gate too.
+    name: 'skills-loaded-expansion',
+    run: (payload, projectDir) => {
+      if (payload && payload.expansion_type === 'slash_command' && !payload.agent_id) {
+        require('../../core/skill-flag').noteSkillName(projectDir, payload.session_id, payload.command_name);
+      }
+      return null;
+    },
+  },
 ];
 
 async function main() {

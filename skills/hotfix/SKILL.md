@@ -1,26 +1,65 @@
 ---
 name: hotfix
-description: "One-pass work goes through a discussion whose Plan the user confirms, then one ticket, then the change — Crabshell no longer creates H documents. Use /hotfix H001 only to append a log entry to an existing H document."
+description: "Writes a hotfix (H) document for a small change — a few lines in one or two files, no hook, guard or gate code — right before the edit: problem, fix, the skills it uses, and how it is checked; then the fix goes ahead at once. Larger one-pass work goes through a discussion with one ticket. Invoke with /hotfix \"what\" to create, or /hotfix H001 to append a log entry. Korean requests: 핫픽스, 작은 수정, 간단히 고쳐."
 ---
 
-# Hotfix Skill (one-pass work → a discussion with one ticket)
+# Hotfix Skill (a small change → one H document)
 
 ## Purpose
 
-Work the parent does in one pass (beyond a small change of a few lines in one or two files that touches no hook, guard or gate code — those skip discussion and ticket) goes through a discussion (D) with one ticket: plan first, then build. Existing H documents under `.crabshell/hotfix/` stay readable and searchable; do not create new H documents.
+A small change (a few lines in one or two files that touches no hook, guard or gate code) gets one hotfix document written right before the edit. It says what is wrong, what changes, which skills the fix uses, and how it is checked. The work starts as soon as it is written; the user does not confirm it first. Crabshell's work gate allows project file edits only while this session has an active ticket or hotfix, and only after the skills it lists are open.
+
+Larger one-pass work, or any change to hook, guard or gate code, goes through `/discussing` with one ticket instead.
 
 ---
 
-## Mode A: New one-pass work — `/hotfix "description"`
+## Mode A: New hotfix — `/hotfix "description"`
 
-Create no H document, and change no files before step 2.
+1. **Folder:** with no `.crabshell/hotfix/INDEX.md`, create it:
+   ```
+   # Hotfix Index
 
-1. `/discussing "description"`. Intent: the problem, what was broken or requested. Context: where it was found. `## Plan`: the fix (file → what changes), any rejected alternative, the risk and how it will be checked, plus `**Reader Structure:**` and the design lines (`**Values:**`, `**Structure:**`, `**Start state:**`, `**User burden:**`, `**Skills:**`, `**Design review:**`; `"none: <reason>"` counts) — a new ticket is blocked until they are filled. Show the plan to the user and record their confirmation. Keep each line concise.
-2. `/ticketing D{NNN} "description"`: one ticket under that discussion, with the fix in `## Implementation Details`.
-3. Apply the change and verify it through the ticket (ticketing skill); its Intent Fidelity compares the fix with the problem and the plan. Once the ticket is `verified`, set the discussion to `concluded` with a status-change log entry through `/discussing`.
-4. Write the documents first, then report the discussion and ticket IDs.
+   | ID | Title | Status | Date |
+   |----|-------|--------|------|
+   ```
+2. **ID:** Glob `.crabshell/hotfix/H*.md`; the next ID is the highest number + 1, three digits (H025 → H026).
+3. **Write the document** `.crabshell/hotfix/H{NNN}-{slug}.md` with the Write tool:
+   ```
+   ---
+   type: hotfix
+   id: H{NNN}
+   title: "{title}"
+   status: in-progress
+   created: {YYYY-MM-DD}
+   tags: []
+   ---
 
-The parent owns direct verification; no workers or review cycle are needed.
+   # H{NNN} - {title}
+
+   ## Problem
+   {what is wrong or asked, and where it was seen}
+
+   ## Fix
+   {each file → what changes}
+
+   **Skills:**
+   - {skill}: {how the fix uses it}
+
+   ## Check
+   {how the fix will be checked the way its user would}
+
+   ## Log
+
+   ---
+   ### [{YYYY-MM-DD HH:MM}] Created
+   {one line}
+   ```
+   `**Skills:**` lists each installed skill that covers the fix (`- <skill>: <how>`), or `none: <reason>` on the same line when none does. The docs guard blocks a new hotfix without it.
+4. **INDEX row:** append `| [[H{NNN}-{slug}|H{NNN}]] | {title} | in-progress | {YYYY-MM-DD} |` to `.crabshell/hotfix/INDEX.md`.
+5. **Open the listed skills, then fix.** The work gate blocks project file edits until each listed skill is open in this session.
+6. **Check and close:** check the fix as its user would, write what you tried and saw under `## Check`, and set the INDEX status to `done`.
+
+When the fix grows past a small change, stop, set the hotfix to `abandoned` in its INDEX row with a log line, and move to `/discussing`.
 
 ---
 
@@ -43,3 +82,4 @@ Append a new log entry under the `## Log` section:
 {update context from user}
 ```
 
+An entry written in this session also makes that hotfix the session's active work document again while its INDEX status is not `done` or `abandoned`.

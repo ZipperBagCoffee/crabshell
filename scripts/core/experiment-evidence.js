@@ -32,8 +32,13 @@ function armValidity({ arm, guard, facts, fires, plugin }) {
     }
     if (!copies.some(item => samePath(item.path, plugin.dir))) problems.push(`the development copy at ${plugin.dir} was not loaded`);
   }
-  const notice = guardsOffNotice({ [GUARDS_OFF_ENV]: guard });
-  const noticed = ((facts && facts.sessionStart) || []).some(output => output.includes(notice));
+  // The notice lists every switched-off guard (the work gate is off in both arms unless it is
+  // the one measured, D214), so the guard only has to be one of the names it lists.
+  const lead = guardsOffNotice({ [GUARDS_OFF_ENV]: guard }).replace(new RegExp(`${guard.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.$`), '');
+  const noticed = ((facts && facts.sessionStart) || []).some(output => output.split('\n').some(line => {
+    const at = line.indexOf(lead);
+    return at !== -1 && line.slice(at + lead.length).replace(/\.\s*$/, '').split(',').map(name => name.trim()).includes(guard);
+  }));
   const off = arm.guardsOff.includes(guard);
   if (off && !noticed) problems.push(`no SessionStart hook said that ${guard} is switched off: the hooks that ran did not read the switch`);
   if (!off && noticed) problems.push(`a SessionStart hook said that ${guard} is switched off in the arm that keeps it on`);

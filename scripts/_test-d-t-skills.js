@@ -43,8 +43,8 @@ const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 {
   const claude = read('skills/hotfix/SKILL.md');
   const codex = read('codex-skills/hotfix/SKILL.md');
-  report.check('HF1 Claude hotfix: new one-pass work is a discussion with one ticket; updating an existing H### stays', /one ticket/i.test(claude) && /\/hotfix H\d{3}/.test(claude));
-  report.check('HF2 Codex hotfix: new one-pass work is a discussion with one ticket', /one ticket/i.test(codex) && !/codex-docs\.js" hotfix /.test(codex));
+  report.check('HF1 Claude hotfix: a small change gets a new H document (in-progress, Skills line); larger work is a discussion with one ticket; updating an existing H### stays', /status: in-progress/.test(claude) && /\*\*Skills:\*\*/.test(claude) && /one ticket/i.test(claude) && /\/hotfix H\d{3}/.test(claude));
+  report.check('HF2 Codex hotfix: a small change runs codex-docs.js hotfix with --skills; larger work is a discussion with one ticket', /one ticket/i.test(codex) && /codex-docs\.js" hotfix /.test(codex) && /--skills=/.test(codex));
 }
 {
   const claude = read('skills/discussing/SKILL.md');
@@ -55,7 +55,7 @@ const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   syncRulesToClaudeMd(dir);
   const rules = fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8');
   report.check('RU1 rules: one-pass work is a discussion with one ticket, not a hotfix document', /one-pass[^\n]*one discussion, one ticket/i.test(rules) && !/hotfix for direct one-pass work/.test(rules));
-  report.check('RU2 rules: documents are D (with the plan) -> T; existing P and H stay readable', /D \(Discussion[^\n]*plan[^\n]*\)\s*→\s*T/.test(rules) && /existing P(?: and |\/)H/i.test(rules));
+  report.check('RU2 rules: documents are D (with the plan) -> T; H for a small change; existing P stays readable', /D \(Discussion[^\n]*plan[^\n]*\)\s*→\s*T/.test(rules) && /H \(Hotfix\) for a small change/.test(rules) && /existing P stay readable/i.test(rules));
 }
 
 report.finish();

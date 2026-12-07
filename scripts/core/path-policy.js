@@ -263,6 +263,7 @@ function isPluginGlobalConfig(normalizedPath) {
 
 module.exports = {
   analyzeBashCommand, // re-exported from core/shell-writes
+  canonicalPath,
   checkPath,
   evaluatePathPolicy,
   hasShellVariable,

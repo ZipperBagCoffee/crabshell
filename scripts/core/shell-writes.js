@@ -371,6 +371,49 @@ function analyzeWindowsCommand(text) {
 
 // --- entry point -----------------------------------------------------------
 
+// --- any path a command writes (D214 work gate) ----------------------------
+
+// Creating a folder changes no file; a null device is no file.
+const NOT_FILE_WRITES = new Set(['mkdir', 'md']);
+const NULL_DEVICE = /^(?:\/dev\/null|nul|NUL|\$null)$/;
+// A word that can name a file: no option, URL, unresolved variable or shell syntax.
+const fileToken = text => Boolean(text) && !/[\r\n|()^<>]/.test(text) && !/^[-$&]/.test(text) && !/:\/\//.test(text) && !/\$\{?\w/.test(text);
+
+// The paths a command writes, as written (relative or absolute), whatever folder they
+// are in: redirect targets and the operands of writing verbs, in-place sed/perl,
+// copy and move destinations, also inside bash -c strings and $(...). Best effort:
+// files written by programs it runs (node gen.js, git apply, npm) are not seen, and a
+// path built from a variable stays as written. [] for a command that writes nothing.
+function writtenShellPaths(command, depth = 0) {
+  if (typeof command !== 'string' || !command || command.length > MAX_COMMAND_LENGTH) return [];
+  const found = [];
+  for (const pipeline of parseShell(command)) {
+    const infos = pipeline.map(describe);
+    const xargsWriter = infos.findIndex(info => info.viaXargs && WRITING_VERBS.has(info.verb));
+    pipeline.forEach((segment, index) => {
+      const info = infos[index];
+      const writes = NOT_FILE_WRITES.has(info.verb) ? () => false : segmentWrites(info);
+      const scripts = scriptWords(info.verb, info.args);
+      const upstreamWrite = xargsWriter > index && !NOT_FILE_WRITES.has(infos[xargsWriter].verb);
+      for (const w of segment.words) {
+        if (info.leading.has(w) || scripts.has(w)) continue;
+        if (SHELLS.has(info.verb) && !w.redirect && /[\s;]/.test(w.text.trim())) {
+          if (depth < MAX_DEPTH) found.push(...writtenShellPaths(w.text, depth + 1));
+          continue;
+        }
+        const { key, value } = wordValue(w.text);
+        if (!value || NULL_DEVICE.test(value) || /^&\d$|^-$/.test(value)) continue;
+        const write = w.redirect === 'out' || (w.redirect !== 'in' && (writes(w, key) || upstreamWrite));
+        if (write && fileToken(value)) found.push(value);
+      }
+      for (const inner of segment.substitutions) {
+        if (depth < MAX_DEPTH) found.push(...writtenShellPaths(inner, depth + 1));
+      }
+    });
+  }
+  return found;
+}
+
 // Returns [{ path, write }] for every .crabshell path the command names.
 function analyzeBashCommand(command, depth = 0, vars = new Map()) {
   if (typeof command !== 'string' || !command || command.length > MAX_COMMAND_LENGTH || !MENTIONS.test(command)) return [];
@@ -436,4 +479,4 @@ function analyzeBashCommand(command, depth = 0, vars = new Map()) {
   return found;
 }
 
-module.exports = { analyzeBashCommand, isPathToken, parseShell };
+module.exports = { analyzeBashCommand, isPathToken, parseShell, writtenShellPaths };

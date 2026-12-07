@@ -90,6 +90,12 @@ function recordSent(handled, payload, options, sent) {
 async function main(options = {}) {
   const payload = await readStdin(2000, { host: options.host || 'claude' });
   if (!payload || Object.keys(payload).length === 0) return;
+  respond(payload, options);
+}
+
+// The controller's answer to one payload, written to stdout (also used by the Codex PostToolUse
+// adapter, which reads stdin itself to run its recorders first, D214).
+function respond(payload, options = {}) {
   const handled = handlePayload(payload, options);
   if (handled.eventName !== 'Stop' || handled.result.action !== 'block') {
     const output = {};
@@ -119,4 +125,4 @@ const STOP_CHECK_NAMES = CLAUDE_STOP_CHECKS.map(([name]) => name);
 // Every name this controller writes into the guard-fire record besides the Stop checks.
 const RECORDED_NAMES = [SELF, BEST_ANSWER];
 
-module.exports = { handlePayload, claudeStopBlocks, main, STOP_CHECK_NAMES, RECORDED_NAMES };
+module.exports = { handlePayload, claudeStopBlocks, main, respond, STOP_CHECK_NAMES, RECORDED_NAMES };

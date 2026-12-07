@@ -1,5 +1,17 @@
 # Changelog
 
+## [21.212.0] - 2026-12-07
+
+### feat: edits need an active ticket or hotfix (D214)
+
+- **`scripts/core/work-gate.js`** (new), wired as `work-gate` into `adapters/claude/pre-tool-use.js`, `adapters/codex/pre-tool-use.js` and `adapters/agy/pre-tool-use.js`: in a project that has a discussion, ticket or hotfix INDEX, a write to a project file is blocked unless this session wrote a ticket that is not yet verified or abandoned, or a hotfix that is not finished. Writes are file-write tools, Codex `apply_patch`, agy write tools, and shell commands that write a file (redirects and writing verbs, `bash -c` and `$(...)` included; `core/shell-writes.js` `writtenShellPaths`). `.crabshell/` documents and files outside the project are not blocked. Once a document is active, the skills on its Skills line (a ticket: its discussion's Plan; a hotfix: its own) must be opened in this session before the edit; a skill not installed on that host is named but not required. Before, Claude was told after its first tool batch that no skill was open, and 70% of the time it went on without one; a scolding or a short follow-up order sent it straight to edits. `CRABSHELL_GUARDS_OFF=work-gate` turns it off.
+- **Hotfix (H) documents come back** for small changes (a few lines in one or two files, no hook, guard or gate code): `core/doc-types.js` marks them creatable, `skills/hotfix/SKILL.md` and `codex-skills/hotfix/SKILL.md` write one (Problem, Fix, Skills, Check, Log; INDEX row in progress), open its skills, fix at once, then record the check and mark it done; a fix that grows past a small change is abandoned and moves to a discussion. `codex-docs.js hotfix "title" --skills="a: how; b: how"` needs `--skills` ("none: <reason>" counts). docs-guard blocks a new hotfix without a `**Skills:**` line, now on Codex too.
+- **Rules** (`scripts/core/rules-text.js`, `CLAUDE.md`): Workflows sends a small change through a hotfix written right before the edit instead of skipping documents; When criticized fixes inside the active ticket or hotfix (a new hotfix when it falls outside them); Documents lists H for a small change.
+- **What the gate reads**: Codex PostToolUse records `apply_patch` document writes, the document path `codex-docs.js` prints, and a SKILL.md read by a shell command (`doc-watchdog.js` `recordDocWrite`, `core/work-gate.js` `skillReadIn`); agy PostToolUse records document writes and skill reads; Claude `prompt-expansion.js` records a skill opened by slash command (`skills-loaded-expansion`, `core/skill-flag.js` `noteSkillName`). `completion-controller.js` exports `respond` so the Codex adapter reads its input once.
+- **`core/plan-entry.js`**: a Skills list item `- none: <reason>` means no skill (live sessions wrote it that way and the gate asked for a skill named "none").
+- **guard-experiment**: sessions keep `work-gate` off unless it is the guard being measured; the guards-off notice check reads every listed name. `.crabshell/guard-record.json` adds `work-gate` and `skills-loaded-expansion`.
+- **Tests**: `scripts/_test-work-gate.js` (41 checks; real Claude, Codex and agy hook processes).
+
 ## [21.211.0] - 2026-12-07
 
 ### fix: never ask what the conversation, files or data already answer

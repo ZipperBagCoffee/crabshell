@@ -35,6 +35,8 @@ const CHECKS = [
   { name: 'docs-guard', accepts: isFileWrite, run: (payload, projectDir) => require('../../docs-guard').evaluateDocsGuard(payload, projectDir) },
   { name: 'log-guard', accepts: isFileWrite, run: (payload, projectDir) => require('../../log-guard').evaluateLogGuard(payload, projectDir) },
   { name: 'doc-watchdog', accepts: isFileWrite, run: (payload, projectDir) => require('../../doc-watchdog').gateEdit(payload, projectDir) },
+  // D214: a project file edit needs an active ticket or hotfix and its skills open.
+  { name: 'work-gate', accepts: shellOrWrite, run: (payload, projectDir) => require('../../core/work-gate').evaluateWorkGate(payload, projectDir) },
 ];
 
 async function main() {

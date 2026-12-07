@@ -23,7 +23,7 @@ function designLines(args) {
 const codexSkillRef = (name, args) => `the ${name} skill${args ? ` for ${args}` : ''}`;
 
 const ALL_TYPES = Object.fromEntries(DOC_TYPES.map(type => [type.dir, { dir: type.dir, prefix: type.prefix, title: type.title, index: type.indexColumns }]));
-// Only D, T, I, K are created; P, H, W stay readable/log-only.
+// D, T, I, H and K are created (H: a small change, D214); P and W stay readable/log-only.
 const CREATABLE_TYPES = Object.fromEntries(DOC_TYPES.filter(type => type.creatable).map(type => [type.dir, ALL_TYPES[type.dir]]));
 
 function parseArgs(argv) {
@@ -160,6 +160,26 @@ function createInvestigation(root, title, args) {
   console.log(path.relative(root, filePath));
 }
 
+// D214: a small change gets a hotfix document written right before the edit. It starts
+// in-progress (the work gate reads it as active) and lists the skills the fix uses.
+function createHotfix(root, title, args) {
+  const skills = typeof args.skills === 'string' ? args.skills.trim() : '';
+  if (!skills || /^none\s*:?$/i.test(skills)) {
+    console.error('ERROR: a hotfix needs --skills: each skill the fix uses and how ("a: how; b: how"), or "none: <reason>".');
+    process.exit(1);
+  }
+  const { dir, indexPath } = ensureIndex(root, 'hotfix');
+  const id = nextId(dir, 'H');
+  const t = nowParts();
+  const filename = `${id}-${slugify(title)}.md`;
+  const filePath = path.join(dir, filename);
+  const skillLines = /^none\b/i.test(skills) ? ` ${skills}` : '\n' + skills.split(/\s*;\s*/).filter(Boolean).map(item => `- ${item}`).join('\n');
+  const content = `---\ntype: hotfix\nid: ${id}\ntitle: "${title}"\nstatus: in-progress\ncreated: ${t.date}\ntags: []\n---\n\n# ${id} - ${title}\n\n## Problem\n${args.problem || title}\n\n## Fix\n${args.fix || 'TBD (file → what changes).'}\n\n**Skills:**${skillLines}\n\n## Check\n${args.check || 'TBD (how the fix is checked, then the result).'}\n\n## Log\n\n---\n### [${t.minute}] Created\nCreated from Codex hotfix skill.\n`;
+  fs.writeFileSync(filePath, content, 'utf8');
+  appendIndex(indexPath, `| [[${wikiTarget(filename)}|${id}]] | ${title} | in-progress | ${t.date} |`);
+  console.log(path.relative(root, filePath));
+}
+
 function createSimple(root, type, title, args) {
   const { dir, indexPath, spec } = ensureIndex(root, type);
   const parentRef = args.parent || args.plan;
@@ -236,6 +256,7 @@ function main(argv = process.argv.slice(2), options = {}) {
   }
   if (command === 'investigation' || command === 'investigating') return createInvestigation(root, title, args);
   if (command === 'knowledge') return createKnowledge(root, title, args);
+  if (command === 'hotfix') return createHotfix(root, title, args);
   if (Object.prototype.hasOwnProperty.call(CREATABLE_TYPES, command)) return createSimple(root, command, title, args);
   console.error(`Unknown or retired command: ${command}. Supported types: ${Object.keys(CREATABLE_TYPES).join(', ')}`);
   process.exit(1);
@@ -243,4 +264,4 @@ function main(argv = process.argv.slice(2), options = {}) {
 
 if (require.main === module) main();
 
-module.exports = { main, createInvestigation, createKnowledge, createSimple, slugify };
+module.exports = { main, createHotfix, createInvestigation, createKnowledge, createSimple, slugify };

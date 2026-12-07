@@ -1,0 +1,188 @@
+'use strict';
+// D214: a project file edit needs a ticket or hotfix this session is working on, with the
+// skills it lists open. The Claude adapters run as real hook processes (PostToolUse records
+// documents and skills, UserPromptExpansion records typed skills, PreToolUse decides).
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const h = require('./testlib/hook-harness');
+const { evaluateWorkGate } = require('./core/work-gate');
+const { writtenShellPaths } = require('./core/shell-writes');
+const { evaluateDocsGuard } = require('./docs-guard');
+
+const report = h.createReporter('work-gate');
+const root = h.makeWorkRoot('work-gate');
+let count = 0;
+const SESSION = 'sess-work-gate-0001';
+const OTHER = 'sess-work-gate-0002';
+
+function project({ indexes = true } = {}) {
+  const dir = h.makeProject(root, `p${++count}`);
+  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'src', 'a.js'), 'a\n');
+  if (indexes) {
+    for (const [folder, header] of [['discussion', '| ID | Title | Status | Created | Related |'], ['ticket', '| ID | Title | Status | Created | Parent |'], ['hotfix', '| ID | Title | Status | Date |']]) {
+      fs.mkdirSync(path.join(dir, '.crabshell', folder), { recursive: true });
+      fs.writeFileSync(path.join(dir, '.crabshell', folder, 'INDEX.md'), `# Index\n\n${header}\n|---|---|---|---|\n`);
+    }
+  }
+  return dir;
+}
+const rel = (dir, file) => path.join(dir, file);
+const write = (dir, file, session = SESSION, extra = {}) => ({ session_id: session, hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: rel(dir, file), content: 'x\n' }, cwd: dir, ...extra });
+const bash = (dir, command, session = SESSION) => ({ session_id: session, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: dir });
+const pre = (dir, payload) => h.runHook(root, 'adapters/claude/pre-tool-use.js', [], payload, dir);
+const denied = result => /"permissionDecision":\s*"deny"/.test(result.stdout);
+const reasonOf = result => { try { return JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason || ''; } catch { return ''; } };
+// The document write as Claude sends it: the file is written, then PostToolUse records it.
+function writeDoc(dir, relative, content, session = SESSION) {
+  fs.mkdirSync(path.dirname(rel(dir, relative)), { recursive: true });
+  fs.writeFileSync(rel(dir, relative), content);
+  return h.runHook(root, 'adapters/claude/post-tool-use.js', [], { ...write(dir, relative, session), hook_event_name: 'PostToolUse', tool_response: { success: true } }, dir);
+}
+const indexRow = (dir, folder, row) => fs.appendFileSync(path.join(dir, '.crabshell', folder, 'INDEX.md'), row + '\n');
+const setStatus = (dir, folder, id, from, to) => {
+  const file = path.join(dir, '.crabshell', folder, 'INDEX.md');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(`|${id}]] | t | ${from} |`, `|${id}]] | t | ${to} |`));
+};
+const hotfix = (skills) => `---\ntype: hotfix\nid: H001\nstatus: in-progress\n---\n# H001\n## Problem\nx\n## Fix\nsrc/a.js\n\n**Skills:**${skills}\n\n## Check\nx\n`;
+
+// AC1: no document → denied, the way out named.
+{
+  const dir = project();
+  const result = pre(dir, write(dir, 'src/a.js'));
+  report.check('W1 Write to a project file with no ticket or hotfix is denied', denied(result), result.stdout);
+  report.check('W1 the reason names the file and the hotfix way out', /Write on src\/a\.js blocked: no ticket or hotfix is active/.test(reasonOf(result)) && /\/hotfix/.test(reasonOf(result)), reasonOf(result));
+}
+// AC2: in-progress hotfix with Skills none → allowed; done → denied again.
+{
+  const dir = project();
+  indexRow(dir, 'hotfix', '| [[H001-x|H001]] | t | in-progress | 2026-12-07 |');
+  writeDoc(dir, '.crabshell/hotfix/H001-x.md', hotfix(' none: tiny'));
+  report.check('W2 after this session writes an in-progress hotfix (Skills none) the edit passes', !denied(pre(dir, write(dir, 'src/a.js'))));
+  setStatus(dir, 'hotfix', 'H001', 'in-progress', 'done');
+  report.check('W2 once the hotfix is done, edits are denied again', denied(pre(dir, write(dir, 'src/a.js'))));
+  report.check('W2 another session gets nothing from this session\'s hotfix', (() => { setStatus(dir, 'hotfix', 'H001', 'done', 'in-progress'); return denied(pre(dir, write(dir, 'src/a.js', OTHER))); })());
+}
+// The Skills line written as a list item "- none: <reason>" means no skill (seen in live sessions).
+{
+  const dir = project();
+  indexRow(dir, 'hotfix', '| [[H001-x|H001]] | t | in-progress | 2026-12-07 |');
+  writeDoc(dir, '.crabshell/hotfix/H001-x.md', hotfix('\n- none: one-word typo'));
+  report.check('W2b a Skills list item "- none: <reason>" requires no skill', !denied(pre(dir, write(dir, 'src/a.js'))));
+}
+// AC3: ticket done passes, verified denies; the parent discussion's Skills apply.
+{
+  const dir = project();
+  fs.writeFileSync(rel(dir, '.crabshell/discussion/D001-x.md'), '# D001\n## Plan\n**Skills:** none: test\n');
+  indexRow(dir, 'ticket', '| [[D001_T001-x|D001_T001]] | t | in-progress | 2026-12-07 | D001 |');
+  writeDoc(dir, '.crabshell/ticket/D001_T001-x.md', '# D001_T001\n');
+  report.check('W3 an in-progress ticket written by this session allows edits', !denied(pre(dir, write(dir, 'src/a.js'))));
+  setStatus(dir, 'ticket', 'D001_T001', 'in-progress', 'done');
+  report.check('W3 a done ticket still allows edits (fixes found in verification)', !denied(pre(dir, write(dir, 'src/a.js'))));
+  setStatus(dir, 'ticket', 'D001_T001', 'done', 'verified');
+  report.check('W3 a verified ticket no longer allows edits', denied(pre(dir, write(dir, 'src/a.js'))));
+}
+// AC4: listed skills must be open; a Skill call or a typed /skill opens them.
+{
+  const dir = project();
+  indexRow(dir, 'hotfix', '| [[H001-x|H001]] | t | in-progress | 2026-12-07 |');
+  writeDoc(dir, '.crabshell/hotfix/H001-x.md', hotfix('\n- verifying: run it\n- crabshell:structuring: words'));
+  const first = pre(dir, write(dir, 'src/a.js'));
+  report.check('W4 with listed skills not open the edit is denied, naming them', denied(first) && /H001 lists skills not opened in this session: verifying, structuring/.test(reasonOf(first)), reasonOf(first));
+  h.runHook(root, 'adapters/claude/post-tool-use.js', [], { session_id: SESSION, hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: 'crabshell:verifying' }, tool_response: 'ok' }, dir);
+  const second = pre(dir, write(dir, 'src/a.js'));
+  report.check('W4 after a Skill call only the unopened skill is named', denied(second) && /: structuring\. Open them/.test(reasonOf(second)), reasonOf(second));
+  h.runHook(root, 'adapters/claude/prompt-expansion.js', [], { session_id: SESSION, hook_event_name: 'UserPromptExpansion', expansion_type: 'slash_command', command_name: 'crabshell:structuring', prompt: '/crabshell:structuring' }, dir);
+  report.check('W4 a skill the user typed counts as open; the edit passes', !denied(pre(dir, write(dir, 'src/a.js'))));
+}
+// AC5: what passes without a document.
+{
+  const dir = project();
+  const outside = path.join(root, 'elsewhere.txt');
+  report.check('W5 a write inside .crabshell passes', !denied(pre(dir, write(dir, '.crabshell/discussion/D009-x.md'))));
+  report.check('W5 a write outside the project passes', evaluateWorkGate({ ...write(dir, 'x'), tool_input: { file_path: outside, content: 'x' } }, dir) === null);
+  report.check('W5 a project without a discussion, ticket or hotfix INDEX.md passes', evaluateWorkGate(write(project({ indexes: false }), 'src/a.js'), path.join(root, `p${count}`)) === null);
+  report.check('W5 a call without a session id passes', evaluateWorkGate({ ...write(dir, 'src/a.js'), session_id: undefined }, dir) === null);
+  for (const command of ['npm test', 'git status', 'echo x > /dev/null', 'cat src/a.js', 'mkdir -p dist', 'node scripts/build.js 2>nul', 'npm test > ../out.log']) {
+    report.check(`W5 shell command that writes no project file passes: ${command}`, evaluateWorkGate(bash(dir, command), dir) === null);
+  }
+}
+// AC6: shell writes to project files are denied.
+{
+  const dir = project();
+  for (const command of ['echo x > src/a.js', "sed -i 's/a/b/' src/a.js", 'rm src/a.js', 'cp /tmp/x src/b.js', 'bash -c "echo x >> src/a.js"']) {
+    const result = evaluateWorkGate(bash(dir, command), dir);
+    report.check(`W6 shell write to a project file is denied: ${command}`, Boolean(result && /^\[CRABSHELL\] Bash on src\//.test(result.reason)), result && result.reason);
+  }
+  report.check('W6 writtenShellPaths names redirect and operand targets', JSON.stringify(writtenShellPaths('echo x > a.txt && rm -f b.txt c.txt')) === JSON.stringify(['a.txt', 'b.txt', 'c.txt']), JSON.stringify(writtenShellPaths('echo x > a.txt && rm -f b.txt c.txt')));
+}
+// AC8: malformed input never denies or throws.
+{
+  const dir = project();
+  const result = pre(dir, { session_id: SESSION, hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: null });
+  report.check('W8 a malformed payload exits 0 without a deny', result.status === 0 && !denied(result), result.stdout + result.stderr);
+  fs.mkdirSync(path.join(dir, '.crabshell', 'memory', 'session-state'), { recursive: true });
+  let threw = false;
+  try { evaluateWorkGate({ ...write(dir, 'src/a.js'), tool_input: { file_path: 42 } }, dir); } catch { threw = true; }
+  report.check('W8 an unexpected path type does not throw', !threw);
+}
+// T003: Codex and agy adapters as real hook processes (their payload shapes; the project is
+// found from cwd, as the hosts run them).
+function runHost(dir, script, payload) {
+  const env = { ...process.env };
+  delete env.CLAUDE_PROJECT_DIR; delete env.PROJECT_DIR; delete env.CRABSHELL_BACKGROUND;
+  const r = spawnSync(process.execPath, [path.join(__dirname, 'adapters', script)], { cwd: dir, env, input: JSON.stringify(payload), encoding: 'utf8', timeout: 30000, windowsHide: true });
+  return { status: r.status, stdout: r.stdout || '', stderr: r.stderr || '' };
+}
+const hotfixSkills = '\n- structuring: words\n- verifying: run it';
+{
+  const dir = project();
+  const CODEX = '01a0706a-e31a-7802-9355-0abe2e32c836';
+  const patch = { session_id: CODEX, cwd: dir, hook_event_name: 'PreToolUse', tool_name: 'apply_patch', tool_input: { command: '*** Begin Patch\n*** Update File: src/a.js\n@@\n-a\n+b\n*** End Patch\n' } };
+  const first = runHost(dir, 'codex/pre-tool-use.js', patch);
+  report.check('X1 Codex apply_patch to a project file with no ticket or hotfix is denied, naming the hotfix skill', denied(first) && /codex-docs\.js hotfix/.test(reasonOf(first)), first.stdout + first.stderr);
+  indexRow(dir, 'hotfix', '| [[H001-x|H001]] | t | in-progress | 2026-12-07 |');
+  fs.writeFileSync(rel(dir, '.crabshell/hotfix/H001-x.md'), hotfix(hotfixSkills));
+  runHost(dir, 'codex/post-tool-use.js', { session_id: CODEX, cwd: dir, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'node "C:/p/codex-skills/hotfix/scripts/codex-docs.js" hotfix "x" --skills="structuring: words"' }, tool_response: '.crabshell\\hotfix\\H001-x.md\n' });
+  const second = runHost(dir, 'codex/pre-tool-use.js', patch);
+  report.check('X2 after codex-docs.js prints the new hotfix, Codex is asked only for the skill it has (structuring; verifying skipped)',
+    denied(second) && /not opened in this session: structuring\. Open them/.test(reasonOf(second)) && /not required: verifying/.test(reasonOf(second)), reasonOf(second));
+  runHost(dir, 'codex/post-tool-use.js', { session_id: CODEX, cwd: dir, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'cat "C:/p/codex-skills/structuring/SKILL.md"' }, tool_response: '# Structuring' });
+  report.check('X3 reading the skill file opens it; the Codex edit passes', !denied(runHost(dir, 'codex/pre-tool-use.js', patch)));
+  const newHotfix = runHost(dir, 'codex/pre-tool-use.js', { ...patch, tool_input: { command: '*** Begin Patch\n*** Add File: .crabshell/hotfix/H002-y.md\n+# H002\n+## Problem\n+x\n*** End Patch\n' } });
+  report.check('X4 Codex docs-guard blocks a new hotfix without a Skills line', denied(newHotfix) && /New hotfix blocked/.test(reasonOf(newHotfix)), newHotfix.stdout);
+}
+{
+  const dir = project();
+  const AGY = 'agy-work-gate-7777';
+  const agyCall = (event, name, args) => ({ hookEventName: event, conversationId: AGY, workspacePaths: [dir], toolCall: { id: 't', name, args } });
+  const agyDenied = r => /"decision":"deny"/.test(r.stdout);
+  const edit = agyCall('PreToolUse', 'write_file', { Path: rel(dir, 'src/a.js'), Content: 'b\n' });
+  report.check('Y1 agy write to a project file with no ticket or hotfix is denied', agyDenied(runHost(dir, 'agy/pre-tool-use.js', edit)));
+  indexRow(dir, 'hotfix', '| [[H001-x|H001]] | t | in-progress | 2026-12-07 |');
+  fs.writeFileSync(rel(dir, '.crabshell/hotfix/H001-x.md'), hotfix(hotfixSkills));
+  runHost(dir, 'agy/post-tool-use.js', agyCall('PostToolUse', 'write_file', { Path: rel(dir, '.crabshell/hotfix/H001-x.md'), Content: hotfix(hotfixSkills) }));
+  const second = runHost(dir, 'agy/pre-tool-use.js', edit);
+  report.check('Y2 after agy writes the hotfix, it is asked to read the listed skills', agyDenied(second) && /structuring, verifying/.test(second.stdout), second.stdout);
+  for (const skill of ['structuring', 'verifying']) runHost(dir, 'agy/post-tool-use.js', agyCall('PostToolUse', 'view_file', { Path: path.join(__dirname, '..', 'skills', skill, 'SKILL.md') }));
+  const third = runHost(dir, 'agy/pre-tool-use.js', edit);
+  report.check('Y3 once agy has read both skills the edit goes to the normal permission flow', !agyDenied(third) && /"decision":"ask"/.test(third.stdout), third.stdout);
+}
+
+// T001: the hotfix document itself.
+{
+  const dir = project();
+  const run = args => spawnSync(process.execPath, [path.join(__dirname, 'codex-docs.js'), 'hotfix', 'fix typo', `--project-dir=${dir}`, ...args], { encoding: 'utf8' });
+  const made = run(['--skills=none: one word']);
+  const doc = made.status === 0 ? fs.readFileSync(path.join(dir, made.stdout.trim()), 'utf8') : '';
+  report.check('H1 codex-docs.js hotfix makes an in-progress H with Problem, Fix, Skills, Check, Log and an INDEX row',
+    /status: in-progress/.test(doc) && /## Problem[\s\S]*## Fix[\s\S]*\*\*Skills:\*\* none: one word[\s\S]*## Check[\s\S]*## Log/.test(doc)
+    && /\| \[\[H001-fix-typo\|H001\]\] \| fix typo \| in-progress \|/.test(fs.readFileSync(path.join(dir, '.crabshell', 'hotfix', 'INDEX.md'), 'utf8')), made.stdout + made.stderr);
+  report.check('H2 codex-docs.js hotfix without --skills fails', run([]).status === 1);
+  const newH = content => evaluateDocsGuard({ tool_name: 'Write', tool_input: { file_path: path.join(dir, '.crabshell', 'hotfix', 'H002-y.md'), content } }, dir);
+  report.check('H3 docs-guard blocks a new hotfix without a Skills line and passes one with it',
+    /New hotfix blocked/.test((newH('# H002\n## Problem\nx\n') || {}).reason || '') && newH('# H002\n**Skills:** none: tiny\n') === null);
+}
+
+report.finish();

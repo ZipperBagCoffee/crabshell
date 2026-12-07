@@ -57,6 +57,8 @@ async function main() {
   // In agy, reading a skill's SKILL.md is how a skill is activated.
   try {
     const skillName = detectReadSkill(hookData);
+    // D214: a skill read counts as open for the work gate.
+    if (skillName) require('../../core/skill-flag').noteSkillName(projectDir, hookData.session_id, skillName);
     if (skillName) {
       const syntheticSkillCall = {
         ...hookData,
@@ -73,6 +75,13 @@ async function main() {
     }
   } catch (error) {
     process.stderr.write(`[AGY SKILL TRACK ERROR] ${error.message}\n`);
+  }
+
+  // D214: a ticket or hotfix written in this session becomes its work document.
+  try {
+    if (require('../../core/tool-shape').isFileWrite(hookData)) require('../../doc-watchdog').recordEdit(hookData, projectDir);
+  } catch (error) {
+    process.stderr.write(`[AGY DOC RECORD ERROR] ${error.message}\n`);
   }
 
   try {
