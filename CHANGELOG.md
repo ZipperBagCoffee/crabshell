@@ -1,5 +1,13 @@
 # Changelog
 
+## [21.207.0] - 2026-12-07
+
+### feat: discussing gets Out of Scope and a short interview (D212)
+
+- **`skills/discussing/SKILL.md`**: Step 3 asks what the discussion will not do, and adds a **Short interview** used only when the why, the success condition or what is out of scope is missing and two readings would build different things: one AskUserQuestion call, at most 5 questions over the whole discussion, facts the files can answer are looked up, the first question asks for the goal in the user's own words with no guess attached, a choice comes as two balanced options each with its cost, and the Plan is tested once with an option nobody discussed before it is confirmed. The template gets `## Out of Scope`; Step 5 suggests building the tickets in a new session after a long discussion.
+- **`scripts/codex-docs.js`**: the Codex discussion template gets `## Out of Scope` (`--out-of-scope`, items split by `;` or newline; default `- none stated`).
+- Not added (I113): an always-on interview rule in CLAUDE.md, a 95% self-confidence stop, a guess on every question, a separate intent file.
+
 ## [21.206.0] - 2026-12-06
 
 ### feat: user's words are generalized, never quoted; rules trimmed (D211)

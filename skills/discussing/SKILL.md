@@ -55,6 +55,9 @@ Infer these from the user's request when clear; ask only for what is missing:
 1. **Intent:** Why is this discussion needed? What decision is being made?
 2. **Context:** Related files, issues, prior discussions?
 3. **Intent Anchor:** What are the specific, measurable outcomes? (IA items)
+4. **Out of Scope:** What will this discussion not do?
+
+**Short interview:** only when the why, the success condition or what is out of scope is missing and two readings would build different things. Ask in one AskUserQuestion call; at most 5 questions over the whole discussion. Look up anything the files can answer instead of asking it. The first question asks for the goal in the user's own words, with no guess attached. A choice comes as two balanced options, each with its cost. Before the Plan is confirmed, test it once with an option nobody has discussed; if the answer surprises you, fix the Intent.
 
 **Convergence Criteria (auto-detect):** First check whether `.crabshell/memory/regressing-state.json` exists with `active === true`.
 - **Regressing active:** do not ask the user. Write one measurable criterion per IA item that says how it is verified: recorded evidence in a cycle ticket, a command exit code, or a numeric threshold. Add "Final Report written and D status: concluded". Each item must be checkable by reading documents or running a command; subjective wording such as "no new issues found" is invalid. Tell the user: "Convergence criteria auto-applied (regressing context detected)."
@@ -89,6 +92,9 @@ tags: []
 - IA-1: {first intent anchor item}
 - IA-2: {second intent anchor item}
 (Finalized after confirmation with user)
+
+## Out of Scope
+- {what this discussion will not do; "none stated" when nothing was named}
 
 ## IA Source Mapping
 | IA Item | What the user asked (generalized, not quoted) | Mapping Type |
@@ -138,7 +144,7 @@ The link target `D{NNN}-{slug}` is the basename of `.crabshell/discussion/D{NNN}
 
 ### Step 5: Confirm to user
 
-Tell the user: "Created D{NNN}. Discussion is open." Then name the next steps: settle the `## Plan`, fill its design lines and get the design review. Show the Plan to the user and record their confirmation under **User confirmation**. Only then create tickets with `/ticketing D{NNN} "title"`.
+Tell the user: "Created D{NNN}. Discussion is open." Then name the next steps: settle the `## Plan`, fill its design lines and get the design review. Show the Plan to the user and record their confirmation under **User confirmation**. Only then create tickets with `/ticketing D{NNN} "title"`. When the discussion ran long, suggest building the tickets in a new session: the discussion and its tickets carry what that session needs.
 
 ---
 
