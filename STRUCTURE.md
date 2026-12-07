@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.206.0)
+# Crabshell Plugin Structure (v21.207.0)
 
-**Version**: 21.206.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.207.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -495,6 +495,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.207.0 | D212: `skills/discussing/SKILL.md` Out of Scope question, short interview (only when the why, success or out of scope is missing and readings differ; one AskUserQuestion call, at most 5 questions, open first question with no guess, two balanced options with costs, one probe before the Plan is confirmed), `## Out of Scope` template section, new-session hint in Step 5; `scripts/codex-docs.js` discussion template `## Out of Scope` (`--out-of-scope`, default `- none stated`). |
 | 21.206.0 | D211: `core/rules-text.js` User's words and Own it plainly (PRINCIPLES, `WORKER_RULE_LINES`), New instructions, repeated lines removed, contract five fields; user-quote-guard deleted (`core/user-quote.js`, its test; `documentPath` moved to `rule-source-notice.js`); `core/completion-control.js`/`core/recovery-context.js` store and show no request text; `adapters/agy/stop.js` no Request line; templates and `codex-docs.js` ask for generalizations; summarizer agents; `clean-memory` English. |
 | 21.205.1 | D210: `counter.js` `adoptLegacySession` + `core/session-delta.js` `adoptLegacyEntry` move a running session's L1 files and `sessionDelta` entry from the 8-char key to the 12-char key, so the first save after the 21.205.0 update does not re-queue the whole transcript; `core/memory-context.js` `isSessionL1` recognizes the old key; `_test-session-key-upgrade.js` added. |
 | 21.205.0 | D209: `core/claude-md-rules.js`, `core/rules-text.js`, `adapters/{codex,agy}/session-start.js`, `hooks/codex-hooks.json` (`additionalContextLimit: 5000`), `core/memory-context.js` (`extraContext`), `docs-guard.js` (incoming-content investigation Constraints); `core/memory-usage.js`, `clean-memory.js`, `counter.js` (`saveCountSkipTools`, `.l1.jsonl`/`.raw.jsonl` bundling, removed 7 uncalled subcommands), `core/delta-transaction.js`, `clean-claude.js`; `inject-rules.js` (once-per-session snippets, removed `rulesInjectionFrequency`), `core/session-intent.js`, `adapters/agy/{stop,post-tool-use,hook-contract}.js`, `core/agy-transcript.js`, `core/tool-shape.js`, `core/path-policy.js` (Codex `apply_patch` `logbook.md`), `constants.js` + `core/session-state.js` (`SESSION_KEY_LENGTH: 12`), `web-guard.js` (`searchTools` precedence), `.crabshell/guard-record.json`; deleted `scripts/legacy-migration.js` and `scripts/core/host-tool-result.js`, removed dead exports/markers (`workflow-context.js`, `project-memory.js`, `memory-budgets.js`, `extract-delta.js`, `home-path-notice.js`, `utils.js`, `state-lock.js`, `codex/hook-contract.js`), updated `init.js`, `codex-memory.js`, `core/doc-types.js`, `codex-docs.js`, `lint-obsidian.js`, skills, docs, and added `_test-d209-t003.js` and `_test-agy-adapters.js`. |

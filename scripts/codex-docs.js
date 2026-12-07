@@ -199,12 +199,13 @@ function createSimple(root, type, title, args) {
     status = 'open';
     const constraints = listFromArg(args.constraints, '- [Project] none declared');
     const ia = listFromArg(args.ia, 'IA-1: TBD');
+    const outOfScope = listFromArg(args['out-of-scope'], '- none stated');
     const convergence = args.convergence || 'Not applicable.';
     const planBody = typeof args.how === 'string' && args.how.trim()
       ? args.how
       : '(placeholder — plan before tickets: approach, each file → what changes, order, rejected alternatives, risks, intent check, user confirmation)';
     const reader = typeof args.reader === 'string' && args.reader.trim() ? `\n**Reader Structure:** ${args.reader}` : '';
-    body = `---\ntype: discussion\nid: ${id}\ntitle: "${title}"\nstatus: ${status}\ncreated: ${t.date}\ntags: []\n---\n\n# ${id} - ${title}\n\n## Intent\n${args.intent || title}\n\n## Context\n${args.context || 'TBD.'}\n\n## Constraints\n${constraints}\n\n## Intent Anchor\n${ia}\n\n## IA Source Mapping\n| IA Item | What the user asked (generalized, not quoted) | Mapping Type |\n|---------|---------------------------------------------|-------------|\n\n## Convergence Criteria\n${convergence}\n\n## Plan\n${planBody}${reader}${designLines(args)}\n\n## Discussion Log\n\n---\n### [${t.minute}] Started\nCreated from Codex discussion skill.\n`;
+    body = `---\ntype: discussion\nid: ${id}\ntitle: "${title}"\nstatus: ${status}\ncreated: ${t.date}\ntags: []\n---\n\n# ${id} - ${title}\n\n## Intent\n${args.intent || title}\n\n## Context\n${args.context || 'TBD.'}\n\n## Constraints\n${constraints}\n\n## Intent Anchor\n${ia}\n\n## Out of Scope\n${outOfScope}\n\n## IA Source Mapping\n| IA Item | What the user asked (generalized, not quoted) | Mapping Type |\n|---------|---------------------------------------------|-------------|\n\n## Convergence Criteria\n${convergence}\n\n## Plan\n${planBody}${reader}${designLines(args)}\n\n## Discussion Log\n\n---\n### [${t.minute}] Started\nCreated from Codex discussion skill.\n`;
   } else {
     status = 'todo';
     const scope = args.scope || 'Included: TBD\nExcluded: TBD';
