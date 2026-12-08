@@ -26,4 +26,6 @@ Before setting the ticket to verified, fill:
 
 Verified means checked in the user's real setting (exported build, real folder, real host session); without that the ticket stays `done`. The Crabshell hook blocks `verified` on the ticket INDEX while a numbered ticket lacks these records.
 
+A worker in its own git worktree has none of the git-ignored files, `.crabshell/` documents included, and the Crabshell guards do not run there: its brief carries the ticket's Implementation Details and numbered criteria as text, and the parent checks the merged result and updates the documents in the main folder.
+
 Keep each ticket small enough to complete and verify in one session.

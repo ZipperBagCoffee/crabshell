@@ -1,5 +1,13 @@
 # Changelog
 
+## [21.214.1] - 2026-12-08
+
+### fix: a worker in a git worktree gets the ticket in its brief (D216_T002)
+
+- **Problem**: a git worktree holds no git-ignored files, so a worker there (an agy or Codex worker, a subagent) has no `.crabshell/` ticket, and the work gate, docs guard and log guard do not run there; nothing told the parent to put the ticket into the brief.
+- **`skills/ticketing/SKILL.md`** Rule 7, **`skills/ticketing/references/ticket-template.md`** Parallel workers, **`codex-skills/ticketing/SKILL.md`**: the brief carries the ticket's Implementation Details and numbered criteria as text; the parent checks the merged result and updates the documents in the main folder.
+- **`scripts/shared-context.js`** worker contract: a worker whose folder lacks a document the brief names says so and asks the parent for its text instead of guessing.
+
 ## [21.214.0] - 2026-12-08
 
 ### feat: discussions and tickets are checked end to end (D216)
