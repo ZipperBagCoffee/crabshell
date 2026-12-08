@@ -1,5 +1,13 @@
 # Changelog
 
+## [21.216.0] - 2026-12-08
+
+### feat: replies end with a link to each result (H026)
+
+- **Problem**: when work produced a file, page or image, the reply did not always say where to open it, so the user had to look for it.
+- **`scripts/core/rules-text.js`** Simple Communication: the reply puts last a clickable link (file path or URL) to each viewable result. Synced into `CLAUDE.md`, and into `AGENTS.md`/`GEMINI.md` on Codex and agy.
+- To stay under the 9,000-character rules budget, three lines lose wording other rules already carry: Documents keeps only the document names (Workflows says when each is used), Waiting is not work is reworded, and Verify like the user drops "(not after each edit)" (Batching says it). The block stays 8,993 characters.
+
 ## [21.215.0] - 2026-12-08
 
 ### feat: finished work asks to clean up its git worktrees (D217)
