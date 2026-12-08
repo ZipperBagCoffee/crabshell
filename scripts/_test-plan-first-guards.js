@@ -23,7 +23,7 @@ const EMPTY_PLAN = '# D001 - topic\n\n## Intent\nx\n\n## Plan\n(placeholder — 
 const TEMPLATE_PLAN = '# D001 - topic\n\n## Plan\n{How it will be built}\n**Approach:** {how}\n**Changes (file → what):** {each file}\n**User confirmation:** {the user\'s words}\n\n## Discussion Log\n';
 const FILLED_PLAN = '# D001 - topic\n\n## Plan\n**Approach:** add a guard\n**Reader Structure:** none: no visible result\n**Values:** none: no new names or numbers\n**Structure:** one function\n**Start state:** old discussions keep their tickets\n**User burden:** none: nothing to do\n**Skills:** none: no skill applies\n**Design review:** none: low risk\n**Changes (file → what):** scripts/a.js → check()\n**User confirmation:** "go" 2026-09-25\n\n## Discussion Log\n';
 const CYCLE_PLAN = '# D001 - topic\n\n## Discussion Log\n\n---\n### [2026-09-25 10:00] Cycle 1 plan\n**Approach:** x\n**Reader Structure:** none: no visible result\n**Values:** none: no new names or numbers\n**Structure:** one function\n**Start state:** old discussions keep their tickets\n**User burden:** none: nothing to do\n**Skills:** none: no skill applies\n**Design review:** none: low risk\n';
-const ticket = details => `# D001_T001 - t\n\n## Scope\nIncluded: a\n\n## Implementation Details\n${details}\n\n## Acceptance Criteria\n- AC-1\n`;
+const ticket = details => `# D001_T001 - t\n\n## Scope\nIncluded: a\n\n## Implementation Details\n${details}\n\n## Acceptance Criteria\n- [ ] AC1: a\n`;
 
 // The docs guard runs content checks directly on ticket writes.
 function guard(dir, content, { tool = 'Write', existing = false } = {}) {
@@ -51,6 +51,10 @@ const { checkTicketPlan } = require('./docs-guard');
   }
   const noDetails = project('nodetails', FILLED_PLAN);
   const noDetailsFile = path.join(noDetails, CRAB, 'ticket', 'D001_T001-t.md').replace(/\\/g, '/');
+  const okDir = project('numbered', FILLED_PLAN);
+  const okFile = path.join(okDir, CRAB, 'ticket', 'D001_T001-t.md').replace(/\\/g, '/');
+  const unnumberedReason = checkTicketPlan(okFile, 'whole', ticket('- scripts/a.js → check()').replace('- [ ] AC1: a', '- [ ] a\n- [ ] AC2: b'), okDir) || '';
+  report.check('G5 (D216) a new ticket whose criteria are not all numbered is blocked, quoting the unnumbered one', /number each acceptance criterion/.test(unnumberedReason) && /"a"/.test(unnumberedReason), unnumberedReason.slice(0, 200));
   report.check('G4 a new ticket with empty or TBD Implementation Details is blocked',
     /Implementation Details is empty/.test(checkTicketPlan(noDetailsFile, 'whole', ticket(''), noDetails) || '')
     && /Implementation Details is empty/.test(checkTicketPlan(noDetailsFile, 'whole', ticket('TBD.'), noDetails) || ''));
@@ -90,13 +94,13 @@ const { checkTicketPlan } = require('./docs-guard');
   const discussionFile = fs.readdirSync(path.join(dir, CRAB, 'discussion')).find(f => f.startsWith('D001-'));
   const discussionText = discussionFile ? fs.readFileSync(path.join(dir, CRAB, 'discussion', discussionFile), 'utf8') : '';
   report.check('X1 a Codex discussion starts with a Plan section (placeholder without --how)', noPlan.status === 0 && /## Plan\n\(placeholder/.test(discussionText));
-  const refused = run(['ticket', 'Too early', '--parent=D001', '--details=- a.js → f()']);
+  const refused = run(['ticket', 'Too early', '--parent=D001', '--details=- a.js → f()', '--ac=- [ ] AC1: works']);
   report.check('X2 a Codex ticket under a discussion with no plan is refused and nothing is written',
     refused.status === 1 && /no plan yet/.test(refused.stderr) && !fs.readdirSync(path.join(dir, CRAB, 'ticket')).some(f => f.startsWith('D001_T')), refused.stderr.slice(0, 160));
   const planned = run(['discussion', 'With plan', '--how=**Approach:** add a guard; scripts/a.js → check()\n**Reader Structure:** none: no visible result\n**Values:** none: no new names\n**Structure:** one function\n**Start state:** unchanged\n**User burden:** none: nothing\n**Skills:** none: no skill applies\n**Design review:** none: low risk']);
-  const noDetails = run(['ticket', 'No details', '--parent=D002']);
+  const noDetails = run(['ticket', 'No details', '--parent=D002', '--ac=- [ ] AC1: works']);
   report.check('X3 --how fills the Plan; a ticket without --details is refused', planned.status === 0 && noDetails.status === 1 && /--details/.test(noDetails.stderr), noDetails.stderr.slice(0, 160));
-  const made = run(['ticket', 'Made', '--parent=D002', '--details=scripts/a.js → check(): add the guard']);
+  const made = run(['ticket', 'Made', '--parent=D002', '--details=scripts/a.js → check(): add the guard', '--ac=- [ ] AC1: works']);
   const ticketFile = fs.readdirSync(path.join(dir, CRAB, 'ticket')).find(f => f.startsWith('D002_T001-'));
   const ticketText = ticketFile ? fs.readFileSync(path.join(dir, CRAB, 'ticket', ticketFile), 'utf8') : '';
   report.check('X4 with a plan and --details the ticket is created with Implementation Details and an Intent Fidelity placeholder',
@@ -110,6 +114,9 @@ const { checkTicketPlan } = require('./docs-guard');
   const docOf = id => { const name = fs.readdirSync(path.join(dir, CRAB, 'discussion')).find(f => f.startsWith(`${id}-`)); return name ? fs.readFileSync(path.join(dir, CRAB, 'discussion', name), 'utf8') : ''; };
   const full = missingDesignFields(docOf('D003'));
   const short = missingDesignFields(docOf('D004'));
+  const unnumbered = run(['ticket', 'Unnumbered', '--parent=D002', '--details=scripts/a.js → check()', '--ac=- [ ] works']);
+  report.check('X6 (D216) a Codex ticket with unnumbered criteria is refused', unnumbered.status === 1 && /numbered criteria/.test(unnumbered.stderr), unnumbered.stderr.slice(0, 160));
+  report.check('X7 (D216) a Codex discussion carries a Closing Check placeholder before its log', /## Closing Check\n\(placeholder[\s\S]*## Discussion Log/.test(discussionText));
   report.check('X5 the Codex discussion command writes each design line from its own argument; leaving one out leaves only that one missing',
     full.length === 0 && short.length === 1 && short[0] === DESIGN_FIELDS[DESIGN_FIELDS.length - 1], `full=${full} short=${short}`);
 }
@@ -140,12 +147,12 @@ const { checkTicketPlan } = require('./docs-guard');
   const dir = project('codex-reader', null);
   const run = args => spawnSync(process.execPath, [path.join(__dirname, 'codex-docs.js'), ...args, `--project-dir=${dir}`], { cwd: dir, encoding: 'utf8', windowsHide: true });
   run(['discussion', 'No reader', '--how=**Approach:** add a screen']);
-  const refused = run(['ticket', 'Too early', '--parent=D001', '--details=a.js → f()']);
+  const refused = run(['ticket', 'Too early', '--parent=D001', '--details=a.js → f()', '--ac=- [ ] AC1: works']);
   report.check('R8 Codex refuses a ticket when the plan has no Reader Structure line', refused.status === 1 && /Reader Structure/.test(refused.stderr), refused.stderr.slice(0, 160));
   run(['discussion', 'Reader', '--how=**Approach:** x\n**Reader Structure:** none: no visible result\n**Values:** none: no new names\n**Structure:** one function\n**Start state:** unchanged\n**User burden:** none: nothing\n**Skills:** none: no skill applies\n**Design review:** none: low risk']);
-  const made = run(['ticket', 'Made', '--parent=D002', '--details=a.js → f()']);
+  const made = run(['ticket', 'Made', '--parent=D002', '--details=a.js → f()', '--ac=- [ ] AC1: works']);
   const viaFlag = run(['discussion', 'Flag', '--how=**Approach:** x\n**Values:** none: no new names\n**Structure:** one function\n**Start state:** unchanged\n**User burden:** none: nothing\n**Skills:** none: no skill applies\n**Design review:** none: low risk', '--reader=none: no visible result']);
-  const flagTicket = run(['ticket', 'Via flag', '--parent=D003', '--details=a.js → f()']);
+  const flagTicket = run(['ticket', 'Via flag', '--parent=D003', '--details=a.js → f()', '--ac=- [ ] AC1: works']);
   report.check('R10 Codex --reader writes the line and the ticket goes through', viaFlag.status === 0 && flagTicket.status === 0, flagTicket.stderr.slice(0, 160));
   const file = fs.readdirSync(path.join(dir, CRAB, 'ticket')).find(f => f.startsWith('D002_T001-'));
   report.check('R9 a Codex ticket carries a Reader Check placeholder', made.status === 0 && Boolean(file) && /## Reader Check\n\(placeholder/.test(fs.readFileSync(path.join(dir, CRAB, 'ticket', file), 'utf8')));
@@ -176,7 +183,7 @@ const { checkTicketPlan } = require('./docs-guard');
   const dir = project('codex-design', null);
   const run = args => spawnSync(process.execPath, [path.join(__dirname, 'codex-docs.js'), ...args, `--project-dir=${dir}`], { cwd: dir, encoding: 'utf8', windowsHide: true });
   run(['discussion', 'No design', '--how=**Approach:** x\n**Reader Structure:** none: no visible result']);
-  const refused = run(['ticket', 'Too early', '--parent=D001', '--details=a.js → f()']);
+  const refused = run(['ticket', 'Too early', '--parent=D001', '--details=a.js → f()', '--ac=- [ ] AC1: works']);
   report.check('D7 Codex refuses a ticket when design-check lines are missing, naming them',
     refused.status === 1 && refused.stderr.includes('**Design review:**') && !fs.readdirSync(path.join(dir, CRAB, 'ticket')).some(f => f.startsWith('D001_T')), refused.stderr.slice(0, 200));
 
@@ -186,7 +193,7 @@ const { checkTicketPlan } = require('./docs-guard');
   report.check('D8 (D206) missing Reader Structure and missing Skills return both in one block message',
     bothReason.includes('**Reader Structure:**') && bothReason.includes('**Skills:**') && /args="D001"/.test(bothReason), bothReason.slice(0, 240));
   run(['discussion', 'No reader or skills', '--how=**Approach:** x\n**Values:** none: x\n**Structure:** x\n**Start state:** x\n**User burden:** none: x\n**Design review:** none: x']);
-  const bothCodex = run(['ticket', 'Too early both', '--parent=D002', '--details=a.js → f()']);
+  const bothCodex = run(['ticket', 'Too early both', '--parent=D002', '--details=a.js → f()', '--ac=- [ ] AC1: works']);
   report.check('D9 (D206) Codex refuses with both Reader Structure and Skills in one stderr message',
     bothCodex.status === 1 && bothCodex.stderr.includes('**Reader Structure:**') && bothCodex.stderr.includes('**Skills:**'), bothCodex.stderr.slice(0, 240));
 }

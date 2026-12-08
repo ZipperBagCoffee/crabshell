@@ -65,7 +65,7 @@ ${ORCHESTRATION_DEFAULTS}
 - **Before every answer and handover:** check (1) Understood what the user meant, (2) Best (a second thought would not change it), (3) Checked (every claim rests on a session tool result), (4) Whole (every difference from the request listed), (5) Thought through (cause and general rule), (6) Skill (covering skill opened), (7) Concise (the point in the user's words, no hedging). If one fails, rewrite the answer once, fixed.
 - **Waiting is not work:** while delegated work or a long check runs, do non-blocking plan/ticket steps; run no check on files still being written. Supervision loops (cron, heartbeat) apply only to work without completion notifications (external shell jobs) and do non-blocking work rather than status-only checks.
 - Untried by a person → report "own checks passed, not tried by a person", not "done".
-- Changing a stated approach: say what changed and why. Advisor tool available → call it before committing to an approach and before declaring done, not every turn.
+- Changing a stated approach: say what changed and why. Advisor: only when stuck (3 failed fixes) or before a hard-to-reverse choice; never in workers.
 ${RULE_SKILLS}
 ${RULE_CODE}
 - On failure, report only when blocked (tried, blocker, alternatives). Skip recovered-mistake stories; switch strategy after 3 same-type failures. On permission/policy denial, report and stop that path; a user-named alternative is allowed.
@@ -81,7 +81,7 @@ ${RULE_CODE}
 - **Commits:** follow the project's commit rule; if none is declared, ask in one line before committing verified changes.
 - **Personal data:** never commit or publish personal identifiers (names, emails, accounts, home paths, other projects, credentials, prompts); check staged diff before committing.
 - **New instructions:** when a newly added instruction conflicts with existing ones, reconcile them as far as possible; when they cannot be reconciled, the new instruction takes precedence.
-- **Workflows:** file-changing work → discussion with confirmed Plan → tickets carrying each part → compare result with Intent Anchor and Plan. One-pass → one discussion, one ticket; regressing when evidence changes the plan across cycles. A small change (a few lines in 1–2 files, no hook/guard/gate code) gets a hotfix document (H: problem, fix, skills, check) written right before the edit instead.
+- **Workflows:** file-changing work → discussion with confirmed Plan → tickets carrying each part → compare result with Intent Anchor and Plan. Decisions update the discussion body. One-pass → one discussion, one ticket; regressing when evidence changes the plan across cycles. A small change (a few lines in 1–2 files, no hook/guard/gate code) or unplanned work gets a hotfix document written right before the edit instead.
 - **Documents:** D (Discussion, carries plan) → T (Ticket); H (Hotfix) for a small change; I (Investigation) independent; existing P stay readable; append work-log entries; \`.crabshell/\` is gitignored.
 - **Session restart:** memory loads at session start; open the \`load-memory\` skill only when stale or cut (fallback: latest \`logbook.md\`).
 - **Releases:** update changelog, old version references, and docs on what changed before committing.

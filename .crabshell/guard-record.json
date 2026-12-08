@@ -859,6 +859,11 @@
           "version": "v21.202.0",
           "ref": "D206",
           "text": "planProblem returned only the first missing plan field, causing repeated blocks when Reader Structure and design lines were both missing; once a Plan exists, missing Reader Structure and missing design lines are now returned together."
+        },
+        {
+          "version": "v21.214.0",
+          "ref": "D216",
+          "text": "Discussions were concluded with decisions that never reached a ticket (seen in discussions of other projects: a planned step never applied, items recorded only in the log) and tickets left todo after their work merged; nothing compared the discussion with its tickets before closing. New tickets had unnumbered criteria, so a criterion could pass without its own record."
         }
       ],
       "predicts": [
@@ -878,6 +883,21 @@
           "case": "A new ticket under a discussion whose Plan lacks both **Reader Structure:** and **Skills:** (or other design lines) is blocked once with a single reason naming both; when no Plan exists yet, only the missing-Plan message is returned.",
           "source": "D206 Plan (2026-12-06): predicted before measuring",
           "observed": "D206_T001 (2026-12-05): _test-plan-first-guards.js 44/44 (D8 Claude, D9 Codex) and AC3 real PreToolUse Write payload through adapters/claude/pre-tool-use.js returned one deny naming both **Reader Structure:** and **Skills:**."
+        },
+        {
+          "case": "A discussion moved to concluded or abandoned (INDEX row, frontmatter status, or a \"Status change … → concluded/abandoned\" log entry; Claude Edit/Write, Codex apply_patch, agy write_file) is denied until ## Closing Check has a row for every IA item (struck ones too), every log entry by time and every ticket; a ticket not verified needs State left with \"user: <decision>, <date>\" or \"cap: <n>\"; every ticket file needs an INDEX row.",
+          "source": "D216_T001 AC2, _test-discussion-close.js C1-C13",
+          "observed": "D216_T001 (2026-12-08): _test-discussion-close.js C1-C13 pass in real Claude, Codex and agy PreToolUse processes."
+        },
+        {
+          "case": "A new D-parent ticket whose acceptance criteria are not all numbered (\"AC1:\") is denied (Claude docs guard; Codex ticket command).",
+          "source": "D216_T001 AC3, _test-plan-first-guards.js G5, X6",
+          "observed": "D216_T001: G5 and X6 pass."
+        },
+        {
+          "case": "During regressing the discussion body still takes new Intent Anchor, Out of Scope and IA Source Mapping lines, the Closing Check and the status line; other body changes stay denied.",
+          "source": "D216_T001, _test-discussion-close.js R1-R3",
+          "observed": "D216_T001: R1-R3 pass."
         }
       ],
       "misses": [
@@ -890,6 +910,11 @@
           "date": "2026-09-24",
           "text": "A test that loaded a migration script rewrote 277 project documents; writes made by a script, not a Write/Edit call, are not seen.",
           "source": "feedback_require_cli_scripts.md"
+        },
+        {
+          "date": "2026-12-08",
+          "text": "The Closing Check is matched by IA number, log time and ticket ID, not by content: a row can name an item and say nothing true about it. Edits made through shell commands (sed, node -e) are not seen.",
+          "source": "D216 Plan Risks"
         }
       ],
       "history": [
@@ -962,6 +987,11 @@
           "version": "v21.203.0",
           "change": "changed: dropped skill-active write precondition; blocks discussion body changes on both Write and Edit during regressing",
           "ref": "D207"
+        },
+        {
+          "version": "v21.214.0",
+          "change": "closing gate (Closing Check), numbered criteria on new tickets, regressing allowances",
+          "ref": "D216"
         }
       ]
     },
@@ -988,6 +1018,11 @@
           "version": "v21.202.0",
           "ref": "D206",
           "text": "Returned only the first problem (pending sections before skill use), causing two separate blocks when both were missing; now computes both and combines them into one block reason."
+        },
+        {
+          "version": "v21.214.0",
+          "ref": "D216",
+          "text": "Tickets were verified with empty Final Verification sub-headings (D215_T004) and Intent Fidelity left as prose or a placeholder; log-guard ran on Claude only."
         }
       ],
       "predicts": [
@@ -1015,6 +1050,11 @@
           "case": "Moving a ticket to verified when both result-section placeholders and ## Skill Use Result are missing blocks once with one reason naming both.",
           "source": "D206 Plan (2026-12-06): predicted before measuring",
           "observed": "D206_T001 (2026-12-05): _test-log-guard.js 49/49 and AC4 real PreToolUse Edit payload on ticket INDEX through adapters/claude/pre-tool-use.js returned one deny naming both unfinished result sections (Execution Results, Verification Results, Final Verification) and missing ## Skill Use Result for verifying."
+        },
+        {
+          "case": "A ticket with numbered criteria moved to verified is denied until Verification Results has a pass or left line per criterion, every left line and partial/departed Intent Fidelity row names an existing ticket, a dated user decision or (regressing) the next cycle, Intent Fidelity is a table, and no Final Verification sub-heading is empty (regressing-only ones excepted). Runs on Claude, Codex (apply_patch) and agy.",
+          "source": "D216_T001 AC3, _test-discussion-close.js N1-N8",
+          "observed": "D216_T001 (2026-12-08): N1-N8 pass; N7 through the real Codex PreToolUse process."
         }
       ],
       "misses": [
@@ -1037,6 +1077,11 @@
           "date": "2026-12-05",
           "text": "A Check line written without opening the result passes: the guard reads the verdict word, not whether the result was opened or really matches the skill.",
           "source": "D204"
+        },
+        {
+          "date": "2026-12-08",
+          "text": "Older tickets without numbered criteria are not checked. \"Verified only after a check in the user's real setting\" is skill text only; the guard cannot tell a unit check from a real one.",
+          "source": "D216 Plan"
         }
       ],
       "history": [
@@ -1084,6 +1129,11 @@
           "version": "v21.202.0",
           "change": "changed",
           "ref": "D206"
+        },
+        {
+          "version": "v21.214.0",
+          "change": "verified needs a record per numbered criterion; runs on Codex and agy too",
+          "ref": "D216"
         }
       ]
     },
@@ -2600,6 +2650,11 @@
           "version": "v21.212.0",
           "ref": "D214",
           "text": "Claude edited project files ad hoc without opening the installed skill that covers the work, especially after a reprimand or a short follow-up order. The skill-check notice did not stop it: in this project's 39 transcripts a skill was opened after the notice in 74 of 244 prompts (some prompts needed no skill). Rules said to fix at once when criticized and let small changes skip documents (rules-text.js Workflows, When criticized)."
+        },
+        {
+          "version": "v21.214.0",
+          "ref": "D216",
+          "text": "Once any ticket or hotfix was active, every file edit passed, so unplanned work never went to a hotfix: no new H document in any project since v21.212.0, and files outside the plan were edited without the plan or ticket changing."
         }
       ],
       "predicts": [
@@ -2642,6 +2697,11 @@
           "case": "Codex (apply_patch, shell writes) and agy (write tools) get the same denials; a codex-docs.js hotfix printed path or an agy hotfix write makes the document active, and reading a SKILL.md opens that skill; a skill not installed on the host is named, not required.",
           "source": "D214_T003 AC1-AC4",
           "observed": "D214_T003 (2026-12-07): _test-work-gate.js X1-X4 (Codex) and Y1-Y3 (agy) through real adapter processes, 41/41. Live codex exec and agy --print sessions not run yet: both hosts load the installed plugin copy."
+        },
+        {
+          "case": "Stage 3c: with an active ticket, an edit to a file its ## Implementation Details does not name (by project path, file name, or a folder at least two levels deep; a hotfix: its ## Fix) is denied, naming the file, the ticket, adding it to the Plan and ticket, and the hotfix way out.",
+          "source": "D216_T001 AC4, _test-work-gate.js U1-U6",
+          "observed": "D216_T001 (2026-12-08): _test-work-gate.js U1-U6 pass in real PreToolUse processes. Replay on the last seven releases (219d942, e5c5bbd, 5d2811f, 461d43b, 686a2cc, 8fd2103, 503cd78) against their tickets' Implementation Details: 73 of 167 changed files were not named, 51 of them release files (changelog, docs, version manifests) and 22 tests or code files; each release would have hit at least one block. The ticketing skills now say to name tests and release files."
         }
       ],
       "misses": [
@@ -2654,6 +2714,11 @@
           "date": "2026-12-07",
           "text": "A hotfix can always list \"none: <reason>\"; the gate checks that the listed skills are open, not that the list is right. The document stays for the user to read.",
           "source": "D214 Plan"
+        },
+        {
+          "date": "2026-12-08",
+          "text": "Stage 3c matches names in text: a ticket that names a file only in passing (or a two-level folder) lets every matching file through, and the gate cannot tell whether the edit is the planned one.",
+          "source": "D216 Plan Risks"
         }
       ],
       "history": [
@@ -2661,6 +2726,11 @@
           "version": "v21.212.0",
           "change": "added",
           "ref": "D214"
+        },
+        {
+          "version": "v21.214.0",
+          "change": "stage 3c: a file the active ticket or hotfix does not name is blocked",
+          "ref": "D216"
         }
       ],
       "setupBlocking": true

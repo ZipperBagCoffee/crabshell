@@ -132,7 +132,29 @@ function planProblem(content, parentId, { skillRef = claudeSkillRef } = {}) {
   return `${problems.join(' Also, ')} Add ${target} to ## Plan, or as a Plan revision log entry once tickets exist (${discussing}).`;
 }
 
+// D216: acceptance criteria are numbered list items ("- [ ] AC1: …"), so each one gets its own
+// pass/left record before verified. One reader for the docs guard, the Codex ticket command
+// and the log guard. { numbers: ['AC1', …], unnumbered: [line, …] } over the list items of
+// "## Acceptance Criteria" (checkbox optional).
+const CRITERION_ITEM = /^\s*[-*]\s+(?:\[[ xX]\]\s*)?(.+)$/;
+const CRITERION_NUMBER = /^\**(AC\d+)\**\s*:/;
+function acceptanceCriteria(text) {
+  const body = sectionBody(text, 'Acceptance Criteria') || '';
+  const numbers = [];
+  const unnumbered = [];
+  for (const line of body.split(/\r?\n/)) {
+    const item = line.match(CRITERION_ITEM);
+    if (!item) continue;
+    const number = item[1].trim().match(CRITERION_NUMBER);
+    if (number) numbers.push(number[1]);
+    else unnumbered.push(item[1].trim());
+  }
+  return { numbers, unnumbered };
+}
+const CRITERIA_FORMAT = 'number each acceptance criterion ("- [ ] AC1: …", "- [ ] AC2: …") so each gets its own pass or left record before the ticket is verified';
+
 module.exports = {
+  acceptanceCriteria, CRITERIA_FORMAT,
   discussionHasPlan, discussionHasReaderStructure, ticketHasDetails, sectionBody,
   planFieldFilled, DESIGN_FIELDS, missingDesignFields, planProblem, planSkills, skillKey,
 };

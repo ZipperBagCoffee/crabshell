@@ -26,13 +26,13 @@ Excluded: {excluded}
 {This ticket's part of the discussion's Plan, specific enough to build from this ticket alone: each file → function/section → what changes; formats, names, order. For a fix, a "**Kind:**" line: the assumption that broke and every place it holds.}
 
 ## Acceptance Criteria
-- [ ] {criterion 1}
-- [ ] {criterion 2}
-- **Edge-case coverage (recommended):** At least one AC should test an error path, a boundary or a negative case, such as "invalid input returns error".
+- [ ] AC1: {criterion 1}
+- [ ] AC2: {criterion 2}
+(Numbered, one item each; at least one should test an error path, a boundary or a negative case, such as "invalid input returns error".)
 
 ## Verification
-{criterion 1}: {how to verify — command to run, behavior to observe}
-{criterion 2}: {how to verify}
+AC1: {how to verify — command to run, behavior to observe}
+AC2: {how to verify}
 
 ## Ticket Execution
 
@@ -49,7 +49,7 @@ Excluded: {excluded}
 ### Step B: Parent Verification + Optional Independent Review
 - The parent runs the ticket's direct verification, whether or not workers were used.
 - **Deletion check:** Run `git diff` on all modified files in the same batch as the other checks; read the deleted lines before deciding pass or fail. Use `git diff HEAD` when changes are staged or committed. Scan the deleted lines: a function, class or export deleted without mention in the Acceptance Criteria is a finding, and an unintended deletion of existing code fails the check. If the diff is empty, as with new files only or already-committed changes, use an available baseline diff. With no diff available, write "Deletion Check: N/A — {reason}" and proceed.
-- **Record in `## Verification Results`:** for each acceptance criterion, the command run (or the file read), its output line, and pass/fail. A behavior claim is backed by an execution result, a structure claim by what was read. Also record what you tried the way its user would, and what you saw.
+- **Record in `## Verification Results`:** one line per numbered criterion: `AC1: <command run or file read> → <output line> → pass`, or `→ left: <who takes it>` — an existing ticket ID, `user: <decision>, <YYYY-MM-DD>`, or in regressing `next cycle`. An unchecked criterion is `left`, never `pass`. A behavior claim is backed by an execution result, a structure claim by what was read. Also record what you tried the way its user would, and what you saw.
 - **Skill check:** open every result named in `## Skill Use` in one batch, compare each with its skill, and write all `Check:` lines in one edit. The log guard blocks `done` without a Result and `verified` until each skill's last Check is `match`.
 - Verify each work item's runtime behavior (trigger → path → result), that existing functionality still works, and edge-case and exception handling.
 - Use independent review when change risk, shared contracts, security, data loss or user-visible behavior calls for it. Reviewer count never follows worker count.
@@ -67,7 +67,7 @@ Excluded: {excluded}
   | Discussion item (IA-n / Plan decision) | Result | Deviation (none/partial/departed) | Evidence | Reason / user approval |
   |---|---|---|---|---|
   ```
-  Evidence is tool output or a file and line. Outside regressing, a row marked departed without the user's approval means the ticket is not verified: fix the result, or ask the user and record their answer. In regressing, notify the user under Rule 1 and carry every partial or departed row into Next Direction so the next cycle resolves it. On Claude, the log guard blocks direct Write/Edit transitions to `verified` on `INDEX.md` while this section holds its placeholder.
+  Evidence is tool output or a file and line. A row marked partial or departed names who takes the gap in its last cell: an existing ticket ID, `user: <decision>, <YYYY-MM-DD>`, or in regressing `next cycle`; the log guard blocks `verified` otherwise. Outside regressing, a row marked departed without the user's approval means the ticket is not verified: fix the result, or ask the user and record their answer. In regressing, notify the user under Rule 1 and carry every partial or departed row into Next Direction so the next cycle resolves it. The log guard (Claude, Codex and agy) blocks transitions to `verified` on `INDEX.md` while this section holds its placeholder or is not a table.
 - **Evidence (before evaluating content):** Each criterion needs its Step B record, whether the parent or a worker did it. A criterion without one is observed once before it counts: run it, or read its saved result.
 - 4-factor evaluation:
   1. **Correctness**: Was it done correctly? Cite specific evidence: command output or observed behavior.
@@ -88,7 +88,7 @@ Excluded: {excluded}
 (placeholder — one "### <skill>" per skill on the discussion's **Skills:** line; when that line is "none", write "none" here. After the work: "Result: <what the skill produced and where>". At verification: "Check: <what you opened> → match", or "→ mismatch: <where>"; after a fix add a new Check line, the last one counts; after three mismatches on one skill, stop and report to the user.)
 
 ## Verification Results
-(placeholder — per acceptance criterion: the command run or file read, its output line, pass/fail; append optional independent findings when used)
+(placeholder — one line per criterion: "AC1: <command run or file read> → <output line> → pass", or "→ left: <ticket ID that takes it, or user: <decision>, <YYYY-MM-DD>>"; append optional independent findings when used)
 
 ## Reader Check
 (placeholder — person check: who used or read the result and what they did, or "not confirmed"; correction sweep: what the user corrected (generalized), defect type, same defect in N places, fixed, left, or "none")

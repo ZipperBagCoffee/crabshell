@@ -16,7 +16,8 @@ const root = h.makeWorkRoot('rules-and-injection');
 const report = h.createReporter('rules-and-injection');
 const MARKER = 'Fixture concept: widget pipeline for rules-and-injection';
 
-const ADVISOR = /Advisor tool available[^\n]*before committing to an approach[^\n]*before declaring done[^\n]*not every turn/;
+// D216: advisor only when stuck or before a hard-to-reverse choice, never in workers.
+const ADVISOR = /Advisor: only when stuck \(3 failed fixes\) or before a hard-to-reverse choice; never in workers\./;
 const WORDING = {
   'humor is one line that adds no length': /one (light )?(banter )?line[^.\n]*(adds no length|never adds length|no added length)/i,
   'summarize or keep short, but never drop a required fact': /(short|summari[sz]e)[^.\n]*but never drop a required fact/i,
@@ -34,7 +35,7 @@ const rulesProject = h.makeProject(root, 'rules');
 syncRulesToClaudeMd(rulesProject);
 const claudeMd = fs.readFileSync(path.join(rulesProject, 'CLAUDE.md'), 'utf8');
 const agentsMd = convert(claudeMd);
-report.check('R1 synced CLAUDE.md rules carry exactly one advisor line (before an approach, before done, not every turn)',
+report.check('R1 synced CLAUDE.md rules carry exactly one advisor line (only when stuck or before a hard-to-reverse choice, never in workers)',
   count(claudeMd, ADVISOR) === 1, `matches=${count(claudeMd, ADVISOR)}`);
 report.check('R2 the subagent checklist and per-turn anchor do not mention the advisor',
   !/advisor/i.test(SUBAGENT_CHECKLIST) && !/advisor/i.test(buildFirstTurnContext(rulesProject)));

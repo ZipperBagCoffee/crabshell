@@ -141,18 +141,19 @@ The parent reads all findings and the cross-review, then fills:
 
 By the end of this step, replace every placeholder in the document with real content. The structured sections hold the full findings; the Log records the timeline. Fill both.
 
-### Step 8: Update INDEX.md
+### Step 8: Close it and update INDEX.md
 
-Append a row to `.crabshell/investigation/INDEX.md`:
+An investigation is finished when its Conclusions answer its Questions. Then set the frontmatter `status:` to `concluded` and append a row to `.crabshell/investigation/INDEX.md`:
 
 ```
-| [[I{NNN}-{slug}|I{NNN}]] | {title} | open | {YYYY-MM-DD} | |
+| [[I{NNN}-{slug}|I{NNN}]] | {title} | concluded | {YYYY-MM-DD} | |
 ```
+Leave it `open` only while a question is still unanswered, and list those questions under Conclusions' Gaps/unknowns. A later Update Mode entry that answers them closes it the same way.
 `{slug}` is the kebab-case part of the document's file name. Use the file name created in Step 4 (take the basename without `.md`).
 
 ### Step 9: Confirm
 
-Tell the user: "Created I{NNN}. Investigation complete. See Conclusions for findings summary."
+Tell the user: "Created I{NNN} ({status}). See Conclusions for findings summary." — with the open questions named when it stays open.
 
 ---
 

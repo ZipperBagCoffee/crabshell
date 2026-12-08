@@ -34,6 +34,12 @@ const CHECKS = [
     run: (payload, projectDir) => require('../../docs-guard').evaluateDocsGuard(payload, projectDir),
   },
   {
+    // D216: ticket status checks on all hosts (done/verified records, numbered criteria).
+    name: 'log-guard',
+    accepts: payload => require('../../core/tool-shape').isFileWrite(payload),
+    run: (payload, projectDir) => require('../../log-guard').evaluateLogGuard(payload, projectDir),
+  },
+  {
     // D214: a project file edit needs an active ticket or hotfix and its skills read.
     name: 'work-gate',
     accepts: payload => { const shape = require('../../core/tool-shape'); return shape.isFileWrite(payload) || shape.isShellCall(payload); },

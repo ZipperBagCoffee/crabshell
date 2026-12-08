@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.213.2)
+# Crabshell Plugin Structure (v21.214.0)
 
-**Version**: 21.213.2 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.214.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -135,9 +135,10 @@ crabshell/
 │   ├── core/delta-transaction.js            # Fixed input, retry-aware finalization, owned-file cleanup, and empty delta-jobs/<id> folder removal (v21.205.0)
 │   ├── core/memory-lock.js                  # Shared index/rotation locks; tryWithMemoryIndex/tryWithMemoryRotation skip when busy (v21.127.0)
 │   ├── core/skill-flag.js                   # Session loaded-skills record (noteSkillLoaded, noteSkillName v21.212.0, loadedSkills, clearLoadedSkills) and regressing skill detection; active-skill write gate removed v21.203.0
-│   ├── core/index-rows.js                   # One reader for INDEX.md rows: bare or wikilinked ID, status, cells, link target (v21.131.0)
-│   ├── core/plan-entry.js                   # Does a discussion have a plan / a ticket its Implementation Details (v21.135.0); combines missing Reader Structure and design lines in one message (v21.202.0)
-│   ├── core/work-gate.js                    # work-gate: a project file edit needs this session's open ticket or hotfix and its Skills-line skills opened; skillFolders (installed, skillFile), skillReadIn for Codex/agy; a subagent's edit counts its own opened skills, claudeSkillDirs/skillFileIn name the SKILL.md in its block (v21.212.0, v21.212.1, v21.213.2)
+│   ├── core/index-rows.js                   # One reader for INDEX.md rows: bare or wikilinked ID, status, cells, link target (v21.131.0); indexStatusChanges — the status changes of one write (an edit applied to the file, a whole write, a Codex patch), shared by docs-guard and log-guard (v21.214.0)
+│   ├── core/discussion-close.js             # Closing Check before a discussion is concluded or abandoned: closingCheckProblems — a row per Intent Anchor item, log entry and ticket; unverified tickets left with a dated user decision (v21.214.0)
+│   ├── core/plan-entry.js                   # Does a discussion have a plan / a ticket its Implementation Details (v21.135.0); combines missing Reader Structure and design lines in one message (v21.202.0); acceptanceCriteria — numbered "AC1:" criteria (v21.214.0)
+│   ├── core/work-gate.js                    # work-gate: a project file edit needs this session's open ticket or hotfix and its Skills-line skills opened; skillFolders (installed, skillFile), skillReadIn for Codex/agy; a subagent's edit counts its own opened skills, claudeSkillDirs/skillFileIn name the SKILL.md in its block (v21.212.0, v21.212.1, v21.213.2); stage 3c: a file the active ticket's Implementation Details or hotfix's Fix does not name is blocked (namesFile, v21.214.0)
 │   ├── core/memory-entry.js                 # Shared summary timestamp format
 │   ├── core/recovery-context.js             # Bounded historical request/check/pause context
 │   ├── core/support-state.js                # Seven-state live doctor model
@@ -152,8 +153,8 @@ crabshell/
 │   ├── _test-codex-windows-hook-command.js  # Windows hook output + loader/rejection fail-open regression
 │   ├── _test-linux-native-hosts.sh          # Disposable Linux Node/current-CLI provisioner
 │   ├── run-orchestration-corpus.js          # Live Codex A/B orchestration behavior runner (v21.105.0)
-│   ├── docs-guard.js                        # PreToolUse content-only document guard (skill-first gate removed v21.203.0): requires Plan, Implementation Details, Reader Structure, design/Skills lines on new discussion tickets, ## Constraints on investigations, and append-only ## Discussion Log (Edit + Write) during regressing
-│   ├── log-guard.js                         # PreToolUse ticket status check — done/verified need filled result sections (v21.131.0; Intent Fidelity v21.135.0); planned skills need a Result and a passing Check (v21.200.0); combines both failures into one block reason (v21.202.0)
+│   ├── docs-guard.js                        # PreToolUse content-only document guard (skill-first gate removed v21.203.0): requires Plan, Implementation Details, Reader Structure, design/Skills lines on new discussion tickets, ## Constraints on investigations, and append-only ## Discussion Log (Edit + Write) during regressing; closing a discussion needs its Closing Check (core/discussion-close.js), new D tickets need numbered criteria, regressing allows new IA/Out of Scope lines and the Closing Check (v21.214.0)
+│   ├── log-guard.js                         # PreToolUse ticket status check — done/verified need filled result sections (v21.131.0; Intent Fidelity v21.135.0); planned skills need a Result and a passing Check (v21.200.0); combines both failures into one block reason (v21.202.0); a numbered ticket is verified only with a pass/left line per criterion, gaps handed on, Intent Fidelity as a table and no empty Final Verification sub-heading; on Codex and agy too (v21.214.0)
 │   ├── skill-check.js                       # After the first batch of a prompt with no skill opened: one reminder (PostToolBatch, v21.184.0)
 │   ├── core/prompt-origin.js                # Whether the user typed this prompt, from its transcript entries (promptSource/turnOrigin; v21.188.0)
 │   ├── special-cases.js                     # CLI: one-case edit candidates, --diff [base] / --all [path] / --json (v21.213.0)
@@ -193,7 +194,8 @@ crabshell/
 │   ├── _test-doc-watchdog.js                # doc-watchdog.js integration suite: per-session record, INDEX status, owner, execution turn (v21.18.0, v21.154.0)
 │   ├── _test-post-tool-hot-path.js          # doc-watchdog gates only when regressing is active, records code edits while off, resets on doc writes, and skips outside files (v21.191.0, v21.193.0)
 │   ├── _test-restriction-controls.js        # Lifted restrictions paired with writes that stay blocked (v21.125.0)
-│   ├── _test-work-gate.js                   # work-gate through real Claude, Codex and agy hook processes; codex-docs hotfix and the docs-guard H check (v21.212.0); W9 subagent skills after the main agent's compaction, W6b/W6c downloader and option values (v21.213.2)
+│   ├── _test-work-gate.js                   # work-gate through real Claude, Codex and agy hook processes; codex-docs hotfix and the docs-guard H check (v21.212.0); W9 subagent skills after the main agent's compaction, W6b/W6c downloader and option values (v21.213.2); U1-U6 unplanned files (v21.214.0)
+│   ├── _test-discussion-close.js            # Closing Check, numbered criteria and regressing allowances through real Claude, Codex and agy hook processes; partial-row INDEX edits (v21.214.0)
 │   ├── _test-tool-shape.js                  # Shell calls and file writes known by shape; hook routing (v21.153.0)
 │   ├── _test-skill-text-contract.js         # Skill texts match the plugin (v21.153.0)
 │   ├── _test-turn-state.js                  # One rule block per host turn; latest user intent (real captured payloads) (v21.154.0)
@@ -244,6 +246,7 @@ crabshell/
 │   ├── clean-memory/SKILL.md         # /crabshell:clean-memory (user-only: move unused .crabshell/memory/ items to backup + compress 30+ day sessions) (v21.204.0)
 │   ├── setup-project/SKILL.md        # /crabshell:setup-project
 │   ├── discussing/SKILL.md           # /crabshell:discussing (D documents)
+│   ├── discussing/references/pipeline.md # one table of what each D/T/H stage needs before the next (v21.214.0)
 │   ├── planning/SKILL.md             # /crabshell:planning (existing P documents)
 │   ├── ticketing/SKILL.md            # /crabshell:ticketing (T documents)
 │   │   └── references/ticket-template.md # Ticket document template (v21.132.0)
@@ -407,6 +410,7 @@ PreToolUse ticket status check (v21.4.0; narrowed v21.131.0):
 - done needs Execution Results filled; verified needs every result section (Execution Results, Verification Results, Intent Fidelity since v21.135.0, Final Verification, Orchestrator Evaluation) filled — a section is unfinished while it holds only `(placeholder`/`(pending)` and empty sub-headings
 - Reads the document the row links to (a draft sharing the ID prefix is not mistaken for it)
 - Since v21.200.0 a ticket under a discussion whose Plan lists skills (`**Skills:**`, read by `core/plan-entry.js` `planSkills`) needs, per skill, a `Result:` line in `## Skill Use` before done and a last `Check:` line ending `→ match` before verified; tickets of discussions without the line are not checked
+- Since v21.214.0 a ticket with numbered criteria (`AC1:`) needs, before verified, a pass or left line per criterion in Verification Results, each left line and partial/departed Intent Fidelity row naming who takes it (an existing ticket ID, `user: <decision>, <date>`, or in regressing `next cycle`), Intent Fidelity as a table and no empty Final Verification sub-heading; status changes are read with `core/index-rows.js` `indexStatusChanges` (an edit of part of a row is applied to the file); also wired in the Codex and agy PreToolUse adapters
 - Plans, discussions, investigations and hotfixes are not checked; the work-log length rule and the previous-cycle check were removed in v21.131.0
 - Fail-open on parse errors (user experience protection)
 
@@ -454,8 +458,8 @@ L1 generation:
    ├─> path-guard (shell calls & file writes) — block Bash and Write/Edit writes into another project's .crabshell (v21.203.0); notice reads once per session and target project (v21.202.0); logbook Edit/shrink block directing to scripts/append-memory.js
    ├─> web-guard (WebFetch|WebSearch) — raw-source enforcement (v21.114.0) + ordered searchOrder (exa → tavily → gemini → gpt → WebSearch, v21.203.0)
    ├─> regressing-guard (file writes) — block direct plan/ticket writes during active regressing (includes ID in args; points discussion cycles to discussing)
-   ├─> docs-guard (file writes) — content-only checks (skill-first gate removed v21.203.0): new discussion tickets need Plan, Implementation Details, Reader Structure, design/Skills lines (combined reason); investigations require ## Constraints on incoming Write/Edit content (v21.205.0); regressing discussions stay append-only in ## Discussion Log for both Edit and Write
-   ├─> log-guard (file writes) — block a ticket marked done/verified while its result sections are still template text, or a planned skill has no Result (done) or no passing Check (verified), combined into one reason (v21.202.0)
+   ├─> docs-guard (file writes) — content-only checks (skill-first gate removed v21.203.0): new discussion tickets need Plan, Implementation Details, Reader Structure, design/Skills lines (combined reason); investigations require ## Constraints on incoming Write/Edit content (v21.205.0); regressing discussions stay append-only in ## Discussion Log for both Edit and Write; closing a discussion needs its Closing Check, new D tickets need numbered criteria (v21.214.0)
+   ├─> log-guard (file writes) — block a ticket marked done/verified while its result sections are still template text, or a planned skill has no Result (done) or no passing Check (verified), combined into one reason (v21.202.0); a numbered ticket is verified only with a record per criterion (v21.214.0)
    └─> doc-watchdog gate (file writes) — soft notice once per un-reset stretch (warnedAt, v21.202.0) when in-project code edits >= 5 without a D/P/T doc update during regressing (skips subagent `agent_id` payloads since v21.201.0)
    (pressure-guard unwired v21.113.0 — I083 R4/R5, deleted v21.130.0; sycophancy-guard restored for file writes v21.166.0, removed v21.180.0; check-watching guards and commit reminder removed v21.193.0; user-quote-guard deleted v21.206.0; Read|Grep|Glob have no PreToolUse hook since v21.125.0)
 
@@ -505,6 +509,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.214.0 | D216: the discussion → ticket pipeline is checked end to end. `core/discussion-close.js` (new): a discussion closes (INDEX row, frontmatter or a status-change log entry) only with a `## Closing Check` table that has a row per Intent Anchor item, log entry and ticket, unverified tickets left with a dated user decision (docs-guard, Claude/Codex/agy). New D tickets need numbered criteria (`AC1:`, docs-guard and `codex-docs.js`); a numbered ticket is verified only with a pass/left line per criterion, gaps handed on, Intent Fidelity as a table and no empty Final Verification sub-heading (log-guard, now on Codex and agy too). `core/index-rows.js` `indexStatusChanges` reads edits of part of a row against the file and Codex patches. `core/work-gate.js` stage 3c: a file the active ticket's Implementation Details (or hotfix's Fix) does not name is blocked. Regressing discussions take new IA/Out of Scope lines and the Closing Check. Skills: one Pipeline table (discussing), decisions change the body, investigations close when answered; rules: advisor only when stuck or before a hard-to-reverse choice, never in workers (`shared-context.js` worker contract). |
 | 21.213.2 | D214 follow-up: a subagent can open a skill for its own edits. `core/skill-flag.js` records a subagent's Skill call (`agent_id`) under that subagent, and the work gate counts the main agent's skills plus the editing subagent's; the main agent's compaction clears only its own list. On Claude a read of a skill's SKILL.md also opens it (for a subagent without a Skill tool), and a subagent's block names the Skill tool and the SKILL.md to read (`work-gate` `claudeSkillDirs`, `skillFileIn`); each subagent's skills are in their own state file. `core/shell-writes.js` `writtenShellPaths`: downloaders write only their output option; option values and chmod modes are not files. |
 | 21.213.1 | D215 follow-up: the special-case notice names the line on every host. Only Claude's write record carries line numbers; for agy edits and Codex `apply_patch` the notice reads the edited file back and finds the added line (`core/special-case-notice.js` `withLineNumbers`); an unreadable file keeps the place without a number. |
 | 21.213.0 | D215: one-case edits are flagged. `core/special-case.js` (new) reads four shapes (literal appended to a condition, ternary bypass, item added to an exception list, two-name path pattern); `core/special-case-notice.js` (new) queues at PostToolUse and shows one line per prompt before the next model call (Claude PostToolBatch, Codex PreToolUse, agy PreInvocation), skipping subagents, test files and a filled Kind line; `/crabshell:finding-special-cases` and `scripts/special-cases.js` (--diff, --all); rules define a problem by the broken assumption; hotfix and ticket templates get a Kind line; `core/once-notice.js`, `core/doc-types.js` `documentPathIn`, `tool-shape` Update File lines, `home-path-notice` `diffLines`; guard-experiment `setupBlocking`, plan-entry `isNoneEntry`, check `skills-loaded-record`. |

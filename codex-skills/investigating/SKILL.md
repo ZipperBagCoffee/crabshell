@@ -29,5 +29,6 @@ Before creating the document, read `## Constraints` from `.crabshell/project.md`
 4. Fill `## Cross-Review` before synthesis (record the review level used — independent reviewer or parent source check — and why).
 5. Fill `## Synthesis` and `## Conclusions` in the document before summarizing in chat.
 6. In `## Conclusions`, answer each question on its own, give a confidence level, and list the remaining gaps.
+7. Close it: when the Conclusions answer the Questions, set the frontmatter `status:` to `concluded` and its row in `.crabshell/investigation/INDEX.md` to `concluded`. Leave it `open` only while a question is still unanswered, named under Gaps/unknowns.
 
 The document is the primary output. The chat reply is a short summary that points to the I document.

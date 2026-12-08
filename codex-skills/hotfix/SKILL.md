@@ -5,7 +5,7 @@ description: Writes a hotfix (H) document for a small change (a few lines in one
 
 # Hotfix
 
-A small change (a few lines in one or two files touching no hook, guard or gate code) gets one hotfix document written right before the edit: problem, fix, the skills it uses, and how it is checked. Work starts as soon as it is written; the user does not confirm it first. Crabshell's work gate allows project file edits only while this session has an active ticket or hotfix.
+A small change (a few lines in one or two files touching no hook, guard or gate code) gets one hotfix document written right before the edit: problem, fix, the skills it uses, and how it is checked. So does unplanned work that comes up during a ticket: a file the active ticket's Implementation Details does not name is blocked by the work gate; when it is part of the ticket's work, add it to the discussion's Plan and the ticket instead. Work starts as soon as the hotfix is written; the user does not confirm it first. Crabshell's work gate allows a project file edit only while this session has an active ticket or hotfix that names the file (its path, file name, or a folder at least two levels deep) under Implementation Details or `## Fix`.
 
 Resolve `{SKILL_DIR}` to the directory containing this `SKILL.md` and
 `{PROJECT_ROOT}` to the absolute active project root.
@@ -22,7 +22,7 @@ Larger one-pass work, or any change to hook, guard or gate code, goes through a 
 
 ```bash
 node "{SKILL_DIR}/scripts/codex-docs.js" discussion "what to fix" --intent="..." --context="..." --how="file → what changes; risk and how it is checked" --reader="none: <reason>" --values="none: <reason>" --structure="..." --start-state="..." --user-burden="none: <reason>" --skills="none: <reason>" --design-review="none: <reason>" --project-dir="{PROJECT_ROOT}"
-node "{SKILL_DIR}/scripts/codex-docs.js" ticket "what to fix" --parent="D001" --details="..." --ac="- ..." --project-dir="{PROJECT_ROOT}"
+node "{SKILL_DIR}/scripts/codex-docs.js" ticket "what to fix" --parent="D001" --details="..." --ac="- [ ] AC1: ..." --project-dir="{PROJECT_ROOT}"
 ```
 
 Show that plan to the user and record their confirmation before the ticket. Existing H documents stay readable and searchable; append to their Log when work continues on them.

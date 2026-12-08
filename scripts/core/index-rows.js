@@ -64,4 +64,37 @@ function leadingId(name) {
   return match ? match[1] : null;
 }
 
-module.exports = { splitIndexRow, cellId, parseIndexRow, readIndexRows, leadingId };
+// Status changes an INDEX.md write makes: [{ docId, fromStatus, toStatus, target }].
+// write: core/tool-shape fileWrites() item — 'edit' applies the edit to the file on disk and
+// compares the whole file (an edit of part of a row, "| a | done |", has no ID of its own;
+// seen in a live session, D216), falling back to old against new string; 'whole'
+// compares the file on disk with the new content, 'patch' (Codex Update File) compares the
+// removed with the added lines (D216). statuses: the status words to read.
+function indexStatusChanges(write, statuses) {
+  const fs = require('fs');
+  const path = require('path');
+  const rows = text => readIndexRows(text).filter(row => statuses.has(row.status));
+  const compare = (oldText, newText) => {
+    const old = new Map(rows(oldText).map(row => [row.id, row.status]));
+    return rows(newText).filter(row => old.has(row.id) && old.get(row.id) !== row.status)
+      .map(row => ({ docId: row.id, fromStatus: old.get(row.id), toStatus: row.status, target: row.target || null }));
+  };
+  if (!write) return [];
+  if (write.kind === 'edit') {
+    if (typeof write.oldString !== 'string' || typeof write.newString !== 'string' || !write.oldString) return [];
+    let before = null;
+    try { before = fs.readFileSync(String(write.path).replace(/\//g, path.sep), 'utf8'); } catch {}
+    if (before !== null && before.includes(write.oldString)) {
+      const after = write.replaceAll ? before.split(write.oldString).join(write.newString) : before.replace(write.oldString, () => write.newString);
+      return compare(before, after);
+    }
+    return compare(write.oldString, write.newString);
+  }
+  if (write.kind === 'patch' && Array.isArray(write.added) && Array.isArray(write.removed)) return compare(write.removed.join('\n'), write.added.join('\n'));
+  if (write.kind === 'whole' && typeof write.content === 'string') {
+    try { return compare(fs.readFileSync(String(write.path).replace(/\//g, path.sep), 'utf8'), write.content); } catch { return []; }
+  }
+  return [];
+}
+
+module.exports = { splitIndexRow, cellId, parseIndexRow, readIndexRows, leadingId, indexStatusChanges };

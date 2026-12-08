@@ -12,6 +12,12 @@ description: "Creates and updates discussion documents for recording decisions a
 
 ---
 
+## Pipeline
+
+Read `references/pipeline.md` (next to this file) once per session, and again after compaction: one table of what each stage — writing the discussion, a decision, a ticket, an unplanned file, a ticket done and verified, closing — needs before the next. The ticketing, hotfix and regressing skills follow it, and the guards check the same things.
+
+---
+
 ## Create Mode
 
 Use when the argument is a title, not a D-prefixed ID.
@@ -127,6 +133,9 @@ Mapping Type: `direct` (user explicitly stated) or `inferred` (derived from cont
 **Intent Check:** {every IA item maps to a change; at least one risk; approve or reject}
 **User confirmation:** {that the user approved this plan, generalized, with date — or "pending"}
 
+## Closing Check
+(placeholder — written before the discussion is concluded or abandoned; see the Pipeline table, stage 6)
+
 ## Discussion Log
 
 ---
@@ -159,7 +168,9 @@ Use when the argument matches `D\d{3}`.
 
 Glob and read `.crabshell/discussion/D{NNN}-*.md`. If it is missing, tell the user and stop.
 
-### Step 2: Append log entry
+### Step 2: Change the body, then append the log entry
+
+When the entry records a decision (stage 2: a new request, a scope or plan change, something dropped), change the body first: add or edit the Intent Anchor, Out of Scope, Constraints, Convergence Criteria or Plan lines it affects, keeping each replaced value as ~~strike-through~~ with the reason and date, and add an IA Source Mapping row for a new IA item. Then append the entry, naming what changed ("→ IA-5 added; Plan Changes: X"). Dropping an item or moving it out of scope needs the user's answer first.
 
 Append to the end of the document:
 
@@ -174,6 +185,10 @@ Append to the end of the document:
 
 - **Document-first rule:** Append the entry with the Edit tool before acknowledging in chat.
 
+### Step 2b: Before closing
+
+Before `concluded` or `abandoned`, fill `## Closing Check` (Pipeline, stage 6): read the whole log once, then write the table in one edit. The docs guard blocks the status change until every IA item, log entry and ticket has its row.
+
 ### Step 3: Update INDEX.md if status changed
 
 On a status change, update this ID's status column in `.crabshell/discussion/INDEX.md`.
@@ -187,10 +202,10 @@ On a status change, update this ID's status column in `.crabshell/discussion/IND
 
 ## Rules
 
-1. **Never modify existing content** in a discussion; only append to the Discussion Log. Exception: the `## Plan` section may be filled and revised until the first ticket exists; after that, a plan change is a `Plan revision` log entry with what changed, why, and the user's confirmation.
+1. **The body is the current state, the log is its history.** Intent and Context stay as written. Intent Anchor, Out of Scope, Constraints, Convergence Criteria, IA Source Mapping, Plan and Closing Check are changed whenever a decision changes them, before or after tickets exist; a replaced value stays as ~~strike-through~~ with the reason and date, and the log entry says what changed. A plan change after tickets exist also changes the tickets it affects. During regressing, existing body lines stay; new IA, Out of Scope and IA Source Mapping lines, the Closing Check and the status line may still be written.
 2. **Timestamps** use local time: `[YYYY-MM-DD HH:MM]`
 3. **INDEX.md** is the only file whose existing content may change (the status column).
 4. **The discussion carries the plan.** The user confirms the `## Plan` before any ticket. The docs guard blocks a new ticket while a design line is empty. Each ticket's `## Implementation Details` carries the plan's specifics for its part, and its `## Intent Fidelity` compares the result with this discussion. In regressing, each `Cycle {n} plan` log entry uses the fields regressing Step 4a lists, and its Intent Check approves it; the design lines stay in the `## Plan`. Tickets name this discussion as parent (`D{NNN}_T{NNN}`, created with `/ticketing D{NNN} "title"`) and are listed in INDEX.md's Related column. A discussion linked to an existing plan keeps its "→ See [[P{NNN}-{slug}|P{NNN}]]" entries.
-5. **No parent transition while children incomplete:** Do not set a D to `concluded` while any of its tickets is neither `verified` nor `abandoned`, or a related existing plan is not `done`. Exception: a regressing Final Report that records the cycle cap or a user stop concludes the D and lists the open tickets.
+5. **Closing needs the Closing Check:** a D becomes `concluded` or `abandoned` only after its `## Closing Check` (Pipeline, stage 6) accounts for every IA item, log entry and ticket; a ticket that is not `verified` is listed as `left` with the user's decision, or with `cap: <cycles>` when a regressing run stopped at its cap. A related existing plan must be `done`.
 6. **Concluding:** A discussion that is its tickets' parent is never concluded by the ticketing cascade; it concludes with its regressing Final Report or an explicit status change entry. Only a discussion linked to an existing plan auto-concludes when that plan becomes `done`.
-7. **Intent Anchor reference:** The parent references this discussion's Intent Anchor when writing each plan entry and while executing tickets. IA items stay fixed unless the user explicitly revises them (record any revision in the Discussion Log).
+7. **Intent Anchor reference:** The parent works from the current Intent Anchor and Plan when writing tickets and while executing them. IA items change only by the user's request or answer: a new request becomes a new IA item at once (stage 2); an item is dropped or moved out of scope only with the user's answer, never on the parent's or a worker's own judgment.
