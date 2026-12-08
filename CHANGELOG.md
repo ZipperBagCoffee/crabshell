@@ -1,5 +1,16 @@
 # Changelog
 
+## [21.213.2] - 2026-12-07
+
+### fix: a subagent can open the skills its edits need (D214_T005)
+
+- **Problem**: after the main agent's compaction cleared its open skills, a subagent's edit was blocked until the skills were opened, but a subagent's Skill call was not recorded, so the subagent stayed blocked and the main agent had to take the work over.
+- **`scripts/core/skill-flag.js`**: a subagent's Skill call is recorded for that subagent in its own state file (`skills-loaded-agent-<agent_id>`, so subagents opening skills at once never overwrite each other); `loadedSkills(projectDir, session, agentId)` returns the main agent's skills plus that subagent's; `clearLoadedSkills` (compaction) clears only the main agent's list.
+- **`scripts/core/work-gate.js`**: judges a subagent's edit with its own skills too; on Claude a subagent's block reads "Open them with the Skill tool or by reading <SKILL.md>, then edit." (`claudeSkillDirs`: this plugin's, the user's and the project's skill folders).
+- **`scripts/adapters/claude/post-tool-use.js`** `skills-loaded-record`: a subagent's Read of a skill's SKILL.md opens that skill for it (a subagent may have no Skill tool); the main agent still opens skills with the Skill tool.
+- **`scripts/core/shell-writes.js`** `writtenShellPaths`: curl, wget and aria2c write only the file their output option names; option values (`--max-time 60`, `-s 0`, `-d <date>`) and the mode or owner of chmod/chown/chgrp are not files. A worker's `curl --max-time 60 ... > <scratch file>` had been blocked as "Bash on 60".
+- Live `claude -p` sessions: a general-purpose subagent opened the skill with the Skill tool, and a custom subagent with only Read/Edit/Write read the SKILL.md; both edits then passed. In the reported order (the main agent opened the skill, a compaction cleared it, then a subagent edited), the subagent was blocked once, opened the skill and its edit passed.
+
 ## [21.213.1] - 2026-12-07
 
 ### fix: the special-case notice names the line on Codex and agy (D215_T005)

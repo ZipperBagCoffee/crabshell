@@ -107,6 +107,40 @@ const hotfix = (skills) => `---\ntype: hotfix\nid: H001\nstatus: in-progress\n--
   h.runHook(root, 'adapters/claude/prompt-expansion.js', [], { session_id: SESSION, hook_event_name: 'UserPromptExpansion', expansion_type: 'slash_command', command_name: 'crabshell:structuring', prompt: '/crabshell:structuring' }, dir);
   report.check('W4 a skill the user typed counts as open; the edit passes', !denied(pre(dir, write(dir, 'src/a.js'))));
 }
+// D214_T005: the main agent's skills are cleared at its compaction; a subagent working on
+// then has to open them itself, with the Skill tool or by reading SKILL.md, and that counts
+// for that subagent only.
+{
+  const dir = project();
+  indexRow(dir, 'hotfix', '| [[H001-x|H001]] | t | in-progress | 2026-12-07 |');
+  writeDoc(dir, '.crabshell/hotfix/H001-x.md', hotfix('\n- verifying: run it'));
+  const post = payload => h.runHook(root, 'adapters/claude/post-tool-use.js', [], { session_id: SESSION, hook_event_name: 'PostToolUse', tool_response: 'ok', ...payload }, dir);
+  const skillCall = agent => post({ tool_name: 'Skill', tool_input: { skill: 'crabshell:verifying' }, ...(agent ? { agent_id: agent } : {}) });
+  const skillFile = path.join(__dirname, '..', 'skills', 'verifying', 'SKILL.md');
+  const readSkill = agent => post({ tool_name: 'Read', tool_input: { file_path: skillFile }, tool_response: { type: 'text' }, ...(agent ? { agent_id: agent } : {}) });
+  const compact = () => h.runHook(root, 'load-memory.js', [], { session_id: SESSION, hook_event_name: 'SessionStart', source: 'compact', cwd: dir }, dir);
+  const as = agent => write(dir, 'src/a.js', SESSION, agent ? { agent_id: agent } : {});
+  skillCall(null);
+  const before = [pre(dir, as(null)), pre(dir, as('agent-1'))];
+  report.check('W9 the main agent opened the skill: its edits and a subagent\'s pass', before.every(result => !denied(result)));
+  compact();
+  const cleared = pre(dir, as('agent-1'));
+  report.check('W9 after the main agent\'s compaction a subagent edit is denied', denied(cleared) && denied(pre(dir, as(null))), reasonOf(cleared));
+  report.check('W9 the subagent\'s block names the Skill tool and the SKILL.md to read', /Open them with the Skill tool or by reading [^,]*skills\/verifying\/SKILL\.md, then edit\./.test(reasonOf(cleared)), reasonOf(cleared));
+  skillCall('agent-1');
+  report.check('W9 the subagent opens the skill with the Skill tool: its own edit passes', !denied(pre(dir, as('agent-1'))));
+  report.check('W9 that does not open it for another subagent or the main agent', denied(pre(dir, as('agent-2'))) && denied(pre(dir, as(null))));
+  readSkill('agent-2');
+  report.check('W9 a subagent without a Skill tool opens it by reading SKILL.md', !denied(pre(dir, as('agent-2'))));
+  compact();
+  report.check('W9 the main agent\'s next compaction leaves the subagents\' skills open', !denied(pre(dir, as('agent-1'))) && !denied(pre(dir, as('agent-2'))) && denied(pre(dir, as(null))));
+  readSkill(null);
+  report.check('W9 the main agent reading SKILL.md does not count (it has the Skill tool)', denied(pre(dir, as(null))));
+  skillCall(null);
+  report.check('W9 the main agent reopening the skill passes again', !denied(pre(dir, as(null))));
+  const files = fs.readdirSync(path.join(dir, '.crabshell', 'memory', 'session-state'), { recursive: true }).map(String).filter(name => /skills-loaded/.test(name));
+  report.check('W9 each subagent keeps its own record file (no shared read-modify-write)', files.length === 3, files.join(', '));
+}
 // AC5: what passes without a document.
 {
   const dir = project();
@@ -126,6 +160,15 @@ const hotfix = (skills) => `---\ntype: hotfix\nid: H001\nstatus: in-progress\n--
     const result = evaluateWorkGate(bash(dir, command), dir);
     report.check(`W6 shell write to a project file is denied: ${command}`, Boolean(result && /^\[CRABSHELL\] Bash on src\//.test(result.reason)), result && result.reason);
   }
+  {
+    const outside = path.join(root, 'outside-dl.md');
+    report.check('W6c a curl to a file outside the project with --max-time 60 passes (seen live: blocked as "Bash on 60")', !denied(pre(dir, bash(dir, `curl -fsSL --max-time 60 'https://x.io/a' > '${outside.split(path.sep).join('/')}'`))));
+  }
+  report.check('W6b a downloader writes only its output file; option values, modes and URLs are not files',
+    JSON.stringify(writtenShellPaths("curl -fsSL --max-time 60 'https://x.io/a' > out.md")) === '["out.md"]'
+    && JSON.stringify(writtenShellPaths('wget -q -O f.txt --tries 3 https://x.io')) === '["f.txt"]'
+    && JSON.stringify(writtenShellPaths('chmod 755 run.sh')) === '["run.sh"]'
+    && JSON.stringify(writtenShellPaths('truncate -s 0 log.txt')) === '["log.txt"]');
   report.check('W6 writtenShellPaths names redirect and operand targets', JSON.stringify(writtenShellPaths('echo x > a.txt && rm -f b.txt c.txt')) === JSON.stringify(['a.txt', 'b.txt', 'c.txt']), JSON.stringify(writtenShellPaths('echo x > a.txt && rm -f b.txt c.txt')));
 }
 // AC8: malformed input never denies or throws.
