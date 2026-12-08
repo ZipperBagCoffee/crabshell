@@ -31,6 +31,11 @@ async function main(options = {}) {
   if (hookData.hook_event_name === 'SessionStart') {
     // D187_T004: a session started with guards switched off says so in one line.
     try { notices.push(require('./core/guards-off').guardsOffNotice()); } catch {}
+    // D217: git worktrees on disk, once at startup (not after compaction or resume); the ended state baseline.
+    if (hookData.source === 'startup') {
+      try { require('./core/worktree-notice').baseline(projectDir); } catch {}
+      try { notices.push(require('./core/worktree-check').sessionStartText(projectDir)); } catch {}
+    }
     // The managed rules block of an existing CLAUDE.md follows the installed
     // plugin as soon as a session starts (D148). Only the block between the
     // markers is replaced; no file is created and nothing is prepended.

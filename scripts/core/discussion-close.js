@@ -121,8 +121,30 @@ function closingCheckProblems(projectDir, discussionId, text) {
   return problems;
 }
 
+// D217: a discussion closes only when the git worktrees its tickets record are gone or kept by
+// the user's decision; a line marked removed whose folder is still there does not count.
+function worktreeProblems(projectDir, discussionId) {
+  try {
+    const problems = [];
+    for (const item of require('./worktree-check').discussionWorktrees(projectDir, discussionId)) {
+      if (!item.onDisk || item.decided) continue;
+      const reason = item.state === 'removed' ? 'is marked removed but is still on disk'
+        : item.state === 'keep' ? 'is kept without the user\'s decision and date' : 'is still on disk';
+      problems.push(`${item.path} (${item.ticket}) ${reason}`);
+    }
+    return problems;
+  } catch {
+    return [];
+  }
+}
+
+function worktreeMessage(discussionId, status, problems) {
+  const { REMOVAL_ORDER } = require('./worktree-check');
+  return `${discussionId} cannot become "${status}": git worktrees its tickets record are not cleaned up: ${problems.join('; ')}. Ask the user whether to clean them up. To remove one: ${REMOVAL_ORDER}. To keep one, write "keep: user: <decision>, <YYYY-MM-DD>" on its ## Worktrees line.`;
+}
+
 function closingMessage(discussionId, status, problems) {
   return `${discussionId} cannot become "${status}": ${problems.join('; ')}. Write ## ${CLOSING_SECTION} as one table | ${Object.values(COLUMNS).join(' | ')} | with a row for every Intent Anchor item (struck-through ones too), every log entry by its [time] (several in one cell are fine) and every ticket of ${discussionId}, then change the status.`;
 }
 
-module.exports = { CLOSING_SECTION, COLUMNS, CLOSED_STATUSES, USER_DECISION, CAP_DECISION, closingCheckProblems, closingMessage, closingRows, intentIds, logEntries };
+module.exports = { CLOSING_SECTION, COLUMNS, CLOSED_STATUSES, USER_DECISION, CAP_DECISION, closingCheckProblems, closingMessage, closingRows, intentIds, logEntries, worktreeMessage, worktreeProblems };

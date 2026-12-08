@@ -37,6 +37,8 @@ module.exports = {
   SESSION_STATE_DIR: 'session-state',
   SESSION_KEY_LENGTH: 12,
   SESSION_STATE_MAX_AGE_MS: 30 * 24 * 60 * 60 * 1000,  // same retention as L1 files
+  // D217: the session start line gives each git worktree's age in these units (days).
+  WORKTREE_AGE_UNIT_MS: 24 * 60 * 60 * 1000,
 
   // Archive settings
   ARCHIVE_PREFIX: 'logbook_',

@@ -13,7 +13,7 @@ const { getProjectDir, readJsonOrDefault } = require('./utils');
 const { docDirsPattern } = require('./core/doc-types');
 const { planFieldFilled, planProblem, ticketHasDetails, acceptanceCriteria, CRITERIA_FORMAT } = require('./core/plan-entry');
 const { fileWrites } = require('./core/tool-shape');
-const { closingCheckProblems, closingMessage, CLOSED_STATUSES, CLOSING_SECTION } = require('./core/discussion-close');
+const { closingCheckProblems, closingMessage, CLOSED_STATUSES, CLOSING_SECTION, worktreeMessage, worktreeProblems } = require('./core/discussion-close');
 const { indexStatusChanges } = require('./core/index-rows');
 
 // Workflow document folders checked for content invariants (D/P/T/I/H).
@@ -161,7 +161,8 @@ function discussionFile(projectDir, id) {
   } catch { return null; }
 }
 
-// Returns an error string when the write closes a discussion whose Closing Check is not complete.
+// Returns an error string when the write closes a discussion whose Closing Check is not complete,
+// or whose tickets still have recorded git worktrees on disk (D217).
 function checkDiscussionClose(filePath, write, projectDir) {
   const blocks = [];
   if (DISCUSSION_INDEX.test(filePath)) {
@@ -172,6 +173,8 @@ function checkDiscussionClose(filePath, write, projectDir) {
       if (text === null || !file) continue; // no document: nothing to compare (the INDEX row is stale)
       const problems = closingCheckProblems(projectDir, change.docId, text);
       if (problems.length) blocks.push(closingMessage(change.docId, change.toStatus, problems));
+      const worktrees = worktreeProblems(projectDir, change.docId);
+      if (worktrees.length) blocks.push(worktreeMessage(change.docId, change.toStatus, worktrees));
     }
   } else {
     const match = filePath.match(DISCUSSION_DOC);
@@ -180,6 +183,8 @@ function checkDiscussionClose(filePath, write, projectDir) {
     if (!closing) return null;
     const problems = closingCheckProblems(projectDir, match[1], closing.text);
     if (problems.length) blocks.push(closingMessage(match[1], closing.status, problems));
+    const worktrees = worktreeProblems(projectDir, match[1]);
+    if (worktrees.length) blocks.push(worktreeMessage(match[1], closing.status, worktrees));
   }
   return blocks.length ? blocks.join('\n') : null;
 }

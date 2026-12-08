@@ -46,6 +46,11 @@ async function main() {
   const notices = [];
   const extraContext = [];
   try { notices.push(require('../../core/guards-off').guardsOffNotice()); } catch {}
+  // D217: git worktrees on disk, once at startup (not after compaction or resume); the ended state baseline.
+  if (normalized.source === 'startup') {
+    try { require('../../core/worktree-notice').baseline(normalized.projectDir); } catch {}
+    try { notices.push(require('../../core/worktree-check').sessionStartText(normalized.projectDir)); } catch {}
+  }
   // Judge by agy's own instruction files (AGENTS.md / GEMINI.md). When missing
   // or stale before sync, sync the managed block (fail-open, preserving user
   // text) and inject RULES outside the memory budget for this session only.

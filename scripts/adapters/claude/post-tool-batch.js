@@ -24,6 +24,14 @@ const CHECKS = [
       return text ? { context: text } : null;
     },
   },
+  {
+    // D217: the worktree notices PostToolUse queued (a new worktree; the cleanup question).
+    name: 'worktree-notice',
+    run: (payload, projectDir) => {
+      const text = require('../../core/worktree-notice').flush(payload, projectDir);
+      return text ? { context: text } : null;
+    },
+  },
 ];
 
 async function main() {

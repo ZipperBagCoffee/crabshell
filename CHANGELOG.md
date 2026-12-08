@@ -1,5 +1,16 @@
 # Changelog
 
+## [21.215.0] - 2026-12-08
+
+### feat: finished work asks to clean up its git worktrees (D217)
+
+- **Problem**: 11 linked git worktrees were left across three projects: the Agent tool keeps a worktree that has changes, no ticket or closing step named worktrees, and the delete-caution rules make keeping them the default.
+- **`scripts/core/worktree-check.js`** (new): reads git's worktree list from files only (`.git/worktrees/*/gitdir` and `HEAD`; a `.git` file is followed through `gitdir:` and `commondir`), the `## Worktrees` lines of tickets (`- <path> | <branch> | active`, `removed (<date>)` or `keep: user: <decision>, <date>`), and which discussions have every ticket ended (done, verified, concluded or abandoned).
+- **`scripts/core/worktree-notice.js`** (new), **`scripts/core/notice-queue.js`** (new): after a shell or Agent call, a new worktree is announced once with the line to record on the active ticket; after a ticket INDEX write that ends the last ticket of a discussion, the model is told once to check each worktree still on disk (merged, edits left), ask the user in one question whether to clean them up, and follow the removal order. Queued at PostToolUse and shown before the next model call (Claude PostToolBatch, Codex PreToolUse, agy PreInvocation); `special-case-notice.js` now uses the same queue. Hooks never delete and run no git command; `CRABSHELL_GUARDS_OFF=worktree-notice` switches it off.
+- **`scripts/core/discussion-close.js`**, **`scripts/docs-guard.js`**: a discussion cannot become concluded or abandoned while a worktree its tickets record is still on disk and is active, kept without a dated user decision, or marked removed.
+- **Session start** (`load-memory.js`, Codex and agy `session-start.js`): on startup only, one line lists up to 5 linked worktrees with branch and age (`WORKTREE_AGE_UNIT_MS`).
+- **Templates and skills**: the ticket template and `codex-docs.js` get `## Worktrees` (default none); ticketing Rule 7 (Claude, Codex) and the discussing Pipeline (3b, 3e, 6) say when to record, when to ask, and the removal order.
+
 ## [21.214.1] - 2026-12-08
 
 ### fix: a worker in a git worktree gets the ticket in its brief (D216_T002)

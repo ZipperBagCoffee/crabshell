@@ -898,6 +898,10 @@
           "case": "During regressing the discussion body still takes new Intent Anchor, Out of Scope and IA Source Mapping lines, the Closing Check and the status line; other body changes stay denied.",
           "source": "D216_T001, _test-discussion-close.js R1-R3",
           "observed": "D216_T001: R1-R3 pass."
+        },
+        {
+          "case": "Closing a discussion (INDEX row, frontmatter or log entry) is denied while a ticket's ## Worktrees line names a worktree still on disk that is active, kept without the user's dated decision, or marked removed; a gone worktree, a keep: user line or \"none\" passes.",
+          "source": "D217_T001 AC3 (predicted before measuring)"
         }
       ],
       "misses": [
@@ -992,6 +996,11 @@
           "version": "v21.214.0",
           "change": "closing gate (Closing Check), numbered criteria on new tickets, regressing allowances",
           "ref": "D216"
+        },
+        {
+          "version": "v21.215.0",
+          "change": "discussion close also blocked while a git worktree its tickets record is on disk without removed or a keep: user decision",
+          "ref": "D217"
         }
       ]
     },
@@ -2877,6 +2886,70 @@
           "version": "v21.213.0",
           "change": "added",
           "ref": "D215"
+        }
+      ]
+    },
+    {
+      "guard": "worktree-notice",
+      "kind": "notice",
+      "why": [
+        {
+          "version": "v21.215.0",
+          "ref": "D217",
+          "text": "Git worktrees made for tickets stayed on disk after the work ended: on 2026-12-08 there were 11 across three projects, 3 of them merged and forgotten, and 18 worktree-* branches left after their folders were removed. Nothing recorded who made a worktree or asked the user to clean up, and the delete-caution rules made keeping them the default."
+        }
+      ],
+      "predicts": [
+        {
+          "case": "A worktree made during a session is announced once before the next model call (Claude PostToolBatch, Codex PreToolUse, agy PreInvocation), asking for the ## Worktrees line; not for a subagent call, not for worktrees that existed at the first call of the session.",
+          "source": "D217_T001 AC1 (predicted before measuring)"
+        },
+        {
+          "case": "When a ticket INDEX write makes every ticket of a discussion ended (done, verified, abandoned), the cleanup question is shown once with the recorded and unrecorded worktrees on disk; done to verified does not repeat it; no worktree on disk, no question.",
+          "source": "D217_T001 AC2 (predicted before measuring)"
+        },
+        {
+          "case": "At startup the session start context lists the worktrees on disk with the ticket that records them; not after compaction or resume.",
+          "source": "D217_T001 AC5 (predicted before measuring)"
+        }
+      ],
+      "misses": [
+        {
+          "date": "2026-12-08",
+          "text": "A worktree made outside any hooked call (a person in another terminal) is only seen at the next session start; a discussion whose last ticket ends through a Bash edit of the INDEX is not seen.",
+          "source": "D217 Plan"
+        }
+      ],
+      "history": [
+        {
+          "version": "v21.215.0",
+          "change": "added",
+          "ref": "D217"
+        }
+      ]
+    },
+    {
+      "guard": "worktree-record",
+      "kind": "recorder",
+      "why": [
+        {
+          "version": "v21.215.0",
+          "ref": "D217",
+          "text": "PostToolUse half of worktree-notice: compares the worktree list git keeps with the one the session saw (after shell and Agent calls) and the ended state of each discussion (after ticket INDEX writes), and queues what changed."
+        }
+      ],
+      "predicts": [
+        {
+          "case": "A real git worktree add between two shell calls is queued; the first call only saves the list; a subagent call is not recorded; CRABSHELL_GUARDS_OFF=worktree-notice turns it off.",
+          "source": "_test-worktree-check.js W4-W7, F3"
+        }
+      ],
+      "misses": [],
+      "history": [
+        {
+          "version": "v21.215.0",
+          "change": "added",
+          "ref": "D217"
         }
       ]
     }
