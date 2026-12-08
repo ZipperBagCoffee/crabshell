@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.214.1)
+# Crabshell Plugin Structure (v21.215.0)
 
-**Version**: 21.214.1 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.215.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -160,6 +160,9 @@ crabshell/
 │   ├── special-cases.js                     # CLI: one-case edit candidates, --diff [base] / --all [path] / --json (v21.213.0)
 │   ├── core/special-case.js                 # findSpecialCases (four shapes, diff and static modes), writeChanges (v21.213.0)
 │   ├── core/special-case-notice.js          # record at PostToolUse, flush one line per prompt before the next model call; Kind line skips (v21.213.0)
+│   ├── core/notice-queue.js                 # push/take: notices queued in session state at PostToolUse, shown before the next model call (v21.215.0)
+│   ├── core/worktree-check.js               # Linked git worktrees read from git's files (no git process), tickets' ## Worktrees lines, discussions whose tickets all ended, notice texts (v21.215.0)
+│   ├── core/worktree-notice.js              # record at PostToolUse (new worktree; last ticket of a discussion ended), flush before the next model call, session-start baseline (v21.215.0)
 │   ├── core/once-notice.js                  # shownKeys/saveShownKeys: a notice once per prompt and key (v21.213.0)
 │   ├── home-path-notice.js                  # After a successful git commit: added lines that hold the home folder path, named file:line (PostToolUse, v21.186.0)
 │   ├── core/user-words.js                   # The person's words in a session transcript: typed, queued, accepted suggestion, desktop prompt, queued_command human (v21.189.0); question answers, denial notes, typed command args, in-order quotes, forward index in session state (v21.190.0)
@@ -195,6 +198,7 @@ crabshell/
 │   ├── _test-post-tool-hot-path.js          # doc-watchdog gates only when regressing is active, records code edits while off, resets on doc writes, and skips outside files (v21.191.0, v21.193.0)
 │   ├── _test-restriction-controls.js        # Lifted restrictions paired with writes that stay blocked (v21.125.0)
 │   ├── _test-work-gate.js                   # work-gate through real Claude, Codex and agy hook processes; codex-docs hotfix and the docs-guard H check (v21.212.0); W9 subagent skills after the main agent's compaction, W6b/W6c downloader and option values (v21.213.2); U1-U6 unplanned files (v21.214.0)
+│   ├── _test-worktree-check.js              # Real git worktrees in temp repos: list, ticket lines, new-worktree and cleanup notices on Claude/Codex/agy, close gate, session-start line (v21.215.0)
 │   ├── _test-discussion-close.js            # Closing Check, numbered criteria and regressing allowances through real Claude, Codex and agy hook processes; partial-row INDEX edits (v21.214.0)
 │   ├── _test-tool-shape.js                  # Shell calls and file writes known by shape; hook routing (v21.153.0)
 │   ├── _test-skill-text-contract.js         # Skill texts match the plugin (v21.153.0)
@@ -509,6 +513,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.215.0 | D217: git worktrees are recorded and cleaned up with the user's answer. `core/worktree-check.js` (new) reads linked worktrees from git's own files (no git process) and tickets' `## Worktrees` lines; `core/worktree-notice.js` (new) announces a new worktree after a shell or Agent call and, when the last ticket of a discussion ends, asks once to check each worktree still on disk and offer cleanup (queued in `core/notice-queue.js`, new, shown before the next model call on Claude, Codex and agy; `special-case-notice.js` uses the same queue); docs-guard blocks closing a discussion while a recorded worktree remains without removal or a dated keep decision (`core/discussion-close.js` `worktreeProblems`); session start lists linked worktrees on startup; the ticket template, ticketing Rule 7 and the Pipeline say when to record and ask. |
 | 21.214.1 | D216_T002: a worker in its own git worktree has no `.crabshell/` documents (git-ignored) and no Crabshell guards: the ticketing skills (Claude, Codex) and the ticket template say its brief carries the ticket's Implementation Details and numbered criteria as text, and the parent checks and updates documents in the main folder; the worker contract (`shared-context.js`) tells a worker to ask the parent for a named document its folder lacks instead of guessing. |
 | 21.214.0 | D216: the discussion → ticket pipeline is checked end to end. `core/discussion-close.js` (new): a discussion closes (INDEX row, frontmatter or a status-change log entry) only with a `## Closing Check` table that has a row per Intent Anchor item, log entry and ticket, unverified tickets left with a dated user decision (docs-guard, Claude/Codex/agy). New D tickets need numbered criteria (`AC1:`, docs-guard and `codex-docs.js`); a numbered ticket is verified only with a pass/left line per criterion, gaps handed on, Intent Fidelity as a table and no empty Final Verification sub-heading (log-guard, now on Codex and agy too). `core/index-rows.js` `indexStatusChanges` reads edits of part of a row against the file and Codex patches. `core/work-gate.js` stage 3c: a file the active ticket's Implementation Details (or hotfix's Fix) does not name is blocked. Regressing discussions take new IA/Out of Scope lines and the Closing Check. Skills: one Pipeline table (discussing), decisions change the body, investigations close when answered; rules: advisor only when stuck or before a hard-to-reverse choice, never in workers (`shared-context.js` worker contract). |
 | 21.213.2 | D214 follow-up: a subagent can open a skill for its own edits. `core/skill-flag.js` records a subagent's Skill call (`agent_id`) under that subagent, and the work gate counts the main agent's skills plus the editing subagent's; the main agent's compaction clears only its own list. On Claude a read of a skill's SKILL.md also opens it (for a subagent without a Skill tool), and a subagent's block names the Skill tool and the SKILL.md to read (`work-gate` `claudeSkillDirs`, `skillFileIn`); each subagent's skills are in their own state file. `core/shell-writes.js` `writtenShellPaths`: downloaders write only their output option; option values and chmod modes are not files. |

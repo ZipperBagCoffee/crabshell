@@ -46,6 +46,12 @@ const POST_CHECKS = [
     run: (payload, projectDir) => { require('../../core/special-case-notice').record(payload, projectDir); return null; },
   },
   {
+    // D217: a new git worktree, or a discussion whose tickets all ended, is queued; PostToolBatch shows it.
+    name: 'worktree-record',
+    accepts: payload => isShellCall(payload) || isFileWrite(payload) || payload.tool_name === 'Agent' || payload.tool_name === 'Task',
+    run: (payload, projectDir) => { require('../../core/worktree-notice').record(payload, projectDir); return null; },
+  },
+  {
     // Note loaded skills for this session (memory notices, work gate). A subagent may
     // have no Skill tool, so its read of a skill's SKILL.md opens the skill for it (D214_T005).
     name: 'skills-loaded-record',

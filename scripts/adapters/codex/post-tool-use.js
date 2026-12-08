@@ -33,6 +33,12 @@ const CHECKS = [
     run: (payload, projectDir) => { require('../../core/special-case-notice').record(payload, projectDir); return null; },
   },
   {
+    // D217: a new git worktree, or a discussion whose tickets all ended, is queued; the next PreToolUse shows it.
+    name: 'worktree-record',
+    accepts: payload => isShellCall(payload) || isFileWrite(payload),
+    run: (payload, projectDir) => { require('../../core/worktree-notice').record(payload, projectDir); return null; },
+  },
+  {
     // Codex opens a skill by reading its SKILL.md.
     name: 'skills-loaded-record',
     accepts: isShellCall,

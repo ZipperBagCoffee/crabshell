@@ -25,7 +25,7 @@ async function main() {
     return;
   }
   // D215: before every model call, the special-case edits queued since the last one.
-  const special = specialCaseLine(normalized);
+  const special = [specialCaseLine(normalized), worktreeLine(normalized)].filter(Boolean).join('\n') || null;
   if (normalized.invocationNum > 0) {
     process.stdout.write(JSON.stringify(special ? injectSystemMessageOutput(special) : emptyOutput()) + '\n');
     return;
@@ -68,6 +68,21 @@ function specialCaseLine(normalized) {
     if (text) {
       require('../../core/guard-fires').recordFires(projectDir,
         { host: 'agy', event: 'PreInvocation', fired: [{ guard: 'special-case-notice', channel: 'context', text }], payload: hookData });
+    }
+    return text;
+  } catch {
+    return null;
+  }
+}
+
+// D217: the worktree notices PostToolUse queued, before the next model call.
+function worktreeLine(normalized) {
+  try {
+    const { projectDir, hookData } = normalized;
+    const text = require('../../core/worktree-notice').flush(hookData, projectDir);
+    if (text) {
+      require('../../core/guard-fires').recordFires(projectDir,
+        { host: 'agy', event: 'PreInvocation', fired: [{ guard: 'worktree-notice', channel: 'context', text }], payload: hookData });
     }
     return text;
   } catch {

@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { findSpecialCases, writeChanges } = require('./special-case');
 const { fileWrites } = require('./tool-shape');
-const { readSessionState, writeSessionState, removeSessionState } = require('./session-state');
+const queue = require('./notice-queue');
 const { sessionId, turnId } = require('./turn-id');
 const { saveShownKeys, shownKeys } = require('./once-notice');
 
@@ -57,10 +57,7 @@ function record(payload, projectDir, options = {}) {
       hits.push(...withLineNumbers(findSpecialCases({ file, ...writeChanges(write, payload, writes.length === 1) }, { mode: 'diff', skipTests: true }), absolute));
     }
     if (!hits.length) return 0;
-    const saved = readSessionState(projectDir, session, QUEUE_STATE, null);
-    const queued = saved && Array.isArray(saved.items) ? saved.items : [];
-    const items = [...queued, ...hits.map(({ file, line, literal }) => ({ file, line, literal }))].slice(-(options.maxQueued || DEFAULTS.maxQueued));
-    writeSessionState(projectDir, session, QUEUE_STATE, { items, updatedAt: new Date().toISOString() });
+    queue.push(projectDir, session, QUEUE_STATE, hits.map(({ file, line, literal }) => ({ file, line, literal })), options.maxQueued || DEFAULTS.maxQueued);
     return hits.length;
   } catch {
     return 0;
@@ -100,10 +97,8 @@ function flush(payload, projectDir, turnKey) {
     if (!payload || typeof payload !== 'object' || payload.agent_id || isOff()) return null;
     const session = sessionId(payload);
     if (!session) return null;
-    const saved = readSessionState(projectDir, session, QUEUE_STATE, null);
-    const items = saved && Array.isArray(saved.items) ? saved.items : [];
+    const items = queue.take(projectDir, session, QUEUE_STATE);
     if (!items.length) return null;
-    removeSessionState(projectDir, session, QUEUE_STATE);
     const prompt = turnKey || turnId(payload);
     const shown = shownKeys(projectDir, session, GUARD, prompt);
     if (shown.has(SHOWN_KEY) || kindNamed(projectDir, session)) return null;

@@ -22,6 +22,10 @@ tags: []
 Included: {included}
 Excluded: {excluded}
 
+## Worktrees
+none
+(One line per git worktree this ticket makes or hands to a worker, written when it is made: "- <path> | <branch> | active"; later "removed (<YYYY-MM-DD>)" or "keep: user: <decision>, <YYYY-MM-DD>".)
+
 ## Implementation Details
 {This ticket's part of the discussion's Plan, specific enough to build from this ticket alone: each file → function/section → what changes; formats, names, order. For a fix, a "**Kind:**" line: the assumption that broke and every place it holds.}
 
@@ -44,7 +48,7 @@ AC2: {how to verify}
 
 **Parallel workers:**
 - Every brief names the exact task, non-goals, authoritative references, allowed scope and expected observation, and asks for batched work: inspect in one batch, edit in one batch, verify in one run that collects every measurement; image checks go to a separate short-lived worker.
-- A worker in its own git worktree has none of the git-ignored files, `.crabshell/` documents included, and the Crabshell guards do not run there: its brief carries this ticket's Implementation Details and numbered criteria as text, and the parent checks the merged result and updates the documents in the main folder.
+- A worker in its own git worktree has none of the git-ignored files, `.crabshell/` documents included, and the Crabshell guards do not run there: its brief carries this ticket's Implementation Details and numbered criteria as text, and the parent checks the merged result and updates the documents in the main folder. The parent records each worktree it makes or hands out on the ticket's `## Worktrees` line in the main folder (`- <path> | <branch> | active`). When every ticket of the discussion has ended, the parent asks the user whether to clean them up: removed ones get `removed (<date>)` (order: no process uses it; copy out git-ignored outputs; `git merge-base --is-ancestor <branch> HEAD` and `git -C <worktree> status --porcelain`; unmerged commits or real edits → ask first; junctions first, then `git worktree remove` and `git branch -d`), kept ones get `keep: user: <decision>, <YYYY-MM-DD>`. A discussion does not close while a recorded worktree is still on disk otherwise.
 - Workers and reviewers do not fan out.
 
 ### Step B: Parent Verification + Optional Independent Review

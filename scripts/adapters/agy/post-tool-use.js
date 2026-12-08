@@ -91,6 +91,13 @@ async function main() {
     process.stderr.write(`[AGY SPECIAL-CASE RECORD ERROR] ${error.message}\n`);
   }
 
+  // D217: a new git worktree, or a discussion whose tickets all ended, is queued; the next PreInvocation shows it.
+  try {
+    require('../../core/worktree-notice').record(hookData, projectDir);
+  } catch (error) {
+    process.stderr.write(`[AGY WORKTREE RECORD ERROR] ${error.message}\n`);
+  }
+
   try {
     require('../../completion-controller').handlePayload(hookData, { host: 'agy', projectDir });
   } catch (error) {

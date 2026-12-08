@@ -55,6 +55,13 @@ async function main() {
     collected.contexts.push(special);
     collected.fired.push({ guard: 'special-case-notice', channel: 'context', text: special });
   }
+  // D217: the worktree notices PostToolUse queued, taken the same way.
+  let worktrees = null;
+  try { worktrees = require('../../core/worktree-notice').flush(payload, normalized.projectDir); } catch {}
+  if (worktrees) {
+    collected.contexts.push(worktrees);
+    collected.fired.push({ guard: 'worktree-notice', channel: 'context', text: worktrees });
+  }
   // Codex adds PreToolUse hookSpecificOutput.additionalContext to the model's context.
   if (collected.contexts.length) {
     console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: collected.contexts.join('\n') } }));
