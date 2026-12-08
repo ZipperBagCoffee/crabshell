@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.214.0)
+# Crabshell Plugin Structure (v21.214.1)
 
-**Version**: 21.214.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.214.1 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -509,6 +509,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.214.1 | D216_T002: a worker in its own git worktree has no `.crabshell/` documents (git-ignored) and no Crabshell guards: the ticketing skills (Claude, Codex) and the ticket template say its brief carries the ticket's Implementation Details and numbered criteria as text, and the parent checks and updates documents in the main folder; the worker contract (`shared-context.js`) tells a worker to ask the parent for a named document its folder lacks instead of guessing. |
 | 21.214.0 | D216: the discussion → ticket pipeline is checked end to end. `core/discussion-close.js` (new): a discussion closes (INDEX row, frontmatter or a status-change log entry) only with a `## Closing Check` table that has a row per Intent Anchor item, log entry and ticket, unverified tickets left with a dated user decision (docs-guard, Claude/Codex/agy). New D tickets need numbered criteria (`AC1:`, docs-guard and `codex-docs.js`); a numbered ticket is verified only with a pass/left line per criterion, gaps handed on, Intent Fidelity as a table and no empty Final Verification sub-heading (log-guard, now on Codex and agy too). `core/index-rows.js` `indexStatusChanges` reads edits of part of a row against the file and Codex patches. `core/work-gate.js` stage 3c: a file the active ticket's Implementation Details (or hotfix's Fix) does not name is blocked. Regressing discussions take new IA/Out of Scope lines and the Closing Check. Skills: one Pipeline table (discussing), decisions change the body, investigations close when answered; rules: advisor only when stuck or before a hard-to-reverse choice, never in workers (`shared-context.js` worker contract). |
 | 21.213.2 | D214 follow-up: a subagent can open a skill for its own edits. `core/skill-flag.js` records a subagent's Skill call (`agent_id`) under that subagent, and the work gate counts the main agent's skills plus the editing subagent's; the main agent's compaction clears only its own list. On Claude a read of a skill's SKILL.md also opens it (for a subagent without a Skill tool), and a subagent's block names the Skill tool and the SKILL.md to read (`work-gate` `claudeSkillDirs`, `skillFileIn`); each subagent's skills are in their own state file. `core/shell-writes.js` `writtenShellPaths`: downloaders write only their output option; option values and chmod modes are not files. |
 | 21.213.1 | D215 follow-up: the special-case notice names the line on every host. Only Claude's write record carries line numbers; for agy edits and Codex `apply_patch` the notice reads the edited file back and finds the added line (`core/special-case-notice.js` `withLineNumbers`); an unreadable file keeps the place without a number. |

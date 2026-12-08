@@ -44,6 +44,7 @@ AC2: {how to verify}
 
 **Parallel workers:**
 - Every brief names the exact task, non-goals, authoritative references, allowed scope and expected observation, and asks for batched work: inspect in one batch, edit in one batch, verify in one run that collects every measurement; image checks go to a separate short-lived worker.
+- A worker in its own git worktree has none of the git-ignored files, `.crabshell/` documents included, and the Crabshell guards do not run there: its brief carries this ticket's Implementation Details and numbered criteria as text, and the parent checks the merged result and updates the documents in the main folder.
 - Workers and reviewers do not fan out.
 
 ### Step B: Parent Verification + Optional Independent Review
