@@ -81,13 +81,14 @@ function documentSkills(projectDir, doc) {
 
 // What is missing before this session may edit: null when nothing is, else
 // { doc, missing, skipped } (doc null = no active document).
-function missingForEdit(projectDir, session, installed) {
+function missingForEdit(projectDir, session, installed, agentId) {
   const doc = activeDocument(projectDir, session);
   if (!doc) return { doc: null, missing: [], skipped: [] };
   const listed = documentSkills(projectDir, doc);
   const required = listed.filter(name => installed(name));
   const skipped = listed.filter(name => !installed(name));
-  const open = new Set(loadedSkills(projectDir, session).map(skillKey));
+  // A subagent's edit counts the skills it opened itself as well (D214_T005).
+  const open = new Set(loadedSkills(projectDir, session, agentId).map(skillKey));
   const missing = required.filter(name => !open.has(name));
   return missing.length ? { doc, missing, skipped } : null;
 }
@@ -103,7 +104,7 @@ function projectTargets(payload, projectDir, { shell }) {
   return targets.map(resolve).filter(target => isCodeFile(projectDir, target));
 }
 
-function blockText(toolName, target, projectDir, problem, hotfixRef, skillFile) {
+function blockText(toolName, target, projectDir, problem, hotfixRef, skillFile, skillTool) {
   const where = path.relative(projectDir, target).split(path.sep).join('/');
   if (!problem.doc) {
     return `[CRABSHELL] ${toolName} on ${where} blocked: no ticket or hotfix is active in this session. ${hotfixRef}, or add a log entry to the ticket you are working on; then edit.`;
@@ -111,7 +112,9 @@ function blockText(toolName, target, projectDir, problem, hotfixRef, skillFile) 
   const skipped = problem.skipped.length ? ` Not installed here, so not required: ${problem.skipped.join(', ')}.` : '';
   // Hosts that open a skill by reading its file get the file to read (D214: Codex, agy).
   const files = skillFile ? problem.missing.map(skillFile).filter(Boolean) : [];
-  const how = files.length ? `Open them by reading ${files.join(', ')}, then edit.` : 'Open them, then edit.';
+  const how = !files.length ? 'Open them, then edit.'
+    : skillTool ? `Open them with the Skill tool or by reading ${files.join(', ')}, then edit.`
+    : `Open them by reading ${files.join(', ')}, then edit.`;
   return `[CRABSHELL] ${toolName} on ${where} blocked: ${problem.doc.id} lists skills not opened in this session: ${problem.missing.join(', ')}. ${how}${skipped}`;
 }
 
@@ -119,6 +122,7 @@ function blockText(toolName, target, projectDir, problem, hotfixRef, skillFile) 
 // options.installed(name): whether the skill exists on this host (default: every skill).
 // options.hotfixRef: how this host tells the model to write a hotfix.
 // options.skillFile(name): the SKILL.md to read on hosts that open a skill by reading it.
+// options.skillTool: the host also opens skills with a Skill tool (Claude).
 function evaluateWorkGate(payload, projectDir, options = {}) {
   if (!payload || !projectDir) return null;
   const session = sessionId(payload);
@@ -128,11 +132,11 @@ function evaluateWorkGate(payload, projectDir, options = {}) {
   const fileWrites = writtenPaths(payload).length > 0;
   if (!fileWrites && !shell) return null;
   // A shell call is parsed only when the session is not ready to edit.
-  const problem = missingForEdit(projectDir, session, installed);
+  const problem = missingForEdit(projectDir, session, installed, payload.agent_id);
   if (!problem) return null;
   const targets = projectTargets(payload, projectDir, { shell: fileWrites ? null : shell });
   if (!targets.length) return null;
-  const reason = blockText(payload.tool_name || 'Edit', targets[0], projectDir, problem, options.hotfixRef || claudeHotfixRef, options.skillFile);
+  const reason = blockText(payload.tool_name || 'Edit', targets[0], projectDir, problem, options.hotfixRef || claudeHotfixRef, options.skillFile, options.skillTool);
   return { reason, log: `[WORK-GATE] ${reason}` };
 }
 
@@ -147,6 +151,11 @@ function skillFileIn(dirs) {
     return null;
   };
 }
+// Where Claude finds skill folders: this plugin's, the user's and the project's.
+function claudeSkillDirs(projectDir) {
+  return [path.join(__dirname, '..', '..', 'skills'), path.join(require('os').homedir(), '.claude', 'skills'), path.join(projectDir, '.claude', 'skills')];
+}
+
 // The work-gate options for such a host: installed() and skillFile() from the same folders.
 function skillFolders(dirs) {
   const skillFile = skillFileIn(dirs);
@@ -161,4 +170,4 @@ function skillReadIn(text) {
   return match ? match[1] : null;
 }
 
-module.exports = { activeDocument, documentSkills, evaluateWorkGate, missingForEdit, projectTargets, skillFolders, skillReadIn };
+module.exports = { activeDocument, claudeSkillDirs, documentSkills, evaluateWorkGate, missingForEdit, projectTargets, skillFileIn, skillFolders, skillReadIn };

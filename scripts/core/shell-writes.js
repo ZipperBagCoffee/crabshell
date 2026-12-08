@@ -374,6 +374,32 @@ function analyzeWindowsCommand(text) {
 // --- any path a command writes (D214 work gate) ----------------------------
 
 // Creating a folder changes no file; a null device is no file.
+// Downloaders write only the file their output option names (URLs, numbers and headers
+// are not files); for these verbs that option's value is the written path (D214_T005).
+const OUTPUT_OPTIONS = {
+  curl: ['-o', '--output'],
+  wget: ['-O', '--output-document', '-o', '--output-file', '-a', '--append-output'],
+  aria2c: ['-o', '--out'],
+};
+// Options whose next word is a value, not a file, for writing verbs that take them.
+const VALUE_OPTIONS = {
+  touch: ['-t', '-d', '--date', '-r', '--reference'],
+  truncate: ['-s', '--size', '-r', '--reference'],
+};
+// Verbs whose first operand is a mode or owner, not a file.
+const FIRST_OPERAND_NOT_FILE = new Set(['chmod', 'chown', 'chgrp']);
+// The words of one segment that are not written files although the verb writes.
+function notWritten(info) {
+  const skip = new Set();
+  const outputs = OUTPUT_OPTIONS[info.verb];
+  const values = VALUE_OPTIONS[info.verb] || [];
+  info.args.forEach((w, i) => {
+    if (outputs) { if (!outputs.includes((info.args[i - 1] || {}).text) && !outputs.some(o => w.text.startsWith(o + '='))) skip.add(w); return; }
+    if (values.includes((info.args[i - 1] || {}).text)) skip.add(w);
+  });
+  if (FIRST_OPERAND_NOT_FILE.has(info.verb)) { const first = info.args.find(w => !w.text.startsWith('-')); if (first) skip.add(first); }
+  return skip;
+}
 const NOT_FILE_WRITES = new Set(['mkdir', 'md']);
 const NULL_DEVICE = /^(?:\/dev\/null|nul|NUL|\$null)$/;
 // A word that can name a file: no option, URL, unresolved variable or shell syntax.
@@ -394,9 +420,10 @@ function writtenShellPaths(command, depth = 0) {
       const info = infos[index];
       const writes = NOT_FILE_WRITES.has(info.verb) ? () => false : segmentWrites(info);
       const scripts = scriptWords(info.verb, info.args);
+      const skipped = notWritten(info);
       const upstreamWrite = xargsWriter > index && !NOT_FILE_WRITES.has(infos[xargsWriter].verb);
       for (const w of segment.words) {
-        if (info.leading.has(w) || scripts.has(w)) continue;
+        if (info.leading.has(w) || scripts.has(w) || (skipped.has(w) && !w.redirect)) continue;
         if (SHELLS.has(info.verb) && !w.redirect && /[\s;]/.test(w.text.trim())) {
           if (depth < MAX_DEPTH) found.push(...writtenShellPaths(w.text, depth + 1));
           continue;

@@ -2561,6 +2561,11 @@
           "version": "v21.203.0",
           "ref": "D207",
           "text": "Records skills the main agent opened in a session (PostToolUse of Skill calls, cleared at compaction) in per-session state so memory notices avoid redundant Skill invocations; replaced skill-tracker after document-guard skill-active gating was retired."
+        },
+        {
+          "version": "v21.213.2",
+          "ref": "D214_T005",
+          "text": "A subagent's Skill call (agent_id) is now recorded for that subagent in its own state file (skills-loaded-agent-<id>), and a subagent's Read of a SKILL.md opens that skill: after the main agent's compaction cleared its list, a blocked subagent could not reopen the skill and the main agent had to take the work over (user report; seen in a worker transcript of another project: six Skill calls, then the same block). Compaction clears only the main agent's list."
         }
       ],
       "predicts": [
@@ -2612,6 +2617,11 @@
           "case": "A ticket marked done still allows edits (fixes found in verification); verified or abandoned does not.",
           "source": "D214_T002 AC3",
           "observed": "D214_T002: _test-work-gate.js W3."
+        },
+        {
+          "case": "After the main agent's compaction clears its open skills, a subagent's edit is denied until that subagent opens the skill itself (Skill tool, or on Claude a Read of its SKILL.md); it opens it for that subagent only, and the main agent's next compaction leaves it open.",
+          "source": "D214_T005 (user report: a subagent could not reopen, the main agent had to take over)",
+          "observed": "D214_T005 (2026-12-07): before the fix, real hook processes kept a subagent denied after its own Skill call until the main agent opened the skill. After: _test-work-gate.js W9 (8 checks); live claude -p sessions: a general-purpose subagent opened verifying with the Skill tool, a custom Read/Edit/Write subagent read skills/verifying/SKILL.md; one block each, then the edit passed."
         },
         {
           "case": "While a skill listed by the active document is not open in this session, edits are denied naming the missing skills; a Skill call or a typed /skill opens it.",
