@@ -27,8 +27,9 @@ report.check('PF1 the discussion template has a Plan section with every field, b
   PLAN_FIELDS.filter(field => !planBlock.includes(`**${field}:**`)).join(', '));
 // A regressing cycle plan carries the fields regressing Step 4a lists; the design lines
 // stay once in the discussion's Plan (21.162.0 removed the contradicting "same fields").
-report.check('PF2 the Plan is revisable until the first ticket, then changes are log entries; regressing cycle plans use the fields regressing Step 4a lists',
-  /## Plan`[^\n]*until the first ticket[^\n]*`Plan revision`/.test(discussing) && /Cycle \{n\} plan`[^\n]*fields regressing Step 4a lists/.test(discussing));
+// D216: the body is the current state (IA, Out of Scope, Plan change when a decision does), the log its history.
+report.check('PF2 decisions change the discussion body at once (also after tickets), with the log naming the change; regressing cycle plans use the fields regressing Step 4a lists',
+  /The body is the current state, the log is its history\.\*\*[^\n]*before or after tickets exist/.test(discussing) && !/Never modify existing content/.test(discussing) && /Cycle \{n\} plan`[^\n]*fields regressing Step 4a lists/.test(discussing));
 report.check('PF3 creating a discussion ends by asking for the Plan and the user\'s confirmation before tickets',
   /Step 5[\s\S]*?Plan[\s\S]*?confirm[\s\S]*?\/ticketing/.test(discussing.slice(discussing.indexOf('### Step 5'), discussing.indexOf('## Update Mode'))));
 report.check('PF4 ticketing stops when the parent discussion has no filled Plan (or cycle plan) and user confirmation',

@@ -7,7 +7,7 @@ const path = require('path');
 const { STORAGE_ROOT } = require('./constants');
 const { DOC_TYPES, TICKET_PARENT_SOURCE } = require('./core/doc-types');
 const { ensureDir } = require('./utils');
-const { planProblem, DESIGN_FIELDS } = require('./core/plan-entry');
+const { planProblem, DESIGN_FIELDS, acceptanceCriteria, CRITERIA_FORMAT } = require('./core/plan-entry');
 
 // One argument per design line of the Plan (D145_T003), named from the same field list the
 // ticket check reads: --values, --structure, --start-state, --user-burden, --skills, --design-review.
@@ -207,6 +207,12 @@ function createSimple(root, type, title, args) {
       console.error(`ERROR: a ticket under ${parentId} needs --details: its part of ${parentId}'s plan (each file → function/section → what changes).`);
       process.exit(1);
     }
+    // D216: numbered criteria, read by the same function the Claude docs guard uses.
+    const criteria = acceptanceCriteria(`## Acceptance Criteria\n${args.ac || ''}\n`);
+    if (parentId.startsWith('D') && (!criteria.numbers.length || criteria.unnumbered.length)) {
+      console.error(`ERROR: a ticket under ${parentId} needs --ac with numbered criteria: ${CRITERIA_FORMAT}.`);
+      process.exit(1);
+    }
   }
   const id = type === 'ticket' ? nextTicketId(dir, parentId) : nextId(dir, spec.prefix);
   const slug = slugify(title);
@@ -225,13 +231,13 @@ function createSimple(root, type, title, args) {
       ? args.how
       : '(placeholder — plan before tickets: approach, each file → what changes, order, rejected alternatives, risks, intent check, user confirmation)';
     const reader = typeof args.reader === 'string' && args.reader.trim() ? `\n**Reader Structure:** ${args.reader}` : '';
-    body = `---\ntype: discussion\nid: ${id}\ntitle: "${title}"\nstatus: ${status}\ncreated: ${t.date}\ntags: []\n---\n\n# ${id} - ${title}\n\n## Intent\n${args.intent || title}\n\n## Context\n${args.context || 'TBD.'}\n\n## Constraints\n${constraints}\n\n## Intent Anchor\n${ia}\n\n## Out of Scope\n${outOfScope}\n\n## IA Source Mapping\n| IA Item | What the user asked (generalized, not quoted) | Mapping Type |\n|---------|---------------------------------------------|-------------|\n\n## Convergence Criteria\n${convergence}\n\n## Plan\n${planBody}${reader}${designLines(args)}\n\n## Discussion Log\n\n---\n### [${t.minute}] Started\nCreated from Codex discussion skill.\n`;
+    body = `---\ntype: discussion\nid: ${id}\ntitle: "${title}"\nstatus: ${status}\ncreated: ${t.date}\ntags: []\n---\n\n# ${id} - ${title}\n\n## Intent\n${args.intent || title}\n\n## Context\n${args.context || 'TBD.'}\n\n## Constraints\n${constraints}\n\n## Intent Anchor\n${ia}\n\n## Out of Scope\n${outOfScope}\n\n## IA Source Mapping\n| IA Item | What the user asked (generalized, not quoted) | Mapping Type |\n|---------|---------------------------------------------|-------------|\n\n## Convergence Criteria\n${convergence}\n\n## Plan\n${planBody}${reader}${designLines(args)}\n\n## Closing Check\n(placeholder — written before the discussion is concluded or abandoned: | Item | Where it went | Result | State | User decision |, a row for every Intent Anchor item, log entry [time] and ticket)\n\n## Discussion Log\n\n---\n### [${t.minute}] Started\nCreated from Codex discussion skill.\n`;
   } else {
     status = 'todo';
     const scope = args.scope || 'Included: TBD\nExcluded: TBD';
     const details = typeof args.details === 'string' && args.details.trim() ? args.details : 'TBD.';
     const verification = args.verification || '- Verify each acceptance criterion with a runnable command or direct observation.';
-    body = `---\ntype: ticket\nid: ${id}\ntitle: "${title}"\nstatus: ${status}\ncreated: ${t.date}\ntags: []\n---\n\n# ${id} - ${title}\n\n## Parent\n- Parent: ${parentRef || parentId}\n\n## Intent\n${args.intent || title}\n\n## Scope\n${scope}\n\n## Implementation Details\n${details}\n\n## Acceptance Criteria\n${args.ac || '- [ ] TBD'}\n\n## Verification\n${verification}\n\n## Execution Results\n(placeholder — parent writes implementation evidence here)\n\n## Skill Use\n(placeholder — one "### <skill>" per skill on the discussion's **Skills:** line; when that line is "none", write "none" here. After the work: "Result: <what the skill produced and where>". At verification: "Check: <what you opened> → match", or "→ mismatch: <where>"; after a fix add a new Check line, the last one counts; after three mismatches on one skill, stop and report to the user.)\n\n## Verification Results\n(placeholder — per acceptance criterion: the command run or file read, its output line, pass/fail)\n\n## Reader Check\n(placeholder — person check: who used or read the result and what they did, or "not confirmed"; correction sweep: what the user corrected (generalized), defect type, same defect in N places, fixed, left, or "none")\n\n## Intent Fidelity\n(placeholder — parent compares the result with the discussion's Intent Anchor and Plan here)\n\n## Final Verification\n(placeholder — parent writes the final evaluation here)\n### Correctness\n### Coherence\n### Improvement Opportunities\n### Next Direction\n\n## Log\n\n---\n### [${t.minute}] Created\nCreated from Codex ticket skill.\n`;
+    body = `---\ntype: ticket\nid: ${id}\ntitle: "${title}"\nstatus: ${status}\ncreated: ${t.date}\ntags: []\n---\n\n# ${id} - ${title}\n\n## Parent\n- Parent: ${parentRef || parentId}\n\n## Intent\n${args.intent || title}\n\n## Scope\n${scope}\n\n## Implementation Details\n${details}\n\n## Acceptance Criteria\n${args.ac || '- [ ] AC1: TBD'}\n\n## Verification\n${verification}\n\n## Execution Results\n(placeholder — parent writes implementation evidence here)\n\n## Skill Use\n(placeholder — one "### <skill>" per skill on the discussion's **Skills:** line; when that line is "none", write "none" here. After the work: "Result: <what the skill produced and where>". At verification: "Check: <what you opened> → match", or "→ mismatch: <where>"; after a fix add a new Check line, the last one counts; after three mismatches on one skill, stop and report to the user.)\n\n## Verification Results\n(placeholder — one line per criterion: "AC1: <command run or file read> → <output line> → pass", or "→ left: <ticket ID that takes it, or user: <decision>, <YYYY-MM-DD>>")\n\n## Reader Check\n(placeholder — person check: who used or read the result and what they did, or "not confirmed"; correction sweep: what the user corrected (generalized), defect type, same defect in N places, fixed, left, or "none")\n\n## Intent Fidelity\n(placeholder — parent compares the result with the discussion's Intent Anchor and Plan here)\n\n## Final Verification\n(placeholder — parent writes the final evaluation here)\n### Correctness\n### Coherence\n### Improvement Opportunities\n\n## Log\n\n---\n### [${t.minute}] Created\nCreated from Codex ticket skill.\n`;
   }
   fs.writeFileSync(filePath, body, 'utf8');
   const link = `[[${wikiTarget(filename)}|${id}]]`;

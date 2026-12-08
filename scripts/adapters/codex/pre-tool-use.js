@@ -30,6 +30,8 @@ const CHECKS = [
   },
   // D214: the same document checks as Claude (a new hotfix needs its Skills line), and the work gate.
   { name: 'docs-guard', accepts: isFileWrite, run: (payload, projectDir) => require('../../docs-guard').evaluateDocsGuard(payload, projectDir) },
+  // D216: ticket status checks on all hosts (done/verified records, numbered criteria).
+  { name: 'log-guard', accepts: isFileWrite, run: (payload, projectDir) => require('../../log-guard').evaluateLogGuard(payload, projectDir) },
   { name: 'work-gate', accepts: shellOrWrite, run: (payload, projectDir) => require('../../core/work-gate').evaluateWorkGate(payload, projectDir, codexWorkGate()) },
 ];
 

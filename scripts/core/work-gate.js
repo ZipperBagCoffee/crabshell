@@ -41,12 +41,13 @@ function indexStatuses(projectDir, dir) {
   }
 }
 
-// The document this session is working on: { id, kind, file } or null.
-function activeDocument(projectDir, session) {
+// The documents this session is working on, most recently written first: [{ id, kind, file }].
+function activeDocuments(projectDir, session) {
   const { STATE_NAME } = require('../doc-watchdog');
   const state = readSessionState(projectDir, session, STATE_NAME, null);
   const written = Object.entries((state && state.docsWritten) || {}).sort((a, b) => String(b[1]).localeCompare(String(a[1])));
   let tickets = null, hotfixes = null;
+  const active = [];
   for (const [relative] of written) {
     const ticket = TICKET_DOC.exec(relative);
     const hotfix = ticket ? null : HOTFIX_DOC.exec(relative);
@@ -55,13 +56,49 @@ function activeDocument(projectDir, session) {
     if (!fs.existsSync(file)) continue;
     if (ticket) {
       tickets = tickets || indexStatuses(projectDir, TICKET_DIR);
-      if (!FINISHED_TICKET_STATUSES.has(tickets.get(ticket[1]))) return { id: ticket[1], kind: 'ticket', file };
+      if (!FINISHED_TICKET_STATUSES.has(tickets.get(ticket[1]))) active.push({ id: ticket[1], kind: 'ticket', file });
     } else {
       hotfixes = hotfixes || indexStatuses(projectDir, HOTFIX_DIR);
-      if (!TERMINAL_STATUSES.has(hotfixes.get(hotfix[1]))) return { id: hotfix[1], kind: 'hotfix', file };
+      if (!TERMINAL_STATUSES.has(hotfixes.get(hotfix[1]))) active.push({ id: hotfix[1], kind: 'hotfix', file });
     }
   }
-  return null;
+  return active;
+}
+
+// The document this session is working on (the most recently written): { id, kind, file } or null.
+function activeDocument(projectDir, session) {
+  return activeDocuments(projectDir, session)[0] || null;
+}
+
+// D216 stage 3c: the part of a document that says which files the work changes — a ticket's
+// ## Implementation Details, a hotfix's ## Fix.
+const PLAN_SECTION = { ticket: 'Implementation Details', hotfix: 'Fix' };
+function plannedText(doc) {
+  try {
+    const { sectionBody } = require('./plan-entry');
+    return String(sectionBody(fs.readFileSync(doc.file, 'utf8'), PLAN_SECTION[doc.kind]) || '').replace(/\\/g, '/').toLowerCase();
+  } catch {
+    return '';
+  }
+}
+// A file is named by its project path, its file name as a word, or its folder when that
+// folder is at least two levels deep ("scripts/core/"; a top folder alone names too much).
+// A copy kept beside a named file under its full name plus a suffix ("a.js.bak", the
+// rules' backup before an edit; seen in a live session, D216) counts as named.
+function namesFile(text, relative) {
+  const parts = relative.split('/');
+  const base = parts[parts.length - 1];
+  const copyOf = base.split('.').length > 2 ? [...parts.slice(0, -1), base.slice(0, base.lastIndexOf('.'))].join('/') : null;
+  return namesExactly(text, relative) || Boolean(copyOf && namesExactly(text, copyOf));
+}
+function namesExactly(text, relative) {
+  const target = relative.toLowerCase();
+  if (text.includes(target)) return true;
+  const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const base = target.split('/').pop();
+  if (new RegExp(`(?:^|[^\\w.-])${escape(base)}(?![\\w-])`).test(text)) return true;
+  const folder = target.split('/').slice(0, -1).join('/');
+  return folder.includes('/') && text.includes(`${folder}/`);
 }
 
 // The skills the document lists: a ticket's come from its discussion's plan, a hotfix's
@@ -131,13 +168,30 @@ function evaluateWorkGate(payload, projectDir, options = {}) {
   const shell = shellCommand(payload);
   const fileWrites = writtenPaths(payload).length > 0;
   if (!fileWrites && !shell) return null;
-  // A shell call is parsed only when the session is not ready to edit.
   const problem = missingForEdit(projectDir, session, installed, payload.agent_id);
-  if (!problem) return null;
   const targets = projectTargets(payload, projectDir, { shell: fileWrites ? null : shell });
   if (!targets.length) return null;
-  const reason = blockText(payload.tool_name || 'Edit', targets[0], projectDir, problem, options.hotfixRef || claudeHotfixRef, options.skillFile, options.skillTool);
+  const hotfixRef = options.hotfixRef || claudeHotfixRef;
+  if (problem) {
+    const reason = blockText(payload.tool_name || 'Edit', targets[0], projectDir, problem, hotfixRef, options.skillFile, options.skillTool);
+    return { reason, log: `[WORK-GATE] ${reason}` };
+  }
+  // D216 stage 3c: the file must be one an active ticket or hotfix plans to change.
+  const docs = activeDocuments(projectDir, session);
+  if (!docs.length) return null;
+  const texts = docs.map(plannedText);
+  const relative = target => path.relative(projectDir, target).split(path.sep).join('/');
+  const unplanned = targets.map(relative).filter(file => !texts.some(text => namesFile(text, file)));
+  if (!unplanned.length) return null;
+  const reason = unplannedText(payload.tool_name || 'Edit', unplanned, docs, hotfixRef);
   return { reason, log: `[WORK-GATE] ${reason}` };
+}
+
+function unplannedText(toolName, files, docs, hotfixRef) {
+  const ids = docs.map(doc => doc.id).join(', ');
+  const ticket = docs.find(doc => doc.kind === 'ticket');
+  const addTo = ticket ? `add ${files.length > 1 ? 'them' : 'it'} to ${ticket.id.split('_')[0]}'s Plan and ${ticket.id}'s ## Implementation Details` : `add ${files.length > 1 ? 'them' : 'it'} to the hotfix's ## Fix`;
+  return `[CRABSHELL] ${toolName} on ${files.join(', ')} blocked: the work in progress (${ids}) does not name ${files.length > 1 ? 'these files' : 'this file'}. If it is part of this work, ${addTo}; if it is unplanned work that came up, ${hotfixRef} and name the file under ## Fix. Then edit.`;
 }
 
 // For a host whose skills are folders holding SKILL.md (Codex, agy): the file a skill name
@@ -170,4 +224,4 @@ function skillReadIn(text) {
   return match ? match[1] : null;
 }
 
-module.exports = { activeDocument, claudeSkillDirs, documentSkills, evaluateWorkGate, missingForEdit, projectTargets, skillFileIn, skillFolders, skillReadIn };
+module.exports = { activeDocument, activeDocuments, namesFile, namesExactly, claudeSkillDirs, documentSkills, evaluateWorkGate, missingForEdit, projectTargets, skillFileIn, skillFolders, skillReadIn };

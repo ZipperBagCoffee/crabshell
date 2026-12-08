@@ -10,17 +10,20 @@ Resolve `{SKILL_DIR}` to the directory containing this `SKILL.md` and
 by its absolute path with that project as the explicit target:
 
 ```bash
-node "{SKILL_DIR}/scripts/codex-docs.js" ticket "ticket title" --intent="..." --context="..." --details="..." --ac="- Acceptance criterion" --parent="D001" --project-dir="{PROJECT_ROOT}"
+node "{SKILL_DIR}/scripts/codex-docs.js" ticket "ticket title" --intent="..." --context="..." --details="..." --ac="- [ ] AC1: first criterion" --parent="D001" --project-dir="{PROJECT_ROOT}"
 ```
 
 A discussion `--parent` such as `D001` makes the ticket ID `D001_T001`. A ticket of an existing plan takes `--parent="P001"` or the older `--plan` and gets `P001_T001`.
 
-A ticket under a discussion needs the discussion's `## Plan` first. The command refuses a discussion with no plan, no `**Reader Structure:**` line, or empty design lines: **Values:**, **Structure:**, **Start state:**, **User burden:**, **Skills:**, **Design review:**. `none: <reason>` counts as filled. It also needs `--details` with this ticket's part of the plan: each file → function/section → what changes, specific enough to build from the ticket alone.
+A ticket under a discussion needs the discussion's `## Plan` first. The command refuses a discussion with no plan, no `**Reader Structure:**` line, or empty design lines: **Values:**, **Structure:**, **Start state:**, **User burden:**, **Skills:**, **Design review:**. `none: <reason>` counts as filled. It also needs `--details` with this ticket's part of the plan: each file → function/section → what changes, specific enough to build from the ticket alone (name every file by its project path, tests and a release's changelog, docs and version files included: the work gate blocks edits to files it does not name), and `--ac` with numbered criteria (`- [ ] AC1: …`, `- [ ] AC2: …`). Build the ticket from the discussion's current Intent Anchor, Out of Scope and Plan; an IA item is excluded only when it is Out of Scope by the user's decision or another ticket takes it. Change the ticket's INDEX status as soon as its work is done or merged.
 
 Before setting the ticket to verified, fill:
-- `## Execution Results` and `## Verification Results`: what changed and, for each acceptance criterion, the command run or file read, its output line, and pass/fail.
+- `## Execution Results` and `## Verification Results`: what changed and one line per criterion: `AC1: <command run or file read> → <output line> → pass`, or `→ left: <who takes it>` (an existing ticket ID, `user: <decision>, <YYYY-MM-DD>`, or in regressing `next cycle`). An unchecked criterion is `left`, never `pass`.
 - `## Reader Check`: who tried the result, or "not confirmed"; how a correction spread, or "none".
 - `## Skill Use`: for each skill on the discussion's **Skills:** line, a `### <skill>` block with `Result:` (what it produced and where) and `Check:` (what the checker opened, compared with the skill: `→ match`, or `→ mismatch: <where>`; the last Check counts; after three mismatches on one skill, stop and report to the user).
-- `## Intent Fidelity`: one row per Intent Anchor item and Plan decision the ticket touches, as `| Discussion item (IA-n / Plan decision) | Result | Deviation (none/partial/departed) | Evidence | Reason / user approval |`. Outside regressing, a departure without the user's approval means the ticket is not verified.
+- `## Intent Fidelity`: one row per Intent Anchor item and Plan decision the ticket touches, as `| Discussion item (IA-n / Plan decision) | Result | Deviation (none/partial/departed) | Evidence | Reason / user approval |`. A partial or departed row names who takes the gap the same way. Outside regressing, a departure without the user's approval means the ticket is not verified.
+- `## Final Verification`: no empty sub-heading (Next Direction only in regressing).
+
+Verified means checked in the user's real setting (exported build, real folder, real host session); without that the ticket stays `done`. The Crabshell hook blocks `verified` on the ticket INDEX while a numbered ticket lacks these records.
 
 Keep each ticket small enough to complete and verify in one session.

@@ -30,7 +30,7 @@ Goal mode keeps Codex running plan-execute-verify cycles until its evaluator con
 3. Create all tickets of this cycle under the discussion in one batch (run the commands in one shell call when there are several):
 
 ```bash
-node "{SKILL_DIR}/scripts/codex-docs.js" ticket "ticket title" --parent="D001" --details="this ticket's part of the cycle plan" --project-dir="{PROJECT_ROOT}"
+node "{SKILL_DIR}/scripts/codex-docs.js" ticket "ticket title" --parent="D001" --details="this ticket's part of the cycle plan" --ac="- [ ] AC1: ..." --project-dir="{PROJECT_ROOT}"
 ```
 
 Ticket IDs continue within the discussion across cycles (`D001_T001`, `D001_T002`, …). The D log's cycle entries record which tickets belong to which cycle.

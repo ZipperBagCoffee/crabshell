@@ -1,5 +1,18 @@
 # Changelog
 
+## [21.214.0] - 2026-12-08
+
+### feat: discussions and tickets are checked end to end (D216)
+
+- **Problem**: decisions written in a discussion's log never reached its Intent Anchor or Plan (the skill froze the body), tickets were built from the frozen Plan, and nothing compared the discussion with its tickets before closing it; tickets were verified with empty sections or left todo after their work merged; once any ticket was active every file edit passed, so unplanned work never went to a hotfix; investigations stayed open after they were answered; workers called the advisor (2,357 of 5,578 calls).
+- **`scripts/core/discussion-close.js`** (new) and **`scripts/docs-guard.js`**: a discussion becomes `concluded` or `abandoned` (INDEX row, frontmatter, or a "Status change … → concluded" log entry; Claude Edit/Write, Codex `apply_patch`, agy) only when `## Closing Check` (`| Item | Where it went | Result | State | User decision |`) has a row for every Intent Anchor item (struck-through ones too), every log entry by its time and every ticket; a ticket not verified is `left` with `user: <decision>, <date>` (or `cap: <n>` in regressing); every ticket file needs an INDEX row. A new D ticket needs numbered criteria (`- [ ] AC1: …`). During regressing the body still takes new IA, Out of Scope and IA Source Mapping lines, the Closing Check and the status line.
+- **`scripts/log-guard.js`**: a ticket with numbered criteria becomes `verified` only with a pass or left line per criterion in Verification Results, every left line and partial/departed Intent Fidelity row naming who takes it (an existing ticket, a dated user decision, or the next regressing cycle), Intent Fidelity as a table and no empty Final Verification sub-heading. Now wired on Codex and agy too.
+- **`scripts/core/index-rows.js`** `indexStatusChanges`: one reader of INDEX status changes for both guards; an edit of part of a row (`| a | done |` → `| a | verified |`, seen in a live session) is applied to the file and compared whole; Codex patches compare removed and added lines.
+- **`scripts/core/work-gate.js`**: while a ticket or hotfix is active, a file its `## Implementation Details` (hotfix: `## Fix`) does not name — by path, file name, or a folder two levels deep — is blocked; the block says to add it to the Plan and ticket, or to write a hotfix for unplanned work.
+- **`scripts/codex-docs.js`**: `--ac` with numbered criteria is required for a D ticket; discussions get a Closing Check placeholder; the ticket template's Verification Results asks for one line per criterion.
+- **Skills**: discussing has one Pipeline table (stages 1–6) that ticketing, hotfix and regressing follow; a decision changes the body at once (replaced values struck through) and the log says what changed; ticketing builds from the current IA, Out of Scope and Plan, lists every file it touches (tests and release files included), and verified means checked in the user's real setting; investigating closes an investigation when its Conclusions answer its Questions (Claude and Codex copies of each).
+- **Rules** (`core/rules-text.js`, `CLAUDE.md`): the advisor is called only when stuck (3 failed fixes) or before a hard-to-reverse choice, never in workers; Workflows: decisions update the discussion body, unplanned work gets a hotfix. `shared-context.js` worker contract: workers do not call the advisor.
+
 ## [21.213.2] - 2026-12-07
 
 ### fix: a subagent can open the skills its edits need (D214_T005)

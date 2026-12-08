@@ -82,7 +82,7 @@ The parent performs the transfer explicitly:
   (3) Recommended focus with rationale
   (4) Every partial or departed Intent Fidelity row — the deviation from D
   If it is a generic TODO list without cycle-specific observations, reject it and re-evaluate.
-- **Document-first rule:** Record the feedback transfer in the D document's Discussion Log (via `/discussing`) before beginning the next cycle plan.
+- **Document-first rule:** Record the feedback transfer in the D document's Discussion Log (via `/discussing`) before beginning the next cycle plan. A gap that changes what the discussion asks for adds a line to its Intent Anchor or Out of Scope (only with the user's decision for Out of Scope); existing body lines stay while regressing runs.
 - Pass the validated feedback into the next cycle plan entry's Context.
 
 After feedback transfer:
@@ -96,7 +96,8 @@ After convergence or reaching the cap, return to the D document:
 
 1. Append the Final Report to D's Discussion Log.
 - **Document-first rule:** Write the Final Report to the D document with the Edit tool first. Then give the user a brief summary.
-2. Transition D to `concluded`.
+2. Fill D's `## Closing Check` (discussing, Pipeline stage 6): a row for every IA item, cycle plan and other log entry, and ticket. A ticket left open when the cap is reached gets State `left` and User decision `cap: <cycles>`; one the user stopped gets `user: <decision>, <YYYY-MM-DD>`.
+3. Transition D to `concluded`. The docs guard blocks it until the Closing Check is complete.
 
 Then delete the state file: `"{NODE_PATH}" -e "try{require('fs').unlinkSync('{PROJECT_DIR}/.crabshell/memory/regressing-state.json')}catch(e){}"`
 

@@ -87,12 +87,34 @@ const hotfix = (skills) => `---\ntype: hotfix\nid: H001\nstatus: in-progress\n--
   const dir = project();
   fs.writeFileSync(rel(dir, '.crabshell/discussion/D001-x.md'), '# D001\n## Plan\n**Skills:** none: test\n');
   indexRow(dir, 'ticket', '| [[D001_T001-x|D001_T001]] | t | in-progress | 2026-12-07 | D001 |');
-  writeDoc(dir, '.crabshell/ticket/D001_T001-x.md', '# D001_T001\n');
+  writeDoc(dir, '.crabshell/ticket/D001_T001-x.md', '# D001_T001\n## Implementation Details\n- src/a.js → f()\n');
   report.check('W3 an in-progress ticket written by this session allows edits', !denied(pre(dir, write(dir, 'src/a.js'))));
   setStatus(dir, 'ticket', 'D001_T001', 'in-progress', 'done');
   report.check('W3 a done ticket still allows edits (fixes found in verification)', !denied(pre(dir, write(dir, 'src/a.js'))));
   setStatus(dir, 'ticket', 'D001_T001', 'done', 'verified');
   report.check('W3 a verified ticket no longer allows edits', denied(pre(dir, write(dir, 'src/a.js'))));
+}
+// D216 stage 3c: a file the active ticket (or hotfix) does not name is blocked.
+{
+  const dir = project();
+  fs.mkdirSync(path.join(dir, 'src', 'core'), { recursive: true });
+  fs.writeFileSync(rel(dir, '.crabshell/discussion/D001-x.md'), '# D001\n## Plan\n**Skills:** none: test\n');
+  indexRow(dir, 'ticket', '| [[D001_T001-x|D001_T001]] | t | in-progress | 2026-12-07 | D001 |');
+  writeDoc(dir, '.crabshell/ticket/D001_T001-x.md', '# D001_T001\n## Implementation Details\n- a.js → f()\n- src/core/ → new helpers\n\n## Acceptance Criteria\n- [ ] AC1: src/b.js is not named here\n');
+  report.check('U1 a file named by its file name passes', !denied(pre(dir, write(dir, 'src/a.js'))));
+  report.check('U2 a file in a folder named at two levels passes', !denied(pre(dir, write(dir, 'src/core/new.js'))));
+  const blocked = pre(dir, write(dir, 'src/b.js'));
+  report.check('U3 a file the Implementation Details does not name is denied (a name elsewhere in the ticket does not count)', denied(blocked), blocked.stdout);
+  report.check('U4 the reason names the file, the ticket, both ways out and the hotfix skill',
+    /src\/b\.js/.test(reasonOf(blocked)) && /D001_T001/.test(reasonOf(blocked)) && /D001's Plan and D001_T001's ## Implementation Details/.test(reasonOf(blocked)) && /\/hotfix|hotfix/.test(reasonOf(blocked)), reasonOf(blocked));
+  report.check('U5 a top folder alone ("src/") names nothing; a backup beside a named file (a.js.bak) counts as named', (() => {
+    const { namesFile } = require('./core/work-gate');
+    return namesFile('- src/a.js → x', 'src/a.js.bak') && !namesFile('- src/a.js → x', 'src/b.js.bak') && !namesFile('- a.js', 'src/a.bak')
+      && !namesFile('- src/ → anything', 'src/b.js') && namesFile('- src/core/ → x', 'src/core/b.js') && !namesFile('- xa.js', 'src/a.js') && namesFile('edit `a.js`', 'src/a.js');
+  })());
+  indexRow(dir, 'hotfix', '| [[H001-x|H001]] | t | in-progress | 2026-12-07 |');
+  writeDoc(dir, '.crabshell/hotfix/H001-x.md', hotfix(' none: tiny').replace('## Fix\nsrc/a.js', '## Fix\nsrc/b.js → fix the typo'));
+  report.check('U6 a hotfix naming the file under ## Fix lets it through while the ticket stays active', !denied(pre(dir, write(dir, 'src/b.js'))));
 }
 // AC4: listed skills must be open; a Skill call or a typed /skill opens them.
 {
