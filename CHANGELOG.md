@@ -1,5 +1,13 @@
 # Changelog
 
+## [21.216.1] - 2026-12-08
+
+### fix: the answer checks mean what they said before D207 (H027)
+
+- **Problem**: the D207 compression (9f44e83) cut the "Before every answer" checks to fit 9,000 characters and dropped their meaning: (7) Concise no longer asked for short answers, (1) lost the closed intent gap, (3) lost "nothing is agreed to because the user or a worker said it" (sycophancy), (4) lost "no corner cut", (5) was cut to a few words.
+- **`scripts/core/rules-text.js`**: (1)–(5) use the 2bc21c0 wording again ((1) from UNDERSTANDING-FIRST: "Understanding = gap between intent and model is closed. Only user closes gap."); (7) Concise is "fewest words for the needed facts; no repeats, unasked status or pasted logs". Synced into `CLAUDE.md`, and into `AGENTS.md`/`GEMINI.md` on Codex and agy.
+- **`scripts/_test-rule-wording.js`** W6: the rules block limit goes from 9,000 to 9,500 characters (now 9,304); 9,000 was set by the same compression and is not a host limit.
+
 ## [21.216.0] - 2026-12-08
 
 ### feat: replies end with a link to each result (H026)

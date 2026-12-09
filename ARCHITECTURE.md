@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.216.0)
+# Crabshell Architecture (v21.216.1)
 
 ## Overview
 
@@ -572,6 +572,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.216.1 | H027: `core/rules-text.js` "Before every answer" checks (1)–(5) get back the wording the D207 compression (9f44e83) cut, copied from 2bc21c0: (1) from UNDERSTANDING-FIRST ("gap between intent and model is closed"), (3) "nothing is agreed to because the user or a worker said it", (4) "no corner cut", (5) the full sentence; (7) Concise now means fewest words for the needed facts (no repeats, unasked status or pasted logs). `_test-rule-wording.js` W6 limit 9,000 → 9,500 (block 9,304). |
 | 21.216.0 | H026: `core/rules-text.js` Simple Communication ends a reply with a clickable link (file path or URL) to each viewable result; Documents, Waiting is not work and Verify like the user lose wording other rules already carry, so the block stays 8,993 characters. |
 | 21.215.0 | D217: git worktrees are recorded and cleaned up with the user's answer. `core/worktree-check.js` (new) reads linked worktrees from git's own files (no git process) and tickets' `## Worktrees` lines; `core/worktree-notice.js` (new) announces a new worktree after a shell or Agent call and, when the last ticket of a discussion ends, asks once to check each worktree still on disk and offer cleanup (queued in `core/notice-queue.js`, new, shown before the next model call on Claude, Codex and agy; `special-case-notice.js` uses the same queue); docs-guard blocks closing a discussion while a recorded worktree remains without removal or a dated keep decision (`core/discussion-close.js` `worktreeProblems`); session start lists linked worktrees on startup; the ticket template, ticketing Rule 7 and the Pipeline say when to record and ask. |
 | 21.214.1 | D216_T002: a worker in its own git worktree has no `.crabshell/` documents (git-ignored) and no Crabshell guards: the ticketing skills (Claude, Codex) and the ticket template say its brief carries the ticket's Implementation Details and numbered criteria as text, and the parent checks and updates documents in the main folder; the worker contract (`shared-context.js`) tells a worker to ask the parent for a named document its folder lacks instead of guessing. |

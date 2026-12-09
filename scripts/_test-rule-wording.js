@@ -77,7 +77,8 @@ report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only li
 }
 
 {
-  report.check('W6 the rules block stays compact (<= 9,000 characters, below D207 baseline 11,702)', RULES.length <= 9000, String(RULES.length));
+  // H027: the D207 limit (9,000) forced cuts that dropped the answer checks' meaning; restored wording needs more room.
+  report.check('W6 the rules block stays compact (<= 9,500 characters, below D207 baseline 11,702)', RULES.length <= 9500, String(RULES.length));
 }
 
 report.finish();
