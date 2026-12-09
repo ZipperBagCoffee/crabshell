@@ -1,5 +1,12 @@
 # Changelog
 
+## [21.216.5] - 2026-12-08
+
+### fix: Thought through covers answers, not only fixes (H031)
+
+- **Problem**: 21.216.3 limited (5) Thought through to fixes and designs, so ad hoc answers in conversation, the reason the check exists (D184), were no longer covered.
+- **`scripts/core/rules-text.js`**: (5) reads "in answers and fixes alike, think it through instead of going ad hoc: address the root cause and every case of the same kind with one general rule, not only the spot that was pointed out". Synced into `CLAUDE.md`, and into `AGENTS.md`/`GEMINI.md` on Codex and agy.
+
 ## [21.216.4] - 2026-12-08
 
 ### fix: Whole and Concise are one check (H030)
