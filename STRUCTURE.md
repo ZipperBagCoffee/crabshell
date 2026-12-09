@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.216.2)
+# Crabshell Plugin Structure (v21.216.3)
 
-**Version**: 21.216.2 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.216.3 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -513,6 +513,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.216.3 | H029: `core/rules-text.js` "Before every answer" checks reworded after a Neon review: (1) narrows the gap between each other's intent and states and asks only when a reading could change the result; (2) names what a critical re-read must find; (3) covers factual claims about files, state or behavior, allows "unverified", and never confirms a user's or worker's claim unchecked; (4) differences are listed and not marked done; (5) applies to fixes and designs without expanding scope; (6) the skill is followed, not just read; (7) keeps details needed to verify. `_test-rule-wording.js` W6 limit 9,800 (block 9,717). |
 | 21.216.2 | H028: `core/rules-text.js` "Before every answer" (7) Concise reads "state each required fact once in the fewest words; cut repeats, process recaps, hedges, and any raw log, status, or detail not needed to answer or act" (definition from a Neon consult). Block 9,378 characters. |
 | 21.216.1 | H027: `core/rules-text.js` "Before every answer" checks (1)–(5) get back the wording the D207 compression (9f44e83) cut, copied from 2bc21c0: (1) from UNDERSTANDING-FIRST ("gap between intent and model is closed"), (3) "nothing is agreed to because the user or a worker said it", (4) "no corner cut", (5) the full sentence; (7) Concise now means fewest words for the needed facts (no repeats, unasked status or pasted logs). `_test-rule-wording.js` W6 limit 9,000 → 9,500 (block 9,304). |
 | 21.216.0 | H026: `core/rules-text.js` Simple Communication ends a reply with a clickable link (file path or URL) to each viewable result; Documents, Waiting is not work and Verify like the user lose wording other rules already carry, so the block stays 8,993 characters. |
