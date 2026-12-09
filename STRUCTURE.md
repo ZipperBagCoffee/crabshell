@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.216.1)
+# Crabshell Plugin Structure (v21.216.2)
 
-**Version**: 21.216.1 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.216.2 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -513,6 +513,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.216.2 | H028: `core/rules-text.js` "Before every answer" (7) Concise reads "state each required fact once in the fewest words; cut repeats, process recaps, hedges, and any raw log, status, or detail not needed to answer or act" (definition from a Neon consult). Block 9,378 characters. |
 | 21.216.1 | H027: `core/rules-text.js` "Before every answer" checks (1)–(5) get back the wording the D207 compression (9f44e83) cut, copied from 2bc21c0: (1) from UNDERSTANDING-FIRST ("gap between intent and model is closed"), (3) "nothing is agreed to because the user or a worker said it", (4) "no corner cut", (5) the full sentence; (7) Concise now means fewest words for the needed facts (no repeats, unasked status or pasted logs). `_test-rule-wording.js` W6 limit 9,000 → 9,500 (block 9,304). |
 | 21.216.0 | H026: `core/rules-text.js` Simple Communication ends a reply with a clickable link (file path or URL) to each viewable result; Documents, Waiting is not work and Verify like the user lose wording other rules already carry, so the block stays 8,993 characters. |
 | 21.215.0 | D217: git worktrees are recorded and cleaned up with the user's answer. `core/worktree-check.js` (new) reads linked worktrees from git's own files (no git process) and tickets' `## Worktrees` lines; `core/worktree-notice.js` (new) announces a new worktree after a shell or Agent call and, when the last ticket of a discussion ends, asks once to check each worktree still on disk and offer cleanup (queued in `core/notice-queue.js`, new, shown before the next model call on Claude, Codex and agy; `special-case-notice.js` uses the same queue); docs-guard blocks closing a discussion while a recorded worktree remains without removal or a dated keep decision (`core/discussion-close.js` `worktreeProblems`); session start lists linked worktrees on startup; the ticket template, ticketing Rule 7 and the Pipeline say when to record and ask. |

@@ -1,5 +1,12 @@
 # Changelog
 
+## [21.216.2] - 2026-12-08
+
+### fix: Concise says what to cut (H028)
+
+- **Problem**: the 21.216.1 Concise definition still did not say clearly what to leave out.
+- **`scripts/core/rules-text.js`**: (7) Concise is "state each required fact once in the fewest words; cut repeats, process recaps, hedges, and any raw log, status, or detail not needed to answer or act" (from a Neon consult). Synced into `CLAUDE.md`, and into `AGENTS.md`/`GEMINI.md` on Codex and agy.
+
 ## [21.216.1] - 2026-12-08
 
 ### fix: the answer checks mean what they said before D207 (H027)
