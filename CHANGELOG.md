@@ -1,5 +1,12 @@
 # Changelog
 
+## [21.216.4] - 2026-12-08
+
+### fix: Whole and Concise are one check (H030)
+
+- **Problem**: (4) Whole (list every difference) and (7) Concise (fewest words) checked the same reply in opposite directions, so (4) could read as listing differences in every reply.
+- **`scripts/core/rules-text.js`**: one (4) Whole and concise: "deliver every requested item and quantity without shortcuts, stating each required fact once in the fewest words; name an omission, substitution, or unrequested addition only when there is one, and do not call it done; cut repeats, process recaps, hedges, and any raw log, status, or detail not needed to verify, answer, or act". The checks are (1)–(6). Synced into `CLAUDE.md`, and into `AGENTS.md`/`GEMINI.md` on Codex and agy.
+
 ## [21.216.3] - 2026-12-08
 
 ### fix: the answer checks say when and against what they apply (H029)
