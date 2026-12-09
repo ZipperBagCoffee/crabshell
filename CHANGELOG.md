@@ -1,5 +1,13 @@
 # Changelog
 
+## [21.216.3] - 2026-12-08
+
+### fix: the answer checks say when and against what they apply (H029)
+
+- **Problem**: the restored 21.216.1 wording of the "Before every answer" checks was unclear in places ((1) read as a one-sided rule, others gave no criteria).
+- **`scripts/core/rules-text.js`**: (2)–(7) take a Neon review's wording; (1) keeps the user's definition (narrow the gap between each other's intent) with Neon's condition (state and ask only when a reading is uncertain enough to change the result). "If one fails, rewrite the answer once, fixed." is unchanged. Synced into `CLAUDE.md`, and into `AGENTS.md`/`GEMINI.md` on Codex and agy.
+- **`scripts/_test-rule-wording.js`** W6: limit 9,800 characters (now 9,717).
+
 ## [21.216.2] - 2026-12-08
 
 ### fix: Concise says what to cut (H028)
