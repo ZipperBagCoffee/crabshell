@@ -1,4 +1,4 @@
-# Crabshell User Manual (v21.217.0)
+# Crabshell User Manual (v21.217.1)
 
 ## Why Do You Need This?
 
@@ -305,7 +305,7 @@ Codex reads `hooks/codex-hooks.json` through the explicit `.codex-plugin/plugin.
 
 ### Internal Task Contract and Shared Response Ending
 
-Behavioral rules live once in `scripts/core/rules-text.js` (synced into `CLAUDE.md` on Claude; injected once at `SessionStart` on Codex and agy when missing or stale). Native `UserPromptSubmit` / `PreInvocation` paths inject only runtime anchors (`scripts/core/first-turn-context.js`) and changing turn state. The mandatory three-field ending introduced in v21.108.0 was retired in v21.113.0. The internal five-field task contract and evidence-backed execution remain active; since v21.217.0 there is no closing verdict line; the Stop question asks for one closing sentence on what is now true and what the user must decide.
+Behavioral rules live once in `scripts/core/rules-text.js` (synced into `CLAUDE.md` on Claude; injected once at `SessionStart` on Codex and agy when missing or stale). Native `UserPromptSubmit` / `PreInvocation` paths inject only runtime anchors (`scripts/core/first-turn-context.js`) and changing turn state. The mandatory three-field ending introduced in v21.108.0 was retired in v21.113.0. The internal five-field task contract and evidence-backed execution remain active; since v21.217.0 there is no closing verdict line; the Stop question asks for one closing sentence on what is now true and what the user must decide; on Codex and agy, which have no Stop question, the rules ask for the same sentence (v21.217.1).
 
 The main report follows the v21.115.0 slot contract: `[conclusion] → [evidence] → [critical exception] → [next action]`, first sentence being the direct answer. Decisive observations and remaining gaps stay; the intro, work-process narration, repeated conclusions, and ceremonial closings go. Verification reports what you tried and what you saw in plain words, with screenshots or output.
 
