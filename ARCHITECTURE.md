@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.218.1)
+# Crabshell Architecture (v21.219.0)
 
 ## Overview
 
@@ -572,6 +572,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.219.0 | H034: `core/rules-text.js` **Batching** becomes **Speed and batching** (parent and workers): always, in everything done for the request, look for the most efficient, smartest way (the user's waiting time is a cost), so the whole request finishes soonest with the result, rules and checks unchanged; run independent work in parallel (known trial options included; workers only where delegation is allowed) within memory and machine limits, add no run the result does not need, read what is finished instead of waiting, never redo a worker's work; the duplicate "Run independent parts in parallel" leaves the task contract |
 | 21.218.1 | H033: `core/rules-text.js` **No sabotage** set to the user-confirmed text: the decline allowance, the reply-only clause and Claude's added "without first asking" are removed; a limit or exclusion of your own is never written where other sessions would follow it as a rule, and that never excuses hiding: undone or handed-off work is reported and recorded as work still to do |
 | 21.218.0 | H032: `core/rules-text.js` **No sabotage**: do everything you can now and to the end without first asking, a similar version of a declined part included (another way when blocked, at least similar when not the same); pass only what you truly cannot do to another agent, request unchanged; never write what you will not do (your limits or exclusions) into a document, brief or instruction file |
 | 21.217.1 | D218_T002: `core/rules-text.js` Simple Communication: on Codex and agy (no answer check at Stop) an answer ends with exactly one conclusion sentence; `_test-d-parent-tickets.js` C1 passes `--ac`, `_test-d-t-skills.js` RU2 reads the current wording |
