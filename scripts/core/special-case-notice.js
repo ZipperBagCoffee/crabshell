@@ -85,7 +85,7 @@ function noticeText(items, maxShown = DEFAULTS.maxShown) {
   });
   const shown = unique.slice(0, maxShown).map(item => `${item.file}${item.line ? ':' + item.line : ''} ('${item.literal}')`);
   const more = unique.length > maxShown ? `, +${unique.length - maxShown} more` : '';
-  return `[CRABSHELL] Special-case edit: ${shown.join(', ')}${more}. If it fixes one case of a broken assumption, name the assumption and fix every place it holds (note it in the active ticket or hotfix); if it is an intended branch, go on.`;
+  return `[CRABSHELL] Special-case edit: ${shown.join(', ')}${more}. If it fixes one case of a broken assumption, name the assumption and every place it holds: before the Verify review they join the planned edits; after it they are reported and recorded in the active ticket or hotfix as work still to do. If it is an intended branch, go on.`;
 }
 
 // Before the next model call: the one line, or null. The queue is emptied either way; in a

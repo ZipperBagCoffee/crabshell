@@ -2,7 +2,7 @@
 // The rules the model is given (D120 T3; updated for D207 single-source rules-text.js).
 // Verifies:
 //   - UserPromptSubmit (inject-rules.js) injects per-turn state only, NOT behavioral rule copies;
-//   - the principles order in RULES (Be Logical, Common Sense, Take Pride, Depth);
+//   - the principles order in RULES (Be Logical, Common Sense, Depth);
 //   - retired wording stays out of RULES and the verifying skill;
 //   - Simple Communication stays short (<= 1,200 chars) and RULES stays under budget.
 const fs = require('fs');
@@ -50,8 +50,8 @@ const consecutive = (text, labels) => {
   }
 }
 
-report.check('W2 the principles run Be Logical, Common Sense, Take Pride, Depth on consecutive lines',
-  consecutive(RULES, ['- **Be Logical**:', '- **Common Sense**:', '- **Take Pride**:', '- **Depth**:']));
+report.check('W2 the principles run Be Logical, Common Sense, Depth on consecutive lines',
+  consecutive(RULES, ['- **Be Logical**:', '- **Common Sense**:', '- **Depth**:']));
 report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only lines',
   SUBAGENT_CHECKLIST.includes('## Worker Rules') &&
   !SUBAGENT_CHECKLIST.includes('Simple Communication') &&
@@ -66,6 +66,13 @@ report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only li
     ['rules', RULES, /reopen the earlier fix/],
     ['Common Sense', lineStarting(RULES, '- **Common Sense**:'), /purpose/i],
     ['verifying skill', verifyingSkill, /Run the full set before a release/],
+    // D221: one review, one fix round, no loop until nothing is wrong.
+    ['rules', RULES, /Take Pride/],
+    ['rules', RULES, /3 failed fixes/],
+    ['rules', RULES, /fix it first/],
+    ['rules', RULES, /or say "unverified"/],
+    ['Common Sense', lineStarting(RULES, '- **Common Sense**:'), /\b(fix|review|handover)\b/i],
+    ['verifying skill', verifyingSkill, /three fixes|nothing looks wrong/],
   ];
   const back = retired.filter(([, text, pattern]) => pattern.test(text)).map(([where, , pattern]) => `${where}: ${pattern}`);
   report.check('W4 retired wording stays out of the rules and the verifying skill', back.length === 0, back.join('; '));

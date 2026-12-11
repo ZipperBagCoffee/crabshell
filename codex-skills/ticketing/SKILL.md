@@ -20,7 +20,7 @@ A ticket under a discussion needs the discussion's `## Plan` first. The command 
 Before setting the ticket to verified, fill:
 - `## Execution Results` and `## Verification Results`: what changed and one line per criterion: `AC1: <what you ran, as its user would> → <what you saw> → pass`, or `→ left: <who takes it>` (an existing ticket ID, `user: <decision>, <YYYY-MM-DD>`, or in regressing `next cycle`). An unchecked criterion is `left`, never `pass`.
 - `## Reader Check`: who tried the result, or "not confirmed"; how a correction spread, or "none".
-- `## Skill Use`: for each skill on the discussion's **Skills:** line, a `### <skill>` block with `Result:` (what it produced and where) and `Check:` (what the checker opened, compared with the skill: `→ match`, or `→ mismatch: <where>`; the last Check counts; after three mismatches on one skill, stop and report to the user).
+- `## Skill Use`: for each skill on the discussion's **Skills:** line, a `### <skill>` block with `Result:` (what it produced and where) and `Check:` (what the checker opened, compared with the skill: `→ match`, or `→ mismatch: <where>`; a mismatch joins the Verify list; after its fix add a new Check line, the last one counts; one that remains is reported to the user).
 - `## Intent Fidelity`: one row per Intent Anchor item and Plan decision the ticket touches, as `| Discussion item (IA-n / Plan decision) | Result | Deviation (none/partial/departed) | Evidence | Reason / user approval |`. A partial or departed row names who takes the gap the same way. Outside regressing, a departure without the user's approval means the ticket is not verified.
 - `## Final Verification`: no empty sub-heading (Next Direction only in regressing).
 

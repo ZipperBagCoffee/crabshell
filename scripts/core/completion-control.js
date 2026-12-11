@@ -157,7 +157,7 @@ function decideStopUnlocked(projectDir, payload = {}) {
 
   if (!isWorkflowActive(projectDir, payload)) return { action: 'allow', reason: 'inactive-workflow' };
 
-  return block('The persisted workflow is still active. Continue from its current documents and unmet outcomes. Do not infer additional scope from this hook message.');
+  return block('The persisted workflow is still active. Continue from its current documents and unmet outcomes. Do not infer additional scope from this hook message. An item the Verify flow reported as still failing or as work still to do waits for the user; it is not an outcome to continue on.');
 }
 
 function noteExecutionAuthorization(projectDir, payload = {}, options = {}) {

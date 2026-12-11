@@ -441,6 +441,11 @@
           "version": "D199",
           "change": "changed (parent-evidence Stop gate and SubagentStop/PreToolUse/PostToolUse observation removed; active-workflow continuation kept): D199: the check is using what was built the way its user would; the Stop gate no longer asks for a recorded check run",
           "ref": "D199_T002"
+        },
+        {
+          "version": "v21.221.0",
+          "change": "Stop message adds: an item the Verify flow reported as still failing or as work still to do waits for the user. Predicted: same blocks; the model does not reopen reported items as unmet outcomes.",
+          "ref": "D221"
         }
       ]
     },
@@ -1143,6 +1148,11 @@
           "version": "v21.214.0",
           "change": "verified needs a record per numbered criterion; runs on Codex and agy too",
           "ref": "D216"
+        },
+        {
+          "version": "v21.221.0",
+          "change": "message text: a skill-check mismatch joins the Verify list; after its fix a new Check line; one that remains is reported to the user (was: stop after three mismatches). Predicted: same blocks as before (no verified until the last Check is match); the model no longer re-checks a mismatch three times.",
+          "ref": "D221"
         }
       ]
     },
@@ -2861,6 +2871,11 @@
           "version": "v21.213.0",
           "change": "added",
           "ref": "D215"
+        },
+        {
+          "version": "v21.221.0",
+          "change": "message text: places a broken assumption holds join the planned edits before the Verify review and are recorded as work still to do after it (was: fix every place). Predicted: same triggers; after the review the model records instead of starting a second fix round.",
+          "ref": "D221"
         }
       ],
       "observed": [

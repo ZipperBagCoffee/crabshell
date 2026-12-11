@@ -26,13 +26,13 @@ When the requested changes are all done. Not after each edit.
 
 ## What to look for
 - Does it do what was asked, end to end?
-- Does anything look strange by common sense: wrong place, overlap, cut text, a jump, a stall, a silent failure, an error, a value nobody would expect?
+- Does anything in that range look strange by common sense: wrong place, overlap, cut text, a jump, a stall, a silent failure, an error, a value nobody would expect?
 
-## When something is wrong
-Collect every problem from one run. Read the code for all of them together, fix them together, and run the same check once more. After three fixes that did not remove a problem, stop and report the symptom and what you tried.
+## When the review lists issues
+Fix nothing during the review. Then, once: (1) the advisor decides how to fix the whole list, naming for each item the broken assumption and every place it holds (no advisor tool on this host: the parent asks the strongest model it can start, as a subagent on that model, and does not decide alone); (2) one worker applies the fixes together; (3) a separate reviewer checks each listed item, uses the requested feature once over the same range, fixes nothing, and hands over its outputs, screens and logs; (4) the parent reads them. No second round: a listed item that still fails is reported with its cause. Anything newly found is reported and written into the ticket or hotfix as work still to do, not fixed. A list whose whole fix the advisor judges a small change (a few lines in one or two files, no hook, guard or gate code), or any list on a host that cannot start workers, is fixed by the parent itself and re-checked once as in (3), and the report says so; the no-second-round rule still applies. The parent runs this flow; a worker does not.
 
 ## When to stop
-The requested action works end to end and nothing looks wrong. Do not fine-tune what nobody asked for.
+After the review when its list is empty; otherwise after the reviewer's one check. Do not fine-tune what nobody asked for.
 
 ## Report
-What you did and what you saw, in plain words, with the screenshots or output that show it. If nobody but you has used it, say so.
+What was done and seen, in plain words, with the screenshots or output that show it: what works, each listed item fixed or still failing, and each issue noticed and not fixed. If nobody but you has used it, say so.

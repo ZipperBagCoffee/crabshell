@@ -270,10 +270,11 @@ const hotfixSkills = '\n- structuring: words\n- verifying: run it';
   fs.writeFileSync(rel(dir, '.crabshell/hotfix/H001-x.md'), hotfix(hotfixSkills));
   runHost(dir, 'codex/post-tool-use.js', { session_id: CODEX, cwd: dir, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'node "C:/p/codex-skills/hotfix/scripts/codex-docs.js" hotfix "x" --skills="structuring: words"' }, tool_response: '.crabshell\\hotfix\\H001-x.md\n' });
   const second = runHost(dir, 'codex/pre-tool-use.js', patch);
-  report.check('X2 after codex-docs.js prints the new hotfix, Codex is asked only for the skill it has (structuring; verifying skipped)',
-    denied(second) && /not opened in this session: structuring\. Open them by reading \S*codex-skills\/structuring\/SKILL\.md, then edit/.test(reasonOf(second)) && /not required: verifying/.test(reasonOf(second)), reasonOf(second));
+  report.check('X2 after codex-docs.js prints the new hotfix, Codex is asked for both skills it has (structuring, verifying)',
+    denied(second) && /not opened in this session: structuring, verifying\./.test(reasonOf(second)) && /codex-skills\/verifying\/SKILL\.md/.test(reasonOf(second)), reasonOf(second));
   runHost(dir, 'codex/post-tool-use.js', { session_id: CODEX, cwd: dir, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'cat "C:/p/codex-skills/structuring/SKILL.md"' }, tool_response: '# Structuring' });
-  report.check('X3 reading the skill file opens it; the Codex edit passes', !denied(runHost(dir, 'codex/pre-tool-use.js', patch)));
+  runHost(dir, 'codex/post-tool-use.js', { session_id: CODEX, cwd: dir, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'cat "C:/p/codex-skills/verifying/SKILL.md"' }, tool_response: '# Verifying' });
+  report.check('X3 reading the skill files opens them; the Codex edit passes', !denied(runHost(dir, 'codex/pre-tool-use.js', patch)));
   const newHotfix = runHost(dir, 'codex/pre-tool-use.js', { ...patch, tool_input: { command: '*** Begin Patch\n*** Add File: .crabshell/hotfix/H002-y.md\n+# H002\n+## Problem\n+x\n*** End Patch\n' } });
   report.check('X4 Codex docs-guard blocks a new hotfix without a Skills line', denied(newHotfix) && /New hotfix blocked/.test(reasonOf(newHotfix)), newHotfix.stdout);
 }

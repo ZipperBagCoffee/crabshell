@@ -5,7 +5,7 @@ description: Writes a hotfix (H) document for a small change (a few lines in one
 
 # Hotfix
 
-A small change (a few lines in one or two files touching no hook, guard or gate code) gets one hotfix document written right before the edit: problem, fix, the skills it uses, and how it is checked. So does unplanned work that comes up during a ticket: a file the active ticket's Implementation Details does not name is blocked by the work gate; when it is part of the ticket's work, add it to the discussion's Plan and the ticket instead. Work starts as soon as the hotfix is written; the user does not confirm it first. Crabshell's work gate allows a project file edit only while this session has an active ticket or hotfix that names the file (its path, its file name, or a folder entry ending in "/" at least two levels deep, which covers every file under it; a file in a worktree inside the project by its path inside that worktree; files git ignores are not checked) under Implementation Details or `## Fix`.
+A small change (a few lines in one or two files touching no hook, guard or gate code) gets one hotfix document written right before the edit: problem, fix, the skills it uses, and how it is checked. The fixes of one Verify list share one hotfix. Issues the Verify flow finds after its review are recorded as work still to do, not taken into a hotfix in the same run. So does unplanned work that comes up during a ticket: a file the active ticket's Implementation Details does not name is blocked by the work gate; when it is part of the ticket's work, add it to the discussion's Plan and the ticket instead. Work starts as soon as the hotfix is written; the user does not confirm it first. Crabshell's work gate allows a project file edit only while this session has an active ticket or hotfix that names the file (its path, its file name, or a folder entry ending in "/" at least two levels deep, which covers every file under it; a file in a worktree inside the project by its path inside that worktree; files git ignores are not checked) under Implementation Details or `## Fix`.
 
 Resolve `{SKILL_DIR}` to the directory containing this `SKILL.md` and
 `{PROJECT_ROOT}` to the absolute active project root.
@@ -16,7 +16,7 @@ node "{SKILL_DIR}/scripts/codex-docs.js" hotfix "what to fix" --problem="what is
 
 `--kind` (optional) names the assumption that broke and where else it holds: "<assumption>; same kind elsewhere: <places>". Fix every such place, not only the case that showed it.
 
-`--skills` is required: each installed skill the fix uses and how, or `"none: <reason>"`. Read each listed skill's SKILL.md before editing. The document starts `in-progress`; after the fix, write what you tried and saw under `## Check` and set its INDEX row to `done`.
+`--skills` is required: each installed skill the fix uses and how, or `"none: <reason>"`. Read each listed skill's SKILL.md before editing. The document starts `in-progress`; after the fix, run the Verify flow on it, write what was tried and seen under `## Check`, add there each issue reported and not fixed as work still to do, and set its INDEX row to `done`; a listed item that still fails keeps it `in-progress` until the user answers.
 
 Larger one-pass work, or any change to hook, guard or gate code, goes through a discussion with one ticket:
 

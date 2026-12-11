@@ -7,7 +7,7 @@ description: "Writes a hotfix (H) document for a small change — a few lines in
 
 ## Purpose
 
-A small change (a few lines in one or two files that touches no hook, guard or gate code) gets one hotfix document written right before the edit. It says what is wrong, what changes, which skills the fix uses, and how it is checked. So does unplanned work that comes up during a ticket: the work gate blocks an edit to a file the active ticket's `## Implementation Details` does not name; when the file is part of the ticket's work, add it to the discussion's Plan and the ticket instead. The work starts as soon as the hotfix is written; the user does not confirm it first. Crabshell's work gate allows a project file edit only while this session has an active ticket or hotfix that names the file (its path, its file name, or a folder entry ending in "/" at least two levels deep, which covers every file under it; a file in a worktree inside the project by its path inside that worktree; files git ignores are not checked) under Implementation Details or `## Fix`, and only after the skills it lists are open.
+A small change (a few lines in one or two files that touches no hook, guard or gate code) gets one hotfix document written right before the edit. It says what is wrong, what changes, which skills the fix uses, and how it is checked. The fixes of one Verify list share one hotfix. Issues the Verify flow finds after its review are recorded as work still to do, not taken into a hotfix in the same run. So does unplanned work that comes up during a ticket: the work gate blocks an edit to a file the active ticket's `## Implementation Details` does not name; when the file is part of the ticket's work, add it to the discussion's Plan and the ticket instead. The work starts as soon as the hotfix is written; the user does not confirm it first. Crabshell's work gate allows a project file edit only while this session has an active ticket or hotfix that names the file (its path, its file name, or a folder entry ending in "/" at least two levels deep, which covers every file under it; a file in a worktree inside the project by its path inside that worktree; files git ignores are not checked) under Implementation Details or `## Fix`, and only after the skills it lists are open.
 
 Larger one-pass work, or any change to hook, guard or gate code, goes through `/discussing` with one ticket instead.
 
@@ -60,7 +60,7 @@ Larger one-pass work, or any change to hook, guard or gate code, goes through `/
    `**Skills:**` lists each installed skill that covers the fix (`- <skill>: <how>`), or `none: <reason>` on the same line when none does. The docs guard blocks a new hotfix without it.
 4. **INDEX row:** append `| [[H{NNN}-{slug}|H{NNN}]] | {title} | in-progress | {YYYY-MM-DD} |` to `.crabshell/hotfix/INDEX.md`.
 5. **Open the listed skills, then fix.** The work gate blocks project file edits until each listed skill is open in this session.
-6. **Check and close:** check the fix as its user would, write what you tried and saw under `## Check`, and set the INDEX status to `done`.
+6. **Check and close:** run the Verify flow on the fix, write what was tried and seen under `## Check`, add there each issue reported and not fixed as work still to do, and set the INDEX status to `done`; a listed item that still fails keeps it `in-progress` until the user answers.
 
 When the fix grows past a small change, stop, set the hotfix to `abandoned` in its INDEX row with a log line, and move to `/discussing`.
 
