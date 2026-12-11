@@ -330,6 +330,39 @@ test('Active regressing scope keeps the whole checklist under the cap', function
 });
 
 // ============================================================
+// D219: a project concept longer than the cap is shortened; the worker contract and rules stay whole.
+// ============================================================
+test('Long concept and task scope: worker contract and rules stay whole under the cap', function() {
+  const tmpDir = makeTempDir('subagent-test');
+  try {
+    const concept = Array.from({ length: 400 }, (_, i) => `Concept line ${i} describing the project at length.`).join('\n');
+    setupProject(tmpDir, { projectConcept: concept, regressingState: { active: true, discussion: 'D901', cycle: 2, totalCycles: 10, phase: 'execution', ticketIds: ['D901_T001', 'D901_T002'] } });
+    const long = label => Array.from({ length: 60 }, (_, i) => `${label} sentence ${i} with enough words to fill the field.`).join(' ');
+    const crab = path.join(tmpDir, '.crabshell');
+    fs.mkdirSync(path.join(crab, 'discussion'), { recursive: true });
+    fs.mkdirSync(path.join(crab, 'ticket'), { recursive: true });
+    fs.writeFileSync(path.join(crab, 'discussion', 'D901-long.md'), `# D901\n\n## Intent\n${long('intent')}\n\n## Non-Goals\n${long('non-goal')}\n`);
+    for (const id of ['D901_T001', 'D901_T002']) {
+      fs.writeFileSync(path.join(crab, 'ticket', `${id}-long.md`), `# ${id}\n\n## Intent\n${long('task')}\n\n## Scope\nIncluded: ${long('included')}\nExcluded: ${long('excluded')}\n\n## Acceptance Criteria\n${long('criterion')}\n`);
+    }
+    const { buildSubagentContext } = require('./core/subagent-context');
+    const { SUBAGENT_CHECKLIST, WORKER_PROMPT_CONTRACT } = require('./shared-context');
+    const uncapped = buildSubagentContext(tmpDir, { maxChars: Number.MAX_SAFE_INTEGER });
+    assert(uncapped.length > MAX_CONTEXT_CHARS, `fixture must exceed the cap (got ${uncapped.length})`);
+    const context = buildSubagentContext(tmpDir);
+    const lastLine = SUBAGENT_CHECKLIST.trim().split('\n').pop();
+    const firstContractLine = WORKER_PROMPT_CONTRACT.trim().split('\n')[0];
+    assert(context.endsWith(lastLine), `rules end cut off at ${context.length} characters`);
+    assert(context.includes(firstContractLine), 'worker contract start missing');
+    assert(context.includes('## Active Worker Task Scope'), 'task scope dropped although only the concept needed shortening');
+    assert(context.includes('...\n\n'), 'shortened part should be marked with ...');
+    assert(context.length <= MAX_CONTEXT_CHARS, `context ${context.length} over cap ${MAX_CONTEXT_CHARS}`);
+  } finally {
+    cleanupDir(tmpDir);
+  }
+});
+
+// ============================================================
 // Summary
 // ============================================================
 console.log('\n' + '='.repeat(50));

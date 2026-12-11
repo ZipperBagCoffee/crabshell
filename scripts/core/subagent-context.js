@@ -123,15 +123,16 @@ function activeTaskScope(projectDir) {
 // options.payload: the SubagentStart payload. One of this plugin's own agents gets no context.
 function buildSubagentContext(projectDir, options = {}) {
   if (options.payload && isPluginAgent(options.payload, options.pluginRoot)) return '';
-  const parts = [];
+  // Parts before the worker contract and rules; trimOrder marks what may be shortened, first to last.
+  const head = [];
   const nodePath = process.execPath.replace(/\\/g, '/');
-  parts.push(
+  head.push({ text:
     `## Project Root Anchor\nProject root: \`${projectDir}\`\n` +
     `Node.js path: \`${nodePath}\``
-  );
+  });
 
   const concept = readProjectConcept(projectDir);
-  if (concept) parts.push(`## Project Concept\n${concept}`);
+  if (concept) head.push({ text: `## Project Concept\n${concept}`, trimOrder: 1 });
 
   const storageRoot = getStorageRoot(projectDir);
   const state = readJsonOrDefault(path.join(storageRoot, 'memory', REGRESSING_STATE_FILE), null);
@@ -141,16 +142,33 @@ function buildSubagentContext(projectDir, options = {}) {
     if (state.planId) text += `\nPlan: ${state.planId}`;
     const tickets = Array.isArray(state.ticketIds) ? state.ticketIds : state.ticketId ? [state.ticketId] : [];
     if (tickets.length > 0) text += `\nTickets: ${tickets.join(', ')}`;
-    parts.push(text);
+    head.push({ text, trimOrder: 3 });
   }
 
   const scope = activeTaskScope(projectDir);
-  if (scope) parts.push(scope);
-  parts.push(WORKER_PROMPT_CONTRACT.trim());
-  parts.push(SUBAGENT_CHECKLIST.trim());
+  if (scope) head.push({ text: scope, trimOrder: 2 });
+  const tail = [WORKER_PROMPT_CONTRACT.trim(), SUBAGENT_CHECKLIST.trim()];
 
-  const maxChars = options.maxChars || MAX_CONTEXT_CHARS;
-  const context = parts.join('\n\n');
+  return fitContext(head, tail, options.maxChars || MAX_CONTEXT_CHARS);
+}
+
+// Fits the worker context under the cap (D219). The worker contract and rules at the end are
+// never shortened; the head parts that carry a trimOrder are shortened in that order, each
+// marked with '...', until the whole fits. Only when the fixed parts alone are over the cap
+// is the end cut, as before.
+function fitContext(head, tail, maxChars) {
+  const texts = head.map(part => part.text);
+  const assemble = () => [...texts.filter(Boolean), ...tail].join('\n\n');
+  let context = assemble();
+  const order = head.map((part, index) => index)
+    .filter(index => head[index].trimOrder)
+    .sort((a, b) => head[a].trimOrder - head[b].trimOrder);
+  for (const index of order) {
+    if (context.length <= maxChars) break;
+    const keep = texts[index].length - (context.length - maxChars) - 3;
+    texts[index] = keep > 0 ? texts[index].slice(0, keep) + '...' : '';
+    context = assemble();
+  }
   return context.length <= maxChars ? context : context.slice(0, maxChars - 3) + '...';
 }
 
@@ -180,6 +198,7 @@ module.exports = {
   MAX_CONTEXT_CHARS,
   activeTaskScope,
   buildSubagentContext,
+  fitContext,
   compact,
   createSubagentOutput,
   isPluginAgent,

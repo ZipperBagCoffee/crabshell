@@ -1,5 +1,14 @@
 # Changelog
 
+## [21.219.1] - 2026-12-11
+
+### fix: worker context keeps the worker contract and rules whole when it is over the cap (D219)
+
+- **Problem**: the SubagentStart context is capped at 9,500 characters (Claude Code moves hook context over 10,000 to a file, per the code comment) and was cut from the end, where the worker contract and rules sit; a long project concept with a long task scope lost the rules first.
+- **`scripts/core/subagent-context.js`**: new `fitContext` keeps the worker contract and rules whole and shortens the parts before them in order (project concept, task scope, regressing state), each marked `...`; only when the fixed parts alone are over the cap is the end cut, as before. Claude and Codex SubagentStart both use it.
+- **Tests**: `_test-subagent-context.js` adds a fixture over the cap (long concept and task scope); it fails on the old code (rules cut at 9,500) and passes now.
+- **Checked**: the real Claude and Codex SubagentStart entry points with a real payload: on the over-cap fixture 9,500 characters, rules end whole, contract and task scope present, concept shortened; on this repository 6,030 characters, unchanged and whole. Not tried by a person.
+
 ## [21.219.0] - 2026-12-11
 
 ### feat: Batching becomes Speed and batching, which states the goal (H034)
