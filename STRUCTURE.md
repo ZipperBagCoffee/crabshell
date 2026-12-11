@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.217.1)
+# Crabshell Plugin Structure (v21.218.0)
 
-**Version**: 21.217.1 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.218.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -513,6 +513,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.218.0 | H032: `core/rules-text.js` **No sabotage**: do everything you can now and to the end without first asking, a similar version of a declined part included (another way when blocked, at least similar when not the same); pass only what you truly cannot do to another agent, request unchanged; never write what you will not do (your limits or exclusions) into a document, brief or instruction file |
 | 21.217.1 | D218_T002: `core/rules-text.js` Simple Communication: on Codex and agy (no answer check at Stop) an answer ends with exactly one conclusion sentence; `_test-d-parent-tickets.js` C1 passes `--ac`, `_test-d-t-skills.js` RU2 reads the current wording |
 | 21.217.0 | D218: `best-answer.js` Stop question asks for corrections only (at most 3 bullets) and one closing sentence, no ✓; `core/rules-text.js` drops the verdict and banter lines, Own it plainly/When criticized (apology, no excuses, fact claims checked, one designed prevention proposed and asked), real-feature check in Batching/VERIFICATION, adopted work, sourced numbers, confirmed restatements; skills, ticket template, Codex copies; discussing Rule 8; tests read constants, length caps removed; release step 6c |
 | 21.216.5 | H031: `core/rules-text.js` "Before every answer" (5) Thought through applies to answers as well as fixes: think it through instead of going ad hoc, address the root cause and every case of the same kind with one general rule, not only the spot that was pointed out. |

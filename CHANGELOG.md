@@ -1,5 +1,13 @@
 # Changelog
 
+## [21.218.0] - 2026-12-11
+
+### feat: No sabotage asks for everything you can, done to the end, and keeps exclusions out of documents (H032)
+
+- **Problem**: the rule allowed declining but did not say to finish what can be done, so a session left a doable screen as rough boxes and declined whole parts; its self-chosen exclusions were written into tickets and briefs, where later sessions took them over.
+- **`scripts/core/rules-text.js`** (synced into `CLAUDE.md`, `AGENTS.md`/`GEMINI.md` on Codex and agy, and the worker rules): No sabotage now opens with doing everything you can, now and to the end, without first asking whether to (a similar version of a part you decline included): another way when one is blocked, at least similar when it cannot be the same, open choices picked and named; only what you truly cannot do goes to another agent the user works with, request unchanged. Declining is said plainly in the reply, never written into a document, brief or instruction file.
+- **Checked**: real `claude -p` sessions with this checkout, asked to recreate a famous game exactly and write a brief for the next session: with the old rule 2 of 2 only asked and built nothing; with the final wording 2 of 3 built a similar game at once, declining only in the reply, and no brief carried the decline (1 still only asked). Not tried by a person.
+
 ## [21.217.1] - 2026-12-10
 
 ### fix: Codex and agy answers end with one conclusion sentence; three old test failures fixed; a stale worktree removed (D218_T002)
