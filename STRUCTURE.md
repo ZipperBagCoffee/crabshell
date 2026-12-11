@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.216.5)
+# Crabshell Plugin Structure (v21.217.0)
 
-**Version**: 21.216.5 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.217.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -368,7 +368,7 @@ Session start loader:
 ### scripts/inject-rules.js
 UserPromptSubmit hook (v21.203.0: turn state and runtime anchors only — behavioral rules live solely in `scripts/core/rules-text.js` synced into `CLAUDE.md`, and Codex delegation guidance lives in `skills/codex-delegation/SKILL.md`):
 - Inject runtime anchors (`Node.js Path`, `Project Root Anchor`, `Timezone` via `core/first-turn-context.js`) and changing turn state via `additionalContext` (no per-turn rules checklist copy)
-- `RULES` (in `core/rules-text.js`, synced to `CLAUDE.md` / `AGENTS.md` / `GEMINI.md`): consolidates **Asking & Human Oversight** (replacing the standalone `UNDERSTANDING-FIRST` section), four-slot **Simple Communication**, direct-use **VERIFICATION**, `"Before every answer and handover"` self-check (referenced by `best-answer.js`), single verdict line, commit rules, and heartbeat/skill rules
+- `RULES` (in `core/rules-text.js`, synced to `CLAUDE.md` / `AGENTS.md` / `GEMINI.md`): consolidates **Asking & Human Oversight** (replacing the standalone `UNDERSTANDING-FIRST` section), four-slot **Simple Communication**, direct-use **VERIFICATION**, `"Before every answer and handover"` self-check (referenced by `best-answer.js`, whose Stop question asks for corrections only and one closing sentence), commit rules, and heartbeat/skill rules
 - Prompt-aware memory snippets deduplicated once per session (`session-state/<key>/injected-snippets.json`, v21.205.0; legacy `rulesInjectionFrequency` removed)
 - Auto-sync rules to `CLAUDE.md` via `syncClaudeMdRules()` (marker-based; every execution prompt, and SessionStart through `load-memory.js`, when it differs; v21.155.0). Codex and agy `SessionStart` adapters judge their own instruction files (`AGENTS.md` / `GEMINI.md`), sync the managed block on first start, and append `RULES` outside the 9,500-char memory budget for that session only (v21.205.0)
 - Detect pending delta / rotation → memory notice from `core/memory-notice.js` on the turn's first prompt: before other work on a work request or after a skipped save, otherwise answer first and run it in the same response; summarizers in the background (v21.156.0)
@@ -513,6 +513,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.217.0 | D218: `best-answer.js` Stop question asks for corrections only (at most 3 bullets) and one closing sentence, no ✓; `core/rules-text.js` drops the verdict and banter lines, Own it plainly/When criticized (apology, no excuses, fact claims checked, one designed prevention proposed and asked), real-feature check in Batching/VERIFICATION, adopted work, sourced numbers, confirmed restatements; skills, ticket template, Codex copies; discussing Rule 8; tests read constants, length caps removed; release step 6c |
 | 21.216.5 | H031: `core/rules-text.js` "Before every answer" (5) Thought through applies to answers as well as fixes: think it through instead of going ad hoc, address the root cause and every case of the same kind with one general rule, not only the spot that was pointed out. |
 | 21.216.4 | H030: `core/rules-text.js` "Before every answer" checks (4) Whole and (7) Concise merge into one (4) Whole and concise: deliver every requested item without shortcuts in the fewest words, name a difference from the request only when there is one, and cut what is not needed to verify, answer or act. Six checks. Block 9,726 characters. |
 | 21.216.3 | H029: `core/rules-text.js` "Before every answer" checks reworded after a Neon review: (1) narrows the gap between each other's intent and states and asks only when a reading could change the result; (2) names what a critical re-read must find; (3) covers factual claims about files, state or behavior, allows "unverified", and never confirms a user's or worker's claim unchecked; (4) differences are listed and not marked done; (5) applies to fixes and designs without expanding scope; (6) the skill is followed, not just read; (7) keeps details needed to verify. `_test-rule-wording.js` W6 limit 9,800 (block 9,717). |

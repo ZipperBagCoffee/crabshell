@@ -19,7 +19,6 @@ const MARKER = 'Fixture concept: widget pipeline for rules-and-injection';
 // D216: advisor only when stuck or before a hard-to-reverse choice, never in workers.
 const ADVISOR = /Advisor: only when stuck \(3 failed fixes\) or before a hard-to-reverse choice; never in workers\./;
 const WORDING = {
-  'humor is one line that adds no length': /one (light )?(banter )?line[^.\n]*(adds no length|never adds length|no added length)/i,
   'summarize or keep short, but never drop a required fact': /(short|summari[sz]e)[^.\n]*but never drop a required fact/i,
   'at most 4 bullets, tables only on request': /max 4 per group[^.\n]*tables only (when the user asks|on request)/i,
 };

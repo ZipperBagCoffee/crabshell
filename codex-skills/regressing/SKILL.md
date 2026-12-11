@@ -15,7 +15,7 @@ Resolve `{SKILL_DIR}` to the directory that holds this `SKILL.md`, and `{PROJECT
 node "{SKILL_DIR}/scripts/codex-docs.js" discussion "topic" --intent="..." --context="Regressing session" --project-dir="{PROJECT_ROOT}"
 ```
 
-Then add a `## Convergence Criteria` section to the D document. Each item must be objectively checkable by reading project documents or running a command: document status, command exit code, numeric threshold. Subjective wording ("no new issues found") is invalid.
+Then add a `## Convergence Criteria` section to the D document. Each item must be objectively checkable by reading project documents or running a command: document status, command exit code, numeric threshold with its source. Subjective wording ("no new issues found") is invalid.
 
 1b. Print this ready-to-paste goal-mode line for the user (hosts with `/goal`). Fill in the real D file and cap:
 

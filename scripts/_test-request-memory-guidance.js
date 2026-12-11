@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('fs'),path=require('path'),os=require('os'),assert=require('assert'),{spawnSync}=require('child_process');
 const {prepareDelta}=require('./core/delta-transaction');
-const {buildCompactionContext}=require('./core/compaction-context');
+const {buildCompactionContext,MAX_CONTEXT_CHARS}=require('./core/compaction-context');
 const {getPostCompactWarning}=require('./core/first-turn-context');
 const base=fs.mkdtempSync(path.join(os.tmpdir(),'request-memory-guidance-'));let passed=0,failed=0;
 function test(name,fn){try{fn();passed++;console.log('PASS '+name);}catch(e){failed++;console.error('FAIL '+name+' '+e.stack);}}
@@ -10,7 +10,7 @@ function inject(f,host,prompt){const script=host==='codex'?'adapters/codex/user-
 for(const host of ['claude','codex'])test(host+' actual prompt hook keeps core anchor without repeating rule checklists or prohibiting authorized tools',()=>{const f=project(),r=inject(f,host,'Can you fix this bug?');assert(r.context.includes('Project Root Anchor'));assert(!r.context.includes('Crabshell Turn Contract'));assert(!r.context.includes('DEFAULT_NO_EXECUTION'));assert(!r.context.includes('EXECUTION_JUDGMENT'));assert(!r.context.includes('CANNOT skip'));assert(!r.context.includes('follow Phase B'));});
 test('Codex pending notice never emits unavailable skill trigger on either stream',()=>{const f=project(),r=inject(f,'codex','진행해봐');assert(r.context.includes('summaries are pending'));assert(!/CRABSHELL_DELTA|CRABSHELL_ROTATE|skill="memory-delta"|skill="memory-rotate"/.test(r.context+r.stderr));});
 test('Claude prepared snapshot remains retryable after queue moved away',()=>{const f=project();prepareDelta(f.root);assert(!fs.existsSync(path.join(f.memory,'delta_temp.txt')));const r=inject(f,'claude','진행해봐');assert(r.context.includes('[CRABSHELL_DELTA]'));assert(r.context.includes('skill="memory-delta"'));});
-test('compaction keeps post-compaction anchor within budget under a large memory context',()=>{const f=project();fs.writeFileSync(path.join(f.memory,'logbook.md'),'x'.repeat(40000));const output=buildCompactionContext(f.root);assert(output.length<=9000);assert(output.includes(getPostCompactWarning(f.root).trim()));assert(output.includes('POST-COMPACTION WARNING'));assert(!output.includes('Wait for explicit'));});
+test('compaction keeps post-compaction anchor within budget under a large memory context',()=>{const f=project();fs.writeFileSync(path.join(f.memory,'logbook.md'),'x'.repeat(40000));const output=buildCompactionContext(f.root);assert(output.length<=MAX_CONTEXT_CHARS);assert(output.includes(getPostCompactWarning(f.root).trim()));assert(output.includes('POST-COMPACTION WARNING'));assert(!output.includes('Wait for explicit'));});
 // A passing run deletes its own folder; a failing run keeps it and names it for diagnosis.
 if(failed)console.log(`${passed} passed, ${failed} failed; retained evidence: ${base}`);
 else{fs.rmSync(base,{recursive:true,force:true});console.log(`${passed} passed, ${failed} failed`);}

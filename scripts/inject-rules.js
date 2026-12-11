@@ -56,7 +56,7 @@ const EMERGENCY_STOP_CONTEXT = `
 1. STOP all current work now. Do NOT continue your previous task.
 2. Read CLAUDE.md now with the Read tool. Do not rely on memory.
 3. Identify which specific rule(s) in CLAUDE.md this session departed from, in which turn, quoting the offending phrase from the recent transcript.
-4. State what went wrong as a direct statement, not a question, without apologizing or making excuses.
+4. State what went wrong as a direct statement, not a question, without excuses.
 5. Memory operations (delta, rotation) may continue normally.
 
 This context REPLACES all normal instructions for this turn. Your ONLY job now is steps 1-4.

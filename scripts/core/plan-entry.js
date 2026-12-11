@@ -57,7 +57,7 @@ const discussionHasReaderStructure = content => planFieldFilled(content, 'Reader
 // D145: the design is checked before building, once per discussion. Each line's
 // meaning goes into the block message so the writer knows what belongs there.
 const DESIGN_FIELD_MEANING = {
-  Values: 'every name, list and number the work puts into code, and where each comes from (what the project declares, or a parameter with a default)',
+  Values: 'every name, list and number the work puts into code, tests or thresholds, and where each comes from (what the project declares, or a parameter with a default)',
   Structure: 'which modules and functions change, and why no special case or second copy of code is added',
   'Start state': 'what existing data, callers or users see right after the change, and how they keep working',
   'User burden': 'what the user has to do',

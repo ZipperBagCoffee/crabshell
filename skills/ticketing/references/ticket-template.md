@@ -32,7 +32,7 @@ none
 ## Acceptance Criteria
 - [ ] AC1: {criterion 1}
 - [ ] AC2: {criterion 2}
-(Numbered, one item each; at least one should test an error path, a boundary or a negative case, such as "invalid input returns error".)
+(Numbered, one item each; at least one should test an error path, a boundary or a negative case, such as "invalid input returns error"; at least one is checked by running the feature as its user would.)
 
 ## Verification
 AC1: {how to verify — command to run, behavior to observe}
@@ -47,14 +47,14 @@ AC2: {how to verify}
 - For each skill on the discussion's **Skills:** line, open it, use it as the plan says, and write its `Result:` line in `## Skill Use`.
 
 **Parallel workers:**
-- Every brief names the exact task, non-goals, authoritative references, allowed scope and expected observation, and asks for batched work: inspect in one batch, edit in one batch, verify in one run that collects every measurement; image checks go to a separate short-lived worker.
+- Every brief names the exact task, non-goals, authoritative references, allowed scope and expected observation, and asks for batched work: inspect in one batch, edit in one batch, verify in one run that includes using the real feature as its user would and collects every measurement; image checks go to a separate short-lived worker.
 - A worker in its own git worktree has none of the git-ignored files, `.crabshell/` documents included, and the Crabshell guards do not run there: its brief carries this ticket's Implementation Details and numbered criteria as text, and the parent checks the merged result and updates the documents in the main folder. The parent records each worktree it makes or hands out on the ticket's `## Worktrees` line in the main folder (`- <path> | <branch> | active`). When every ticket of the discussion has ended, the parent asks the user whether to clean them up: removed ones get `removed (<date>)` (order: no process uses it; copy out git-ignored outputs; `git merge-base --is-ancestor <branch> HEAD` and `git -C <worktree> status --porcelain`; unmerged commits or real edits → ask first; junctions first, then `git worktree remove` and `git branch -d`), kept ones get `keep: user: <decision>, <YYYY-MM-DD>`. A discussion does not close while a recorded worktree is still on disk otherwise.
 - Workers and reviewers do not fan out.
 
 ### Step B: Parent Verification + Optional Independent Review
 - The parent runs the ticket's direct verification, whether or not workers were used.
 - **Deletion check:** Run `git diff` on all modified files in the same batch as the other checks; read the deleted lines before deciding pass or fail. Use `git diff HEAD` when changes are staged or committed. Scan the deleted lines: a function, class or export deleted without mention in the Acceptance Criteria is a finding, and an unintended deletion of existing code fails the check. If the diff is empty, as with new files only or already-committed changes, use an available baseline diff. With no diff available, write "Deletion Check: N/A — {reason}" and proceed.
-- **Record in `## Verification Results`:** one line per numbered criterion: `AC1: <command run or file read> → <output line> → pass`, or `→ left: <who takes it>` — an existing ticket ID, `user: <decision>, <YYYY-MM-DD>`, or in regressing `next cycle`. An unchecked criterion is `left`, never `pass`. A behavior claim is backed by an execution result, a structure claim by what was read. Also record what you tried the way its user would, and what you saw.
+- **Record in `## Verification Results`:** one line per numbered criterion: `AC1: <what you ran, as its user would> → <what you saw> → pass`, or `→ left: <who takes it>` — an existing ticket ID, `user: <decision>, <YYYY-MM-DD>`, or in regressing `next cycle`. An unchecked criterion is `left`, never `pass`. A behavior claim is backed by an execution result, a structure claim by what was read; a file read or unit-test result alone is not a pass for a behavior criterion. Also record what you tried the way its user would, and what you saw.
 - **Skill check:** open every result named in `## Skill Use` in one batch, compare each with its skill, and write all `Check:` lines in one edit. The log guard blocks `done` without a Result and `verified` until each skill's last Check is `match`.
 - Verify each work item's runtime behavior (trigger → path → result), that existing functionality still works, and edge-case and exception handling.
 - Use independent review when change risk, shared contracts, security, data loss or user-visible behavior calls for it. Reviewer count never follows worker count.
@@ -93,7 +93,7 @@ AC2: {how to verify}
 (placeholder — one "### <skill>" per skill on the discussion's **Skills:** line; when that line is "none", write "none" here. After the work: "Result: <what the skill produced and where>". At verification: "Check: <what you opened> → match", or "→ mismatch: <where>"; after a fix add a new Check line, the last one counts; after three mismatches on one skill, stop and report to the user.)
 
 ## Verification Results
-(placeholder — one line per criterion: "AC1: <command run or file read> → <output line> → pass", or "→ left: <ticket ID that takes it, or user: <decision>, <YYYY-MM-DD>>"; append optional independent findings when used)
+(placeholder — one line per criterion: "AC1: <what you ran, as its user would> → <what you saw> → pass", or "→ left: <ticket ID that takes it, or user: <decision>, <YYYY-MM-DD>>"; append optional independent findings when used)
 
 ## Reader Check
 (placeholder — person check: who used or read the result and what they did, or "not confirmed"; correction sweep: what the user corrected (generalized), defect type, same defect in N places, fixed, left, or "none")

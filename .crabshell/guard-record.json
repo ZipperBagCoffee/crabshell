@@ -2742,7 +2742,14 @@
           "ref": "D216"
         }
       ],
-      "setupBlocking": true
+      "setupBlocking": true,
+      "observed": [
+        {
+          "date": "2026-12-10",
+          "text": "729 blocks from 2026-12-07 to 2026-12-11 in the fire log (569 under claude-opus-5-5, 160 with no model recorded), 0 repeats; none reviewed yet for caught or false alarm (guard-record --summary).",
+          "source": "D218_T001"
+        }
+      ]
     },
     {
       "guard": "skills-loaded-expansion",
@@ -2925,6 +2932,13 @@
           "version": "v21.215.0",
           "change": "added",
           "ref": "D217"
+        }
+      ],
+      "observed": [
+        {
+          "date": "2026-12-10",
+          "text": "34 notices from 2026-12-08 to 2026-12-10 (10 under claude-opus-5-5, 24 with no model recorded), 0 repeats, no blocks; not reviewed yet (guard-record --summary).",
+          "source": "D218_T001"
         }
       ]
     },
