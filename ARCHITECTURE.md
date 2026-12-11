@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.220.1)
+# Crabshell Architecture (v21.221.0)
 
 ## Overview
 
@@ -13,8 +13,8 @@ Before changing code, identify the user's scope and inspect named references. Ne
 Verification is using what you built the way its user would (`skills/verifying/SKILL.md`):
 - Try everything the request says must work, the way its user would use it (app or web page, game, command-line tool/hook/script, library/module, document/message).
 - When the request is to fix a problem, make the problem happen yourself before reading the code.
-- When something is wrong, collect every problem from one run, read their code together, fix them together and run the check once more; after three fixes that did not remove a problem, report it and stop.
-- Do it when the requested changes are done, not after each edit; stop when everything the request asks for works and nothing looks wrong, with no fine-tuning nobody asked for.
+- One review when the requested changes are done: list every issue, fix nothing yet. The advisor decides how to fix the list, one worker applies the fixes together, a separate reviewer checks the listed items and uses the feature once over the same range, and the parent reads its outputs and reports.
+- No second round: an item that still fails is reported with its cause; newly found issues are reported and recorded as work still to do, not fixed. A small fix, or a host that cannot start workers, is fixed and re-checked once by the parent, which says so (v21.221.0).
 - Report what you tried and what you saw (screenshots, output, and what only a person can judge).
 
 ### Single-Source Rules & Turn-State Injection (v21.203.0, v21.205.0)
@@ -346,7 +346,7 @@ Each document type has an INDEX.md for tracking. Status cascades upward on compl
 | lint | Obsidian document linter — 5 checks (orphans, broken wikilinks, stale status, missing frontmatter, INDEX inconsistencies). |
 | search-docs | BM25 full-text search across D/P/T/I/W documents with field boosting (title 3x, tags 2x, id 1.5x). |
 | regressing | Iterative D->P->T loop. Each cycle targets the current verified gap; an explicit user count is a cap, not a partition target. |
-| verifying | Direct-use verification: run, operate and inspect what you built the way its user would and report what you saw (rewritten v21.193.0). |
+| verifying | Direct-use verification and the Verify flow: one review lists every issue, the advisor decides the fixes, one worker applies them, a separate reviewer checks, and the parent reports (rewritten v21.193.0; one-pass flow v21.221.0). |
 | finding-special-cases | List edits that fix only one case (`scripts/special-cases.js --diff/--all`) and judge each: the broken assumption, every place it holds, fix or keep (v21.213.0) |
 | finding-dead-code | Find code nothing reaches from the project's declared entry points (check code and docs included), any language, with evidence per item (v21.194.0) |
 | structuring | Reader-first structure for anything a person will see or read (v21.144.0) |
@@ -372,15 +372,15 @@ The parent agent owns the end-to-end decision path:
 internal task contract
         |
         v
-inspect -> implement -> direct behavioral verification -> report
+inspect -> implement -> Verify flow (review list -> advisor -> fix worker -> reviewer) -> report
         |                         ^
         +-- optional workers -----+
             (bounded evidence; no completion authority)
 ```
 
-The internal contract has five fields (v21.206.0): `original_request`, `required_outcomes`, `non_goals`, `observable_success`, and `blocking_unknowns`. The parent may delegate bounded work when it helps, but it retains named-reference resolution, diff inspection, decisive execution, side-effect checks, and completion authority. Explore/review workers are read-only and workers do not fan out.
+The internal contract has five fields (v21.206.0): `original_request`, `required_outcomes`, `non_goals`, `observable_success`, and `blocking_unknowns`. The parent may delegate bounded work when it helps, but it retains named-reference resolution, diff inspection, the Verify flow (its own review, then reading the reviewer's outputs), side-effect checks, and completion authority. Explore/review workers are read-only and workers do not fan out.
 
-Regressing retains document-cycle continuation but has no parallel-worker count or parent-write delegation gate. Light-workflow also uses risk-based optional delegation without fixed agent counts or Work/Review pairing.
+Regressing retains document-cycle continuation but has no parallel-worker count or parent-write delegation gate. Light-workflow also uses risk-based optional delegation without fixed agent counts or Work/Review pairing. The Verify flow is the exception: a listed fix goes to one worker and a separate reviewer checks it (v21.221.0).
 
 ## Scripts Reference
 
@@ -573,6 +573,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.221.0 | D221: `core/rules-text.js` Common Sense (sensible work only), Take Pride removed, Depth (highest bar for what was asked), Verify (one review list, advisor, fix worker, separate reviewer, report; no second round; small fix or no workers: parent fixes and re-checks once), INTERNAL TASK CONTRACT evidence line, Speed and batching verify wording, Workflows (no hotfix detour), Anti-Deception / answer check (3) / not run for real (check, then state plainly), answer-check tail, Advisor line; `shared-context.js` worker contract (fix worker and reviewer roles); `skills/verifying` + new `codex-skills/verifying`; ticket template Step B and skill-check wording, `skills/ticketing`, `codex-docs.js`, `codex-skills/ticketing`; `skills/regressing` (+ anti-patterns, cycle-verification); `skills/hotfix`, `codex-skills/hotfix`; `log-guard.js`, `core/special-case-notice.js`, `core/completion-control.js` messages; tests `_test-rule-wording.js`, `_test-rules-and-injection.js`, `_test-work-gate.js`, `_test-special-case-notice.js` |
 | 21.220.1 | D220_T001 follow-up: `core/work-gate.js` `ignoredOutputs` asks `git check-ignore --stdin -z` (NUL-separated), so a git-ignored output with a non-ASCII name passes too (before, git quoted such a path and it stayed blocked); `codex-skills/ticketing/SKILL.md` and `codex-skills/hotfix/SKILL.md` carry the 21.220.0 work-gate explanation |
 | 21.220.0 | D220: `core/work-gate.js` finds which active documents plan each write (`planEntries`, `workTree`, `targetView`, `ignoredOutputs`): a folder entry ending in "/" (two levels or more) covers its whole tree, a file in a git worktree nested in the project matches by its path inside that worktree, a file no document plans passes when git, asked in the work tree that holds it, ignores it, and only a planning document's skills are required (before, the last written document's); `core/shell-writes.js` reads write targets from a per-command grammar table (PowerShell cmdlets and aliases with PowerShell quoting and path parameters, `find` start paths, `cd`/`Set-Location` base, `New-Item -ItemType Directory` writes no file); new `memory-worker.js` saves pending memory in a detached process that hooks start (`claude -p --safe-mode` Haiku summarizers, lock and failure record), and the memory notice reaches the model only when that worker failed or stalled; `rule-source-notice.js` names Crabshell's managed rules block for a [Project] line copied from it |
 | 21.219.1 | D219_T001: `core/subagent-context.js` `fitContext`: when the worker context is over its 9,500-character cap, the worker contract and rules at the end stay whole and the parts before them are shortened (project concept, then task scope, then regressing state, each marked `...`); before, the end was cut, rules first. Claude and Codex share it |

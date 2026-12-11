@@ -119,7 +119,7 @@ function runHost(dir, script, payload) {
   report.check('Y2 agy: not again in the same turn', lineCount({ stdout: injected(pre(2)) }) === 0);
   edit();
   const next = pre(0);
-  report.check('Y3 agy: the next turn (invocationNum 0) gets the line after the injected rules', lineCount({ stdout: injected(next) }) === 1 && injected(next).trim().endsWith('if it is an intended branch, go on.'), injected(next).slice(-300));
+  report.check('Y3 agy: the next turn (invocationNum 0) gets the line after the injected rules', lineCount({ stdout: injected(next) }) === 1 && injected(next).trim().endsWith('If it is an intended branch, go on.'), injected(next).slice(-300));
 }
 report.finish();
 if (typeof h.cleanup === 'function') h.cleanup();

@@ -65,7 +65,7 @@ repeat until convergence or cap reached:
 After creating all tickets of the cycle, push their IDs into the state file's `ticketIds` in one command (ticketing's Regressing state update rule). The PostToolUse hook moves the phase.
 
 #### Step 4c: Ticket Execution
-- Execute each T(n,m) with ticketing's parent-owned execution and verification flow. Each ticket is its own independent execution.
+- Execute each T(n,m) with ticketing's execution and Verify flow, run by the parent. Each ticket is its own independent execution.
 - **Ticket execution ordering:** The parent sets the dependency order before execution begins. Dependent tickets run in order: if T002 needs T001's file changes, T001 completes before T002 starts. Independent tickets may run in parallel.
 - The parent owns each phase, executes in-scope work and appends execution evidence to the T document. Work given to a worker follows the ticket contract.
 - Read `references/cycle-verification.md` once per session (re-read after compaction) and apply it to each ticket's final verification: what a cycle adds to ticketing's verification, namely coherence across the cycle, Intent Fidelity against D's IA and the cycle plan, and Next Direction.
@@ -106,7 +106,7 @@ Final Report format (fill every field it names): `references/final-report.md`.
 ## Rules
 
 1. **User intervention only at the end.** Do not ask for user confirmation during intermediate cycles. Exception, notify without asking: report at once, in one line, a limitation that changes what the user will get, such as scope that cannot be met, a blocked dependency, or that the cap will be reached. Keep working.
-2. **Early termination on convergence.** End early when the parent's verification finds no improvement opportunities, naming what was examined and why further cycles would not improve the result. A bare "ALL PASS" is rubber-stamping, not convergence. When D has a `## Convergence Criteria` section, evaluate each criterion explicitly: convergence is valid only when every listed criterion is met and no item the user adopted is left unbuilt, unless the user dropped it.
+2. **Early termination on convergence.** End early when the cycle's Verify list is empty and nothing reported inside the Intent Anchor is still to do, naming what the review used. When D has a `## Convergence Criteria` section, evaluate each criterion explicitly: convergence is valid only when every listed criterion is met and no item the user adopted is left unbuilt, unless the user dropped it.
 3. **Question-save-continue protocol.** When a question during ticket execution would normally pause for user input:
     (1) Do not send the question to the user.
     (2) Append it as an `## Open Questions` entry to the active T document with the Edit tool (document-first). Include the question text, a local timestamp, and the context: which AC raised it.

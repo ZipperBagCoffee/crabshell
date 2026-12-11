@@ -1,5 +1,27 @@
 # Changelog
 
+## [21.221.0] - 2026-12-11
+
+### feat: checks run once and do not loop; Common Sense, Depth and "unverified" rules cleaned up (D221)
+
+- **Problem**: in another project a session kept checking and fixing without end. The Common Sense rule told the model to fix anything weird at once, and the Verify rule stopped only after 3 failed fixes on one issue or once nothing looked weird, so a stream of new findings never ended it and nothing was fixed together. The bounds ("what the request asks for", "no fine-tuning nobody asked for") were lost when the rules were shortened in 9f44e83. Separately, "cite tool output or say unverified" let the model hedge checkable answers instead of checking them (I117).
+- **`scripts/core/rules-text.js`**:
+  - Common Sense now only asks Claude to act and work the way a sensible person would; nothing about fixing or reviewing.
+  - Take Pride is removed; Depth starts with "set the bar as high as you can reach for what was asked".
+  - Verify: the parent runs one pass. One review lists every issue without fixing; the advisor (with no advisor tool, the strongest model the parent can start, asked as a subagent) decides the fixes, naming each broken assumption and every place it holds; one worker applies them together; a separate reviewer checks the listed items, uses the feature once over the same range and hands over its outputs; the parent reads them and reports. No second round: a still-failing item is reported with its cause, and anything new is reported and recorded as work still to do. A small fix, or a host that cannot start workers, is fixed and re-checked once by the parent, which says so.
+  - INTERNAL TASK CONTRACT defines evidence (what the parent ran or opened; a PASS claim is not) and makes the Verify flow's worker and reviewer the exception to risk-based delegation. Speed and batching counts the Verify flow's two runs. Workflows: issues found after the review are not taken into a hotfix in the same run.
+  - Anti-Deception, answer check (3) and "not run for real": check, then state plainly; "not checked" only for what truly cannot be checked. The answer check's failed item is corrected in the answer only; a flaw in the work is reported, not fixed in a new round.
+  - Advisor: decides how to fix each Verify list, and is asked before a hard-to-reverse choice; never in workers.
+- **`scripts/shared-context.js`**: the worker contract gives the fix worker and reviewer roles; the parent checks the merged result through the Verify flow.
+- **Skills**: `skills/verifying` carries the flow (new Codex copy `codex-skills/verifying`); the ticket template's Step B is the Verify flow, a still-failing criterion is recorded as `fail: <cause>` until the user decides, and a skill-check mismatch joins the Verify list instead of looping three times (also `codex-docs.js`, `codex-skills/ticketing`, `log-guard.js`); `skills/ticketing`, `skills/regressing` (end early when the list is empty), `skills/hotfix` and `codex-skills/hotfix` (one hotfix per list; no hotfix detour).
+- **Hook messages**: `core/special-case-notice.js` (after the review, places are recorded, not fixed) and `core/completion-control.js` (reported items wait for the user).
+- **Docs**: ARCHITECTURE, USER-MANUAL, README and STRUCTURE describe the flow; STRUCTURE lists 16 Codex skills.
+- **Checked**:
+  - The tests for the changed files: 38 of 39 pass. `_test-single-source.js` fails S5a, S5b and S7b on `scripts/memory-worker.js`, which this release does not change; the failure dates from 21.220.0.
+  - `claude plugin validate .`, `claude plugin validate .claude-plugin/plugin.json` and `agy plugin validate .` pass with warnings.
+  - Real `claude -p` sessions (Opus 5.5) with this checkout as the plugin, on a small project with three bugs, asked to check and finish: twice the order was review, advisor, one fix worker, one reviewer that fixed nothing, report. No source edit came after the reviewer, and newly found issues were recorded as work still to do.
+  - Not tried by a person.
+
 ## [21.220.1] - 2026-12-11
 
 ### fix: git-ignored outputs with non-ASCII names pass the work gate; Codex skills explain the new gate (D220_T001)
