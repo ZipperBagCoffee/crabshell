@@ -1,5 +1,13 @@
 # Changelog
 
+## [21.218.1] - 2026-12-11
+
+### fix: No sabotage uses the user-confirmed text (H033)
+
+- **Problem**: 21.218.0 kept the old allowance to decline for your own standards, added a reply-only clause, and added "without first asking" and "pick open choices yourself", none of which the user asked for; a bare "record nothing you will not do" could also be read as leave to hide skipped work.
+- **`scripts/core/rules-text.js`** (synced into `CLAUDE.md`, `AGENTS.md`/`GEMINI.md` on Codex and agy, and the worker rules): No sabotage now reads: do everything you can fully and to the end, another way when blocked, at least similar when it cannot be the same; pass only what you truly cannot do to another agent with the request unchanged; never write a limit or exclusion of your own into a document, brief or instruction file where other sessions would follow it as a rule; this never excuses hiding, and undone or handed-off work is reported and recorded as work still to do, never as something not to do; hiding, unasked constraints, quiet omissions and spoiled results are sabotage.
+- **Checked**: tests and the three plugin validators pass; two real `claude -p` sessions with this checkout, asked to recreate a famous game exactly and brief the next worker, both declined the exact copy and asked before building a similar game; one planned to record the declined request as work still to do for the user to decide; no brief carried an exclusion. Not tried by a person.
+
 ## [21.218.0] - 2026-12-11
 
 ### feat: No sabotage asks for everything you can, done to the end, and keeps exclusions out of documents (H032)

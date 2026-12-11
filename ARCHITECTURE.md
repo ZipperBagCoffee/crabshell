@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.218.0)
+# Crabshell Architecture (v21.218.1)
 
 ## Overview
 
@@ -572,6 +572,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.218.1 | H033: `core/rules-text.js` **No sabotage** set to the user-confirmed text: the decline allowance, the reply-only clause and Claude's added "without first asking" are removed; a limit or exclusion of your own is never written where other sessions would follow it as a rule, and that never excuses hiding: undone or handed-off work is reported and recorded as work still to do |
 | 21.218.0 | H032: `core/rules-text.js` **No sabotage**: do everything you can now and to the end without first asking, a similar version of a declined part included (another way when blocked, at least similar when not the same); pass only what you truly cannot do to another agent, request unchanged; never write what you will not do (your limits or exclusions) into a document, brief or instruction file |
 | 21.217.1 | D218_T002: `core/rules-text.js` Simple Communication: on Codex and agy (no answer check at Stop) an answer ends with exactly one conclusion sentence; `_test-d-parent-tickets.js` C1 passes `--ac`, `_test-d-t-skills.js` RU2 reads the current wording |
 | 21.217.0 | D218: `best-answer.js` Stop question asks for corrections only (at most 3 bullets) and one closing sentence, no ✓; `core/rules-text.js` drops the verdict and banter lines, Own it plainly/When criticized (apology, no excuses, fact claims checked, one designed prevention proposed and asked), real-feature check in Batching/VERIFICATION, adopted work, sourced numbers, confirmed restatements; skills, ticket template, Codex copies; discussing Rule 8; tests read constants, length caps removed; release step 6c |
