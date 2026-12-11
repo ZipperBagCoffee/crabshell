@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const h = require('./testlib/hook-harness');
 const { MARKER_END, MARKER_START } = require('./core/claude-md-rules');
-const { PROJECT_NOTICE, RULE_NOTICE, ruleSourceNotice } = require('./rule-source-notice');
+const { MANAGED_NOTICE, PROJECT_NOTICE, RULE_NOTICE, ruleSourceNotice } = require('./rule-source-notice');
 
 const report = h.createReporter('rule-source-notice');
 const check = (name, fn) => {
@@ -107,6 +107,10 @@ check('AC6 a [Project] line not in the sources gets the [Project] notice', () =>
 check('AC6 twins: words only in the managed block or in another section of project.md are not sources', () => {
   const texts = [projectLine('a rule Crabshell ships'), projectLine('notes only')];
   return texts.every(text => text !== null) || JSON.stringify(texts);
+});
+check('D220 a [Project] line copied from the managed rules block (source note included) gets the managed-block notice, not "not in the file"', () => {
+  const texts = [projectLine('a rule Crabshell ships'), projectLine('a rule Crabshell ships (CLAUDE.md Rows and columns)')];
+  return texts.every(text => text === MANAGED_NOTICE(rel(discussion))) || JSON.stringify(texts);
 });
 check('AC6 the skills\' template line "[Project] none declared" is silent; a line that only starts with it is not', () => {
   const none = projectLine('none declared');

@@ -77,6 +77,9 @@ const linesOf = text => String(text == null ? '' : text).replace(/\r\n?/g, '\n')
 const readText = file => { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } };
 
 const RULE_NOTICE = file => `[CRABSHELL] ${file} is read by later sessions as rules. Each rule you added there must come from the user's words or a decision they confirmed; a standard of your own is written as yours ("Claude's judgment, not the user's") or left out.`;
+// D220: a line copied from Crabshell's managed rules block is in the file, but it is Crabshell's
+// rule, not the project's; saying it is "not in the file" sent sessions looking for a typo.
+const MANAGED_NOTICE = file => `[CRABSHELL] The new [Project] line in ${file} comes from Crabshell's managed rules block (between "${MARKER_START}" and "${MARKER_END}"), which every session already loads; it is not a project constraint. Leave it out, or put the project's own rule there.`;
 const PROJECT_NOTICE = (file, projectFile) => `[CRABSHELL] The new [Project] line in ${file} is not word for word in ${projectFile} or the project instruction file. A [Project] line copies the rule's own words (a whole sentence or a clause of it, optionally followed by its source in parentheses); a reworded, summarized or translated rule, or a constraint of your own, goes on an [Inferred] line.`;
 
 // The lines a write added (blank lines left out).
@@ -121,6 +124,18 @@ function projectFileLabel(projectDir) {
 }
 
 // The places a [Project] line may come from, in comparison form.
+// The managed rules block of each project instruction file, in comparison form.
+function managedSources(projectRoot) {
+  const sources = [];
+  for (const name of PROJECT_INSTRUCTION_FILES) {
+    const text = readText(path.join(projectRoot, name));
+    const start = text.indexOf(MARKER_START);
+    const end = start === -1 ? -1 : text.indexOf(MARKER_END, start);
+    if (end !== -1) sources.push(text.slice(start, end));
+  }
+  return sources.map(plain).filter(Boolean);
+}
+
 function projectSources(projectRoot) {
   const sources = [readSection(readText(readableProjectMemoryPath(projectRoot)), CONSTRAINTS_SECTION)];
   for (const name of PROJECT_INSTRUCTION_FILES) {
@@ -199,7 +214,13 @@ function ruleSourceNotice(payload, projectDir, options = {}) {
         notice = RULE_NOTICE(displayPath(file, projectDir));
       } else {
         const projectRoot = path.dirname(kind.storageRoot);
-        if (unsourcedProjectLines(lines, projectRoot).length) notice = PROJECT_NOTICE(displayPath(file, projectDir), projectFileLabel(projectRoot));
+        const unsourced = unsourcedProjectLines(lines, projectRoot);
+        if (unsourced.length) {
+          const managed = managedSources(projectRoot);
+          const noteNames = sourceNoteNames(projectRoot);
+          const fromManaged = body => lineForms(body, noteNames).some(form => managed.some(source => source.includes(form)));
+          notice = unsourced.every(fromManaged) ? MANAGED_NOTICE(displayPath(file, projectDir)) : PROJECT_NOTICE(displayPath(file, projectDir), projectFileLabel(projectRoot));
+        }
       }
       if (!notice) continue;
       notices.push(notice);
@@ -216,6 +237,7 @@ function ruleSourceNotice(payload, projectDir, options = {}) {
 module.exports = {
   NONE_DECLARED,
   PROJECT_INSTRUCTION_FILES,
+  MANAGED_NOTICE,
   PROJECT_NOTICE,
   RULE_DIRS,
   RULE_FILE_NAMES,

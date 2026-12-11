@@ -1,5 +1,22 @@
 # Changelog
 
+## [21.220.0] - 2026-12-11
+
+### feat: the work gate stops blocking planned work, shell targets come from command grammar, memory saves run in a background process (D220)
+
+- **Problem**: One project's guard log held 371 work-gate blocks in four days, and its parallel workers stopped about 7 times in 20 minutes waiting for the parent to add paths to a ticket. The causes: 180 writes in nested git worktrees whose tickets named repo paths; 79 skill demands from whichever document was written last; about 70 shell option values, braces or `find` words taken as files; folder entries that covered only files directly in them. Another project wrote outputs to a scratchpad to get past the gate. Memory saves cost the model several round trips on almost every turn.
+- **`scripts/core/work-gate.js`**: each write's owners are the active documents whose plan names it. A folder entry ending in "/" (two levels or more) covers its whole tree. A file in a git work tree nested in the project (found by its nearest `.git` entry, no fixed folder name) matches by its path inside that work tree, against entries written with or without the worktree prefix. A file no document plans passes when git, asked in the work tree that holds it, ignores it; tracked files, git errors and timeouts keep the block. Only a planning document's skills are required. The block text says how to name a folder once.
+- **`scripts/core/shell-writes.js`**: write targets come from a per-command grammar table instead of every word after a writing verb. PowerShell cmdlets and their aliases are read with PowerShell quoting by their own parameter names, so backslash paths stay whole and option values are not files; the PowerShell tool's commands are read as PowerShell. `find` writes only under its start paths; `{}`, `;` and `+` are syntax; `New-Item -ItemType Directory`, like `mkdir`, writes no file. A literal `cd`, `pushd` or `Set-Location` moves the folder later relative paths are in.
+- **`scripts/memory-worker.js`** (new), **`counter.js`**, **`load-memory.js`**, **`core/memory-notice.js`**: hooks start a detached worker when memory work is pending (Claude only; agy keeps its own Stop save). The worker locks, prepares the delta, runs one `claude -p --safe-mode --tools "" --model haiku --no-session-persistence` call per part with the delta-summarizer prompt (session variables removed, temporary folder, killed at its timeout), finalizes, then summarizes pending archives the same way. The memory notice reaches the model only when that worker failed or stalled; the memory-delta and memory-rotate skills stay the fallback.
+- **`scripts/rule-source-notice.js`**: a [Project] line copied from Crabshell's managed rules block gets a notice that names the block; before, it was told the line was not in the file.
+- **Texts**: the ticketing, hotfix and pipeline texts and the ticket template say that a folder entry covers its tree, that worktree files match by their path inside the worktree, and that ignored outputs are not checked. The old claim that guards do not run in worktrees is corrected. `.crabshell/guard-record.json` holds the new predictions and misses.
+- **Checked**:
+  - New tests fail on the old code: work gate 7 of 72, shell writes 33 of 60, memory worker 14 of 14, memory notice 7. All 45 test files that load changed modules pass; one install test failed only under parallel load and passes alone.
+  - A replay of that project's logged block targets against its tickets now blocks 2 of 191. Both are the same file, which its ticket does not plan.
+  - In a real `claude -p` session with this checkout, a deep file under a folder entry, a worktree file and an ignored output were written, and an unplanned file was blocked with the new text. The session's memory reached the logbook 5.7 s later through the worker, without the model.
+  - The worker survived its hook's exit and a Claude Code session exit (measured).
+  - Not tried by a person.
+
 ## [21.219.1] - 2026-12-11
 
 ### fix: worker context keeps the worker contract and rules whole when it is over the cap (D219)

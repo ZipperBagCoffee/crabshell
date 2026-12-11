@@ -23,6 +23,23 @@ const firm = noticeText('delta', { firm: true });
 const answerFirst = noticeText('delta', { firm: false });
 const entry = path.join(__dirname, 'inject-rules.js');
 const loadedFirm = noticeText('delta', { firm: true, loaded: true });
+// D220_T003: hooks start a detached memory worker; here its claude binary is a fake that
+// fails at once (no real model call), and the fixture records a worker failure so the
+// notice rules are what is tested. waitForWorker lets a started worker end first.
+const FAKE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell-notice-timing-bin-'));
+const FAKE_CLAUDE = path.join(FAKE_DIR, 'failing-claude.js');
+fs.writeFileSync(FAKE_CLAUDE, "process.stdin.resume(); process.stdin.on('end', () => process.exit(1));\n");
+let worker = null;
+try { worker = require('./memory-worker'); } catch (_) { worker = null; }
+async function waitForWorker(root) {
+  if (!worker) return;
+  const memory = path.join(root, '.crabshell', MEMORY_DIR);
+  // Finished: the run that the latest start request asked for wrote its end time (the lock
+  // alone is not enough: a just-started worker has not taken it yet).
+  const finished = () => { const { live, state } = worker.workerStatus(memory); return !live && (!state.requestedAt || (state.finishedAt || '') >= state.requestedAt); };
+  const end = Date.now() + 20000;
+  while (Date.now() < end && !finished()) await new Promise(resolve => setTimeout(resolve, 100));
+}
 
 let passed = 0;
 let failed = 0;
@@ -31,7 +48,7 @@ async function test(name, fn) {
 }
 
 const created = [];
-function project({ config } = {}) {
+function project({ config, workerFailed = true } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell-notice-timing-'));
   created.push(root);
   const memory = path.join(root, '.crabshell', MEMORY_DIR);
@@ -39,6 +56,7 @@ function project({ config } = {}) {
   fs.writeFileSync(path.join(memory, INDEX_FILE), JSON.stringify({ deltaReady: true }));
   fs.writeFileSync(path.join(memory, DELTA_TEMP_FILE), 'pending input line\n'.repeat(2000));
   if (config) fs.writeFileSync(path.join(memory, 'config.json'), JSON.stringify(config));
+  if (workerFailed && worker) worker.recordFailure(memory, 'delta', 'test: worker failed');
   return root;
 }
 
@@ -53,7 +71,7 @@ function run(root, payload) {
 
 // Runs another hook script of this plugin the way the host does; its output is not read here.
 function hook(root, script, payload) {
-  const env = { ...process.env, CLAUDE_PROJECT_DIR: root, CRABSHELL_BACKGROUND: '' };
+  const env = { ...process.env, CLAUDE_PROJECT_DIR: root, CRABSHELL_BACKGROUND: '', CLAUDE_BIN: FAKE_CLAUDE };
   delete env.CRABSHELL_HOOK_CAPTURE_DIR;
   const result = spawnSync(process.execPath, [script], { cwd: root, env, input: JSON.stringify({ ...payload, cwd: root }), encoding: 'utf8' });
   assert.strictEqual(result.status, 0, result.stderr);
@@ -123,7 +141,7 @@ const request = (payload, promptId) => ({ ...payload, prompt_id: promptId || pay
 
   // D189_T003: the hooks as the host runs them. A Skill call through the PostToolUse adapter
   // makes the next save notice ask for the loaded steps; SessionStart(compact) forgets it.
-  await test('after memory-delta is opened the save notice asks for no new Skill call; after compaction it asks again', () => {
+  await test('after memory-delta is opened the save notice asks for no new Skill call; after compaction it asks again', async () => {
     const root = project();
     const before = run(root, request(turnStart, 'd189-t003-before-skill')).context;
     assert.ok(before.includes(firm), 'first notice asks for the Skill call');
@@ -134,11 +152,18 @@ const request = (payload, promptId) => ({ ...payload, prompt_id: promptId || pay
     const after = run(root, request(turnStart, 'd189-t003-after-skill')).context;
     assert.ok(after.includes(loadedFirm) && !after.includes(firm), after);
     hook(root, path.join(__dirname, 'load-memory.js'), { hook_event_name: 'SessionStart', source: 'compact', session_id: turnStart.session_id });
+    await waitForWorker(root);
     const compacted = run(root, request(turnStart, 'd189-t003-after-compact')).context;
     assert.ok(compacted.includes(firm) && !compacted.includes(loadedFirm), compacted);
   });
 
+  await test('a pending save the worker has not failed gives the prompt no save notice', () => {
+    const out = run(project({ workerFailed: false }), request(turnStart, 'd220-t003-no-failure'));
+    assert.ok(!out.context.includes(DELTA) && !out.stderr.includes(SIGNAL), out.context);
+  });
+
   for (const dir of created) fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(FAKE_DIR, { recursive: true, force: true });
   console.log(`\nmemory-notice-timing: ${passed} passed, ${failed} failed out of ${passed + failed}`);
   process.exitCode = failed ? 1 : 0;
 })();

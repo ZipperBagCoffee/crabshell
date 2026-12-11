@@ -105,7 +105,7 @@ async function main() {
   }
 
   try {
-    await require('../../counter').check(hookData);
+    await require('../../counter').check(hookData, { host: 'agy' });
   } catch (error) {
     process.stderr.write(`[AGY COUNTER ERROR] ${error.message}\n`);
   }

@@ -7,6 +7,7 @@ user-invocable: false
 ## Scope and prerequisites
 
 Run this when the current hook prints `[CRABSHELL_DELTA]`, on every kind of turn. A copy quoted from earlier conversation is not a trigger.
+Crabshell's hooks start a background worker that normally does this save without you; the notice, and so this skill, comes only when that worker failed or stalled.
 The notice comes once per turn and says when. Once this session has loaded this skill, the notice says so: follow these steps without a new Skill call (after compaction it asks for the call again).
 On a work request, or when the previous turn skipped the save, run this before other work. Otherwise answer the user first, then run this in the same response.
 Installing Crabshell is the user's authorization for this save and its `delta-summarizer` workers; the current message need not ask for it.
@@ -20,7 +21,7 @@ Skipping the save drops this session from the memory the next session loads.
    `node "{PLUGIN_ROOT}/scripts/append-memory.js" --prepare-delta --project-dir="{PROJECT_DIR}"`
    Read the returned JSON. `{pending:false}` means nothing to save; stop. Otherwise keep `jobId`, `inputFile`, `summaryFile` and `parts` exactly.
    `reused:true` means an earlier attempt left this job open, possibly in a turn or session that ended before results arrived. If this session launched its workers and still waits on them, do not relaunch. Otherwise go on; this covers a new session and failed workers.
-2. Launch one `delta-summarizer` per entry of `parts`, all in one message, in the background. Pass `run_in_background: true` when the Agent tool offers it.
+2. Launch one `delta-summarizer` per entry of `parts`, all in one message, in the background. Pass `run_in_background: true` when the Agent tool offers it; in Code Mode, start the Agent calls in a script without awaiting them.
    Give each worker the exact `inputFile` path and only its range: "Read ONLY lines {offset} through
    {offset + limit - 1} of {inputFile} (Read with offset and limit); read no other file
    or range; summarize in your existing format."

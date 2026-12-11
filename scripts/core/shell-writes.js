@@ -24,9 +24,6 @@ const WRITING_VERBS = new Set([
   'del', 'erase', 'rd', 'md', 'ren', 'move',
   'set-content', 'add-content', 'out-file', 'new-item', 'remove-item', 'clear-content', 'move-item', 'rename-item',
 ]);
-// Commands that read their sources and write the last operand (or the -t folder).
-const DESTINATION_VERBS = new Set(['cp', 'rsync', 'install', 'ln', 'scp', 'copy', 'xcopy', 'robocopy', 'copy-item']);
-const IN_PLACE_VERBS = new Set(['sed', 'perl']);
 const COMMAND_PREFIXES = new Set(['sudo', 'env', 'command', 'builtin', 'nohup', 'time', 'exec', 'xargs', 'nice', 'stdbuf',
   'do', 'then', 'else', 'elif', 'if', 'while', 'until', '!', '{']);
 const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash']);
@@ -60,16 +57,16 @@ function parseShell(command) {
   const pipelines = [];
   let pipeline = [];
   let segment = null;
-  let word = '', started = false, quote = null, redirect = null, digitsOnly = true;
+  let word = '', started = false, quote = null, redirect = null, digitsOnly = true, dynamic = false, depth = 0;
   const pendingHeredocs = [];
   const newSegment = () => ({ words: [], heredocs: [], substitutions: [] });
   segment = newSegment();
   const endWord = () => {
     if (started) {
-      segment.words.push({ text: word, redirect });
+      segment.words.push({ text: word, redirect, dynamic });
       redirect = null;
     }
-    word = ''; started = false; digitsOnly = true;
+    word = ''; started = false; digitsOnly = true; dynamic = false;
   };
   const endSegment = () => {
     endWord();
@@ -79,10 +76,13 @@ function parseShell(command) {
   };
   const endPipeline = () => {
     endSegment();
-    if (pipeline.length) pipelines.push(pipeline);
+    // depth: how many "( … )" subshells the pipeline is in; a cd there does not last.
+    if (pipeline.length) { pipeline.depth = depth; pipelines.push(pipeline); }
     pipeline = [];
   };
   const addChar = char => { word += char; started = true; if (!/\d/.test(char)) digitsOnly = false; };
+  // A word whose value is known only when the shell runs ($NAME, $(…), `…`).
+  const variableAt = i => src[i] === '$' && /[\w{@*#?$!-]/.test(src[i + 1] || '');
 
   for (let i = 0; i < src.length; i++) {
     const c = src[i];
@@ -94,7 +94,7 @@ function parseShell(command) {
       const end = substitutionEnd(src, i + 1);
       segment.substitutions.push(src.slice(i + 2, end));
       addChar(src.slice(i, end + 1));
-      digitsOnly = false;
+      digitsOnly = false; dynamic = true;
       i = end;
       continue;
     }
@@ -103,9 +103,11 @@ function parseShell(command) {
       while (end < src.length && src[end] !== '`') end += src[end] === '\\' ? 2 : 1;
       segment.substitutions.push(src.slice(i + 1, end));
       addChar(src.slice(i, end + 1));
+      dynamic = true;
       i = end;
       continue;
     }
+    if (variableAt(i)) dynamic = true;
     if (quote === '"') {
       if (c === '"') quote = null;
       else if (c === '\\' && '$`"\\\n'.includes(src[i + 1] || '')) { i++; if (src[i] !== '\n') addChar(src[i]); }
@@ -177,6 +179,8 @@ function parseShell(command) {
     if (c === ';' || c === '&' || c === '(' || c === ')') {
       endPipeline();
       if ((c === '&' || c === ';') && src[i + 1] === c) i++;
+      if (c === '(') depth++;
+      else if (c === ')') depth = Math.max(0, depth - 1);
       continue;
     }
     if (/\s/.test(c)) { endWord(); continue; }
@@ -276,30 +280,317 @@ function scriptWords(verb, args) {
   return scripts;
 }
 
-function destinationWord(verb, args) {
-  if (!DESTINATION_VERBS.has(verb)) return null;
-  const target = args.findIndex(w => /^(?:-t|--target-directory|-destination)$/i.test(w.text));
-  if (target >= 0) return args[target + 1] || null;
-  const attached = args.find(w => /^--target-directory=/.test(w.text));
-  if (attached) return attached;
-  const operands = args.filter(w => !w.text.startsWith('-'));
-  return operands.length > 1 ? operands[operands.length - 1] : null;
+// --- what a writing command writes: its syntax --------------------------------
+
+// Each writing command, by how it names what it writes (D220). Options not listed take no
+// value. targets: 'operands' (default: every operand), 'destination' (the last operand, or
+// the outputs option's folder), 'output' (only the outputs option's value), 'none'.
+// outputs: options whose value is written; values: options whose value is not a file;
+// notFirst: the first operand is a mode or owner; switchPrefix: cmd.exe "/q" switches;
+// destinationIndex: the operand that is the destination; inPlace: writes its files only
+// with -i, and its first operand is the script unless -e gives one.
+const POSIX_SYNTAX = {
+  rm: {}, rmdir: {}, unlink: {}, mkdir: { values: ['-m', '--mode'] },
+  shred: { values: ['-n', '--iterations', '-s', '--size', '--random-source'] },
+  mv: { outputs: ['-t', '--target-directory'], values: ['-S', '--suffix'] },
+  touch: { values: ['-t', '-d', '--date', '-r', '--reference'] },
+  tee: {},
+  truncate: { values: ['-s', '--size', '-r', '--reference'] },
+  chmod: { notFirst: true, values: ['--reference'] },
+  chown: { notFirst: true, values: ['--reference'] },
+  chgrp: { notFirst: true, values: ['--reference'] },
+  curl: { targets: 'output', outputs: ['-o', '--output'] },
+  wget: { targets: 'output', outputs: ['-O', '--output-document', '-o', '--output-file', '-a', '--append-output'] },
+  aria2c: { targets: 'output', outputs: ['-o', '--out'] },
+  cp: { targets: 'destination', outputs: ['-t', '--target-directory'], values: ['-S', '--suffix'] },
+  install: { targets: 'destination', outputs: ['-t', '--target-directory'], values: ['-m', '--mode', '-o', '--owner', '-g', '--group', '-S', '--suffix'] },
+  ln: { targets: 'destination', outputs: ['-t', '--target-directory'], values: ['-S', '--suffix'] },
+  rsync: { targets: 'destination', values: ['-e', '--rsh', '-f', '--filter', '--exclude', '--include', '--exclude-from', '--include-from', '--files-from', '--rsync-path'] },
+  scp: { targets: 'destination', values: ['-P', '-i', '-o', '-F', '-c', '-l', '-S', '-J'] },
+  sed: { inPlace: true, values: ['-e', '--expression', '-f', '--file', '-l', '--line-length'] },
+  perl: { inPlace: true, values: ['-e', '-E'] },
+  dd: { targets: 'none', keys: ['of'] },
+  del: { switchPrefix: '/' }, erase: { switchPrefix: '/' }, rd: { switchPrefix: '/' }, md: { switchPrefix: '/' },
+  ren: { switchPrefix: '/' }, move: { switchPrefix: '/' },
+  copy: { targets: 'destination', switchPrefix: '/' }, xcopy: { targets: 'destination', switchPrefix: '/' },
+  robocopy: { targets: 'destination', switchPrefix: '/', destinationIndex: 1 },
+};
+const IN_PLACE_VERBS = new Set(Object.keys(POSIX_SYNTAX).filter(verb => POSIX_SYNTAX[verb].inPlace));
+
+// PowerShell cmdlets, by their own parameter names (Get-Help <cmdlet> -Parameter *):
+// paths: parameters whose value is written; positional: parameter names by position;
+// switches: parameters that take no value (every other parameter takes the next word);
+// values: other declared parameters, so a prefix such as -Dest is resolved as PowerShell
+// resolves it; child: a name joined below the path; renamed: a new name beside the path.
+const CMDLETS = {
+  'remove-item': { paths: ['Path', 'LiteralPath'], positional: ['Path'], switches: ['Recurse', 'Force'], values: ['Filter', 'Include', 'Exclude', 'Credential', 'Stream'] },
+  'set-content': { paths: ['Path', 'LiteralPath'], positional: ['Path', 'Value'], switches: ['PassThru', 'Force', 'NoNewline', 'AsByteStream'], values: ['Value', 'Filter', 'Include', 'Exclude', 'Credential', 'Encoding', 'Stream'] },
+  'add-content': { paths: ['Path', 'LiteralPath'], positional: ['Path', 'Value'], switches: ['PassThru', 'Force', 'NoNewline', 'AsByteStream'], values: ['Value', 'Filter', 'Include', 'Exclude', 'Credential', 'Encoding', 'Stream'] },
+  'clear-content': { paths: ['Path', 'LiteralPath'], positional: ['Path'], switches: ['Force'], values: ['Filter', 'Include', 'Exclude', 'Credential', 'Stream'] },
+  'out-file': { paths: ['FilePath', 'LiteralPath'], aliases: { Path: 'FilePath' }, positional: ['FilePath', 'Encoding'], switches: ['Append', 'Force', 'NoClobber', 'NoNewline'], values: ['Encoding', 'Width', 'InputObject'] },
+  'tee-object': { paths: ['FilePath', 'LiteralPath'], aliases: { Path: 'FilePath' }, positional: ['FilePath'], switches: ['Append'], values: ['Variable', 'Encoding', 'InputObject'] },
+  'new-item': { paths: ['Path'], child: 'Name', positional: ['Path', 'Value'], switches: ['Force'], values: ['ItemType', 'Name', 'Value', 'Credential'], folderWhen: { ItemType: 'directory' } },
+  'copy-item': { paths: ['Destination'], positional: ['Path', 'Destination'], switches: ['Container', 'Force', 'PassThru', 'Recurse'], values: ['Path', 'LiteralPath', 'Filter', 'Include', 'Exclude', 'Credential', 'FromSession', 'ToSession'] },
+  'move-item': { paths: ['Path', 'LiteralPath', 'Destination'], positional: ['Path', 'Destination'], switches: ['Force', 'PassThru'], values: ['Filter', 'Include', 'Exclude', 'Credential'] },
+  'rename-item': { paths: ['Path', 'LiteralPath'], renamed: 'NewName', positional: ['Path', 'NewName'], switches: ['Force', 'PassThru'], values: ['NewName', 'Credential'] },
+  'export-csv': { paths: ['Path', 'LiteralPath'], positional: ['Path'], switches: ['Append', 'Force', 'NoClobber', 'NoTypeInformation', 'IncludeTypeInformation', 'UseCulture'], values: ['InputObject', 'Delimiter', 'Encoding', 'QuoteFields', 'UseQuotes'] },
+  'export-clixml': { paths: ['Path', 'LiteralPath'], positional: ['Path'], switches: ['Force', 'NoClobber'], values: ['InputObject', 'Depth', 'Encoding'] },
+  'expand-archive': { paths: ['DestinationPath'], positional: ['Path', 'DestinationPath'], switches: ['Force', 'PassThru'], values: ['Path', 'LiteralPath'] },
+  'compress-archive': { paths: ['DestinationPath'], positional: ['Path', 'DestinationPath'], switches: ['Force', 'Update', 'PassThru'], values: ['Path', 'LiteralPath', 'CompressionLevel'] },
+  'invoke-webrequest': { paths: ['OutFile'], positional: ['Uri'], switches: ['UseBasicParsing', 'UseDefaultCredentials', 'DisableKeepAlive', 'PassThru', 'Resume', 'SkipCertificateCheck', 'SkipHeaderValidation'], values: ['Uri', 'Method', 'Body', 'Headers', 'ContentType', 'UserAgent', 'TimeoutSec', 'Credential', 'InFile', 'Proxy', 'WebSession', 'SessionVariable'] },
+  'invoke-restmethod': { paths: ['OutFile'], positional: ['Uri'], switches: ['UseBasicParsing', 'UseDefaultCredentials', 'DisableKeepAlive', 'PassThru', 'Resume', 'SkipCertificateCheck', 'SkipHeaderValidation'], values: ['Uri', 'Method', 'Body', 'Headers', 'ContentType', 'UserAgent', 'TimeoutSec', 'Credential', 'InFile', 'Proxy', 'WebSession', 'SessionVariable'] },
+};
+// Cmdlets that change the folder later relative paths are in (not writers).
+const LOCATION_CMDLETS = {
+  'set-location': { paths: ['Path', 'LiteralPath'], positional: ['Path'], switches: ['PassThru'], values: ['StackName'] },
+  'push-location': { paths: ['Path', 'LiteralPath'], positional: ['Path'], switches: ['PassThru'], values: ['StackName'] },
+};
+// PowerShell's built-in aliases of those cmdlets (Get-Alias). In a PowerShell command
+// "rm" is Remove-Item and takes its parameters; in bash it is rm.
+const CMDLET_ALIASES = {
+  rm: 'remove-item', ri: 'remove-item', del: 'remove-item', erase: 'remove-item', rd: 'remove-item', rmdir: 'remove-item',
+  sc: 'set-content', ac: 'add-content', clc: 'clear-content', ni: 'new-item',
+  cp: 'copy-item', cpi: 'copy-item', copy: 'copy-item', mv: 'move-item', mi: 'move-item', move: 'move-item',
+  ren: 'rename-item', rni: 'rename-item', tee: 'tee-object', epcsv: 'export-csv', iwr: 'invoke-webrequest', irm: 'invoke-restmethod',
+  cd: 'set-location', chdir: 'set-location', sl: 'set-location', pushd: 'push-location', popd: 'pop-location',
+};
+// Parameters every cmdlet has, and their aliases (about_CommonParameters).
+const COMMON_SWITCHES = ['Verbose', 'Debug', 'WhatIf', 'Confirm', 'UseTransaction'];
+const COMMON_VALUES = ['ErrorAction', 'WarningAction', 'InformationAction', 'ProgressAction', 'ErrorVariable', 'WarningVariable',
+  'InformationVariable', 'OutVariable', 'OutBuffer', 'PipelineVariable'];
+const COMMON_ALIASES = { ea: 'ErrorAction', wa: 'WarningAction', infa: 'InformationAction', proga: 'ProgressAction', ev: 'ErrorVariable',
+  wv: 'WarningVariable', iv: 'InformationVariable', ov: 'OutVariable', ob: 'OutBuffer', pv: 'PipelineVariable', vb: 'Verbose',
+  db: 'Debug', wi: 'WhatIf', cf: 'Confirm', PSPath: 'LiteralPath', LP: 'LiteralPath' };
+// PowerShell's approved verbs (Get-Verb) and the built-in ones outside that list; a
+// command word Verb-Noun with one of them is a cmdlet.
+const CMDLET_VERBS = new Set(('add clear close copy enter exit find format get hide join lock move new open optimize pop push redo '
+  + 'remove rename reset resize search select set show skip split step switch undo unlock watch backup checkpoint compare '
+  + 'compress convert convertfrom convertto dismount edit expand export group import initialize limit merge mount out publish '
+  + 'restore save sync unpublish update approve assert build complete confirm deny deploy disable enable install invoke '
+  + 'register request restart resume start stop submit suspend uninstall unregister wait debug measure ping repair resolve '
+  + 'test trace connect disconnect read receive send write block grant protect revoke unblock unprotect use foreach where '
+  + 'sort tee').split(' '));
+
+// The parameter a PowerShell word names, as PowerShell resolves it: the exact name or
+// alias, else the one declared name it is a prefix of; null when unknown or ambiguous.
+function cmdletParameter(spec, typed) {
+  const aliases = { ...COMMON_ALIASES, ...(spec.aliases || {}) };
+  const names = [...new Set([...(spec.paths || []), ...(spec.positional || []), ...(spec.switches || []), ...(spec.values || []),
+    ...COMMON_SWITCHES, ...COMMON_VALUES])];
+  const lower = typed.toLowerCase();
+  const alias = Object.keys(aliases).find(name => name.toLowerCase() === lower);
+  if (alias) return aliases[alias];
+  const exact = names.find(name => name.toLowerCase() === lower);
+  if (exact) return exact;
+  const matches = names.filter(name => name.toLowerCase().startsWith(lower));
+  return matches.length === 1 ? matches[0] : null;
+}
+const PARAMETER_WORD = /^-([A-Za-z_]\w*)(:?)([\s\S]*)$/;
+const isParameterWord = w => Boolean(w) && !w.quoted && PARAMETER_WORD.test(w.text);
+
+// Binds a cmdlet's words to its parameters: Map(name -> [{ word, text }]). A parameter
+// that is not a switch takes the next word; "-Name:value" carries its own; a comma list
+// ("a.txt, b.txt") is one argument; the rest fill the positional parameters in order.
+function bindCmdlet(spec, args) {
+  const bound = new Map();
+  const switches = new Set([...(spec.switches || []), ...COMMON_SWITCHES]);
+  const positionals = [];
+  const take = (i, list) => { while (args[i + 1] && args[i + 1].joined) { list.push({ word: args[i + 1], text: args[i + 1].text }); i++; } return i; };
+  for (let i = 0; i < args.length; i++) {
+    const w = args[i];
+    const param = isParameterWord(w) ? PARAMETER_WORD.exec(w.text) : null;
+    if (!param) {
+      const group = [{ word: w, text: w.text }];
+      i = take(i, group);
+      positionals.push(group);
+      continue;
+    }
+    const name = cmdletParameter(spec, param[1]) || param[1];
+    const values = [];
+    if (param[2] && param[3]) values.push({ word: w, text: param[3] });
+    else if ((param[2] || !switches.has(name)) && args[i + 1] && !isParameterWord(args[i + 1])) { i++; values.push({ word: args[i], text: args[i].text }); }
+    if (values.length) i = take(i, values);
+    bound.set(name, values);
+  }
+  const free = (spec.positional || []).filter(name => !bound.has(name));
+  positionals.forEach((group, index) => { if (free[index]) bound.set(free[index], group); });
+  return bound;
 }
 
-function segmentWrites(info) {
-  const { verb, args } = info;
-  if (WRITING_VERBS.has(verb)) return () => true;
-  if (IN_PLACE_VERBS.has(verb) && args.some(w => /^-[a-zA-Z]*i|^--in-place/.test(w.text))) return () => true;
-  if (verb === 'tar' && args.some((w, i) => /^--(?:extract|create|append|update|get|delete)$/.test(w.text)
-      || ((w.text.startsWith('-') || i === 0) && /^-?[a-zA-Z]{1,8}$/.test(w.text) && /[xcru]/.test(w.text)))) return () => true;
-  if (verb === 'find') {
-    const execIndex = args.findIndex(w => /^-(?:exec|execdir|ok|okdir)$/.test(w.text));
-    const deletes = args.some(w => w.text === '-delete')
-      || (execIndex >= 0 && args[execIndex + 1] && WRITING_VERBS.has(commandName(args[execIndex + 1].text)));
-    return () => deletes;
+// A path joined below a folder, in the folder's separator style.
+function joinPath(dir, name, separator) {
+  const back = separator ? separator === '\\' : /\\/.test(dir) && !/\//.test(dir);
+  const joined = path.posix.normalize(String(dir).replace(/\\/g, '/') + '/' + String(name).replace(/\\/g, '/'));
+  return back ? joined.replace(/\//g, '\\') : joined;
+}
+
+// folderWhen: { Parameter: value } — with that value the cmdlet only makes a folder, which
+// writes no file (as mkdir, which is not a writer here; D220).
+function cmdletTargets(spec, args) {
+  const bound = bindCmdlet(spec, args);
+  const makesFolder = Object.entries(spec.folderWhen || {}).some(([name, value]) => (bound.get(name) || []).some(item => String(item.text).toLowerCase() === value));
+  if (makesFolder) return [];
+  const out = [];
+  for (const name of spec.paths || []) {
+    for (const item of bound.get(name) || []) out.push({ word: item.word, path: item.text });
   }
-  const destination = destinationWord(verb, args);
-  return (word, key) => word === destination || (verb === 'dd' && key === 'of');
+  if (spec.child && bound.has(spec.child)) {
+    const parents = (spec.paths || []).flatMap(name => bound.get(name) || []);
+    const children = bound.get(spec.child);
+    out.length = 0;
+    for (const child of children) {
+      if (!parents.length) out.push({ word: child.word, path: child.text });
+      for (const parent of parents) out.push({ word: parent.word, path: joinPath(parent.text, child.text) });
+    }
+  }
+  if (spec.renamed && bound.has(spec.renamed)) {
+    for (const item of bound.get(spec.renamed)) {
+      for (const source of (spec.paths || []).flatMap(name => bound.get(name) || [])) {
+        const cut = Math.max(source.text.lastIndexOf('/'), source.text.lastIndexOf('\\'));
+        out.push({ word: item.word, path: cut < 0 ? item.text : joinPath(source.text.slice(0, cut), item.text, source.text[cut]) });
+      }
+    }
+  }
+  return out;
+}
+
+// The cmdlet syntax a command word has: a cmdlet by name, or in a PowerShell command one
+// of PowerShell's aliases.
+function cmdletSyntax(verb, dialect, table = CMDLETS) {
+  if (table[verb]) return table[verb];
+  return dialect === 'powershell' && CMDLET_ALIASES[verb] ? table[CMDLET_ALIASES[verb]] || null : null;
+}
+function isCmdletName(text) {
+  const match = /^([A-Za-z]+)-([A-Za-z]+)$/.exec(String(text || ''));
+  if (!match || !CMDLET_VERBS.has(match[1].toLowerCase())) return false;
+  const name = text.toLowerCase();
+  return /^[A-Z][a-z]*-[A-Z]/.test(text) || Boolean(CMDLETS[name] || LOCATION_CMDLETS[name]);
+}
+
+// Options and operands of a posix (or cmd.exe) command, by its declared options:
+// { operands: [word], values: Map(option -> [{ word, text }]) }. Short options may be
+// clustered ("-sSo file", "-ofile"); "--name=value" carries its value.
+function readOptions(spec, args) {
+  const declared = new Set([...(spec.outputs || []), ...(spec.values || [])]);
+  const values = new Map();
+  const operands = [];
+  const record = (option, word, text) => {
+    if (!word) return;
+    if (!values.has(option)) values.set(option, []);
+    values.get(option).push({ word, text: text === undefined ? word.text : text });
+  };
+  for (let i = 0; i < args.length; i++) {
+    const w = args[i], text = w.text;
+    if (text === '--') { operands.push(...args.slice(i + 1)); break; }
+    const long = /^(--[^=]+)=([\s\S]*)$/.exec(text);
+    if (long) { if (declared.has(long[1])) record(long[1], w, long[2]); continue; }
+    if (/^--./.test(text)) { if (declared.has(text)) { record(text, args[i + 1]); i++; } continue; }
+    if (/^-[^-]/.test(text)) {
+      for (let k = 1; k < text.length; k++) {
+        const option = '-' + text[k];
+        if (!declared.has(option)) continue;
+        const rest = text.slice(k + 1);
+        if (rest) record(option, w, rest);
+        else { record(option, args[i + 1]); i++; }
+        break;
+      }
+      continue;
+    }
+    if (spec.switchPrefix && text.startsWith(spec.switchPrefix) && /^\/[\w?]+(?::\S*)?$/.test(text)) continue;
+    operands.push(w);
+  }
+  return { operands, values };
+}
+
+const optionTargets = (spec, values) => (spec.outputs || []).flatMap(option => (values.get(option) || []).map(item => ({ word: item.word, path: item.text })));
+
+// tar writes its archive when it creates, appends, updates or deletes, and the members
+// (below -C) when it extracts.
+const TAR_VALUES = ['-f', '--file', '-C', '--directory', '-T', '--files-from', '-X', '--exclude-from', '-b', '--blocking-factor',
+  '-K', '--starting-file', '-N', '--newer', '-g', '--listed-incremental', '-H', '--format', '-V', '--label', '-I', '--use-compress-program'];
+function tarTargets(args) {
+  if (!args.length) return [];
+  // Old style: "tar czf out.tgz src" bundles the letters without a dash.
+  const first = args[0].text;
+  const oldStyle = /^[A-Za-z]+$/.test(first);
+  let letters = '', values = new Map(), operands = [];
+  if (oldStyle) {
+    letters = first;
+    let next = 1;
+    for (const letter of first) {
+      if (TAR_VALUES.includes('-' + letter) && args[next]) { values.set('-' + letter, [...(values.get('-' + letter) || []), { word: args[next], text: args[next].text }]); next++; }
+    }
+    const rest = readOptions({ values: TAR_VALUES }, args.slice(next));
+    for (const [key, list] of rest.values) values.set(key, [...(values.get(key) || []), ...list]);
+    operands = rest.operands;
+  } else {
+    const read = readOptions({ values: TAR_VALUES }, args);
+    values = read.values; operands = read.operands;
+    letters = args.filter(w => /^-[A-Za-z]+$/.test(w.text)).map(w => w.text.slice(1)).join('');
+  }
+  const has = (letter, long) => letters.includes(letter) || args.some(w => w.text === long);
+  const archive = [...(values.get('-f') || []), ...(values.get('--file') || [])].map(item => ({ word: item.word, path: item.text }));
+  const folders = [...(values.get('-C') || []), ...(values.get('--directory') || [])];
+  if (has('x', '--extract') || has('x', '--get')) {
+    const below = folders.length ? folders[folders.length - 1].text : null;
+    return [...folders.map(item => ({ word: item.word, path: item.text })),
+      ...operands.map(w => ({ word: w, path: below ? joinPath(below, w.text) : w.text }))];
+  }
+  if (has('c', '--create') || has('r', '--append') || has('u', '--update') || has('A', '--concatenate') || args.some(w => w.text === '--delete')) return archive;
+  return [];
+}
+
+// find writes only when it deletes or runs a writing command, and then under its start
+// paths (the words before its first expression word).
+function findTargets(args) {
+  const execIndex = args.findIndex(w => /^-(?:exec|execdir|ok|okdir)$/.test(w.text));
+  const deletes = args.some(w => w.text === '-delete')
+    || (execIndex >= 0 && args[execIndex + 1] && WRITING_VERBS.has(commandName(args[execIndex + 1].text)));
+  if (!deletes) return [];
+  const starts = [];
+  for (let i = 0; i < args.length; i++) {
+    const text = args[i].text;
+    if (/^-(?:[HLP]|O\d)$/.test(text)) continue;
+    if (text === '-D') { i++; continue; }
+    if (/^[-(!),]/.test(text) && text !== '-') break;
+    starts.push({ word: args[i], path: text });
+  }
+  return starts;
+}
+
+// The paths one command writes, by its syntax: [{ word, path }]. Redirects are not here
+// (the caller has them); a command with no declared syntax writes nothing here.
+function pathOperands(info, dialect = 'bash') {
+  const { verb, args } = info;
+  const cmdlet = cmdletSyntax(verb, dialect);
+  if (cmdlet) return cmdletTargets(cmdlet, args);
+  if (verb === 'find') return findTargets(args);
+  if (verb === 'tar') return tarTargets(args);
+  const spec = POSIX_SYNTAX[verb];
+  if (!spec) return [];
+  const { operands, values } = readOptions(spec, args);
+  const words = operands.map(w => ({ word: w, path: w.text }));
+  if (spec.keys) return args.map(w => ({ word: w, ...wordValue(w.text) })).filter(item => spec.keys.includes(item.key)).map(item => ({ word: item.word, path: item.value }));
+  if (spec.inPlace) {
+    if (!args.some(w => /^-[a-zA-Z]*i|^--in-place/.test(w.text))) return [];
+    const scripted = (spec.values || []).some(option => /^-[eE]$|^--expression$|^-f$|^--file$/.test(option) && values.has(option));
+    return scripted ? words : words.slice(1);
+  }
+  const targets = spec.targets || 'operands';
+  if (targets === 'output' || targets === 'none') return optionTargets(spec, values);
+  if (targets === 'destination') {
+    const folder = optionTargets(spec, values);
+    if (folder.length) return folder;
+    if (spec.destinationIndex !== undefined) return words[spec.destinationIndex] ? [words[spec.destinationIndex]] : [];
+    return words.length > 1 ? [words[words.length - 1]] : [];
+  }
+  return [...optionTargets(spec, values), ...(spec.notFirst ? words.slice(1) : words)].sort((a, b) => args.indexOf(a.word) - args.indexOf(b.word));
+}
+
+// For the .crabshell analysis: whether a word of this segment is a written path.
+function segmentWrites(info, dialect = 'bash') {
+  const written = new Set(pathOperands(info, dialect).map(item => item.word));
+  return word => written.has(word);
 }
 
 // --- code handed to interpreters -------------------------------------------
@@ -347,23 +638,210 @@ function analyzeCode(code, depth, vars) {
   return found;
 }
 
-// cmd.exe and PowerShell strings: backslashes are literal, quotes group words.
-function analyzeWindowsCommand(text) {
-  const found = [];
-  for (const statement of String(text).split(/[;&|\n]+/)) {
-    const words = [];
-    const pattern = /"([^"]*)"|'([^']*)'|(>{1,2})\s*|([^\s"']+)/g;
-    let match, redirectNext = false;
-    while ((match = pattern.exec(statement)) !== null) {
-      if (match[3]) { redirectNext = true; continue; }
-      words.push({ text: match[1] ?? match[2] ?? match[4], redirect: redirectNext ? 'out' : null });
-      redirectNext = false;
+// --- PowerShell and cmd.exe reading ---------------------------------------------
+
+const BACKTICK = '\x60';
+// Index of the quote closing the PowerShell string opened at src[start] ('' and "" are a
+// quote inside; in "..." a backtick escapes and $( ... ) may hold quotes).
+function psQuoteEnd(src, start) {
+  const quote = src[start];
+  for (let i = start + 1; i < src.length; i++) {
+    const c = src[i];
+    if (quote === '"' && c === BACKTICK) { i++; continue; }
+    if (quote === '"' && c === '$' && src[i + 1] === '(') { i = psClose(src, i + 1); continue; }
+    if (c === quote) { if (src[i + 1] === quote) { i++; continue; } return i; }
+  }
+  return src.length;
+}
+// Index of the last character of a here-string (@" ... "@) opened at src[start], or -1.
+function hereStringEnd(src, start) {
+  const quote = src[start + 1];
+  if (src[start] !== '@' || (quote !== '"' && quote !== "'") || !/^[ \t]*\r?\n/.test(src.slice(start + 2, start + 200))) return -1;
+  const close = src.indexOf('\n' + quote + '@', start + 2);
+  return close < 0 ? src.length - 1 : close + 2;
+}
+// Index of the bracket closing the "(" or "{" at src[open], skipping strings and comments.
+function psClose(src, open) {
+  const opener = src[open], closer = opener === '(' ? ')' : '}';
+  let depth = 1;
+  for (let i = open + 1; i < src.length; i++) {
+    const c = src[i];
+    if (c === BACKTICK) { i++; continue; }
+    const here = hereStringEnd(src, i);
+    if (here >= 0) { i = here; continue; }
+    if (c === '"' || c === "'") { i = psQuoteEnd(src, i); continue; }
+    if (c === '#' && /\s/.test(src[i - 1] || ' ')) { while (i + 1 < src.length && src[i + 1] !== '\n') i++; continue; }
+    if (c === opener) depth++;
+    else if (c === closer && --depth === 0) return i;
+  }
+  return src.length;
+}
+
+// A PowerShell command (or, with cmd, a cmd.exe one) read into the same pipelines as
+// parseShell: backslashes are literal; a backtick escapes (PowerShell); '...' and "..."
+// group words; "( ... )", "$( ... )", "@( ... )" and "{ ... }" are code run here
+// (substitutions); "a, b" is one argument (the next word is marked joined); words mark
+// quoted and dynamic (a variable or code whose value is known only when it runs).
+function parsePowerShell(command, { cmd = false } = {}) {
+  const src = String(command);
+  const pipelines = [];
+  let pipeline = [], segment = null;
+  let word = '', started = false, quoted = false, dynamic = false, redirect = null, joined = false;
+  const newSegment = () => ({ words: [], heredocs: [], substitutions: [] });
+  segment = newSegment();
+  const endWord = () => {
+    if (started) { segment.words.push({ text: word, redirect, quoted, dynamic, joined }); redirect = null; joined = false; }
+    word = ''; started = false; quoted = false; dynamic = false;
+  };
+  const endSegment = () => {
+    endWord();
+    if (segment.words.length || segment.substitutions.length) pipeline.push(segment);
+    segment = newSegment();
+    redirect = null; joined = false;
+  };
+  const endPipeline = () => { endSegment(); if (pipeline.length) pipelines.push(pipeline); pipeline = []; };
+  const add = text => { word += text; started = true; };
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === '\n' || (c === ';' && !cmd)) { endPipeline(); continue; }
+    if (/[ \t\r\f]/.test(c) || (cmd && (c === ',' || c === ';'))) { endWord(); continue; }
+    if (!cmd && c === BACKTICK) {
+      if (/^\r?\n/.test(src.slice(i + 1, i + 3))) { endWord(); i += src[i + 1] === '\r' ? 2 : 1; }
+      else if (i + 1 < src.length) add(src[++i]);
+      continue;
     }
-    const info = describe({ words });
-    const writes = segmentWrites(info);
-    for (const w of words) {
-      if (info.leading.has(w) || !isPathToken(w.text)) continue;
-      found.push({ path: w.text, write: w.redirect === 'out' || writes(w, null) });
+    if (!cmd && !started && c === '<' && src[i + 1] === '#') { const end = src.indexOf('#>', i + 2); i = end < 0 ? src.length : end + 1; continue; }
+    if (!cmd && !started && c === '#') { while (i + 1 < src.length && src[i + 1] !== '\n') i++; continue; }
+    const here = !cmd && !started ? hereStringEnd(src, i) : -1;
+    if (here >= 0) {
+      const body = src.slice(i + 2, Math.max(i + 2, here - 2)).replace(/^[ \t]*\r?\n/, '').replace(/\r?\n$/, '');
+      add(body); quoted = true;
+      if (src[i + 1] === '"' && /\$/.test(body)) dynamic = true;
+      i = here;
+      continue;
+    }
+    if (c === "'" && !cmd) {
+      const end = psQuoteEnd(src, i);
+      add(src.slice(i + 1, end).replace(/''/g, "'")); quoted = true;
+      i = end;
+      continue;
+    }
+    if (c === '"') {
+      const close = src.indexOf('"', i + 1);
+      const end = cmd ? (close < 0 ? src.length : close) : psQuoteEnd(src, i);
+      let text = '';
+      for (let k = i + 1; k < end; k++) {
+        const d = src[k];
+        if (cmd) { text += d; continue; }
+        if (d === BACKTICK) { text += src[++k] || ''; continue; }
+        if (d === '"' && src[k + 1] === '"') { text += '"'; k++; continue; }
+        if (d === '$' && src[k + 1] === '(') {
+          const inner = psClose(src, k + 1);
+          segment.substitutions.push(src.slice(k + 2, inner));
+          text += src.slice(k, inner + 1); dynamic = true; k = inner;
+          continue;
+        }
+        if (d === '$' && /[\w{:?^$]/.test(src[k + 1] || '')) dynamic = true;
+        text += d;
+      }
+      add(text); quoted = true;
+      i = end;
+      continue;
+    }
+    if (!cmd && (c === '$' || c === '@') && src[i + 1] === '(') {
+      const end = psClose(src, i + 1);
+      segment.substitutions.push(src.slice(i + 2, end));
+      add(src.slice(i, end + 1)); dynamic = true;
+      i = end;
+      continue;
+    }
+    if (!cmd && c === '$' && src[i + 1] === '{') {
+      const close = src.indexOf('}', i + 2);
+      const end = close < 0 ? src.length : close;
+      add(src.slice(i, end + 1)); dynamic = true;
+      i = end;
+      continue;
+    }
+    if (c === '(' || (!cmd && c === '{')) {
+      const end = psClose(src, i);
+      segment.substitutions.push(src.slice(i + 1, end));
+      add(src.slice(i, end + 1)); dynamic = true;
+      i = end;
+      continue;
+    }
+    if (c === '>' || (c === '<' && !cmd)) {
+      // "2>file", "*>file": the stream number is not a word.
+      if (started && !quoted && /^[\d*]$/.test(word)) { word = ''; started = false; }
+      endWord();
+      const input = c === '<';
+      if (!input && src[i + 1] === '>') i++;
+      if (!input && src[i + 1] === '&') { i++; while (/\d/.test(src[i + 1] || '')) i++; continue; }
+      redirect = input ? 'in' : 'out';
+      continue;
+    }
+    if (c === '|') { if (src[i + 1] === '|') { i++; endPipeline(); } else endSegment(); continue; }
+    if (c === '&') {
+      if (src[i + 1] === '&') { i++; endPipeline(); continue; }
+      // "& tool args" calls a command; a lone "&" elsewhere ends the statement.
+      if (!cmd && !started && !segment.words.length) continue;
+      endPipeline();
+      continue;
+    }
+    if (!cmd && c === ',') { endWord(); joined = true; continue; }
+    if (!cmd && c === '$' && /[\w:?^$]/.test(src[i + 1] || '')) dynamic = true;
+    add(c);
+  }
+  endPipeline();
+  return pipelines;
+}
+
+// The dialect a command is written in: 'powershell' when a command word is a cmdlet
+// (Verb-Noun), or one of PowerShell's aliases of a cmdlet given a parameter by that
+// cmdlet's full declared name ("rm a.txt -ErrorAction SilentlyContinue"); else 'bash'.
+function detectDialect(command) {
+  for (const pipeline of parsePowerShell(command)) {
+    for (const segment of pipeline) {
+      const info = describe(segment);
+      if (info.verbWord && isCmdletName(info.verbWord.text)) return 'powershell';
+      const spec = cmdletSyntax(info.verb, 'powershell');
+      if (spec && !CMDLETS[info.verb] && info.args.some(w => namesParameter(spec, w))) return 'powershell';
+    }
+  }
+  return 'bash';
+}
+// Whether a word is "-Name" for a parameter the cmdlet declares, written in full.
+function namesParameter(spec, w) {
+  const param = isParameterWord(w) ? PARAMETER_WORD.exec(w.text) : null;
+  if (!param) return false;
+  const typed = param[1].toLowerCase();
+  const names = [...(spec.paths || []), ...(spec.positional || []), ...(spec.switches || []), ...(spec.values || []),
+    ...Object.keys(spec.aliases || {}), ...COMMON_SWITCHES, ...COMMON_VALUES];
+  return names.some(name => name.toLowerCase() === typed);
+}
+
+// The PowerShell code "powershell -Command ..." runs: the words after -Command (or any
+// prefix PowerShell accepts), else each argument with spaces.
+const POWERSHELL_COMMAND_FLAG = /^-c(?:o(?:m(?:m(?:a(?:n(?:d)?)?)?)?)?)?$/i;
+function powershellScripts(info) {
+  const flag = info.args.findIndex(w => POWERSHELL_COMMAND_FLAG.test(w.text));
+  if (flag >= 0) return info.args.length > flag + 1 ? [info.args.slice(flag + 1).map(w => w.text).join(' ')] : [];
+  if (info.args.some(w => /^-(?:f|file|e|enc|encodedcommand)$/i.test(w.text))) return [];
+  return info.args.filter(w => /\s/.test(w.text.trim())).map(w => w.text);
+}
+
+// cmd.exe and PowerShell strings for the .crabshell analysis: every .crabshell path named,
+// and whether the command's syntax writes it.
+function analyzeWindowsCommand(text, { cmd = false } = {}) {
+  const found = [];
+  for (const pipeline of parsePowerShell(text, { cmd })) {
+    for (const segment of pipeline) {
+      const info = describe(segment);
+      const writes = segmentWrites(info, cmd ? 'bash' : 'powershell');
+      for (const w of segment.words) {
+        if (info.leading.has(w) || !isPathToken(w.text)) continue;
+        found.push({ path: w.text, write: w.redirect === 'out' || writes(w) });
+      }
+      for (const inner of segment.substitutions) found.push(...analyzeWindowsCommand(inner, { cmd }));
     }
   }
   return found;
@@ -374,69 +852,100 @@ function analyzeWindowsCommand(text) {
 // --- any path a command writes (D214 work gate) ----------------------------
 
 // Creating a folder changes no file; a null device is no file.
-// Downloaders write only the file their output option names (URLs, numbers and headers
-// are not files); for these verbs that option's value is the written path (D214_T005).
-const OUTPUT_OPTIONS = {
-  curl: ['-o', '--output'],
-  wget: ['-O', '--output-document', '-o', '--output-file', '-a', '--append-output'],
-  aria2c: ['-o', '--out'],
-};
-// Options whose next word is a value, not a file, for writing verbs that take them.
-const VALUE_OPTIONS = {
-  touch: ['-t', '-d', '--date', '-r', '--reference'],
-  truncate: ['-s', '--size', '-r', '--reference'],
-};
-// Verbs whose first operand is a mode or owner, not a file.
-const FIRST_OPERAND_NOT_FILE = new Set(['chmod', 'chown', 'chgrp']);
-// The words of one segment that are not written files although the verb writes.
-function notWritten(info) {
-  const skip = new Set();
-  const outputs = OUTPUT_OPTIONS[info.verb];
-  const values = VALUE_OPTIONS[info.verb] || [];
-  info.args.forEach((w, i) => {
-    if (outputs) { if (!outputs.includes((info.args[i - 1] || {}).text) && !outputs.some(o => w.text.startsWith(o + '='))) skip.add(w); return; }
-    if (values.includes((info.args[i - 1] || {}).text)) skip.add(w);
-  });
-  if (FIRST_OPERAND_NOT_FILE.has(info.verb)) { const first = info.args.find(w => !w.text.startsWith('-')); if (first) skip.add(first); }
-  return skip;
-}
 const NOT_FILE_WRITES = new Set(['mkdir', 'md']);
 const NULL_DEVICE = /^(?:\/dev\/null|nul|NUL|\$null)$/;
 // A word that can name a file: no option, URL, unresolved variable or shell syntax.
 const fileToken = text => Boolean(text) && !/[\r\n|()^<>]/.test(text) && !/^[-$&]/.test(text) && !/:\/\//.test(text) && !/\$\{?\w/.test(text);
+// A word with no letter or digit is syntax ("{}", ";", "+"), unless it is made only of
+// path characters (".", "..", "/", "~", "*": the current folder, its parent, a glob).
+const syntaxWord = text => !/[\p{L}\p{N}]/u.test(text) && !/^[./\\~*?]+$/.test(text);
+const absolutePath = text => /^(?:[/\\~]|[A-Za-z]:[/\\])/.test(text);
+// A path against the folder the command is in: '' = where it started (left relative),
+// null = unknown (a relative path is then not returned).
+function inFolder(base, text) {
+  if (absolutePath(text) || base === '') return text;
+  return base === null ? null : joinPath(base, text);
+}
+
+// The folder a cd, pushd, popd, Set-Location, Push-Location or Pop-Location moves to:
+// { base, stack } after it, or null when the command is none of them.
+const POSIX_LOCATION = new Set(['cd', 'chdir', 'pushd', 'popd']);
+function moveFolder(info, dialect, place) {
+  const verb = dialect === 'powershell' && CMDLET_ALIASES[info.verb] ? CMDLET_ALIASES[info.verb] : info.verb;
+  const literal = w => w && !w.dynamic && !/^~|[*?[]/.test(w.text) && w.text !== '-';
+  let target;
+  if (verb === 'pop-location' || verb === 'popd') {
+    const stack = place.stack.slice();
+    return { base: stack.length ? stack.pop() : null, stack };
+  }
+  if (LOCATION_CMDLETS[verb]) {
+    const bound = bindCmdlet(LOCATION_CMDLETS[verb], info.args);
+    const value = ['Path', 'LiteralPath'].map(name => (bound.get(name) || [])[0]).find(Boolean);
+    target = value && !value.word.dynamic && literal({ text: value.text }) ? value.text : undefined;
+  } else if (POSIX_LOCATION.has(verb)) {
+    const operand = info.args.find(w => !/^-[LPe@]+$/.test(w.text));
+    target = literal(operand) ? operand.text : undefined;
+  } else return null;
+  const next = target === undefined ? null : inFolder(place.base, target);
+  const pushes = verb === 'push-location' || verb === 'pushd';
+  return { base: next, stack: pushes ? [...place.stack, place.base] : place.stack };
+}
 
 // The paths a command writes, as written (relative or absolute), whatever folder they
-// are in: redirect targets and the operands of writing verbs, in-place sed/perl,
-// copy and move destinations, also inside bash -c strings and $(...). Best effort:
-// files written by programs it runs (node gen.js, git apply, npm) are not seen, and a
-// path built from a variable stays as written. [] for a command that writes nothing.
-function writtenShellPaths(command, depth = 0) {
+// are in: redirect targets and the words each writing command's syntax puts in a path
+// slot (POSIX_SYNTAX, CMDLETS), also inside bash -c strings, powershell -Command strings
+// and $( ... ). A relative path after a literal cd is returned below that folder; after a
+// cd to a variable it is not returned. Best effort: files written by programs it runs
+// (node gen.js, git apply, npm) are not seen. [] for a command that writes nothing.
+// options.dialect: 'bash' or 'powershell' when the caller knows the shell; by default a
+// command whose command word is a cmdlet (Verb-Noun) is read as PowerShell.
+function writtenShellPaths(command, options = {}) {
+  if (typeof options === 'number') options = { depth: options };
+  const depth = options.depth || 0;
   if (typeof command !== 'string' || !command || command.length > MAX_COMMAND_LENGTH) return [];
+  const dialect = options.dialect || detectDialect(command);
+  const place = { base: options.base === undefined ? '' : options.base, stack: [], level: 0, saved: [] };
   const found = [];
-  for (const pipeline of parseShell(command)) {
+  const pipelines = dialect === 'powershell' ? parsePowerShell(command) : parseShell(command);
+  for (const pipeline of pipelines) {
+    // Leaving a "( ... )" subshell restores the folder it started in.
+    const level = pipeline.depth || 0;
+    while (place.level < level) { place.saved.push({ base: place.base, stack: place.stack }); place.level++; }
+    while (place.level > level) { Object.assign(place, place.saved.pop()); place.level--; }
     const infos = pipeline.map(describe);
     const xargsWriter = infos.findIndex(info => info.viaXargs && WRITING_VERBS.has(info.verb));
     pipeline.forEach((segment, index) => {
       const info = infos[index];
-      const writes = NOT_FILE_WRITES.has(info.verb) ? () => false : segmentWrites(info);
+      const inner = (text, innerDialect) => {
+        if (depth < MAX_DEPTH) found.push(...writtenShellPaths(text, { depth: depth + 1, dialect: innerDialect, base: place.base }));
+      };
+      const entries = [];
+      const add = (word, text) => entries.push({ at: segment.words.indexOf(word), text });
       const scripts = scriptWords(info.verb, info.args);
-      const skipped = notWritten(info);
       const upstreamWrite = xargsWriter > index && !NOT_FILE_WRITES.has(infos[xargsWriter].verb);
       for (const w of segment.words) {
-        if (info.leading.has(w) || scripts.has(w) || (skipped.has(w) && !w.redirect)) continue;
-        if (SHELLS.has(info.verb) && !w.redirect && /[\s;]/.test(w.text.trim())) {
-          if (depth < MAX_DEPTH) found.push(...writtenShellPaths(w.text, depth + 1));
-          continue;
-        }
-        const { key, value } = wordValue(w.text);
-        if (!value || NULL_DEVICE.test(value) || /^&\d$|^-$/.test(value)) continue;
-        const write = w.redirect === 'out' || (w.redirect !== 'in' && (writes(w, key) || upstreamWrite));
-        if (write && fileToken(value)) found.push(value);
+        if (w.redirect === 'out') add(w, w.text);
+        else if (!w.redirect && upstreamWrite && !info.leading.has(w) && !scripts.has(w)) add(w, wordValue(w.text).value);
       }
-      for (const inner of segment.substitutions) {
-        if (depth < MAX_DEPTH) found.push(...writtenShellPaths(inner, depth + 1));
+      if (SHELLS.has(info.verb)) {
+        for (const w of info.args) if (/[\s;]/.test(w.text.trim())) inner(w.text, 'bash');
+      } else if (POWERSHELLS.has(info.verb)) {
+        for (const script of powershellScripts(info)) inner(script, 'powershell');
+      } else if (!NOT_FILE_WRITES.has(info.verb)) {
+        for (const item of pathOperands(info, dialect)) add(item.word, item.path);
       }
+      entries.sort((a, b) => a.at - b.at);
+      for (const { text } of entries) {
+        if (!text || NULL_DEVICE.test(text) || /^&\d$|^-$/.test(text) || !fileToken(text) || syntaxWord(text)) continue;
+        const resolved = inFolder(place.base, text);
+        if (resolved !== null) found.push(resolved);
+      }
+      for (const text of segment.substitutions) inner(text, dialect);
     });
+    if (pipeline.length === 1) {
+      const moved = moveFolder(infos[0], dialect, place);
+      if (moved) Object.assign(place, moved);
+    }
   }
   return found;
 }
@@ -474,7 +983,7 @@ function analyzeBashCommand(command, depth = 0, vars = new Map()) {
       const isInterpreter = INTERPRETERS.has(info.verb);
       for (const w of segment.words) {
         if (info.leading.has(w) || scripts.has(w) || (!MENTIONS.test(w.text) && !w.text.includes('$'))) continue;
-        if (isCmd || isPowerShell) { if (!w.redirect) found.push(...analyzeWindowsCommand(w.text)); continue; }
+        if (isCmd || isPowerShell) { if (!w.redirect) found.push(...analyzeWindowsCommand(w.text, { cmd: isCmd })); continue; }
         // An interpreter argument with spaces or statements is code, not a file name.
         if ((isShell || isInterpreter) && !w.redirect && /[\s;]/.test(w.text.trim())) {
           if (depth < MAX_DEPTH) found.push(...(isShell ? analyzeBashCommand(w.text, depth + 1, vars) : analyzeCode(w.text, depth + 1, vars)));
@@ -506,4 +1015,10 @@ function analyzeBashCommand(command, depth = 0, vars = new Map()) {
   return found;
 }
 
-module.exports = { analyzeBashCommand, isPathToken, parseShell, writtenShellPaths };
+// The dialect a shell tool's commands are written in, from the tool's name ("PowerShell"
+// → 'powershell'); undefined lets the command's own words decide (detectDialect).
+function toolDialect(toolName) {
+  return POWERSHELLS.has(String(toolName || '').toLowerCase()) ? 'powershell' : undefined;
+}
+
+module.exports = { analyzeBashCommand, isPathToken, parsePowerShell, parseShell, pathOperands, toolDialect, writtenShellPaths };

@@ -5,7 +5,10 @@ const fs=require('fs'),path=require('path'),os=require('os'),assert=require('ass
 const {prepareDelta}=require('./core/delta-transaction');
 const base=fs.mkdtempSync(path.join(os.tmpdir(),'memory-save-directive-'));let passed=0,failed=0;
 function test(name,fn){try{fn();passed++;console.log('PASS '+name);}catch(e){failed++;console.error('FAIL '+name+' '+e.stack);}}
-function project(delta,index){const root=fs.mkdtempSync(path.join(base,'case-')),memory=path.join(root,'.crabshell','memory');fs.mkdirSync(memory,{recursive:true});fs.writeFileSync(path.join(memory,'memory-index.json'),JSON.stringify(index||{deltaReady:true}));if(delta!==null)fs.writeFileSync(path.join(memory,'delta_temp.txt'),delta);return {root,memory};}
+function project(delta,index){const root=fs.mkdtempSync(path.join(base,'case-')),memory=path.join(root,'.crabshell','memory');fs.mkdirSync(memory,{recursive:true});fs.writeFileSync(path.join(memory,'memory-index.json'),JSON.stringify(index||{deltaReady:true}));if(delta!==null)fs.writeFileSync(path.join(memory,'delta_temp.txt'),delta);
+  // D220_T003: the directive comes when the background memory worker failed at the pending work.
+  for(const kind of ['delta','rotate'])require('./memory-worker').recordFailure(memory,kind,'test: worker failed');
+  return {root,memory};}
 function inject(f,prompt){const r=spawnSync(process.execPath,[path.join(__dirname,'inject-rules.js')],{cwd:f.root,env:{...process.env,CLAUDE_PROJECT_DIR:f.root,CRABSHELL_BACKGROUND:'',HOOK_DATA:''},input:JSON.stringify({cwd:f.root,session_id:'directive-test',hook_event_name:'UserPromptSubmit',prompt}),encoding:'utf8'});assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout).hookSpecificOutput.additionalContext;}
 const {noticeText,MIN_DELTA_SIZE:MIN_DELTA}=require('./core/memory-notice');
 
