@@ -1,4 +1,4 @@
-# Crabshell User Manual (v21.221.0)
+# Crabshell User Manual (v21.221.1)
 
 ## Why Do You Need This?
 
@@ -194,7 +194,7 @@ All available skills (slash commands):
 | `/crabshell:clean-claude` | User-only (`disable-model-invocation: true`, v21.203.0; hardened v21.205.0): inspects global `CLAUDE.md` and `rules/*.md` under `CLAUDE_CONFIG_DIR` (or `~/.claude`) and proposes a keep/remove split in a temporary file; after your confirmation (`--apply <path>`), backs up originals and `settings.json` to `<config>/crabshell-backup/<timestamp>/` on every run (creating `settings.json.bak` only once without overwriting it), writes the cleaned files, and merges `"autoMemoryEnabled": false` + deduplicated `permissions.deny` (`Edit(~/.claude/...)`, or `Edit(//.../...)` when `CLAUDE_CONFIG_DIR` is set) while preserving all other keys and leaving auto memory untouched |
 | `/crabshell:clear-claude-memory` | User-only (`disable-model-invocation: true`, v21.203.0): lists Claude Code's built-in auto memory folders (`<config>/projects/*/memory/`) and file counts without modifying anything; after your confirmation (`확인` / `--confirm`), moves only those folders into `<config>/crabshell-backup/<timestamp>/memory/<projectFolder>/` without deleting files and without touching `.crabshell/memory/`, `<config>/memory/`, or session `.jsonl` files |
 | `/crabshell:install-agy` | Install this Crabshell into Antigravity CLI (agy) with its memory, rules and document guard; run again after each update |
-| `/crabshell:install-codex` | Legacy/development bridge into Codex locations; prefer native Codex marketplace installation |
+| `/crabshell:install-codex` | Legacy/development bridge into Codex locations; prefer native Codex marketplace installation. Also sets `sandbox_mode = "workspace-write"` in `~/.codex/config.toml` when missing, so `codex exec` without `--sandbox` can write (v21.221.1) |
 
 > **Tip:** For basic memory operations, you can also just ask Claude directly (e.g., "save memory now", "search memory for auth").
 

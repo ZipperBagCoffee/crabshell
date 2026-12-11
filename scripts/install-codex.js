@@ -4,12 +4,13 @@ const os = require('os');
 const path = require('path');
 
 function parseArgs(argv) {
-  const args = { dryRun: false, home: os.homedir(), force: false };
+  const args = { dryRun: false, home: os.homedir(), force: false, sandbox: null };
   for (const arg of argv) {
     if (arg === '--dry-run') args.dryRun = true;
     else if (arg === '--force') args.force = true;
     else if (arg.startsWith('--home=')) args.home = path.resolve(arg.slice('--home='.length));
     else if (arg.startsWith('--plugin-root=')) args.pluginRoot = path.resolve(arg.slice('--plugin-root='.length));
+    else if (arg.startsWith('--sandbox=')) args.sandbox = arg.slice('--sandbox='.length);
     else if (arg === '--help' || arg === '-h') args.help = true;
     else {
       console.error(`Unknown argument: ${arg}`);
@@ -20,7 +21,7 @@ function parseArgs(argv) {
 }
 
 function usage() {
-  console.log(`Usage: node scripts/install-codex.js [--dry-run] [--force] [--home=<path>] [--plugin-root=<path>]
+  console.log(`Usage: node scripts/install-codex.js [--dry-run] [--force] [--home=<path>] [--plugin-root=<path>] [--sandbox=<mode>]
 
 LEGACY/DEVELOPMENT BRIDGE. Prefer native Codex marketplace installation.
 
@@ -28,6 +29,8 @@ Links this Claude-installed Crabshell checkout into Codex:
 - ~/.agents/plugins/plugins/crabshell -> <plugin-root>
 - ~/.agents/plugins/marketplace.json local crabshell entry
 - ~/.codex/skills/<skill> -> <plugin-root>/codex-skills/<skill>
+- ~/.codex/config.toml sandbox_mode: set to workspace-write when missing, so codex exec
+  started without --sandbox can write; --sandbox=<mode> sets it even when present
 
 Use --dry-run to print actions without writing.`);
 }
@@ -152,6 +155,23 @@ function upsertMarketplace(file, dryRun) {
   }
 }
 
+function ensureCodexSandbox(home, mode, dryRun) {
+  const { DEFAULT_MODE, ensureSandboxMode } = require('./core/codex-sandbox');
+  const file = path.join(home, '.codex', 'config.toml');
+  const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  const result = ensureSandboxMode(before, mode || DEFAULT_MODE, { override: Boolean(mode) });
+  if (!result.changed) {
+    console.log(`sandbox_mode: kept "${result.previous}" in ${file}`);
+    return;
+  }
+  console.log(`sandbox_mode: ${result.previous ? `"${result.previous}" -> ` : ''}"${mode || DEFAULT_MODE}" in ${file}`);
+  if (dryRun) return;
+  ensureDir(path.dirname(file), false);
+  const backup = backupFile(file);
+  if (backup) console.log(`backup: ${backup}`);
+  fs.writeFileSync(file, result.text, 'utf8');
+}
+
 function installSkills(pluginRoot, home, dryRun, force) {
   const skillsRoot = path.join(pluginRoot, 'codex-skills');
   if (!fs.existsSync(skillsRoot)) {
@@ -194,6 +214,7 @@ function main() {
   linkDir(pluginRoot, crabshellLink, args.dryRun, args.force);
   upsertMarketplace(marketplaceFile, args.dryRun);
   installSkills(pluginRoot, args.home, args.dryRun, args.force);
+  ensureCodexSandbox(args.home, args.sandbox, args.dryRun);
 
   console.log('Done. Restart Codex to pick up the Crabshell plugin and skills.');
 }

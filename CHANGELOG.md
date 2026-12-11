@@ -1,5 +1,17 @@
 # Changelog
 
+## [21.221.1] - 2026-12-11
+
+### fix: Codex install lets codex exec write (H035)
+
+- **Problem**: `~/.codex/config.toml` had no `sandbox_mode`, so a `codex exec` that Claude started without `--sandbox` ran read-only with approvals off (seen in Codex session records of 12-10).
+- **`scripts/install-codex.js`**: sets the top-level `sandbox_mode` to `workspace-write` when missing, after a dated backup; `--sandbox=<mode>` sets the given mode even when one is present; a value already set is otherwise kept.
+- **`scripts/core/codex-sandbox.js`** (new): `ensureSandboxMode` puts the key before the first table, keeps CRLF, ignores keys inside tables.
+- **Checked**:
+  - `_test-codex-sandbox.js` 7/7, including the installer on a scratch home.
+  - The installer on the real `~/.codex`: the key was added with a backup; a new `codex exec` session recorded `sandbox_policy` `workspace-write` and wrote the file it was asked to write.
+  - Not tried by a person.
+
 ## [21.221.0] - 2026-12-11
 
 ### feat: checks run once and do not loop; Common Sense, Depth and "unverified" rules cleaned up (D221)

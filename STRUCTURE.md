@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.221.0)
+# Crabshell Plugin Structure (v21.221.1)
 
-**Version**: 21.221.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.221.1 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -236,7 +236,8 @@ crabshell/
 │   ├── lint-obsidian.js              # 5-check Obsidian document linter (orphans, wikilinks, stale, frontmatter, INDEX) (v21.70.0)
 │   ├── search-docs.js                # BM25 full-text search across D/P/T/I/H/W/K documents (v21.72.0, hotfix/ added v21.75.0)
 │   ├── install-agy.js                # Claude-installed copy -> agy plugin install, checks the installed hooks (v21.196.0)
-│   ├── install-codex.js              # Legacy/development Claude checkout -> Codex bridge (v21.94.0)
+│   ├── install-codex.js              # Legacy/development Claude checkout -> Codex bridge (v21.94.0); sets ~/.codex/config.toml sandbox_mode when missing (v21.221.1)
+│   ├── core/codex-sandbox.js         # ensureSandboxMode: top-level sandbox_mode in Codex config text (v21.221.1)
 │   └── migrate-obsidian.js           # Frontmatter + wikilink migration; --generate-digest; hotfix + knowledge sections (v21.75.0)
 │
 ├── skills/                           # Slash command skills (24 total)
@@ -515,6 +516,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.221.1 | H035: `scripts/install-codex.js` sets the top-level `sandbox_mode` in `~/.codex/config.toml` to `workspace-write` when it is missing (backup first; `--sandbox=<mode>` sets it even when present), so `codex exec` started without `--sandbox` no longer runs read-only; `core/codex-sandbox.js` (new) `ensureSandboxMode`; `_test-codex-sandbox.js` (new) |
 | 21.221.0 | D221: `core/rules-text.js` Common Sense (sensible work only), Take Pride removed, Depth (highest bar for what was asked), Verify (one review list, advisor, fix worker, separate reviewer, report; no second round; small fix or no workers: parent fixes and re-checks once), INTERNAL TASK CONTRACT evidence line, Speed and batching verify wording, Workflows (no hotfix detour), Anti-Deception / answer check (3) / not run for real (check, then state plainly), answer-check tail, Advisor line; `shared-context.js` worker contract (fix worker and reviewer roles); `skills/verifying` + new `codex-skills/verifying`; ticket template Step B and skill-check wording, `skills/ticketing`, `codex-docs.js`, `codex-skills/ticketing`; `skills/regressing` (+ anti-patterns, cycle-verification); `skills/hotfix`, `codex-skills/hotfix`; `log-guard.js`, `core/special-case-notice.js`, `core/completion-control.js` messages; tests `_test-rule-wording.js`, `_test-rules-and-injection.js`, `_test-work-gate.js`, `_test-special-case-notice.js` |
 | 21.220.1 | D220_T001 follow-up: `core/work-gate.js` `ignoredOutputs` asks `git check-ignore --stdin -z` (NUL-separated), so a git-ignored output with a non-ASCII name passes too (before, git quoted such a path and it stayed blocked); `codex-skills/ticketing/SKILL.md` and `codex-skills/hotfix/SKILL.md` carry the 21.220.0 work-gate explanation |
 | 21.220.0 | D220: `core/work-gate.js` finds which active documents plan each write (`planEntries`, `workTree`, `targetView`, `ignoredOutputs`): a folder entry ending in "/" (two levels or more) covers its whole tree, a file in a git worktree nested in the project matches by its path inside that worktree, a file no document plans passes when git, asked in the work tree that holds it, ignores it, and only a planning document's skills are required (before, the last written document's); `core/shell-writes.js` reads write targets from a per-command grammar table (PowerShell cmdlets and aliases with PowerShell quoting and path parameters, `find` start paths, `cd`/`Set-Location` base, `New-Item -ItemType Directory` writes no file); new `memory-worker.js` saves pending memory in a detached process that hooks start (`claude -p --safe-mode` Haiku summarizers, lock and failure record), and the memory notice reaches the model only when that worker failed or stalled; `rule-source-notice.js` names Crabshell's managed rules block for a [Project] line copied from it |
