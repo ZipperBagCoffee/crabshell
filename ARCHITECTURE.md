@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.219.1)
+# Crabshell Architecture (v21.220.1)
 
 ## Overview
 
@@ -573,6 +573,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.220.1 | D220_T001 follow-up: `core/work-gate.js` `ignoredOutputs` asks `git check-ignore --stdin -z` (NUL-separated), so a git-ignored output with a non-ASCII name passes too (before, git quoted such a path and it stayed blocked); `codex-skills/ticketing/SKILL.md` and `codex-skills/hotfix/SKILL.md` carry the 21.220.0 work-gate explanation |
 | 21.220.0 | D220: `core/work-gate.js` finds which active documents plan each write (`planEntries`, `workTree`, `targetView`, `ignoredOutputs`): a folder entry ending in "/" (two levels or more) covers its whole tree, a file in a git worktree nested in the project matches by its path inside that worktree, a file no document plans passes when git, asked in the work tree that holds it, ignores it, and only a planning document's skills are required (before, the last written document's); `core/shell-writes.js` reads write targets from a per-command grammar table (PowerShell cmdlets and aliases with PowerShell quoting and path parameters, `find` start paths, `cd`/`Set-Location` base, `New-Item -ItemType Directory` writes no file); new `memory-worker.js` saves pending memory in a detached process that hooks start (`claude -p --safe-mode` Haiku summarizers, lock and failure record), and the memory notice reaches the model only when that worker failed or stalled; `rule-source-notice.js` names Crabshell's managed rules block for a [Project] line copied from it |
 | 21.219.1 | D219_T001: `core/subagent-context.js` `fitContext`: when the worker context is over its 9,500-character cap, the worker contract and rules at the end stay whole and the parts before them are shortened (project concept, then task scope, then regressing state, each marked `...`); before, the end was cut, rules first. Claude and Codex share it |
 | 21.219.0 | H034: `core/rules-text.js` **Batching** becomes **Speed and batching** (parent and workers): always, in everything done for the request, look for the most efficient, smartest way (the user's waiting time is a cost), so the whole request finishes soonest with the result, rules and checks unchanged; run independent work in parallel (known trial options included; workers only where delegation is allowed) within memory and machine limits, add no run the result does not need, read what is finished instead of waiting, never redo a worker's work; the duplicate "Run independent parts in parallel" leaves the task contract |
