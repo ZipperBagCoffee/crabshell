@@ -6,6 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { keepHead, keepTail, keepFirst, keepLast, marker } = require('./core/cut');
+const B = require('./core/memory-budgets');
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'cut-markers-'));
 let passed = 0, failed = 0;
@@ -70,9 +71,9 @@ test('keepFirst and keepLast mark the left-out items', () => {
 test('refine-raw: a long command and a long tool result carry the marker', () => {
   const { refineLine } = require('./refine-raw');
   const command = refineLine({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'echo ' + 'x'.repeat(900) } }] } });
-  assert.ok(command.cmd.length <= 200 && CUT.test(command.cmd), command.cmd);
+  assert.ok(command.cmd.length <= B.L1_COMMAND_CHARS && CUT.test(command.cmd), command.cmd);
   const result = refineLine({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't', content: 'y'.repeat(900) }] } });
-  assert.ok(result.output.length <= 200 && CUT.test(result.output), result.output);
+  assert.ok(result.output.length <= B.L1_TOOL_OUTPUT_CHARS && CUT.test(result.output), result.output);
 });
 test('refine-raw: an edit summary says how many lines and characters it left out', () => {
   const { refineLine } = require('./refine-raw');
@@ -80,9 +81,10 @@ test('refine-raw: an edit summary says how many lines and characters it left out
   const edited = refineLine({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Edit', input: { file_path: 'a.js', old_string: many, new_string: 'z'.repeat(400) } }] } });
   const [oldSide, newSide] = edited.diff.split('\n+');
   assert.ok(oldSide.includes(marker(6, 'more lines')), edited.diff);
-  assert.ok(CUT.test(newSide) && newSide.length <= 100, newSide);
+  assert.ok(CUT.test(newSide) && newSide.length <= B.L1_DIFF_CHARS, newSide);
 });
-test('extract-delta: first run keeps 50 entries with a marker', () => {
+test('extract-delta: first run keeps FIRST_RUN_MAX_ENTRIES entries with a marker', () => {
+  const dropped = 80 - B.FIRST_RUN_MAX_ENTRIES;
   const root = project('delta');
   const sessionsDir = path.join(root, '.crabshell', 'memory', 'sessions');
   const lines = [];
@@ -95,8 +97,8 @@ test('extract-delta: first run keeps 50 entries with a marker', () => {
     const result = extractDelta();
     assert.ok(result.success, JSON.stringify(result));
     const delta = fs.readFileSync(path.join(root, '.crabshell', 'memory', 'delta_temp.txt'), 'utf8');
-    assert.ok(delta.includes(marker(30, 'earlier entries left out')), delta.slice(0, 300));
-    assert.ok(delta.includes('entry 79') && !delta.includes('entry 29\n'));
+    assert.ok(delta.includes(marker(dropped, 'earlier entries left out')), delta.slice(0, 300));
+    assert.ok(delta.includes('entry 79') && !delta.includes('entry ' + (dropped - 1) + '\n'));
   } finally {
     if (saved === undefined) delete process.env.CLAUDE_PROJECT_DIR; else process.env.CLAUDE_PROJECT_DIR = saved;
   }
@@ -108,13 +110,13 @@ test('memory-context: unreflected text, logbook tail and the budgeted parts carr
   fs.writeFileSync(l1, entries.join('\n'));
   const summary = getUnreflectedL1Content(l1, '');
   assert.ok(/earlier entries not checked/.test(summary[0]), summary[0]);
-  assert.ok(summary.slice(1).every(text => text.length <= 200 && CUT.test(text)));
+  assert.ok(summary.slice(1).every(text => text.length <= B.UNREFLECTED_TEXT_CHARS && CUT.test(text)));
 
   const root = project('context');
   const blocks = Array.from({ length: 200 }, (_, index) => '## 2026-09-01_00' + String(index % 60).padStart(2, '0') + ' (local 09-01_0000)\n- item ' + index + ' ' + 'detail '.repeat(40));
   fs.writeFileSync(path.join(root, '.crabshell', 'memory', 'logbook.md'), blocks.join('\n\n') + '\n');
-  const context = buildMemoryContext(root, { source: 'startup', maxChars: 9500 });
-  assert.ok(context.length <= 9500);
+  const context = buildMemoryContext(root, { source: 'startup', maxChars: B.SESSION_START_MAX_CHARS });
+  assert.ok(context.length <= B.SESSION_START_MAX_CHARS);
   assert.ok(/earlier lines left out\]/.test(context) || CUT.test(context), 'no marker in the recent sessions');
 });
 test('recovery-context: a record over the block limit ends with the marker', () => {
@@ -126,7 +128,7 @@ test('recovery-context: a record over the block limit ends with the marker', () 
   for (const state of Object.values(data.sessions || {})) if (state.recovery) state.recovery.remaining = 'r'.repeat(5000);
   fs.writeFileSync(file, JSON.stringify(data));
   const out = require('./core/recovery-context').buildRecoveryContext(root, 'session');
-  assert.ok(out.length <= 3501 && CUT.test(out), out.slice(-200));
+  assert.ok(out.length <= B.RECOVERY_CONTEXT_CHARS + 1 && CUT.test(out), out.slice(-200));
 });
 test('inject-rules: matching sections beyond the shown ones are counted', () => {
   const { getRelevantMemorySnippets } = require('./inject-rules');
@@ -136,19 +138,19 @@ test('inject-rules: matching sections beyond the shown ones are counted', () => 
   const pad = '## 2020-03-01_0000 (local x)\n' + Array.from({ length: 80 }, (_, index) => 'pad ' + index).join('\n');
   fs.writeFileSync(path.join(root, '.crabshell', 'memory', 'logbook.md'), sections.join('\n\n') + '\n\n' + pad + '\n');
   const out = getRelevantMemorySnippets(root, 'alphaterm betaterm');
-  assert.ok(out && out.length <= 2000, out && String(out.length));
+  assert.ok(out && out.length <= B.SNIPPET_CAP_CHARS, out && String(out.length));
   assert.ok(/\[. \d+ more snippets\]/.test(out), out);
   const big = Array.from({ length: 2 }, (_, index) => '## 2020-02-0' + (index + 1) + '_0000 (local x)\nalphaterm ' + 'filler '.repeat(400));
   fs.writeFileSync(path.join(root, '.crabshell', 'memory', 'logbook.md'), big.join('\n\n') + '\n\n' + pad + '\n');
   const cut = getRelevantMemorySnippets(root, 'alphaterm betaterm');
-  assert.ok(cut.length <= 2000 && (CUT.test(cut) || /more snippets/.test(cut)), cut);
+  assert.ok(cut.length <= B.SNIPPET_CAP_CHARS && (CUT.test(cut) || /more snippets/.test(cut)), cut);
 });
 test('project-memory: lines and characters cut by the readers carry markers', () => {
   const { readProjectConcept } = require('./core/project-memory');
   const root = project('concept');
   const body = Array.from({ length: 40 }, (_, index) => 'line ' + index).join('\n');
   fs.writeFileSync(path.join(root, '.crabshell', 'project.md'), body);
-  assert.ok(/\[. \d+ more lines\]/.test(readProjectConcept(root, 20, 1000)));
+  assert.ok(/\[. \d+ more lines\]/.test(readProjectConcept(root, B.PROJECT_CONCEPT_LINES, B.PROJECT_CONCEPT_CHARS)));
   const chars = readProjectConcept(root, 40, 100);
   assert.ok(chars.length <= 100 && CUT.test(chars), chars);
 });
@@ -161,7 +163,7 @@ test('codex-memory: load and search mark what they leave out', () => {
     cwd: root, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: root, PLUGIN_DATA: path.join(base, 'codex-data') },
   });
   const loaded = run(['load']);
-  assert.ok(/\[. 70 earlier lines left out\]/.test(loaded.stdout), loaded.stdout.slice(0, 300) + loaded.stderr);
+  assert.ok(new RegExp('\\[. ' + (150 - B.CODEX_TAIL_LINES) + ' earlier lines left out\\]').test(loaded.stdout), loaded.stdout.slice(0, 300) + loaded.stderr);
   const searched = run(['search', 'log', '--limit=5']);
   assert.ok(/\[. \d+ more matches\]/.test(searched.stdout), searched.stdout.slice(-300) + searched.stderr);
 });

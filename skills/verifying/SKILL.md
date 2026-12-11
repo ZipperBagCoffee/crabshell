@@ -17,9 +17,11 @@ When the requested changes are all done. Not after each edit.
 
 ## How, by kind
 - App or web page: go through what the request covers in one scripted run and collect state, layout numbers and errors from that run first. Take screenshots only where a look is still needed, combine them into one sheet and open that sheet.
-- Game: run it once through what the request covers with real input and collect measurements in that run (state, positions, visual diffs, audio output/levels when sound is involved, errors). Capture frames or plots and open them only as one combined sheet when measurements leave a doubt; while a worker is editing code, give image inspection to a separate short-lived worker.
+- Game: run it once through what the request covers with real input and collect measurements in that run (state, positions, visual diffs, audio output/levels when sound is involved, errors). Capture frames or plots of what the request covers and look at them as one combined sheet; while a worker is editing code, give image inspection to a separate short-lived worker.
 - Command-line tool, hook or script: run it with the real input its caller sends (a real payload, real files in a scratch copy); read the whole output and the files it changed.
 - Library or module: call it from a short script the way calling code would.
+- Rules, skills or prompts given to a model: run a real session with them loaded and read the transcript.
+- Data pipeline: run it on real input and open the output.
 - Document or message: read the rendered result as its reader would.
 
 ## What to look for

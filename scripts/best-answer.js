@@ -3,7 +3,8 @@
 // D177: after every main-agent answer, ask once whether it is the best answer — the
 // question the user kept typing by hand — as a list of checks (D184: ad hoc added; D186: a skipped skill).
 // D189: no summary is asked for any more (D181 asked for one, so an answer with nothing to fix
-// was written a second time); what fails is fixed and named, an answer that passes gets one mark.
+// was written a second time). D218: a failed check gets only its corrections (at most 3 short
+// bullets), and every answer ends with one sentence on what is now true and what the user must decide.
 // The per-turn checklist (shared-context.js) defines best and ad hoc. A rule read before the
 // answer is written has no draft to aim at; this asks after the answer exists. Once per user
 // prompt (prompt_id); deferred while another Stop check blocks; not asked of an empty answer; Claude only.
@@ -17,12 +18,10 @@ const { withStateLock } = require('./core/state-lock');
 const { OTHER, TYPED, promptOrigin } = require('./core/prompt-origin');
 const { promptUserTyped } = require('./core/turn-state');
 
-const PASS_MARK = '✓';
-
 // The definitions live in the CLAUDE.md rules block (core/rules-text.js, "Before every answer");
 // this only points to them, so the Stop text stays short.
 function questionOf(language) {
-  return `Best answer${language ? ` (in ${language})` : ''}? Check it against the "Before every answer" rule; if one fails, rewrite the whole answer; if none does, reply only ${PASS_MARK}.`;
+  return `Best answer${language ? ` (in ${language})` : ''}? Check it against the "Before every answer" rule. If one fails, write only the corrections, at most 3 short bullets. Either way, end with exactly one sentence the user grasps at once: what is now true after this turn, plus anything the user must decide or do; not the steps or item statuses.`;
 }
 
 const QUESTION = questionOf('');

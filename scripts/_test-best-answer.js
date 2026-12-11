@@ -157,8 +157,9 @@ try {
     } finally { fs.rmSync(path.join(home, '.crabshell', 'config.json'), { force: true }); }
   });
 
-  check('D189/D207: the question points to the Before every answer rule, asks for no summary, and ends on ✓', () => {
-    assert.equal(QUESTION, 'Best answer? Check it against the "Before every answer" rule; if one fails, rewrite the whole answer; if none does, reply only ✓.');
+  check('D189/D207/D218: the question points to the Before every answer rule, asks for corrections only, and ends on one conclusion sentence', () => {
+    assert.equal(QUESTION, 'Best answer? Check it against the "Before every answer" rule. If one fails, write only the corrections, at most 3 short bullets. Either way, end with exactly one sentence the user grasps at once: what is now true after this turn, plus anything the user must decide or do; not the steps or item statuses.');
+    assert(!/✓|rewrite the whole answer/.test(QUESTION), 'no pass mark, no whole rewrite');
     assert(!/summar/i.test(questionFor({ language: 'Korean' })), 'no summary request');
   });
 

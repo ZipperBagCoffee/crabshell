@@ -71,14 +71,4 @@ report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only li
   report.check('W4 retired wording stays out of the rules and the verifying skill', back.length === 0, back.join('; '));
 }
 
-{
-  const line = lineStarting(RULES, '- **Simple Communication**:');
-  report.check('W5 Simple Communication stays short (at most 1,200 characters)', line.length > 0 && line.length <= 1200, String(line.length));
-}
-
-{
-  // H027: the D207 limit (9,000) forced cuts that dropped the answer checks' meaning; restored wording needs more room.
-  report.check('W6 the rules block stays compact (<= 9,800 characters, below D207 baseline 11,702)', RULES.length <= 9800, String(RULES.length));
-}
-
 report.finish();

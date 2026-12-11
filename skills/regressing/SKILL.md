@@ -25,7 +25,7 @@ Create one Discussion document that wraps the whole session:
 
 - Invoke `/discussing "topic"`.
 - D contains: Intent, Context, Intent Anchor (IA), goals, expected results.
-- D contains a `## Convergence Criteria` section. Each item is checkable by reading project documents or running a command: document status, command exit code, numeric threshold. Rule 2 and the host goal evaluator (Step 2.6) judge by these criteria; vague criteria end the session at the wrong time.
+- D contains a `## Convergence Criteria` section. Each item is checkable by reading project documents or running a command: document status, command exit code, numeric threshold with its source. Rule 2 and the host goal evaluator (Step 2.6) judge by these criteria; vague criteria end the session at the wrong time.
 - D stays open through all cycles and closes at the end.
 
 After creating D, write the state file `.crabshell/memory/regressing-state.json` (`active`, `discussion`, `cycle: 1`, `totalCycles`, `phase: "planning"`, `ticketIds: []`, owning `sessionId`). Exact content and command: `references/session-start.md`.
@@ -106,7 +106,7 @@ Final Report format (fill every field it names): `references/final-report.md`.
 ## Rules
 
 1. **User intervention only at the end.** Do not ask for user confirmation during intermediate cycles. Exception, notify without asking: report at once, in one line, a limitation that changes what the user will get, such as scope that cannot be met, a blocked dependency, or that the cap will be reached. Keep working.
-2. **Early termination on convergence.** End early when the parent's verification finds no improvement opportunities, naming what was examined and why further cycles would not improve the result. A bare "ALL PASS" is rubber-stamping, not convergence. When D has a `## Convergence Criteria` section, evaluate each criterion explicitly: convergence is valid only when every listed criterion is met or declared out of scope with a reason.
+2. **Early termination on convergence.** End early when the parent's verification finds no improvement opportunities, naming what was examined and why further cycles would not improve the result. A bare "ALL PASS" is rubber-stamping, not convergence. When D has a `## Convergence Criteria` section, evaluate each criterion explicitly: convergence is valid only when every listed criterion is met and no item the user adopted is left unbuilt, unless the user dropped it.
 3. **Question-save-continue protocol.** When a question during ticket execution would normally pause for user input:
     (1) Do not send the question to the user.
     (2) Append it as an `## Open Questions` entry to the active T document with the Edit tool (document-first). Include the question text, a local timestamp, and the context: which AC raised it.
