@@ -1,4 +1,4 @@
-# Crabshell User Manual (v21.218.1)
+# Crabshell User Manual (v21.219.0)
 
 ## Why Do You Need This?
 
@@ -391,7 +391,7 @@ The plugin automatically manages a rules section in your project's `CLAUDE.md`:
 - **Owning mistakes and real checks** (v21.217.0): when you point out a mistake, Claude opens with it and an apology, makes no excuses (intent, missing tools or checks, procedures, other people, "not my concern"), and proposes one designed way to stop it recurring (a rule in the project's instruction file, or a hook that runs only when needed), asking before adding it; a claim about facts is checked before it agrees or disagrees. Checks include using the real feature; unit tests, counts and reading the code do not show it works, and a check not run for real is "unverified". Work you adopted counts as done only when built or dropped by you; limit and threshold numbers name their source; restatements of your words are confirmed and guesses marked.
 - **Link to results** (v21.216.0): Simple Communication says a reply puts last a clickable link (file path or URL) to each result you can open, such as a file, page or image.
 - **Below the line**: Your project-specific content. The plugin never modifies anything below this marker.
-- **Orchestration defaults**: the auto-managed rules carry the internal task contract, parallel work for independent parts (since v21.158.0), and parent-owned verification defaults; worker briefs receive `WORKER_RULE_LINES` verbatim from `scripts/core/rules-text.js` via `SubagentStart`. There is no separate always-loaded agent-count rules file in this repository.
+- **Orchestration defaults**: the auto-managed rules carry the internal task contract, parallel work for independent parts (since v21.158.0; part of the **Speed and batching** rule since v21.219.0, which states the goal: the whole request finishes soonest with the result, rules and checks unchanged), and parent-owned verification defaults; worker briefs receive `WORKER_RULE_LINES` verbatim from `scripts/core/rules-text.js` via `SubagentStart`. There is no separate always-loaded agent-count rules file in this repository.
 - **Global Claude instructions & built-in auto memory** (v21.203.0): Crabshell does not write to Claude Code's built-in auto memory (`projects/*/memory/`). Use the user-only skills `/crabshell:clean-claude` (clean global `CLAUDE.md`/`rules/*.md` with backups and set `autoMemoryEnabled: false` + `permissions.deny`) and `/crabshell:clear-claude-memory` (archive existing built-in auto memory folders without touching `.crabshell/memory/`).
 
 ### Single-Source Rules & Turn-State Injection (v21.203.0, v21.205.0)

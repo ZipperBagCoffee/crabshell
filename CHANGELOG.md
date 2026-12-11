@@ -1,5 +1,13 @@
 # Changelog
 
+## [21.219.0] - 2026-12-11
+
+### feat: Batching becomes Speed and batching, which states the goal (H034)
+
+- **Problem**: Claude worked slower than it could: it waited on another session's reply it could have read itself, ran trial rounds one after another when the options were already known, and split small steps into many round trips. The Batching rule named only the mechanics, so its letter was kept while other slowdowns passed.
+- **`scripts/core/rules-text.js`** (synced into `CLAUDE.md`, `AGENTS.md`/`GEMINI.md` on Codex and agy, and the worker rules): the item now opens with the goal: always, in everything you do for the request, look for the most efficient, smartest way to do it, since the user's waiting time is a cost; the whole request finishes soonest while the result, the rules and the checks stay the same. Batching stays as a means, joined by running independent work in parallel (commands, lookups, trials whose options are already known; workers where delegation is allowed) within the memory and machine limits, adding no run the result does not need, reading what is already finished instead of waiting for it, and never redoing work handed to a worker. The task contract's duplicate "Run independent parts in parallel" is removed. Wording reviewed by Fable.
+- **Checked**: rule tests and the three plugin validators pass; four real `claude -p` sessions on the same small task (three log counts and three regex candidates): with the new rule 5 and 7 tool round trips, with the old rule 8 and 8; answers all correct. Not tried by a person. Known: the 9,500-character worker context cap cuts its end (where the worker rules sit) when a project overview is long; a separate fix.
+
 ## [21.218.1] - 2026-12-11
 
 ### fix: No sabotage uses the user-confirmed text (H033)
