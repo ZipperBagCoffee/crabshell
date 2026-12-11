@@ -2664,6 +2664,11 @@
           "version": "v21.214.0",
           "ref": "D216",
           "text": "Once any ticket or hotfix was active, every file edit passed, so unplanned work never went to a hotfix: no new H document in any project since v21.212.0, and files outside the plan were edited without the plan or ticket changing."
+        },
+        {
+          "version": "v21.220.0",
+          "ref": "D220",
+          "text": "The gate blocked planned work: One project logged 371 work-gate blocks in four days (180 writes in nested git worktrees whose tickets named repo paths, 79 skill demands from whichever document was written last, about 70 shell option values or braces taken as files, folder entries that covered only direct children). Parallel workers stopped about 7 times in 20 minutes waiting for the parent to add paths. Another project wrote outputs to a scratchpad to get past it."
         }
       ],
       "predicts": [
@@ -2711,6 +2716,26 @@
           "case": "Stage 3c: with an active ticket, an edit to a file its ## Implementation Details does not name (by project path, file name, or a folder at least two levels deep; a hotfix: its ## Fix) is denied, naming the file, the ticket, adding it to the Plan and ticket, and the hotfix way out.",
           "source": "D216_T001 AC4, _test-work-gate.js U1-U6",
           "observed": "D216_T001 (2026-12-08): _test-work-gate.js U1-U6 pass in real PreToolUse processes. Replay on the last seven releases (219d942, e5c5bbd, 5d2811f, 461d43b, 686a2cc, 8fd2103, 503cd78) against their tickets' Implementation Details: 73 of 167 changed files were not named, 51 of them release files (changelog, docs, version manifests) and 22 tests or code files; each release would have hit at least one block. The ticketing skills now say to name tests and release files."
+        },
+        {
+          "case": "D220: a folder entry ending in \"/\" (two levels or more) passes files at any depth under it; a named file does not open the folder tree around it; a top folder alone names nothing.",
+          "source": "D220_T001 AC1-AC2, _test-work-gate.js D220-1, D220-4, D220-9",
+          "observed": ""
+        },
+        {
+          "case": "D220: a write in a git worktree nested in the project matches entries by its path inside that worktree (entries with or without the worktree prefix); another worktree's entry does not open it.",
+          "source": "D220_T001 AC1-AC3, D220-2, D220-3, D220-5; replay of that project's logged blocks",
+          "observed": ""
+        },
+        {
+          "case": "D220: a file no active document plans passes when git, asked in the work tree that holds it, ignores it; a tracked file under an ignored folder, or a git error, still blocks.",
+          "source": "D220_T001, D220-6, D220-7",
+          "observed": ""
+        },
+        {
+          "case": "D220: the skills required are those of a document that plans the file; a later-written document with unopened skills no longer blocks another document's file.",
+          "source": "D220_T001, D220-10, D220-11",
+          "observed": ""
         }
       ],
       "misses": [
@@ -2728,6 +2753,21 @@
           "date": "2026-12-08",
           "text": "Stage 3c matches names in text: a ticket that names a file only in passing (or a two-level folder) lets every matching file through, and the gate cannot tell whether the edit is the planned one.",
           "source": "D216 Plan Risks"
+        },
+        {
+          "date": "2026-12-11",
+          "text": "A two-level folder entry covers a whole tree, wider than before (D220).",
+          "source": "D220 Plan Risks"
+        },
+        {
+          "date": "2026-12-11",
+          "text": "In a project whose .gitignore ignores everything and whitelists folders, a new top-level folder is not checked until it is whitelisted (D220).",
+          "source": "D220 Plan Risks (Fable)"
+        },
+        {
+          "date": "2026-12-11",
+          "text": "The same repo path passes in a sibling worktree; a worktree outside the project folder is not checked at all (D220).",
+          "source": "D220 Plan Risks (Fable)"
         }
       ],
       "history": [
