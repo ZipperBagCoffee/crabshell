@@ -155,10 +155,11 @@ function ignoredOutputs(projectDir, targets, timeoutMs = IGNORE_TIMEOUT_MS) {
   const ignored = new Set();
   for (const [tree, list] of byTree) {
     try {
-      const input = list.map(target => slashes(path.relative(tree, target))).join('\n') + '\n';
-      const result = require('child_process').spawnSync('git', ['-C', tree, 'check-ignore', '--stdin'], { input, encoding: 'utf8', timeout: timeoutMs, windowsHide: true });
+      // NUL-separated both ways (-z): without it git quotes a non-ASCII path in its answer.
+      const input = list.map(target => slashes(path.relative(tree, target))).join('\0') + '\0';
+      const result = require('child_process').spawnSync('git', ['-C', tree, 'check-ignore', '--stdin', '-z'], { input, encoding: 'utf8', timeout: timeoutMs, windowsHide: true });
       if (result.status !== 0 || typeof result.stdout !== 'string') continue;
-      const hits = new Set(result.stdout.split(/\r?\n/).filter(Boolean).map(line => line.toLowerCase()));
+      const hits = new Set(result.stdout.split('\0').filter(Boolean).map(line => line.toLowerCase()));
       for (const target of list) if (hits.has(slashes(path.relative(tree, target)).toLowerCase())) ignored.add(target);
     } catch {}
   }

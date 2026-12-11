@@ -2720,22 +2720,22 @@
         {
           "case": "D220: a folder entry ending in \"/\" (two levels or more) passes files at any depth under it; a named file does not open the folder tree around it; a top folder alone names nothing.",
           "source": "D220_T001 AC1-AC2, _test-work-gate.js D220-1, D220-4, D220-9",
-          "observed": ""
+          "observed": "D220_T001 (2026-12-11): _test-work-gate.js D220-1, D220-4, D220-9 pass in real PreToolUse processes (D220-1, D220-9 fail on the old code); live claude -p session: game/src/ui/deep/panel.gd written under the entry game/src/ui/."
         },
         {
           "case": "D220: a write in a git worktree nested in the project matches entries by its path inside that worktree (entries with or without the worktree prefix); another worktree's entry does not open it.",
           "source": "D220_T001 AC1-AC3, D220-2, D220-3, D220-5; replay of that project's logged blocks",
-          "observed": ""
+          "observed": "D220_T001: D220-2, D220-3, D220-5 pass (2 and 3 fail on the old code); live claude -p: .claude/worktrees/w1/game/src/ui/hud.gd written; replay of one project's 191 logged block targets: 109 now matched by plan entries."
         },
         {
           "case": "D220: a file no active document plans passes when git, asked in the work tree that holds it, ignores it; a tracked file under an ignored folder, or a git error, still blocks.",
           "source": "D220_T001, D220-6, D220-7",
-          "observed": ""
+          "observed": "D220_T001: D220-6, D220-6b (non-ASCII name, fixed in 21.220.1 with check-ignore -z), D220-7 pass; live claude -p: an ignored reports/ file written with no document naming it; replay: 80 targets passed as ignored outputs, 2 still blocked (a file its ticket does not plan)."
         },
         {
           "case": "D220: the skills required are those of a document that plans the file; a later-written document with unopened skills no longer blocks another document's file.",
           "source": "D220_T001, D220-10, D220-11",
-          "observed": ""
+          "observed": "D220_T001: D220-10 passes (fails on the old code), D220-11 still blocks the owner's file until its skills are open."
         }
       ],
       "misses": [

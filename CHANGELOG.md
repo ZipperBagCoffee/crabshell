@@ -1,5 +1,19 @@
 # Changelog
 
+## [21.220.1] - 2026-12-11
+
+### fix: git-ignored outputs with non-ASCII names pass the work gate; Codex skills explain the new gate (D220_T001)
+
+- **Problem**: a check after the 21.220.0 release found two gaps. `git check-ignore --stdin` quotes a non-ASCII path in its answer, so a Korean-named output stayed blocked although git ignores it. Codex's ticketing and hotfix skills still said the guards do not run in worktrees and described the old folder rule.
+- **`scripts/core/work-gate.js`**: `ignoredOutputs` sends and reads NUL-separated paths (`--stdin -z`).
+- **`codex-skills/ticketing/SKILL.md`**, **`codex-skills/hotfix/SKILL.md`**: the same work-gate explanation as the Claude skills.
+- **Docs**: the ARCHITECTURE, STRUCTURE and USER-MANUAL headers, left at 21.219.1 in 21.220.0, now carry the version.
+- **Checked**:
+  - `_test-work-gate.js` 73/73, with a new case for a non-ASCII ignored output.
+  - A direct call on a scratch repository now reports both the Korean-named and the plain ignored file; before, only the plain one.
+  - Real PreToolUse runs with PowerShell payloads: `-ErrorAction SilentlyContinue` and an alias with a backslash path outside the project pass, and a project file is blocked.
+  - Not tried by a person.
+
 ## [21.220.0] - 2026-12-11
 
 ### feat: the work gate stops blocking planned work, shell targets come from command grammar, memory saves run in a background process (D220)

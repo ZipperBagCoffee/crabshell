@@ -142,6 +142,7 @@ const hotfix = (skills) => `---\ntype: hotfix\nid: H001\nstatus: in-progress\n--
   const sibling = pre(dir, write(dir, '.claude/worktrees/w-y/game/src/a.gd'));
   report.check('D220-5 one worktree\'s entry does not open a sibling worktree, nor a mention passing through a folder', denied(sibling), sibling.stdout);
   report.check('D220-6 an output git ignores in its own worktree passes without being named', !denied(pre(dir, write(dir, '.claude/worktrees/w-y/reports/run1/log.txt'))));
+  report.check('D220-6b an ignored output with a non-ASCII name passes too (git -z answer)', !denied(pre(dir, write(dir, '.claude/worktrees/w-y/reports/run1/결과 보고.txt'))));
   const trackedResult = pre(dir, write(dir, '.claude/worktrees/w-y/builds/keep.cfg'));
   report.check('D220-7 a tracked file under an ignored folder is still checked', denied(trackedResult), trackedResult.stdout);
   report.check('D220-8 the unplanned reason says how to name a folder once', /folder entry ending in "\/"/.test(reasonOf(sibling)), reasonOf(sibling));
