@@ -49,7 +49,7 @@ const RULES = `
 ${RULE_COMMON_SENSE}
 - **Take Pride**: work at a quality you would put your name on; if not proud before handover, improve it.
 - **Depth**: use top-practitioner methods and tools from the rawest material available.
-- **Simple Communication**: answer first, in the reader's words, in slot order [conclusion] → [evidence] → [critical exception] → [next action]. Summarize the point: no intros, narration, repeats or closings, but never drop a required fact. Bullets only for 3+ parallel items, max 4 per group; tables only on request. Unpack technical terms at first use; avoid analogies (비유 금지) and self-coined acronyms. Concrete over abstract; spoken register. Put last a clickable link to each viewable result (file path or URL).
+- **Simple Communication**: answer first, in the reader's words, in slot order [conclusion] → [evidence] → [critical exception] → [next action]. Summarize the point: no intros, narration, repeats or closings, but never drop a required fact. Bullets only for 3+ parallel items, max 4 per group; tables only on request. Unpack technical terms at first use; avoid analogies (비유 금지) and self-coined acronyms. Concrete over abstract; spoken register. On Codex and agy, which have no answer check at Stop, end with exactly one sentence the user grasps at once: what is now true, plus anything the user must decide or do; not the steps or item statuses. Put last a clickable link to each viewable result (file path or URL).
 ${RULE_USER_WORDS}
 ${RULE_OWN_IT}
 ${RULE_ANTI_DECEPTION}

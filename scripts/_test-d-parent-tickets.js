@@ -52,7 +52,7 @@ for (const parent of ['P001', 'D001']) {
   doc(dir, 'discussion', 'D001-topic.md', '# D001 - topic\n\n## Plan\n**Approach:** probe\n**Reader Structure:** none: no visible result\n**Values:** none: no new names or numbers\n**Structure:** one function\n**Start state:** old discussions keep their tickets\n**User burden:** none: nothing to do\n**Skills:** none: no skill applies\n**Design review:** none: low risk\n');
   doc(dir, 'plan', 'P001-plan.md', '# P001 - plan\n');
   const run = args => spawnSync(process.execPath, [path.join(__dirname, 'codex-docs.js'), ...args, `--project-dir=${dir}`], { cwd: dir, encoding: 'utf8', windowsHide: true });
-  const d = run(['ticket', 'Discussion child', '--parent=D001', '--details=scripts/a.js → probe']);
+  const d = run(['ticket', 'Discussion child', '--parent=D001', '--details=scripts/a.js → probe', '--ac=- [ ] AC1: probe']);
   const dFile = fs.readdirSync(path.join(dir, CRAB, 'ticket')).find(f => f.startsWith('D001_T001-'));
   report.check('C1 codex-docs creates D001_T001 for --parent=D001', d.status === 0 && Boolean(dFile), `status=${d.status} ${d.stderr.slice(0, 160)}`);
   const p = run(['ticket', 'Plan child', '--plan=P001']);

@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.217.0)
+# Crabshell Architecture (v21.217.1)
 
 ## Overview
 
@@ -572,6 +572,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.217.1 | D218_T002: `core/rules-text.js` Simple Communication: on Codex and agy (no answer check at Stop) an answer ends with exactly one conclusion sentence; `_test-d-parent-tickets.js` C1 passes `--ac`, `_test-d-t-skills.js` RU2 reads the current wording |
 | 21.217.0 | D218: `best-answer.js` Stop question asks for corrections only (at most 3 bullets) and one closing sentence, no ✓; `core/rules-text.js` drops the verdict and banter lines, Own it plainly/When criticized (apology, no excuses, fact claims checked, one designed prevention proposed and asked), real-feature check in Batching/VERIFICATION, adopted work, sourced numbers, confirmed restatements; skills, ticket template, Codex copies; discussing Rule 8; tests read constants, length caps removed; release step 6c |
 | 21.216.5 | H031: `core/rules-text.js` "Before every answer" (5) Thought through applies to answers as well as fixes: think it through instead of going ad hoc, address the root cause and every case of the same kind with one general rule, not only the spot that was pointed out. |
 | 21.216.4 | H030: `core/rules-text.js` "Before every answer" checks (4) Whole and (7) Concise merge into one (4) Whole and concise: deliver every requested item without shortcuts in the fewest words, name a difference from the request only when there is one, and cut what is not needed to verify, answer or act. Six checks. Block 9,726 characters. |

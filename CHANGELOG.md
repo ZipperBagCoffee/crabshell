@@ -1,5 +1,14 @@
 # Changelog
 
+## [21.217.1] - 2026-12-10
+
+### fix: Codex and agy answers end with one conclusion sentence; three old test failures fixed; a stale worktree removed (D218_T002)
+
+- **Problem**: 21.217.0 moved the closing sentence into Claude's Stop question, so Codex and agy, which have no answer check at Stop, had no closing rule; `_test-d-parent-tickets` C1/C3 and `_test-d-t-skills` RU2 had failed since earlier releases.
+- **`scripts/core/rules-text.js`**: Simple Communication says that on Codex and agy, which have no answer check at Stop, an answer ends with exactly one sentence the user grasps at once: what is now true, plus anything the user must decide or do; not the steps or item statuses. Synced into `CLAUDE.md`, and into `AGENTS.md`/`GEMINI.md` on Codex and agy.
+- **Tests**: `_test-d-parent-tickets.js` C1 passes `--ac` (codex-docs requires numbered criteria since v21.214.0); `_test-d-t-skills.js` RU2 checks the current Workflows and Documents wording.
+- **Checked**: a real `codex exec` session in a fresh project whose AGENTS.md was written by the Codex SessionStart adapter ended its answer with one sentence on what is now true; the rule tests pass. Not tried by a person.
+
 ## [21.217.0] - 2026-12-10
 
 ### feat: answers end with one conclusion, mistakes are owned without excuses, checks run the real feature (D218)
