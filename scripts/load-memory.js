@@ -46,6 +46,10 @@ async function main(options = {}) {
       process.stderr.write(`[CRABSHELL SESSION START] Claude rule synchronization failed: ${error.message}\n`);
     }
   }
+  // D220_T003: memory work left pending (a save or archive summary) goes to the detached worker.
+  if (hookData.hook_event_name === 'SessionStart') {
+    try { require('./memory-worker').startMemoryWorker(projectDir); } catch {}
+  }
   const context = buildMemoryContext(projectDir, {
     source: hookData.source || 'unknown',
     sessionId: hookData.session_id,

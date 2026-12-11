@@ -92,6 +92,8 @@ test('a pending memory save is noticed on the turn\'s first prompt only, and aga
   fs.writeFileSync(path.join(memory, 'memory-index.json'), JSON.stringify({ deltaReady: true }));
   // A pending save needs the ready flag and enough input (core/memory-notice checkDeltaPending).
   fs.writeFileSync(path.join(memory, 'delta_temp.txt'), 'pending input line\n'.repeat(2000));
+  // D220_T003: the notice comes when the background memory worker failed.
+  require('./memory-worker').recordFailure(memory, 'delta', 'test: worker failed');
   assert.ok(run(claudeEntry, root, turnStart).includes('[CRABSHELL_DELTA]'));
   const second = run(claudeEntry, root, queued);
   assert.ok(!second.includes('[CRABSHELL_DELTA]'), 'notice not repeated in the same turn');

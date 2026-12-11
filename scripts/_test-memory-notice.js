@@ -18,6 +18,10 @@ const { MEMORY_DIR, INDEX_FILE, DELTA_TEMP_FILE } = require('./constants');
 
 let notice;
 try { notice = require('./core/memory-notice'); } catch (error) { notice = { loadError: error }; }
+// D220_T003: a detached worker saves; a notice is given only when the worker failed or stalled.
+let worker = null;
+try { worker = require('./memory-worker'); } catch (_) { worker = null; }
+const WORKER_STATE = 'memory-worker.json';
 
 let passed = 0;
 let failed = 0;
@@ -26,7 +30,9 @@ function test(name, fn) {
 }
 
 const created = [];
-function project({ delta = false, rotated = [], index = {} } = {}) {
+// workerFailed: the background worker recorded a failure for each pending kind, so the
+// notice rules below (wording, timing) are exercised; the worker's own rules are tested apart.
+function project({ delta = false, rotated = [], index = {}, workerFailed = true } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell-memory-notice-'));
   created.push(root);
   const memory = path.join(root, '.crabshell', MEMORY_DIR);
@@ -39,8 +45,11 @@ function project({ delta = false, rotated = [], index = {} } = {}) {
   }
   if (rotated.length) fullIndex.rotatedFiles = rotated.map(file => ({ file, summaryGenerated: false }));
   fs.writeFileSync(path.join(memory, INDEX_FILE), JSON.stringify(fullIndex));
+  if (workerFailed && worker) for (const kind of ['delta', 'rotate']) worker.recordFailure(memory, kind, 'test: worker failed');
   return { root, memory, index: fullIndex };
 }
+const writeWorkerState = (p, state) => fs.writeFileSync(path.join(p.memory, WORKER_STATE), JSON.stringify(state));
+const minutesAgo = minutes => new Date(Date.now() - minutes * 60000).toISOString();
 
 const nextTurn = { ...turnStart, prompt_id: 'd149-next-turn-0000' };
 const thirdTurn = { ...turnStart, prompt_id: 'd149-third-turn-0000' };
@@ -245,6 +254,61 @@ test('each notice reads its own skill: memory-delta loaded leaves the archive no
 test('Codex never gets the loaded wording', () => {
   const p = project({ delta: true });
   trackSkill(skillCall('memory-delta'), p.root);
+  assert.strictEqual(decide(p, { ...turnStart, turn_id: 'codex-turn' }, { intent: 'execution', host: 'codex' }).context, `\n${notice.CODEX_PENDING}\n`);
+});
+
+// D220_T003 — the notice waits on the background worker: nothing while it saves or has not
+// failed; the notice when it failed, or when its request or the job outlived the worker timeout.
+test('a pending save with no worker failure and nothing stale gives no notice (the worker saves it)', () => {
+  const p = project({ delta: true, workerFailed: false });
+  assert.strictEqual(decide(p, turnStart, { intent: 'execution' }).context, '');
+  writeWorkerState(p, { requestedAt: new Date().toISOString(), timeoutMs: 600000 });
+  assert.strictEqual(decide(p, nextTurn, { intent: 'execution' }).context, '');
+});
+
+test('a live worker hides the notice even after a recorded failure', () => {
+  const p = project({ delta: true });
+  const now = new Date().toISOString();
+  fs.writeFileSync(path.join(p.memory, 'memory-worker.lock'), JSON.stringify({ pid: process.pid, token: 'live', startedAt: now, heartbeatAt: now, timeoutMs: 600000 }));
+  assert.strictEqual(decide(p, turnStart, { intent: 'execution' }).context, '');
+});
+
+test('a start request older than the worker timeout that never finished brings the notice', () => {
+  const p = project({ delta: true, workerFailed: false });
+  writeWorkerState(p, { requestedAt: minutesAgo(11), timeoutMs: 600000 });
+  assert.strictEqual(decide(p, turnStart, { intent: 'execution' }).context, firm('delta'));
+  writeWorkerState(p, { requestedAt: minutesAgo(11), finishedAt: minutesAgo(10), timeoutMs: 600000 });
+  assert.strictEqual(decide(p, nextTurn, { intent: 'execution' }).context, '');
+});
+
+test('a prepared job older than the worker timeout with no live worker brings the notice', () => {
+  const p = project({ index: { deltaJob: { id: '11111111-2222-4333-8444-555555555555', status: 'ready', preparedAt: minutesAgo(11) } }, workerFailed: false });
+  const input = path.join(p.memory, 'delta-jobs', '11111111-2222-4333-8444-555555555555', 'input.txt');
+  fs.mkdirSync(path.dirname(input), { recursive: true });
+  fs.writeFileSync(input, 'prepared input\n');
+  writeWorkerState(p, { timeoutMs: 600000 });
+  assert.strictEqual(decide(p, turnStart, { intent: 'execution' }).context, firm('delta'));
+  p.index.deltaJob.preparedAt = new Date().toISOString();
+  assert.strictEqual(decide(p, nextTurn, { intent: 'execution' }).context, '');
+});
+
+test('a failure older than the latest start request is superseded by that run: no notice', () => {
+  const p = project({ delta: true, workerFailed: false });
+  writeWorkerState(p, { requestedAt: minutesAgo(1), failures: { delta: { at: minutesAgo(2), reason: 'old' } }, timeoutMs: 600000 });
+  assert.strictEqual(decide(p, turnStart, { intent: 'execution' }).context, '');
+});
+
+test('an archive waiting longer than the worker timeout brings the archive notice', () => {
+  const files = ['logbook_20260101_000000.md'];
+  const p = project({ rotated: files, workerFailed: false });
+  assert.strictEqual(decide(p, turnStart, { intent: 'execution' }).context, '');
+  p.index.rotatedFiles[0].rotatedAt = minutesAgo(11);
+  writeWorkerState(p, { timeoutMs: 600000 });
+  assert.strictEqual(decide(p, nextTurn, { intent: 'execution' }).context, firm('rotate', files));
+});
+
+test('Codex keeps its pending note without a worker failure (no worker runs for it)', () => {
+  const p = project({ delta: true, workerFailed: false });
   assert.strictEqual(decide(p, { ...turnStart, turn_id: 'codex-turn' }, { intent: 'execution', host: 'codex' }).context, `\n${notice.CODEX_PENDING}\n`);
 });
 

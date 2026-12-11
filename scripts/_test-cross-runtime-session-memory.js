@@ -24,11 +24,27 @@ function test(name, fn) {
   console.log(`PASS: ${name}`);
 }
 
+// D220_T003: a SessionStart with pending memory work starts the detached memory worker; its
+// claude binary is a fake that fails at once (no real model call), each run waits for the
+// worker to end, and the worker's own state file is not memory content.
+const { STATE_FILE: WORKER_STATE, workerStatus } = require('./memory-worker');
+const FAKE_CLAUDE = path.join(tempRoot, 'failing-claude.js');
+fs.writeFileSync(FAKE_CLAUDE, "process.stdin.resume(); process.stdin.on('end', () => process.exit(1));\n");
+// Finished: the run the latest start request asked for wrote its end time (a just-started
+// worker has not taken its lock yet, so the lock alone is not enough).
+function waitForWorker(projectDir) {
+  const memory = path.join(projectDir, '.crabshell', 'memory');
+  const finished = () => { const { live, state } = workerStatus(memory); return !live && (!state.requestedAt || (state.finishedAt || '') >= state.requestedAt); };
+  const end = Date.now() + 20000;
+  while (Date.now() < end && !finished()) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+}
+
 function snapshot(root) {
   const result = {};
   function visit(current, relative = '') {
     for (const entry of fs.readdirSync(current, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const childRelative = path.join(relative, entry.name);
+      if (entry.name === WORKER_STATE) continue;
       const child = path.join(current, entry.name);
       if (entry.isDirectory()) {
         result[childRelative] = '<directory>';
@@ -57,13 +73,14 @@ function payload(projectDir) {
 function run(adapter, projectDir) {
   const result = spawnSync(process.execPath, [adapter], {
     cwd: projectDir,
-    env: { ...process.env, CLAUDE_PROJECT_DIR: adapter === claudeAdapter ? projectDir : '' },
+    env: { ...process.env, CLAUDE_PROJECT_DIR: adapter === claudeAdapter ? projectDir : '', CLAUDE_BIN: FAKE_CLAUDE },
     input: JSON.stringify(payload(projectDir)),
     encoding: 'utf8',
     timeout: 10000,
     windowsHide: true,
   });
   assert.strictEqual(result.status, 0, result.stderr || result.stdout);
+  waitForWorker(projectDir);
   const output = JSON.parse(result.stdout.trim());
   assert.strictEqual(validateSessionStartOutput(output), true);
   return output.hookSpecificOutput.additionalContext;

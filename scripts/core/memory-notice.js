@@ -8,6 +8,8 @@
 // v21.123.0 made it optional and the logbook got no entries for days. Once the session's
 // main agent has opened the notice's skill (core/skill-flag loadedSkills, cleared at
 // compaction), the notice asks for its steps without a new Skill call (D189).
+// D220_T003: on Claude a detached worker (scripts/memory-worker.js) does the save; the notice
+// is given only when no live worker holds its lock and the worker failed or stalled.
 
 const fs = require('fs');
 const path = require('path');
@@ -29,14 +31,14 @@ const CONFIG_FILE = 'config.json';
 const NOTICES = {
   delta: {
     header: '## [CRABSHELL_DELTA] - Pending Memory',
-    situation: 'Session memory is waiting to be saved.',
+    situation: 'The background memory save failed or stalled; session memory is waiting to be saved.',
     skill: 'memory-delta',
     tail: 'Runs on every turn without asking permission; continue the user\'s work while summarizers run (see the memory-delta skill for failure handling).',
     signal: () => '[CRABSHELL_DELTA] pending=true',
   },
   rotate: {
     header: '## [CRABSHELL_ROTATE] - Pending Archive Summaries',
-    situation: 'A memory archive needs its summary.',
+    situation: 'The background archive summary failed or stalled; a memory archive needs its summary.',
     skill: 'memory-rotate',
     tail: 'Runs on every turn without asking permission (see the memory-rotate skill for failure handling).',
     signal: files => `[CRABSHELL_ROTATE] pending=${files.length}`,
@@ -71,7 +73,7 @@ function checkRotationPending(projectDir) {
 
 // What is pending, each with a signature that changes when its work progresses: a save is
 // prepared, finished or appended (delta), or an archive gets its summary (rotate).
-function pendingMemoryNotices(projectDir, index = {}) {
+function pendingMemoryWork(projectDir, index = {}) {
   const pending = [];
   const job = index.deltaJob || null;
   const deltaPending = preparedInputExists(memoryDir(projectDir), job)
@@ -86,6 +88,17 @@ function pendingMemoryNotices(projectDir, index = {}) {
   const files = pendingRotations(index).map(entry => entry.file);
   if (files.length) pending.push({ name: 'rotate', signature: JSON.stringify(files), files });
   return pending;
+}
+
+// The pending work the model is told about. On Claude the hooks' worker saves, so an item is
+// noticed only when the worker failed or stalled at it (memory-worker needsModel; an error
+// there reads as a notice). Other hosts get their pending note as before.
+function pendingMemoryNotices(projectDir, index = {}, { host = 'claude' } = {}) {
+  const work = pendingMemoryWork(projectDir, index);
+  if (host !== 'claude' || !work.length) return work;
+  let needsModel;
+  try { needsModel = require('../memory-worker').needsModel; } catch (_) { return work; }
+  return work.filter(item => needsModel(memoryDir(projectDir), item.name, index));
 }
 
 // How the notice asks for the work: a Skill call, or, when this session already loaded
@@ -135,7 +148,7 @@ function memoryNotices(projectDir, payload = {}, { host = 'claude', intent = 'de
   let pending = [];
   try {
     if (!newTurn) return { context: '', stderr: [] };
-    pending = pendingMemoryNotices(projectDir, index);
+    pending = pendingMemoryNotices(projectDir, index, { host });
     const session = sessionId(payload);
     const turn = turnId(payload);
     const tracked = Boolean(host === 'claude' && session && turn && stateFile(projectDir, session, STATE_NAME));
@@ -173,4 +186,5 @@ module.exports = {
   memoryNotices,
   noticeText,
   pendingMemoryNotices,
+  pendingMemoryWork,
 };

@@ -158,8 +158,9 @@ function updateSessionL1({ transcriptPath, sessionId, sessionId8, index, session
 }
 
 // PostToolUse. With a payload (the Claude PostToolUse dispatcher) it does not read
-// stdin and returns host notices instead of printing them.
-async function check(payload = null) {
+// stdin and returns host notices instead of printing them. host: the calling host; only
+// Claude starts the detached memory worker (agy saves its delta at its own Stop hook).
+async function check(payload = null, { host = 'claude' } = {}) {
   const hookData = payload || await readStdin(1000);
   if (hookData && hookData.agent_id) return;
   const notices = [];
@@ -232,7 +233,16 @@ async function check(payload = null) {
     setCounter(0, sessionId);
     return notices;
   });
+  // D220_T003: pending memory work goes to the detached worker, after the index lock is released.
+  if (outcome.ran && host === 'claude') startWorker();
   return outcome.ran ? outcome.value : undefined;
+}
+
+// Starts the detached memory worker when work is pending and none runs (fail-open).
+function startWorker() {
+  try { require('./memory-worker').startMemoryWorker(getProjectDir()); } catch (e) {
+    try { fs.appendFileSync(path.join(getLogsDir(), 'error.log'), `${new Date().toISOString()}: memory worker start failed: ${e.message}\n`); } catch {}
+  }
 }
 
 async function final() {
@@ -314,6 +324,8 @@ async function final() {
   // Another process held the memory index past the wait: still save this session's
   // tail to its L1. The index is left alone; the next save records what it needs.
   if (!outcome.ran) updateL1({});
+  // D220_T003: the session's last save runs in the detached worker, after the session ends.
+  startWorker();
   if (sessionId8) {
     removeSessionState(getProjectDir(), sessionId, 'counter');
   }

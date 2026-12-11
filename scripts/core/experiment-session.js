@@ -160,6 +160,6 @@ function purgeSessionData({ claude = 'claude', project, workRoot, env }) {
 }
 
 module.exports = {
-  SESSION_BOUND_ENV, createStreamReader, hookDenyReason, installedCopies, purgeSessionData, runSession,
+  SESSION_BOUND_ENV, createStreamReader, hookDenyReason, installedCopies, killTree, purgeSessionData, runSession,
   sessionArgs, sessionEnv, writeSessionSettings,
 };

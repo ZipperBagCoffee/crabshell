@@ -1,6 +1,6 @@
 # Crabshell Plugin Structure (v21.219.1)
 
-**Version**: 21.219.1 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.220.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -71,6 +71,7 @@ crabshell/
 │   ├── find-node.sh                         # Fallback Node.js locator utility (v18.0.0, hardened v21.99.3)
 │   ├── counter.js                           # Main engine
 │   ├── load-memory.js                       # Load memory on session start
+│   ├── memory-worker.js                     # Detached memory save without the model (v21.220.0)
 │   ├── inject-rules.js                      # Turn-state injection (anchors, emergency stop, memory/workflow notices, snippets) and CLAUDE.md rules sync (v21.203.0)
 │   ├── _test-project-memory.js              # Setter-to-reader continuity and legacy/conflict preservation
 │   ├── _test-codex-docs.js                  # Installed document launchers targeting separate consumer projects
@@ -513,6 +514,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.220.0 | D220: `core/work-gate.js` finds which active documents plan each write (`planEntries`, `workTree`, `targetView`, `ignoredOutputs`): a folder entry ending in "/" (two levels or more) covers its whole tree, a file in a git worktree nested in the project matches by its path inside that worktree, a file no document plans passes when git, asked in the work tree that holds it, ignores it, and only a planning document's skills are required (before, the last written document's); `core/shell-writes.js` reads write targets from a per-command grammar table (PowerShell cmdlets and aliases with PowerShell quoting and path parameters, `find` start paths, `cd`/`Set-Location` base, `New-Item -ItemType Directory` writes no file); new `memory-worker.js` saves pending memory in a detached process that hooks start (`claude -p --safe-mode` Haiku summarizers, lock and failure record), and the memory notice reaches the model only when that worker failed or stalled; `rule-source-notice.js` names Crabshell's managed rules block for a [Project] line copied from it |
 | 21.219.1 | D219_T001: `core/subagent-context.js` `fitContext`: when the worker context is over its 9,500-character cap, the worker contract and rules at the end stay whole and the parts before them are shortened (project concept, then task scope, then regressing state, each marked `...`); before, the end was cut, rules first. Claude and Codex share it |
 | 21.219.0 | H034: `core/rules-text.js` **Batching** becomes **Speed and batching** (parent and workers): always, in everything done for the request, look for the most efficient, smartest way (the user's waiting time is a cost), so the whole request finishes soonest with the result, rules and checks unchanged; run independent work in parallel (known trial options included; workers only where delegation is allowed) within memory and machine limits, add no run the result does not need, read what is finished instead of waiting, never redo a worker's work; the duplicate "Run independent parts in parallel" leaves the task contract |
 | 21.218.1 | H033: `core/rules-text.js` **No sabotage** set to the user-confirmed text: the decline allowance, the reply-only clause and Claude's added "without first asking" are removed; a limit or exclusion of your own is never written where other sessions would follow it as a rule, and that never excuses hiding: undone or handed-off work is reported and recorded as work still to do |

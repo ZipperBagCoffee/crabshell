@@ -116,6 +116,53 @@ const hotfix = (skills) => `---\ntype: hotfix\nid: H001\nstatus: in-progress\n--
   writeDoc(dir, '.crabshell/hotfix/H001-x.md', hotfix(' none: tiny').replace('## Fix\nsrc/a.js', '## Fix\nsrc/b.js → fix the typo'));
   report.check('U6 a hotfix naming the file under ## Fix lets it through while the ticket stays active', !denied(pre(dir, write(dir, 'src/b.js'))));
 }
+// D220: which document owns a write — folder trees, nested work trees, outputs, the owner's skills.
+{
+  const dir = project();
+  const git = (cwd, ...args) => spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
+  fs.writeFileSync(rel(dir, '.crabshell/discussion/D001-x.md'), '# D001\n## Plan\n**Skills:** none: test\n');
+  indexRow(dir, 'ticket', '| [[D001_T001-x|D001_T001]] | t | in-progress | 2026-12-07 | D001 |');
+  writeDoc(dir, '.crabshell/ticket/D001_T001-x.md', '# D001_T001\n## Implementation Details\n- game/src/presentation/ → ui\n- .claude/worktrees/w-x/reports/r1/t018/ → outputs\n- `scripts/core/work-gate.js` → x\n\n## Acceptance Criteria\n- [ ] AC1: x\n');
+  for (const tree of ['w-x', 'w-y']) {
+    const wt = rel(dir, '.claude/worktrees/' + tree);
+    fs.mkdirSync(wt, { recursive: true });
+    git(wt, 'init', '-q');
+    fs.writeFileSync(path.join(wt, '.gitignore'), 'reports/\nbuilds/\n');
+  }
+  // A source file tracked under an ignored folder stays a source file.
+  const tracked = rel(dir, '.claude/worktrees/w-y/builds/keep.cfg');
+  fs.mkdirSync(path.dirname(tracked), { recursive: true });
+  fs.writeFileSync(tracked, 'x\n');
+  git(rel(dir, '.claude/worktrees/w-y'), 'add', '-f', 'builds/keep.cfg');
+  report.check('D220-1 a folder entry ending in "/" covers files in its subfolders', !denied(pre(dir, write(dir, 'game/src/presentation/widgets/bar.gd'))));
+  report.check('D220-2 a worktree write matches a repo-path folder entry by its path inside the worktree', !denied(pre(dir, write(dir, '.claude/worktrees/w-x/game/src/presentation/hud.gd'))));
+  report.check('D220-3 a worktree-prefixed folder entry covers its subfolders (the reported tmp/a.png)', !denied(pre(dir, write(dir, '.claude/worktrees/w-x/reports/R1/t018/tmp/a.png'))));
+  const deep = pre(dir, write(dir, 'scripts/core/x/deep.js'));
+  report.check('D220-4 a named file does not open the folder tree around it', denied(deep), deep.stdout);
+  const sibling = pre(dir, write(dir, '.claude/worktrees/w-y/game/src/a.gd'));
+  report.check('D220-5 one worktree\'s entry does not open a sibling worktree, nor a mention passing through a folder', denied(sibling), sibling.stdout);
+  report.check('D220-6 an output git ignores in its own worktree passes without being named', !denied(pre(dir, write(dir, '.claude/worktrees/w-y/reports/run1/log.txt'))));
+  const trackedResult = pre(dir, write(dir, '.claude/worktrees/w-y/builds/keep.cfg'));
+  report.check('D220-7 a tracked file under an ignored folder is still checked', denied(trackedResult), trackedResult.stdout);
+  report.check('D220-8 the unplanned reason says how to name a folder once', /folder entry ending in "\/"/.test(reasonOf(sibling)), reasonOf(sibling));
+  report.check('D220-9 a top folder alone ("src/") still names nothing', (() => {
+    const { namesFile } = require('./core/work-gate');
+    return !namesFile('- src/ → anything', 'src/b.js') && !namesFile('- src/ → anything', 'src/x/b.js') && namesFile('- src/core/ → x', 'src/core/deep/b.js');
+  })());
+}
+// D220: the skills required are those of a document that plans the file, not of the last written one.
+{
+  const dir = project();
+  fs.writeFileSync(rel(dir, '.crabshell/discussion/D001-x.md'), '# D001\n## Plan\n**Skills:** none: test\n');
+  fs.writeFileSync(rel(dir, '.crabshell/discussion/D002-y.md'), '# D002\n## Plan\n**Skills:**\n- verifying: run it\n');
+  indexRow(dir, 'ticket', '| [[D001_T001-x|D001_T001]] | t | in-progress | 2026-12-07 | D001 |');
+  indexRow(dir, 'ticket', '| [[D002_T001-y|D002_T001]] | t | in-progress | 2026-12-07 | D002 |');
+  writeDoc(dir, '.crabshell/ticket/D001_T001-x.md', '# D001_T001\n## Implementation Details\n- reports/brief.txt → wording\n\n## Acceptance Criteria\n- [ ] AC1: x\n');
+  writeDoc(dir, '.crabshell/ticket/D002_T001-y.md', '# D002_T001\n## Implementation Details\n- src/a.js → x\n\n## Acceptance Criteria\n- [ ] AC1: x\n');
+  report.check('D220-10 an edit planned by a ticket with no skills passes though a later-written ticket lists unopened skills', !denied(pre(dir, write(dir, 'reports/brief.txt'))));
+  const owned = pre(dir, write(dir, 'src/a.js'));
+  report.check('D220-11 the owning ticket\'s unopened skills still block its own files', denied(owned) && /D002_T001 lists skills not opened/.test(reasonOf(owned)), reasonOf(owned));
+}
 // AC4: listed skills must be open; a Skill call or a typed /skill opens them.
 {
   const dir = project();

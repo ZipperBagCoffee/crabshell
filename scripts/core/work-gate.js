@@ -85,12 +85,88 @@ function plannedText(doc) {
 // folder is at least two levels deep ("scripts/core/"; a top folder alone names too much).
 // A copy kept beside a named file under its full name plus a suffix ("a.js.bak", the
 // rules' backup before an edit; seen in a live session, D216) counts as named.
-function namesFile(text, relative) {
+// D220: a path entry ending in "/" (two levels or more) covers everything under it, and a
+// file in a git work tree nested in the project (a linked worktree: workTree below) is
+// also matched by its path inside that work tree, against entries written either way.
+function namesFile(text, relative, view = null) {
   const parts = relative.split('/');
   const base = parts[parts.length - 1];
   const copyOf = base.split('.').length > 2 ? [...parts.slice(0, -1), base.slice(0, base.lastIndexOf('.'))].join('/') : null;
-  return namesExactly(text, relative) || Boolean(copyOf && namesExactly(text, copyOf));
+  if (namesExactly(text, relative) || Boolean(copyOf && namesExactly(text, copyOf))) return true;
+  const repo = view && view.repo ? view.repo : relative;
+  const repoCopy = copyOf && view && view.repo ? [...repo.split('/').slice(0, -1), repo.split('/').pop().slice(0, repo.split('/').pop().lastIndexOf('.'))].join('/') : copyOf;
+  return planEntries(text, view && view.prefix).some(entry => entryCovers(entry, repo.toLowerCase()) || Boolean(repoCopy && entryCovers(entry, repoCopy.toLowerCase())));
 }
+
+// The path entries of a plan text (already lowercased, forward slashes): words holding a
+// slash, without surrounding punctuation or a leading "./". An entry that starts with the
+// target's work-tree prefix ("<worktree>/" from the project root) is read inside it.
+const ENTRY_WORD = /[^\s`'"()[\]{},;|<>→]+/g;
+function planEntries(text, prefix) {
+  const entries = [];
+  for (const word of String(text || '').match(ENTRY_WORD) || []) {
+    if (!word.includes('/')) continue;
+    let entry = word.replace(/^\.\//, '').replace(/[.:]+$/, (tail) => (word.endsWith('/') ? '' : tail));
+    if (prefix && entry.startsWith(prefix)) entry = entry.slice(prefix.length);
+    if (entry) entries.push(entry);
+  }
+  return entries;
+}
+// A folder entry ("a/b/", two levels or more) covers every path under it; a file entry
+// covers the same path.
+function entryCovers(entry, target) {
+  if (entry.endsWith('/')) return entry.split('/').filter(Boolean).length >= 2 && target.startsWith(entry);
+  return entry === target;
+}
+
+// The git work tree a project file lives in: the nearest folder below the project root
+// that holds a .git entry (a linked worktree or a nested repository), else the project root.
+function workTree(projectDir, target) {
+  const top = path.resolve(projectDir);
+  let dir = path.dirname(path.resolve(target));
+  while (dir.length > top.length && dir.toLowerCase().startsWith(top.toLowerCase())) {
+    try { if (fs.existsSync(path.join(dir, '.git'))) return dir; } catch {}
+    const up = path.dirname(dir);
+    if (up === dir) break;
+    dir = up;
+  }
+  return top;
+}
+const slashes = value => value.split(path.sep).join('/');
+// How a target is matched: { repo: path inside its work tree, prefix: the work tree's path
+// from the project root plus "/" (lowercase) } or null when the work tree is the project.
+function targetView(projectDir, target) {
+  const tree = workTree(projectDir, target);
+  if (path.resolve(tree) === path.resolve(projectDir)) return null;
+  return { repo: slashes(path.relative(tree, target)), prefix: `${slashes(path.relative(projectDir, tree)).toLowerCase()}/`, tree };
+}
+
+// The targets git ignores in the work tree that holds them (outputs such as reports, builds,
+// logs): asked of that work tree's own repository, since the project's repository may ignore
+// a whole worktree folder. A tracked file is never reported. No git, an error or a timeout
+// counts as not ignored.
+function ignoredOutputs(projectDir, targets, timeoutMs = IGNORE_TIMEOUT_MS) {
+  const byTree = new Map();
+  for (const target of targets) {
+    const tree = workTree(projectDir, target);
+    if (!byTree.has(tree)) byTree.set(tree, []);
+    byTree.get(tree).push(target);
+  }
+  const ignored = new Set();
+  for (const [tree, list] of byTree) {
+    try {
+      const input = list.map(target => slashes(path.relative(tree, target))).join('\n') + '\n';
+      const result = require('child_process').spawnSync('git', ['-C', tree, 'check-ignore', '--stdin'], { input, encoding: 'utf8', timeout: timeoutMs, windowsHide: true });
+      if (result.status !== 0 || typeof result.stdout !== 'string') continue;
+      const hits = new Set(result.stdout.split(/\r?\n/).filter(Boolean).map(line => line.toLowerCase()));
+      for (const target of list) if (hits.has(slashes(path.relative(tree, target)).toLowerCase())) ignored.add(target);
+    } catch {}
+  }
+  return ignored;
+}
+// A git process is started only for a write about to be blocked; Fable measured one call at
+// about 135 ms, so this bounds a stuck git, not a normal one.
+const IGNORE_TIMEOUT_MS = 3000;
 function namesExactly(text, relative) {
   const target = relative.toLowerCase();
   if (text.includes(target)) return true;
@@ -117,10 +193,19 @@ function documentSkills(projectDir, doc) {
 }
 
 // What is missing before this session may edit: null when nothing is, else
-// { doc, missing, skipped } (doc null = no active document).
-function missingForEdit(projectDir, session, installed, agentId) {
+// { doc, missing, skipped } (doc null = no active document). D220: owners = the documents
+// that plan the file; the edit needs the skills of one of them, not of whichever document
+// was written last. Without owners, the most recently written document (as before).
+function missingForEdit(projectDir, session, installed, agentId, owners = null) {
+  if (owners && owners.length) {
+    const problems = owners.map(doc => skillsMissing(projectDir, session, installed, agentId, doc));
+    return problems.some(problem => !problem) ? null : problems[0];
+  }
   const doc = activeDocument(projectDir, session);
   if (!doc) return { doc: null, missing: [], skipped: [] };
+  return skillsMissing(projectDir, session, installed, agentId, doc);
+}
+function skillsMissing(projectDir, session, installed, agentId, doc) {
   const listed = documentSkills(projectDir, doc);
   const required = listed.filter(name => installed(name));
   const skipped = listed.filter(name => !installed(name));
@@ -137,7 +222,10 @@ function projectTargets(payload, projectDir, { shell }) {
   const { canonicalPath } = require('./path-policy');
   const resolve = target => path.resolve(base, canonicalPath(target));
   let targets = writtenPaths(payload);
-  if (!targets.length && shell) targets = require('./shell-writes').writtenShellPaths(shell);
+  if (!targets.length && shell) {
+    const { toolDialect, writtenShellPaths } = require('./shell-writes');
+    targets = writtenShellPaths(shell, { dialect: toolDialect(payload.tool_name) });
+  }
   return targets.map(resolve).filter(target => isCodeFile(projectDir, target));
 }
 
@@ -168,30 +256,45 @@ function evaluateWorkGate(payload, projectDir, options = {}) {
   const shell = shellCommand(payload);
   const fileWrites = writtenPaths(payload).length > 0;
   if (!fileWrites && !shell) return null;
-  const problem = missingForEdit(projectDir, session, installed, payload.agent_id);
-  const targets = projectTargets(payload, projectDir, { shell: fileWrites ? null : shell });
-  if (!targets.length) return null;
+  const allTargets = projectTargets(payload, projectDir, { shell: fileWrites ? null : shell });
+  if (!allTargets.length) return null;
   const hotfixRef = options.hotfixRef || claudeHotfixRef;
-  if (problem) {
-    const reason = blockText(payload.tool_name || 'Edit', targets[0], projectDir, problem, hotfixRef, options.skillFile, options.skillTool);
+  const toolName = payload.tool_name || 'Edit';
+  // D220: each target's owners are the active documents whose plan names it (D216 stage 3c).
+  const docs = activeDocuments(projectDir, session);
+  const texts = docs.map(plannedText);
+  const relative = target => slashes(path.relative(projectDir, target));
+  const owned = allTargets.map(target => {
+    const view = targetView(projectDir, target);
+    return { target, owners: docs.filter((doc, i) => namesFile(texts[i], relative(target), view)) };
+  });
+  // A target no document plans: an output git ignores passes; anything else waits.
+  const unowned = owned.filter(entry => !entry.owners.length).map(entry => entry.target);
+  const ignored = unowned.length ? ignoredOutputs(projectDir, unowned, options.ignoreTimeoutMs) : new Set();
+  const waiting = unowned.filter(target => !ignored.has(target));
+  if (waiting.length) {
+    const problem = docs.length ? null : { doc: null, missing: [], skipped: [] };
+    const reason = problem
+      ? blockText(toolName, waiting[0], projectDir, problem, hotfixRef, options.skillFile, options.skillTool)
+      : unplannedText(toolName, waiting.map(relative), docs, hotfixRef);
     return { reason, log: `[WORK-GATE] ${reason}` };
   }
-  // D216 stage 3c: the file must be one an active ticket or hotfix plans to change.
-  const docs = activeDocuments(projectDir, session);
-  if (!docs.length) return null;
-  const texts = docs.map(plannedText);
-  const relative = target => path.relative(projectDir, target).split(path.sep).join('/');
-  const unplanned = targets.map(relative).filter(file => !texts.some(text => namesFile(text, file)));
-  if (!unplanned.length) return null;
-  const reason = unplannedText(payload.tool_name || 'Edit', unplanned, docs, hotfixRef);
-  return { reason, log: `[WORK-GATE] ${reason}` };
+  for (const entry of owned) {
+    if (!entry.owners.length) continue;
+    const problem = missingForEdit(projectDir, session, installed, payload.agent_id, entry.owners);
+    if (problem) {
+      const reason = blockText(toolName, entry.target, projectDir, problem, hotfixRef, options.skillFile, options.skillTool);
+      return { reason, log: `[WORK-GATE] ${reason}` };
+    }
+  }
+  return null;
 }
 
 function unplannedText(toolName, files, docs, hotfixRef) {
   const ids = docs.map(doc => doc.id).join(', ');
   const ticket = docs.find(doc => doc.kind === 'ticket');
   const addTo = ticket ? `add ${files.length > 1 ? 'them' : 'it'} to ${ticket.id.split('_')[0]}'s Plan and ${ticket.id}'s ## Implementation Details` : `add ${files.length > 1 ? 'them' : 'it'} to the hotfix's ## Fix`;
-  return `[CRABSHELL] ${toolName} on ${files.join(', ')} blocked: the work in progress (${ids}) does not name ${files.length > 1 ? 'these files' : 'this file'}. If it is part of this work, ${addTo}; if it is unplanned work that came up, ${hotfixRef} and name the file under ## Fix. Then edit.`;
+  return `[CRABSHELL] ${toolName} on ${files.join(', ')} blocked: the work in progress (${ids}) does not name ${files.length > 1 ? 'these files' : 'this file'}. If it is part of this work, ${addTo}; if it is unplanned work that came up, ${hotfixRef} and name the file under ## Fix. Then edit. A folder entry ending in "/" (two levels or more, such as game/src/ui/) covers every file under it, a file in a git worktree inside the project is matched by its path inside that worktree, and files git ignores (outputs) are not checked.`;
 }
 
 // For a host whose skills are folders holding SKILL.md (Codex, agy): the file a skill name
@@ -224,4 +327,4 @@ function skillReadIn(text) {
   return match ? match[1] : null;
 }
 
-module.exports = { activeDocument, activeDocuments, namesFile, namesExactly, claudeSkillDirs, documentSkills, evaluateWorkGate, missingForEdit, projectTargets, skillFileIn, skillFolders, skillReadIn };
+module.exports = { activeDocument, activeDocuments, namesFile, namesExactly, planEntries, workTree, targetView, ignoredOutputs, claudeSkillDirs, documentSkills, evaluateWorkGate, missingForEdit, projectTargets, skillFileIn, skillFolders, skillReadIn };
