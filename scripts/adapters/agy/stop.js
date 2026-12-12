@@ -240,15 +240,21 @@ async function main() {
     return;
   }
 
+  let captured = null;
   if (terminationReason !== 'USER_CANCELED') {
     try {
-      captureSessionMemory(projectDir, hookData);
+      captured = captureSessionMemory(projectDir, hookData);
     } catch (error) {
       process.stderr.write(`[AGY MEMORY CAPTURE ERROR] ${error.message}\n`);
     }
   }
 
   process.stdout.write(JSON.stringify(stopAllowOutput()) + '\n');
+  // D222_T004: only after a record was appended (the locks are released and the answer is
+  // already out, so a slow first index build cannot delay or change the hook's reply).
+  if (captured && captured.appended) {
+    try { require('../../core/progress-context').refreshAfterSave(projectDir); } catch {}
+  }
 }
 
 if (require.main === module) {

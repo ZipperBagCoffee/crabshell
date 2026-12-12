@@ -7,7 +7,8 @@ const { normalizeSubagentStart } = require('./hook-contract');
 async function main() {
   const normalized = normalizeSubagentStart(await readStdin(2000, { host: 'codex' }));
   if (!normalized) return;
-  const context = buildSubagentContext(normalized.projectDir);
+  // The normalized payload carries the parent session id, so the worker gets that session's task (D222_T004).
+  const context = buildSubagentContext(normalized.projectDir, { payload: normalized.hookData });
   process.stdout.write(JSON.stringify(createSubagentOutput(context)) + '\n');
 }
 

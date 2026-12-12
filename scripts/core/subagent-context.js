@@ -120,6 +120,24 @@ function activeTaskScope(projectDir) {
   ].join('\n');
 }
 
+// The resume of the task the parent session selected, from the SubagentStart payload's
+// session id; '' without a session, a selection or a ready lookup (the context is then as before).
+function parentTask(projectDir, payload) {
+  const sessionId = payload && typeof payload === 'object' ? payload.session_id : null;
+  if (!sessionId) return '';
+  try {
+    const progressContext = require('./progress-context');
+    const found = progressContext.taskForSession(projectDir, sessionId);
+    if (!found.ready) return '';
+    const { buildTaskContext } = require('./workflow-context');
+    const { RECOVERY_CONTEXT_CHARS } = require('./memory-budgets');
+    const frame = buildTaskContext('.', { purpose: 'worker' }).length - 1;
+    return buildTaskContext(progressContext.resumeText(found.found.progress, { maxChars: RECOVERY_CONTEXT_CHARS - frame }), { purpose: 'worker' });
+  } catch {
+    return '';
+  }
+}
+
 // options.payload: the SubagentStart payload. One of this plugin's own agents gets no context.
 function buildSubagentContext(projectDir, options = {}) {
   if (options.payload && isPluginAgent(options.payload, options.pluginRoot)) return '';
@@ -147,6 +165,10 @@ function buildSubagentContext(projectDir, options = {}) {
 
   const scope = activeTaskScope(projectDir);
   if (scope) head.push({ text: scope, trimOrder: 2 });
+  // D222_T004: the parent session's selected task (its current decision, next step and
+  // sources), framed so it does not widen the worker's brief; shortened last of the head parts.
+  const task = parentTask(projectDir, options.payload);
+  if (task) head.push({ text: task, trimOrder: 4 });
   const tail = [WORKER_PROMPT_CONTRACT.trim(), SUBAGENT_CHECKLIST.trim()];
 
   return fitContext(head, tail, options.maxChars || MAX_CONTEXT_CHARS);

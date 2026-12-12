@@ -1,4 +1,4 @@
-# Crabshell User Manual (v21.221.1)
+# Crabshell User Manual (v21.222.0)
 
 ## Why Do You Need This?
 
@@ -74,8 +74,8 @@ Both hosts copy the whole plugin folder into their plugin cache (Claude Code: `~
 ### What Happens in Claude Code
 
 **1. Session Start:**
-- Previous session summary (`logbook.md`) loaded into Claude's context
-- L3 summaries of archived memory loaded
+- If the selected task has current sources, Claude receives its decision and next step.
+- Otherwise Claude loads the recent logbook and the available archive summary.
 - Project info you set (`project.md`) loaded
 - CLAUDE.md rules synced and injected
 
@@ -143,6 +143,74 @@ When `logbook.md` grows beyond **23,750 tokens** (~95KB):
 
 ---
 
+## Progress Board
+
+`/crabshell:progress` shows what the project has achieved and what is left, read from the project's own records: the D/T/H/I/K documents and their `INDEX.md` lists, existing P and W documents, `logbook.md` and its archives. Ask in your own words (how is the project going, what is left, why did this decision change) or run the command yourself.
+
+Completing a discussion, ticket or investigation updates its status. The file stays in its original folder. Logbook rotation archives session history separately.
+
+The board reads top to bottom in this order, and empty groups are left out:
+
+| Group | What it holds |
+|-------|---------------|
+| Needs a decision | Work whose records disagree, or that names both who decides and what blocks it |
+| Current work | In progress, waiting for a check, blocked, or only a file change seen; each with its next step |
+| Works now | A recorded release, a passing check on finished work or a partial check on open work. Failed checks and work awaiting verification stay under Current work |
+| What changed | Earlier and current decisions with their sources, and concluded discussions |
+
+**What was read** shows coverage and warning counts. Open an item for the warnings and evidence that apply to it. A long board lists counts by group. Use `--page=N` for later pages, `--max-chars=N` to adjust the preferred page size or `--all` for every entry. Each entry stays together. `--json` returns the full lookup.
+
+The commands (the skill runs them; by hand: `node <plugin>/scripts/progress.js <command> --project-dir=<project>`):
+
+| Command | What it does |
+|---------|-------------|
+| `board [--since=YYYY-MM-DD] [--until=YYYY-MM-DD] [--release=VERSION]` | The board; with a date or release basis, only work changed in that range |
+| `show <work>`, `history <work>`, `evidence <work>` | Open one item by name, ID or changed file path to see its details, dated history or source lines |
+| `resume <work>` | The short text an AI gets to continue that work: current decision, result, blocker, next step and sources |
+| `correct <work> --value=TEXT [--base=ID]` | Record the decision as it now stands; `--base` names the evidence or earlier correction it replaces |
+| `alias <work> --value=NAME` | Link another name, or another work ID, to this work |
+| `unlink <work> --base=ID` | Undo a wrong link: a joined work ID, an alias, or one piece of evidence as `source:line` |
+
+Common options: `--lang=ko|en`, `--json`, `--key=KEY` (a retry with the same key is stored once). Exit code 0 means done, 1 failed (or the saved change does not show when the item is read again), 2 bad usage. Reading never writes to disk; only `correct`, `alias` and `unlink` write, and each reads the item again and prints it.
+
+### Where it is stored
+
+```
+.crabshell/progress/
+├── index.json      # What was read from each record file; can always be rebuilt from the originals
+└── changes.jsonl   # Corrections, aliases, unlinks and observed file changes; append-only, never rewritten
+```
+
+`index.json` is a cache: a damaged one is rebuilt, and one written by a newer Crabshell is neither read nor overwritten. `changes.jsonl` is the only original data here: a damaged or newer-format line is left as it is, and the board says how many lines it could not read. `/crabshell:clean-memory` looks only at `.crabshell/memory/`, so it never moves either file.
+
+### Updating a project that already uses Crabshell
+
+There is nothing to register or convert. Update the plugin the usual way for your host and open the project.
+
+- The first board reads the existing documents and logbooks directly and writes nothing. It shows the past results it can find with their sources and says what it has not read.
+- The first lookup preserves memory, pending saves, settings and original documents.
+- Each session remembers the selected work. A follow-up continues it, a different item switches the selection and an unrelated topic clears it. The prompt receives the resume text once until a correction or switch changes it. Ambiguous requests keep the matching logbook snippets and offer candidate names.
+- Session start, compaction and worker start use the selected item when its sources are available and all records are current. Session start and compaction keep project constraints and recovery context while leaving out unrelated history. A start after `/clear` skips the selection.
+- The index is updated after memory is saved (see Hosts below). Until the index exists, and whenever a record file changed after the last update, every one of these hooks stays as before.
+
+### Going back to an older version and updating again
+
+An older Crabshell ignores `.crabshell/progress/`; documents and logbooks keep working, and what it records is picked up when you update again. Corrections made on the new version stay in `changes.jsonl`, but the older version does not apply them. If the record a correction replaced was deleted in the meantime, the board says the original cannot be found (원문을 찾을 수 없습니다): the correction is kept and is not shown as checked.
+
+When two corrections disagree or an original decision changes after a correction, **Records disagree** appears on the board and in the resume text. Use `correct` with the agreed value. Repeat `--base=ID` for each correction the new value replaces. To adopt one side, replace the other with the same value. The command prints the change ID after saving. You can also name a specific source as `--base=path:line`.
+
+### Hosts
+
+| Host | Board | Index updated | Work with no documents |
+|------|-------|---------------|------------------------|
+| Claude Code | `/crabshell:progress` | After each memory save is finalized | Dated notes can identify work by title or explicit subject. The board shows recorded decisions, changes and pending checks. Other excerpts remain unconfirmed |
+| Codex | `crabshell:progress`, which runs the copy bundled with the installed plugin (`codex-skills/progress/scripts/progress.js`) against the active project | After `crabshell:save-memory`, and after a Crabshell document is written once the project has an index | Files a successful tool call changed are kept per session and stored as **Change seen** only when that turn's Stop is allowed; an interrupted or blocked turn stores nothing |
+| Antigravity CLI (agy) | The same `skills/progress/SKILL.md` that Claude Code uses | After its Stop writes a session record | As on Claude Code, from the Stop record in the logbook |
+
+On every host the prompt and session start use the same lookup as the board, so the board and the AI read the same evidence. Claude Code and Codex also add the picked work after compaction and when a worker (subagent) starts; agy has neither hook.
+
+---
+
 ## Slash Commands
 
 All available skills (slash commands):
@@ -155,6 +223,12 @@ All available skills (slash commands):
 | `/crabshell:load-memory` | Reload memory context (useful after manual edits or compaction) |
 | `/crabshell:search-memory keyword` | Search past sessions across L1/L2/L3 layers. Flags: `--regex`, `--context=N`, `--limit=N` |
 | `/crabshell:clean-memory` | User-only (`disable-model-invocation: true`, v21.204.0; hardened v21.205.0): lists unused files, `.bak` copies, and finished `delta-jobs/` folders in `.crabshell/memory/` without changing anything (keeping live `.lock`/`.tmp`/`.steal` files); after your confirmation (`확인` / `--confirm`), acquires `.memory-index.lock`, moves them to `.crabshell/backup/<timestamp>/memory/` without deleting (continuing past per-item errors with a moved/failed summary), and bundles 30+ day `.l1.jsonl`/`.raw.jsonl`/`.md` session files |
+
+### Project Progress
+
+| Command | What It Does |
+|---------|-------------|
+| `/crabshell:progress` | The progress board (what needs a decision, current work, what works now, what changed), one work item's detail, history, evidence or resume text, and fixing a wrong link when you ask. Reading writes nothing. See [Progress Board](#progress-board) |
 
 ### Structure for the Reader
 
@@ -200,7 +274,7 @@ All available skills (slash commands):
 
 ### Codex Bundled Skills
 
-Installed Codex skills are invoked by name, including `crabshell:load-memory`, `crabshell:save-memory`, `crabshell:search-memory`, and `crabshell:status`. `crabshell:finding-special-cases` runs `special-cases.js` from its own skill folder (v21.213.0). Memory and document launchers resolve from the installed plugin and target the active project, so the project does not need its own `scripts/`. The seven document skills require an absolute `--project-dir` and invoke the shared document engine from their own skill directory. SessionStart loads shared memory/workflow state; when only a legacy project description exists, it copies that file to the canonical path without deleting the original.
+Installed Codex skills are invoked by name, including `crabshell:load-memory`, `crabshell:save-memory`, `crabshell:search-memory`, and `crabshell:status`. `crabshell:finding-special-cases` runs `special-cases.js` from its own skill folder (v21.213.0). `crabshell:progress` runs `progress.js` from its own skill folder with `--project-dir` set to the active project. Memory and document launchers resolve from the installed plugin and target the active project, so the project does not need its own `scripts/`. The seven document skills require an absolute `--project-dir` and invoke the shared document engine from their own skill directory. SessionStart loads shared memory/workflow state; when only a legacy project description exists, it copies that file to the canonical path without deleting the original.
 
 ---
 
@@ -274,15 +348,15 @@ The plugin uses Claude Code hooks to run automatically:
 
 | Hook | Script | When It Runs | What It Does |
 |------|--------|-------------|-------------|
-| `UserPromptSubmit` | `inject-rules.js` | Every prompt | Emits runtime anchors (`Node.js Path`, `Project Root Anchor`, `Timezone` via `core/first-turn-context.js`) and changing turn state (active workflow, ticket status, pending memory notices, prompt-aware memory snippets deduplicated once per session in `session-state/<key>/injected-snippets.json`, v21.205.0). Behavioral rules live solely in `CLAUDE.md` (no per-turn rules checklist copy or `CODEX_DELEGATION` since v21.203.0; Codex delegation moved to `skills/codex-delegation/SKILL.md`); execution prompts sync the managed `CLAUDE.md` block when it differs and run once-per-session cleanup/reset (no longer writing to Claude's `MEMORY.md` since v21.203.0; legacy `rulesInjectionFrequency` removed v21.205.0). Since v21.154.0 the per-turn block is added once per turn (Claude `prompt_id`, Codex `turn_id`): a message that arrives mid-turn gets only the changing notices, and text the user did not write (another session's message, task reports, pasted text next to the user's own words) is not read as an instruction. Since v21.156.0 the memory notices (pending save, archive summaries) go on the turn's first prompt only: answer first on non-execution turns, before other work on execution turns and after a skipped save. Since v21.191.0 a message queued in the same turn gets the workflow, ticket-status and memory-snippet sections only when their text changed, and memory snippets match keywords in spaced scripts such as English as whole words and ignore pronouns such as "you". Three-field response ending and pressure texts retired v21.113.0 (I083) |
+| `UserPromptSubmit` | `inject-rules.js` | Every prompt | Emits runtime anchors (`Node.js Path`, `Project Root Anchor`, `Timezone` via `core/first-turn-context.js`) and changing turn state (active workflow, ticket status, pending memory notices, selected task evidence when ready, otherwise prompt-aware memory snippets deduplicated once per session in `session-state/<key>/injected-snippets.json`, v21.205.0). Behavioral rules live solely in `CLAUDE.md` (no per-turn rules checklist copy or `CODEX_DELEGATION` since v21.203.0; Codex delegation moved to `skills/codex-delegation/SKILL.md`); execution prompts sync the managed `CLAUDE.md` block when it differs and run once-per-session cleanup/reset (no longer writing to Claude's `MEMORY.md` since v21.203.0; legacy `rulesInjectionFrequency` removed v21.205.0). Since v21.154.0 the per-turn block is added once per turn (Claude `prompt_id`, Codex `turn_id`): a message that arrives mid-turn gets only the changing notices, and text the user did not write (another session's message, task reports, pasted text next to the user's own words) is not read as an instruction. Since v21.156.0 the memory notices (pending save, archive summaries) go on the turn's first prompt only: answer first on non-execution turns, before other work on execution turns and after a skipped save. Since v21.191.0 a message queued in the same turn gets the workflow, ticket-status and memory-snippet sections only when their text changed, and memory snippets match keywords in spaced scripts such as English as whole words and ignore pronouns such as "you". Three-field response ending and pressure texts retired v21.113.0 (I083) |
 | `UserPromptExpansion` | `adapters/claude/prompt-expansion.js` | A /command the user typed, before it reaches the model | Records the typed skill or command for this prompt, so the skill check after the first batch counts it as opened (v21.184.0); prints nothing |
-| `SessionStart` | `load-memory.js` | Session begins (also after compaction) | Loads logbook, summaries, canonical project memory, and active D/P/T workflow; legacy-only descriptions are copied without overwriting existing data. After compaction (`source: "compact"`) it clears this session's loaded-skills record (`clearLoadedSkills`, so memory notices ask to reopen skills when needed) and logs the compaction (`core/post-compact-effects.js`) — Claude has no PreCompact/PostCompact hooks since v21.125.0 because their output reaches no model. Since v21.155.0 Claude SessionStart also rewrites the managed rules block of an existing `CLAUDE.md` when it differs from the installed rules. Since v21.186.0 `/clear` (`source: "clear"`) leaves out the unreflected replies of the conversation just cleared, and a resumed session leaves out its own. |
+| `SessionStart` | `load-memory.js` | Session begins (also after compaction) | Loads project memory, active workflow and either the selected task or recent history; legacy-only descriptions are copied without overwriting existing data. After compaction (`source: "compact"`) it clears this session's loaded-skills record (`clearLoadedSkills`, so memory notices ask to reopen skills when needed) and logs the compaction (`core/post-compact-effects.js`) — Claude has no PreCompact/PostCompact hooks since v21.125.0 because their output reaches no model. Since v21.155.0 Claude SessionStart also rewrites the managed rules block of an existing `CLAUDE.md` when it differs from the installed rules. Since v21.186.0 `/clear` (`source: "clear"`) leaves out the unreflected replies of the conversation just cleared, and a resumed session leaves out its own. |
 | `PreToolUse` | `adapters/claude/pre-tool-use.js` | Before every tool except Read, Grep and Glob (since v21.153.0) | One process runs every guard in order, each loaded in its own try/catch (a failing guard is skipped; the check runner is `core/dispatch.js`, shared with Codex). Guards are routed by the call's shape — a shell call or a file write — whatever the tool is named (v21.153.0): `path-guard`, `web-guard`, `regressing-guard`, `docs-guard`, `log-guard` (`user-quote-guard` deleted in v21.206.0), and `doc-watchdog` notice. Check-watching guards (`rerun-guard`, `overlap-guard`, `resource-guard`, `pending-inputs`, `verification-gate`, `declaration-before`) and `commit-reminder` were removed in v21.193.0. Denies with exit 0 + `permissionDecision: "deny"` listing every reason (v21.125.0) |
 | `PostToolUse` | `adapters/claude/post-tool-use.js` | After every tool use | One process: `counter` (auto-save + delta extraction at interval, default 30, main session only — subagent `agent_id` calls skipped since v21.201.0 and `saveCountSkipTools`, default `["Poll"]`, skipped since v21.205.0), `completion-controller` (interrupted calls only), `doc-watchdog` edit count (file writes; subagent `agent_id` calls skipped since v21.201.0), `rule-source-notice` (file writes adding rules to a rule file or a `[Project]` line not in the project's sources, v21.189.0; Claude auto-memory branch removed v21.203.0), `special-case-record` (file writes, queues one-case edit candidates for the PostToolBatch notice, v21.213.0), `skills-loaded-record` (Skill, and a subagent's Read of a SKILL.md since v21.213.2; records loaded skills via `core/skill-flag.noteSkillLoaded`, a subagent's in its own state file; `skill-tracker.js` deleted v21.203.0; renamed from `skills-loaded` in v21.213.0), `worktree-record` (shell calls, Agent/Task and ticket INDEX writes: queues a new git worktree or the cleanup question for the PostToolBatch notice, v21.215.0), `skill-check-record` (Skill, v21.184.0), `path-advisory` (non-write, non-shell reads reaching another project's `.crabshell`, v21.125.0; once per session and target project since v21.202.0), and `home-path-notice` (after a successful `git commit` whose added lines hold the home folder path, v21.186.0) |
 | `PostToolUseFailure` | `adapters/claude/post-tool-use.js` | After a failed call of every tool except Read, Grep and Glob | `completion-controller` (interrupted calls only): suspends active work on interruption |
 | `PostToolBatch` | `adapters/claude/post-tool-batch.js` | Once after each batch of tool calls, before the next model call | Skill check (v21.184.0): after the first batch of a prompt in which no skill was opened (no Skill call recorded, no typed /skill, no Skill call in the batch — calls inside a Code Mode script count), the main agent is told once: "[CRABSHELL] No skill opened for this prompt yet. If an installed skill covers this task, open it before the work; if none does, go on."; subagent batches are skipped; see `skill-check.js`. Since v21.188.0 a prompt the user did not type is skipped: its transcript entries carry `promptSource`/`turnOrigin` and none is "typed"/"human" (a scheduled heartbeat, for example); a prompt without those fields is treated as typed (`core/prompt-origin.js`). Since v21.213.0 it also shows the special-case notice: the one-case edits PostToolUse queued, one line per prompt. Since v21.215.0 it shows the queued worktree notices too (`core/worktree-notice.js`). |
 | `Stop` | `completion-controller.js` | Turn completion boundary | One state owner: preserves active D/P/T workflow continuation on execution-authorized turns (read-only `worklog/` W excluded v21.203.0) and runs the retained `doc-watchdog` Stop check in the same process (parent check-evidence gate and `SubagentStop` removed v21.193.0; scope/pressure guards unwired v21.113.0; sycophancy-guard removed v21.180.0). Since v21.154.0 a question or reprimand from the user after the request ends the turn without a continue demand; the authorization stays. Since v21.178.0, when nothing blocks, an interactive Claude session is asked once per prompt the best-answer question pointing to the `"Before every answer"` rule in `CLAUDE.md` (v21.203.0; only ✓ when nothing fails, v21.188.0; user-started turns only since v21.192.0); see `best-answer.js`. Since v21.179.0 every block and notice a hook sends is recorded after the output; see Guard fire record. |
-| `SubagentStart` | `subagent-context.js` | When subagent spawns | Injects project concept, the worker contract (including batch-work guidance since v21.201.0 and parent handoff for image checks since v21.202.0) and worker rules (`SUBAGENT_CHECKLIST`, derived verbatim from `core/rules-text.js` `WORKER_RULE_LINES`, v21.203.0), active task scope (`## Constraints` and `## Scope`, v21.203.0; `Model Routing` table injection removed), regressing state, and project root anchor into subagent context. Since v21.191.0 this plugin's own agents (the memory summarizers, named `<plugin name>:<agent name>` from `.claude-plugin/plugin.json` and `claude-agents/*.md`) get no context: they run a fixed memory job, not your task Over the 9,500-character cap, the worker contract and rules stay whole and the concept, then task scope, then regressing state are shortened (v21.219.1). |
+| `SubagentStart` | `subagent-context.js` | When subagent spawns | Injects the parent session’s task when available, project concept, the worker contract (including batch-work guidance since v21.201.0 and parent handoff for image checks since v21.202.0) and worker rules (`SUBAGENT_CHECKLIST`, derived verbatim from `core/rules-text.js` `WORKER_RULE_LINES`, v21.203.0), active task scope (`## Constraints` and `## Scope`, v21.203.0; `Model Routing` table injection removed), regressing state, and project root anchor into subagent context. Since v21.191.0 this plugin's own agents (the memory summarizers, named `<plugin name>:<agent name>` from `.claude-plugin/plugin.json` and `claude-agents/*.md`) get no context: they run a fixed memory job, not your task Over the 9,500-character cap, the worker contract and rules stay whole and the concept, then task scope, then regressing state are shortened (v21.219.1). |
 | `SessionEnd` | `counter.js final` | Execution-authorized session ends | Creates final L1 backup and extracts remaining delta; question-only sessions remain read-only |
 
 Hook launchers invoke Node directly; `scripts/find-node.sh` is a fallback utility. Since v21.125.0 one tool call starts at most two Claude hook processes (Edit 10 → 2, Bash 6 → 2, Read 3 → 1); since v21.184.0 each batch of tool calls adds one more (PostToolBatch); each guard script still runs alone for tests. While the dispatchers run their checks, anything a module prints goes to stderr, so the host always reads one JSON object.
@@ -292,13 +366,13 @@ Hook launchers invoke Node directly; `scripts/find-node.sh` is a fallback utilit
 | Hook | Script | When It Runs | What It Does |
 |------|--------|-------------|-------------|
 | `SessionStart` | `adapters/codex/session-start.js` | Session begins | Shared memory and active D/P/T workflow recovery, preserving legacy-description copy when needed; judges `AGENTS.md`, syncs the managed block on first start preserving user text, and appends `RULES` outside the 9,500-char memory budget only when missing or stale (`additionalContextLimit: 5000`, v21.205.0) |
-| `UserPromptSubmit` | `adapters/codex/user-prompt-submit.js` | Every prompt | Runtime anchors and turn state (no per-turn rules checklist copy since v21.203.0); execution lifecycle writes to Codex plugin data/project state |
+| `UserPromptSubmit` | `adapters/codex/user-prompt-submit.js` | Every prompt | Runtime anchors, turn state and task evidence or fallback memory (no per-turn rules checklist copy since v21.203.0); execution lifecycle writes to Codex plugin data/project state |
 | `PreToolUse` | `adapters/codex/pre-tool-use.js` | Matching local file/shell tools | Applies shared memory path policy (`core/path-policy.js`, blocking shell, Write/Edit, and `apply_patch` writes into another project's `.crabshell/` or `logbook.md`, v21.203.0, v21.205.0); docs-guard and work-gate (v21.212.0); when the call is not denied, the special-case notice as `additionalContext`, one line per turn (v21.213.0); log-guard (v21.214.0) |
-| `PostToolUse` | `adapters/codex/post-tool-use.js` | After tool calls | Records what the work gate reads (v21.212.0) and queues one-case edit candidates from `apply_patch` (v21.213.0), then calls `completion-controller` for interrupted tool calls |
+| `PostToolUse` | `adapters/codex/post-tool-use.js` | After tool calls | Tracks successful project file changes for this session, records what the work gate reads (v21.212.0) and queues one-case edit candidates from `apply_patch` (v21.213.0), then calls `completion-controller` for interrupted tool calls |
 | `PreCompact` | `adapters/codex/pre-compact.js` | Before compaction | Emits shared memory/workflow recovery context without writes |
 | `PostCompact` | `adapters/codex/post-compact.js` | After compaction | Restores shared context and runs the shared post-compaction effects (`core/post-compact-effects.js`: regressing-state note, compaction log); Claude runs the same effects at SessionStart `compact` |
-| `SubagentStart` | `adapters/codex/subagent-start.js` | Child starts | Supplies project concept, worker contract/rules, and active task scope (`## Constraints` and `## Scope`) |
-| `Stop` | `adapters/codex/stop.js` | Parent attempts completion | Applies the shared active D/P/T workflow continuation decision using Codex-native block JSON |
+| `SubagentStart` | `adapters/codex/subagent-start.js` | Child starts | Supplies project concept, worker contract/rules, the selected task when available and active task scope (`## Constraints` and `## Scope`) |
+| `Stop` | `adapters/codex/stop.js` | Parent attempts completion | Applies the shared completion decision and records observed changes on an allowed Stop |
 | `Interrupt` | `adapters/codex/stop.js` | User interrupts an active turn | Saves paused work and suspends automatic continuation; records only, without blocking the interruption |
 
 Codex reads `hooks/codex-hooks.json` through the explicit `.codex-plugin/plugin.json` `hooks` field. That prevents accidental discovery of Claude's `hooks/hooks.json`. Its events are synchronous and native; every launcher catches adapter-load and rejected-`main()` failures so infrastructure errors exit 0 without interrupting the triggering tool call. Shared semantics live in host-neutral cores, while Claude-specific SessionEnd capture stays in Claude. Retired fixed-count, role-collapse, and behavior-verifier hooks are absent from both manifests.
@@ -318,6 +392,8 @@ These defaults are not user-facing configuration knobs. Behavioral rules are cen
 ---
 
 ## Guards
+
+A progress lookup is informational. Selecting a work item grants no permission to edit files or release changes. Existing guards still apply.
 
 Guards run inside the Claude PreToolUse, PostToolUse and Stop hooks (one process per event since v21.125.0) and prevent common mistakes:
 
@@ -397,11 +473,13 @@ The plugin automatically manages a rules section in your project's `CLAUDE.md`:
 ### Single-Source Rules & Turn-State Injection (v21.203.0, v21.205.0)
 
 1. **Managed `CLAUDE.md` / `AGENTS.md` / `GEMINI.md` block**: Full behavioral rules live once in `scripts/core/rules-text.js` — synced into `CLAUDE.md` on Claude, and into `AGENTS.md` (or an already marked `GEMINI.md`) on Codex and agy at `SessionStart` when missing or stale (appending `RULES` outside the 9,500-char memory budget on that first session only).
-2. **Per-prompt `UserPromptSubmit` / `PreInvocation`**: Emits only runtime anchors (`Node.js Path`, `Project Root Anchor`, `Timezone`) and changing turn state (active workflow, ticket status, pending memory notices, and prompt-aware memory snippets deduplicated once per session), without repeating rules checklists on every turn.
+2. **Per-prompt `UserPromptSubmit` / `PreInvocation`**: Emits only runtime anchors (`Node.js Path`, `Project Root Anchor`, `Timezone`) and changing turn state (active workflow, ticket status, pending memory notices, and current task evidence or fallback memory snippets deduplicated once per session), without repeating rules checklists on every turn.
 
 ---
 
 ## Configuration
+
+Progress reads the existing project without a new configuration entry. Use the [progress commands](#progress-board) to choose a date range or page size for a single view.
 
 `.crabshell/memory/config.json` (per-project) or `~/.crabshell/config.json` (global):
 

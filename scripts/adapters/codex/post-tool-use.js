@@ -5,7 +5,38 @@
 
 const { readStdin } = require('../../transcript-utils');
 const { runChecks } = require('../../core/dispatch');
-const { isFileWrite, isShellCall, shellCommand } = require('../../core/tool-shape');
+const { isFileWrite, isShellCall, isToolFailure, shellCommand, writtenPaths } = require('../../core/tool-shape');
+
+// D222_T004: what one successful call changed. Files a shell command writes are read from its
+// grammar (core/shell-writes) and kept only when they exist after the call, so a misread word
+// is not recorded as a change. A Crabshell document write (apply_patch on .crabshell/*.md or
+// a codex-docs.js command) refreshes the task progress index when the project has one.
+function recordProgressChange(payload, projectDir) {
+  if (isToolFailure(payload.tool_response)) return null;
+  const fs = require('fs');
+  const path = require('path');
+  const { getStorageRoot } = require('../../utils');
+  const progressContext = require('../../core/progress-context');
+  const baseDir = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : projectDir;
+  const write = isFileWrite(payload);
+  const command = write ? '' : shellCommand(payload) || '';
+  const named = write ? writtenPaths(payload) : require('../../core/shell-writes').writtenShellPaths(command);
+  // A call whose response carries no failure mark may still have failed (a rejected patch is
+  // plain text): a written path counts when the file is there, a deleted one when it is gone.
+  const patchText = write && payload.tool_input && typeof payload.tool_input.command === 'string' ? payload.tool_input.command : '';
+  const deleted = file => patchText.split(/\r?\n/).some(line => line.trim() === `*** Delete File: ${file}`);
+  const paths = named.filter(file => {
+    try { return fs.existsSync(path.resolve(baseDir, file)) !== deleted(file); } catch { return false; }
+  });
+  progressContext.noteObserved(projectDir, payload.session_id, paths, { baseDir });
+  const storage = getStorageRoot(projectDir);
+  const documentWrite = /codex-docs\.js/.test(command) || paths.some(file => {
+    const rel = path.relative(storage, path.resolve(baseDir, file));
+    return rel && !rel.startsWith('..') && !path.isAbsolute(rel) && rel.endsWith('.md');
+  });
+  if (documentWrite) progressContext.refreshAfterSave(projectDir, { build: false });
+  return null;
+}
 
 const responseText = payload => {
   const response = payload && payload.tool_response;
@@ -47,6 +78,12 @@ const CHECKS = [
       if (name) require('../../core/skill-flag').noteSkillName(projectDir, payload.session_id, name);
       return null;
     },
+  },
+  {
+    // D222_T004: a successful project change is kept for this session; the allowed Stop stores it.
+    name: 'progress-observed',
+    accepts: payload => isFileWrite(payload) || isShellCall(payload),
+    run: recordProgressChange,
   },
 ];
 

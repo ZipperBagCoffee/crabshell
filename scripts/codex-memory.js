@@ -126,6 +126,9 @@ function save(args) {
     process.exit(1);
   }
   console.log(`Saved Crabshell memory entry to ${path.relative(projectDir, memoryPath)}: ## ${ts.utc} (local ${ts.local})`);
+  // D222_T004: after the note is saved and the locks are released, the task progress index
+  // reads the changed sources again; a failure is named on stderr and the save stands.
+  try { require('./core/progress-context').refreshAfterSave(projectDir); } catch {}
 }
 
 function search(args) {

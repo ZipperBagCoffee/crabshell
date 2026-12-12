@@ -9,12 +9,12 @@ const {
   INDEX_FILE,
   MEMORY_FILE,
 } = require('../constants');
-const { PREVIOUS_SUMMARY_CHARS, SESSION_START_MAX_CHARS, UNREFLECTED_SCAN_ENTRIES, UNREFLECTED_TEXT_CHARS } = require('./memory-budgets');
+const { PREVIOUS_SUMMARY_CHARS, RECOVERY_CONTEXT_CHARS, SESSION_START_MAX_CHARS, UNREFLECTED_SCAN_ENTRIES, UNREFLECTED_TEXT_CHARS } = require('./memory-budgets');
 const { keepHead, keepTail, keepLast, marker } = require('./cut');
 const { DOC_TYPES } = require('./doc-types');
 const { getPostCompactWarning } = require('./first-turn-context');
 const { getProjectMemoryPath } = require('./project-memory');
-const { buildWorkflowContext } = require('./workflow-context');
+const { buildWorkflowContext, buildTaskContext } = require('./workflow-context');
 const { readIndexRows } = require('./index-rows');
 const { sessionKey, legacySessionKey } = require('./session-state');
 
@@ -60,14 +60,15 @@ function getUnreflectedL1Content(l1Path, memoryContent) {
 }
 
 // Section caps (characters) inside the SessionStart budget, highest priority first.
+// task (D222_T004): the session's selected task resume, a recovery block of its own kind.
 const PART_CAPS = {
-  project: 1200, workflow: 2500, recovery: 2000, recent: 6000,
+  project: 1200, workflow: 2500, task: RECOVERY_CONTEXT_CHARS, recovery: 2000, recent: 6000,
   previous: PREVIOUS_SUMMARY_CHARS, pending: 400, unreflected: 800, knowledge: 500, digest: 2500,
 };
 const MIN_PART_CHARS = 80;
 // Where to read a part that did not fit the budget.
 const PART_SOURCES = {
-  project: '.crabshell/project.md', workflow: 'the active workflow documents', recovery: 'the last work record',
+  project: '.crabshell/project.md', workflow: 'the active workflow documents', task: 'the progress skill (current task)', recovery: 'the last work record',
   recent: '.crabshell/memory/logbook.md', previous: 'the rotated memory summaries', pending: 'the pending memory summaries',
   unreflected: 'the last session log in .crabshell/memory/sessions/', knowledge: '.crabshell/knowledge/INDEX.md',
   digest: '.crabshell/moc-digest.md',
@@ -119,6 +120,7 @@ function collectMemorySections(projectDir, options = {}) {
 
   const projectText = readFileOrDefault(getProjectMemoryPath(projectDir), '').trim();
   if (projectText) parts.project = `## Project Overview\n${projectText}`;
+  if (options.taskLoaded) return { sections: parts.project ? [parts.project] : [], parts, pendingSummaries };
 
   const index = readJsonOrDefault(path.join(memoryDir, INDEX_FILE), null);
   const rotatedFiles = index && Array.isArray(index.rotatedFiles) ? index.rotatedFiles : [];
@@ -165,17 +167,48 @@ function collectMemorySections(projectDir, options = {}) {
   return { sections, parts, pendingSummaries };
 }
 
+// D222_T004: the task this session selected, when its progress lookup is ready (complete,
+// still selected, with sources); else null and the context is built exactly as before.
+// Not after a fresh start (/clear), which drops the earlier conversation on purpose.
+function sessionTask(projectDir, options, source) {
+  if (!options.sessionId || options.includeTask === false || FRESH_START_SOURCES.has(source)) return null;
+  try {
+    const progressContext = require('./progress-context');
+    const task = progressContext.taskForSession(projectDir, options.sessionId);
+    if (!task.ready) return null;
+    const purpose = SUMMARIZED_SOURCES.has(source) ? 'compact' : 'session';
+    const frame = buildTaskContext('.', { purpose }).length - 1;
+    const resume = progressContext.resumeText(task.found.progress, { maxChars: PART_CAPS.task - frame });
+    const text = buildTaskContext(resume, { purpose });
+    return text ? { id: task.id, fingerprint: progressContext.fingerprint(task.found), text } : null;
+  } catch {
+    return null;
+  }
+}
+
+// Records what the start context carried for the session's task (core/turn-state), so the
+// next prompt does not repeat it; forgets it when none was carried, so it is sent again.
+function noteTaskSent(projectDir, options, task, sent, recentChars) {
+  if (!options.sessionId) return;
+  try {
+    const turnState = require('./turn-state');
+    if (task && sent) turnState.noteEvidence(projectDir, options.sessionId, { id: task.id, fingerprint: task.fingerprint, recentChars });
+    else turnState.forgetEvidence(projectDir, options.sessionId);
+  } catch {}
+}
+
 // Assemble the context within the budget: parts are admitted in priority order
 // (each cut to its cap and to what is left), then rendered in reading order.
 function buildMemoryContext(projectDir, options = {}) {
   const source = options.source || 'unknown';
   const projectName = path.basename(projectDir);
   const budget = options.maxChars || SESSION_START_MAX_CHARS;
-  const { parts } = collectMemorySections(projectDir, options);
+  const task = sessionTask(projectDir, options, source);
+  const { parts } = collectMemorySections(projectDir, { ...options, taskLoaded: Boolean(options.taskLoaded || task) });
   const workflowContext = buildWorkflowContext(projectDir, { purpose: 'session', now: options.now }) || '';
   const recovery = options.includeCheckpoint !== false
     ? require('./recovery-context').buildRecoveryContext(projectDir, options.sessionId).trim() : '';
-  const hasMemory = Boolean(parts.project || parts.previous || parts.unreflected || parts.recent || parts.digest);
+  const hasMemory = Boolean(task || options.taskLoaded || parts.project || parts.previous || parts.unreflected || parts.recent || parts.digest);
 
   const header = hasMemory ? `=== Crabshell: ${projectName} ===` : `--- Crabshell: No memory for ${projectName} ---`;
   const warning = source === 'compact' && options.includeRecovery !== false
@@ -188,6 +221,7 @@ function buildMemoryContext(projectDir, options = {}) {
   const rawParts = {
     project: parts.project,
     workflow: workflowContext.trim(),
+    task: task ? task.text : '',
     recovery,
     recent: parts.recent,
     previous: parts.previous,
@@ -207,11 +241,15 @@ function buildMemoryContext(projectDir, options = {}) {
   }
   admit('project', rawParts.project);
   admit('workflow', rawParts.workflow);
+  admit('task', rawParts.task);
   admit('recovery', rawParts.recovery);
   const recentHeading = '## Recent Sessions (newest last)\n';
   let recentLimit = 0;
+  // With the selected task's record loaded, the logbook tail gives up the room that record
+  // takes: the task's decisions and sources come from the record, not from recent entries.
+  const recentCap = PART_CAPS.recent - (admitted.task ? admitted.task.length : 0);
   if (rawParts.recent) {
-    const limit = Math.min(PART_CAPS.recent, remaining) - recentHeading.length;
+    const limit = Math.min(recentCap, remaining) - recentHeading.length;
     if (limit >= MIN_PART_CHARS) {
       recentLimit = limit;
       admitted.recent = recentHeading + tailWithin(rawParts.recent, limit);
@@ -235,7 +273,7 @@ function buildMemoryContext(projectDir, options = {}) {
     const memoryBody = ['project', 'previous', 'pending', 'recent', 'unreflected', 'knowledge', 'digest']
       .filter(name => admitted[name]).map(name => admitted[name]).join('\n\n---\n\n');
     const leftOutLine = includeLeftOutLine ? formatLeftOut() : '';
-    return [header, warning, memoryBody, admitted.workflow, admitted.recovery, leftOutLine, ...footer, ...notices].filter(Boolean).join('\n\n') + '\n';
+    return [header, warning, memoryBody, admitted.workflow, admitted.task, admitted.recovery, leftOutLine, ...footer, ...notices].filter(Boolean).join('\n\n') + '\n';
   };
   let output = render();
   if (output.length > budget && admitted.recent) {
@@ -249,7 +287,7 @@ function buildMemoryContext(projectDir, options = {}) {
     }
   }
   if (output.length > budget) {
-    const trimOrder = ['digest', 'knowledge', 'unreflected', 'pending', 'previous', 'recent', 'recovery', 'workflow', 'project'];
+    const trimOrder = ['digest', 'knowledge', 'unreflected', 'pending', 'previous', 'recent', 'recovery', 'task', 'workflow', 'project'];
     for (const name of trimOrder) {
       if (output.length <= budget) break;
       if (!admitted[name]) continue;
@@ -279,6 +317,8 @@ function buildMemoryContext(projectDir, options = {}) {
       output = render();
     }
   }
+  noteTaskSent(projectDir, options, task, Boolean(admitted.task),
+    admitted.recent ? admitted.recent.length - recentHeading.length : 0);
   // Out-of-budget context (e.g. one-time SessionStart RULES fallback on hosts
   // whose instruction file was missing or stale) is appended after the memory
   // portion so memory sections keep their full budget.
@@ -300,9 +340,13 @@ function loadedMemoryHeadings(context) {
 // collectMemorySections and buildMemoryContext), found again from the logbook so
 // prompt hooks stay read-only. Entries appended during the session count too —
 // they summarize this conversation, which is already in context.
-function recentLogbookHeadings(memoryContent, tailLines = DEFAULT_TAIL_LINES) {
+// recentChars: how much of the tail this session's start actually loaded, when it said so
+// (D222_T004: a start that loaded the session's task gives the logbook less room).
+function recentLogbookHeadings(memoryContent, tailLines = DEFAULT_TAIL_LINES, recentChars = PART_CAPS.recent) {
+  if (recentChars === 0) return [];
   const text = String(memoryContent || '');
-  return loadedMemoryHeadings(tailWithin(logbookTail(text, tailLines), PART_CAPS.recent));
+  const limit = Number(recentChars) > 0 ? Math.min(Number(recentChars), PART_CAPS.recent) : PART_CAPS.recent;
+  return loadedMemoryHeadings(tailWithin(logbookTail(text, tailLines), limit));
 }
 
 function createSessionStartOutput(context) {
