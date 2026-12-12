@@ -107,4 +107,57 @@ function filterRepeatedSections(projectDir, payload = {}, sections = {}, { sameT
   }
 }
 
-module.exports = { notePrompt, latestUserIntent, promptUserTyped, filterRepeatedSections, STATE_NAME };
+// D222_T004: the task evidence this session already received, across turns (the turn state
+// above starts empty each turn). A prompt sends the task resume only when its task or its
+// evidence differs from what was last sent, so the same record is not repeated every prompt
+// while a correction (new evidence) or a switch (another task) is sent again. The session's
+// start and compaction context record what they carried, or forget it when they carried
+// none, so a conversation shortened by compaction gets the task again.
+const EVIDENCE_STATE = 'progress-sent';
+
+const sessionOf = from => (typeof from === 'string' ? from : sessionId(from || {}));
+
+function readEvidence(projectDir, from) {
+  try {
+    const session = sessionOf(from);
+    return session ? readSessionState(projectDir, session, EVIDENCE_STATE, null) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+// { send, switched, previousId }. `extra` fields are stored beside the record (the session
+// start keeps how much logbook it loaded). Without a session id every call sends.
+function noteEvidence(projectDir, from, { id, fingerprint, ...extra } = {}) {
+  try {
+    const session = sessionOf(from);
+    if (!session || !id) return { send: true, switched: false, previousId: null };
+    const stored = readSessionState(projectDir, session, EVIDENCE_STATE, null);
+    const previousId = stored && stored.id ? stored.id : null;
+    if (stored && stored.id === id && stored.fingerprint === fingerprint && Object.keys(extra).length === 0) {
+      return { send: false, switched: false, previousId };
+    }
+    writeSessionState(projectDir, session, EVIDENCE_STATE, {
+      ...(stored || {}), ...extra, id, fingerprint, sentAt: new Date().toISOString(),
+    });
+    return { send: true, switched: Boolean(previousId && previousId !== id), previousId };
+  } catch (_) {
+    return { send: true, switched: false, previousId: null };
+  }
+}
+
+function forgetEvidence(projectDir, from) {
+  try {
+    const session = sessionOf(from);
+    if (!session) return false;
+    const { removeSessionState } = require('./session-state');
+    return removeSessionState(projectDir, session, EVIDENCE_STATE);
+  } catch (_) {
+    return false;
+  }
+}
+
+module.exports = {
+  notePrompt, latestUserIntent, promptUserTyped, filterRepeatedSections, STATE_NAME,
+  EVIDENCE_STATE, readEvidence, noteEvidence, forgetEvidence,
+};

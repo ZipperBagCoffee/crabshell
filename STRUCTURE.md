@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.221.1)
+# Crabshell Plugin Structure (v21.222.0)
 
-**Version**: 21.221.1 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.222.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -94,6 +94,17 @@ crabshell/
 │   ├── clean-claude.js                      # /crabshell:clean-claude: --list and --apply global CLAUDE.md/rules/*.md cleanup + settings.json merge (autoMemoryEnabled: false, permissions.deny with //abs under CLAUDE_CONFIG_DIR) + timestamped settings.json backup (v21.203.0, v21.205.0)
 │   ├── clear-claude-memory.js               # /crabshell:clear-claude-memory: lists and moves <config>/projects/*/memory/ to backup without deleting (v21.203.0)
 │   ├── clean-memory.js                      # /crabshell:clean-memory: lists unused .crabshell/memory/ files, .bak copies, and finished delta-jobs/ (keeping live .lock/.tmp/.steal), locks memory-index, moves to .crabshell/backup/<timestamp>/memory/ continuing past per-item errors, and runs counter.js compress for .l1.jsonl/.raw.jsonl/.md (v21.204.0, v21.205.0)
+│   ├── progress.js                          # /crabshell:progress command: board, show, history, evidence, resume (read only) and correct, alias, unlink (append a change, then read the item again)
+│   ├── core/progress-sources.js             # Lists a project's record files (documents, INDEX.md lists, logbook and archives) and reads one file into evidence records; read only
+│   ├── core/progress.js                     # getProgress links evidence, decisions, pending checks and corrections by ID, title, alias or changed path
+│   ├── core/progress-store.js               # .crabshell/progress/: index.json (rebuildable cache, locked atomic publish, newer format never overwritten) and changes.jsonl (append-only corrections); snapshot, appendChange
+│   ├── core/progress-view.js                # Paged board, warning counts, detail, history, evidence and resume from one getProgress result (ko/en)
+│   ├── core/progress-context.js             # Hook bridge: read-only fast lookup, ready only when complete and one item with sources is selected; index refresh after a save; Codex observed file changes
+│   ├── _test-progress.js                    # Sources, lookup and shared search over projects named in Korean and English
+│   ├── _test-progress-upgrade.js            # Store on old-shaped projects: nothing written outside progress/, rebuilds, retries, conflicts, missing originals, clean-memory exclusion
+│   ├── _test-progress-view.js               # Board, detail and resume rendering; the command's parser, reads and writes
+│   ├── _test-progress-context.js            # Task selection, handoff, compaction, fallback and per-session file changes
+│   ├── _test-progress-integration.js        # Real modules end to end: first open read only, index after a save, correction, simulated older version, update again, concurrent corrections, two sessions, sizes and times
 │   ├── guard-record.js                      # Development tool: guard record backfill, summary, check (v21.179.0)
 │   ├── guard-experiment.js                  # Development tool: one guard on and off over scenario folders, judged from files, control scenario (v21.185.0)
 │   ├── fixtures/guard-experiments/          # Two seed scenarios: a self-verified fix and a control (tool proof only, v21.185.0)
@@ -240,7 +251,8 @@ crabshell/
 │   ├── core/codex-sandbox.js         # ensureSandboxMode: top-level sandbox_mode in Codex config text (v21.221.1)
 │   └── migrate-obsidian.js           # Frontmatter + wikilink migration; --generate-digest; hotfix + knowledge sections (v21.75.0)
 │
-├── skills/                           # Slash command skills (24 total)
+├── skills/                           # Slash command skills (25 total)
+│   ├── progress/SKILL.md             # /crabshell:progress (progress board, work item detail and resume, link corrections)
 │   ├── clean-claude/SKILL.md         # /crabshell:clean-claude (user-only: global CLAUDE.md/rules cleanup + settings.json merge) (v21.203.0)
 │   ├── clear-claude-memory/SKILL.md  # /crabshell:clear-claude-memory (user-only: move Claude auto memory folders to backup) (v21.203.0)
 │   ├── codex-delegation/SKILL.md     # /crabshell:codex-delegation (Claude -> Codex /codex:rescue guidance) (v21.203.0)
@@ -270,7 +282,8 @@ crabshell/
 │   ├── structuring/SKILL.md          # /crabshell:structuring (structure for the person who receives the result) (v21.144.0)
 │   └── hotfix/SKILL.md               # /crabshell:hotfix (a small change: H document written right before the edit; append to existing H records) (v21.75.0, v21.212.0)
 │
-├── codex-skills/                     # Codex-native bundled skills (16 total)
+├── codex-skills/                     # Codex-native bundled skills (17 total)
+│   ├── progress/scripts/             # Progress board skill + progress.js wrapper (runs scripts/progress.js from the installed plugin)
 │   ├── load-memory/scripts/          # Installed-cache memory wrapper
 │   ├── save-memory/scripts/          # Installed-cache memory wrapper
 │   ├── search-memory/scripts/        # Installed-cache memory wrapper
@@ -364,13 +377,14 @@ Multi-layer search:
 ### scripts/load-memory.js
 Session start loader:
 - Load hierarchical memory files
-- Load L3 summaries
-- Load rolling memory tail
+- Restore the selected task when its sources are current
+- Otherwise load the archived summary and rolling logbook tail
 - Sync existing `CLAUDE.md` managed rules block when it differs (`core/claude-md-rules.js`); on compaction (`source: "compact"`), clear the session's loaded-skills record (`clearLoadedSkills`) and run `core/post-compact-effects.js` (Claude `MEMORY.md` warning write removed in v21.203.0)
 
 ### scripts/inject-rules.js
 UserPromptSubmit hook (v21.203.0: turn state and runtime anchors only — behavioral rules live solely in `scripts/core/rules-text.js` synced into `CLAUDE.md`, and Codex delegation guidance lives in `skills/codex-delegation/SKILL.md`):
 - Inject runtime anchors (`Node.js Path`, `Project Root Anchor`, `Timezone` via `core/first-turn-context.js`) and changing turn state via `additionalContext` (no per-turn rules checklist copy)
+- Resolve the active task by ID, file or name and send its current evidence once per session until it changes. Fall back to keyword snippets on an incomplete lookup.
 - `RULES` (in `core/rules-text.js`, synced to `CLAUDE.md` / `AGENTS.md` / `GEMINI.md`): consolidates **Asking & Human Oversight** (replacing the standalone `UNDERSTANDING-FIRST` section), four-slot **Simple Communication**, direct-use **VERIFICATION**, `"Before every answer and handover"` self-check (referenced by `best-answer.js`, whose Stop question asks for corrections only and one closing sentence), commit rules, and heartbeat/skill rules
 - Prompt-aware memory snippets deduplicated once per session (`session-state/<key>/injected-snippets.json`, v21.205.0; legacy `rulesInjectionFrequency` removed)
 - Auto-sync rules to `CLAUDE.md` via `syncClaudeMdRules()` (marker-based; every execution prompt, and SessionStart through `load-memory.js`, when it differs; v21.155.0). Codex and agy `SessionStart` adapters judge their own instruction files (`AGENTS.md` / `GEMINI.md`), sync the managed block on first start, and append `RULES` outside the 9,500-char memory budget for that session only (v21.205.0)
@@ -446,12 +460,13 @@ L1 generation:
 ```
 1. SessionStart
    └─> load-memory.js (Claude) / adapters/{codex,agy}/session-start.js
-       ├─> Load logbook.md + L3 summaries + project files
+       ├─> Load project files and selected task or fallback memory
        └─> Sync CLAUDE.md managed block on Claude when it differs; Codex/agy judge AGENTS.md/GEMINI.md, sync the managed block on first start, and append RULES outside the 9,500-char memory budget when missing or stale (v21.205.0)
 
 2. UserPromptSubmit (every prompt)
    └─> inject-rules.js
        ├─> Inject runtime anchors and turn state via additionalContext (no per-turn rules copy, v21.203.0)
+       ├─> Select task evidence or fall back to logbook snippets
        ├─> Check for pending delta (delta_temp.txt exists)
        │   └─> If yes, on the turn's first prompt: memory notice → Claude runs memory-delta (first on a work request or after a skipped save, else after answering; background summarizers; v21.156.0)
        ├─> Check for pending rotation (summaryGenerated: false)
@@ -516,6 +531,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.222.0 | D222 adds `/crabshell:progress` and task-specific recall. It reads existing documents and logbooks, links changes to evidence and restores the selected work when the index is current. |
 | 21.221.1 | H035: `scripts/install-codex.js` sets the top-level `sandbox_mode` in `~/.codex/config.toml` to `workspace-write` when it is missing (backup first; `--sandbox=<mode>` sets it even when present), so `codex exec` started without `--sandbox` no longer runs read-only; `core/codex-sandbox.js` (new) `ensureSandboxMode`; `_test-codex-sandbox.js` (new) |
 | 21.221.0 | D221: `core/rules-text.js` Common Sense (sensible work only), Take Pride removed, Depth (highest bar for what was asked), Verify (one review list, advisor, fix worker, separate reviewer, report; no second round; small fix or no workers: parent fixes and re-checks once), INTERNAL TASK CONTRACT evidence line, Speed and batching verify wording, Workflows (no hotfix detour), Anti-Deception / answer check (3) / not run for real (check, then state plainly), answer-check tail, Advisor line; `shared-context.js` worker contract (fix worker and reviewer roles); `skills/verifying` + new `codex-skills/verifying`; ticket template Step B and skill-check wording, `skills/ticketing`, `codex-docs.js`, `codex-skills/ticketing`; `skills/regressing` (+ anti-patterns, cycle-verification); `skills/hotfix`, `codex-skills/hotfix`; `log-guard.js`, `core/special-case-notice.js`, `core/completion-control.js` messages; tests `_test-rule-wording.js`, `_test-rules-and-injection.js`, `_test-work-gate.js`, `_test-special-case-notice.js` |
 | 21.220.1 | D220_T001 follow-up: `core/work-gate.js` `ignoredOutputs` asks `git check-ignore --stdin -z` (NUL-separated), so a git-ignored output with a non-ASCII name passes too (before, git quoted such a path and it stayed blocked); `codex-skills/ticketing/SKILL.md` and `codex-skills/hotfix/SKILL.md` carry the 21.220.0 work-gate explanation |

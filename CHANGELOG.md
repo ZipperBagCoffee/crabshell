@@ -1,5 +1,15 @@
 # Changelog
 
+## [21.222.0] - 2026-12-12
+
+### Project progress and task-specific memory (D222)
+
+- Open `/crabshell:progress` to see pending decisions, current work, verified results and changes. Open an item by name, ID or file path to see the current decision, next step and original evidence. The board can be filtered by date or release.
+- Existing projects can read their documents, current logbook and archived logbooks immediately. The board leaves completed documents in place. Corrections and link changes are stored separately from the rebuildable index.
+- A session with a current index can resume the selected task without loading unrelated recent work. Changing topics clears the selection. Missing or stale data keeps the existing recovery path available.
+- Exact IDs take precedence in document search. Short Korean requests and spelling variants with particles can retrieve the same task.
+- **Known limitations.** A release card can cite an earlier decision. A changed file that has since disappeared can leave a broken evidence link. Corrections saved by an early development build can trigger a false source-change warning.
+
 ## [21.221.1] - 2026-12-11
 
 ### fix: Codex install lets codex exec write (H035)

@@ -29,11 +29,11 @@ const {
 } = require('./core/first-turn-context');
 const { classifyUserIntent, isStopRequest, userAuthoredText } = require('./core/turn-intent');
 const { OTHER, TYPED, promptOrigin } = require('./core/prompt-origin');
-const { notePrompt, latestUserIntent, filterRepeatedSections } = require('./core/turn-state');
-const { readSessionState, writeSessionState, sessionKey } = require('./core/session-state');
+const { notePrompt, latestUserIntent, filterRepeatedSections, readEvidence, noteEvidence, forgetEvidence } = require('./core/turn-state');
+const { readSessionState, writeSessionState, sessionKey, readSelection, writeSelection } = require('./core/session-state');
 const { memoryNotices, checkDeltaPending, checkRotationPending } = require('./core/memory-notice');
 const { runExecutionLifecycle } = require('./core/execution-lifecycle');
-const { buildWorkflowContext } = require('./core/workflow-context');
+const { buildWorkflowContext, buildTaskContext } = require('./core/workflow-context');
 const { noteExecutionAuthorization, interruptWork } = require('./core/completion-control');
 const { MARKER_START, MARKER_END, removeLegacySection } = require('./core/claude-md-rules');
 const { RULES, syncClaudeMdRules } = require('./core/rules-text');
@@ -197,7 +197,8 @@ function recordInjectedSnippets(projectDir, sessionId, existing, addedHeadings) 
   } catch { /* fail-open */ }
 }
 
-function selectRelevantMemorySnippets(projectDir, userPrompt, excludeHeadings) {
+// recentChars: how much logbook tail this session's start loaded, when it recorded it.
+function selectRelevantMemorySnippets(projectDir, userPrompt, excludeHeadings, recentChars) {
   const keywords = extractKeywords(userPrompt);
   if (keywords.length === 0) return null;
 
@@ -211,7 +212,7 @@ function selectRelevantMemorySnippets(projectDir, userPrompt, excludeHeadings) {
     return null;
   }
 
-  const alreadyLoaded = new Set(recentLogbookHeadings(content));
+  const alreadyLoaded = new Set(recentChars ? recentLogbookHeadings(content, undefined, recentChars) : recentLogbookHeadings(content));
   if (excludeHeadings) {
     for (const heading of excludeHeadings) alreadyLoaded.add(heading);
   }
@@ -262,6 +263,54 @@ function selectRelevantMemorySnippets(projectDir, userPrompt, excludeHeadings) {
     if (built.left > 0) built.out += moreLine(built.left);
   }
   return { text: built.out, headings: built.included };
+}
+
+// D222_T004: the task this prompt is about, from the progress lookup (core/progress-context).
+// A new topic clears the previous selection. Returns null when the lookup is not ready (no progress modules,
+// records not yet read, no task, a task without sources): the prompt then gets the logbook
+// snippets exactly as before. When ready, the selected task is kept for this session and its
+// resume is sent unless this session already received the same evidence; a correction or a
+// switch to another task changes the evidence and is sent again. `named`: the prompt's own
+// words picked the task; only then are the logbook snippets left out, so a prompt about
+// something else in a session with a selected task still gets its snippets. Several matching
+// tasks and no selection: their names are listed, and the snippets stay.
+function selectTaskProgress(projectDir, hookData, userPrompt, intent) {
+  try {
+    const session = hookData && hookData.session_id ? hookData.session_id : null;
+    const query = userAuthoredText(String(userPrompt || '')).trim();
+    const selection = readSelection(projectDir, session);
+    if (!query && !selection) return null;
+    const progressContext = require('./core/progress-context');
+    const continuing = require('./core/progress').isContinuation(query);
+    const found = progressContext.lookup(projectDir, { query, activeId: selection ? selection.id : '' });
+    if (selection && query && !continuing && (!found.ready || found.selected.id !== selection.id)) {
+      forgetEvidence(projectDir, session);
+      if (!found.ready) writeSelection(projectDir, session, null);
+    }
+    const purpose = intent === 'execution' ? 'execution' : 'session';
+    if (found.ready) {
+      const id = found.selected.id;
+      const previous = selection && selection.id !== id ? selection.id : null;
+      const named = true;
+      writeSelection(projectDir, session, id);
+      const prior = readEvidence(projectDir, session);
+      if (prior && prior.id === id && prior.fingerprint === progressContext.fingerprint(found)) return { ready: true, named, text: '' };
+      const previousId = previous || (prior && prior.id && prior.id !== id ? prior.id : null);
+      // The heading, authority and switch lines around the resume, and the two line ends.
+      const frame = buildTaskContext('.', { purpose, previousId, id }).length - 1 + 2;
+      const resume = progressContext.resumeText(found.progress, { maxChars: SNIPPET_CAP_CHARS - frame });
+      if (!resume) return null;
+      noteEvidence(projectDir, session, { id, fingerprint: progressContext.fingerprint(found) });
+      return { ready: true, named, text: `\n${buildTaskContext(resume, { purpose, previousId, id })}\n` };
+    }
+    if (found.reason === 'ambiguous' && query) {
+      const list = progressContext.resumeText(found.progress, { maxChars: SNIPPET_CAP_CHARS });
+      return list ? { ready: false, text: `\n## Matching Tasks (Crabshell progress)\n${list}\n` } : null;
+    }
+    return null;
+  } catch (e) {
+    return null;
+  }
 }
 
 function getRelevantMemorySnippets(projectDir, userPrompt, options = {}) {
@@ -371,17 +420,24 @@ async function main(options = {}) {
     context += memory.context;
 
     const session = hookData && hookData.session_id ? hookData.session_id : null;
+    const startEvidence = readEvidence(projectDir, session);
+    const taskProgress = selectTaskProgress(projectDir, hookData, userPrompt, intent);
     const seenSnippets = readInjectedSnippets(projectDir, session);
-    const selectedSnippets = selectRelevantMemorySnippets(projectDir, userPrompt, seenSnippets);
+    // A task the prompt names replaces the keyword snippets: the task's record names its own
+    // sources, and logbook entries about other work stay out (D222_T004).
+    const selectedSnippets = taskProgress && taskProgress.ready && taskProgress.named ? null
+      : selectRelevantMemorySnippets(projectDir, userPrompt, seenSnippets, startEvidence && startEvidence.recentChars);
 
     const workflowReminder = intent === 'execution' ? buildWorkflowContext(projectDir, { purpose: 'execution' }) : null;
     const added = filterRepeatedSections(projectDir, hookData, {
       workflow: workflowReminder ? `\n${workflowReminder}\n` : null,
       tickets: checkTicketStatuses(projectDir),
+      progress: taskProgress && taskProgress.text ? taskProgress.text : null,
       snippets: selectedSnippets ? selectedSnippets.text : null,
     }, { sameTurn });
     if (added.workflow) context += added.workflow;
     if (added.tickets) context += added.tickets;
+    if (added.progress) context += added.progress;
     if (added.snippets) {
       context += added.snippets;
       recordInjectedSnippets(projectDir, session, seenSnippets, selectedSnippets.headings);
@@ -417,6 +473,7 @@ module.exports = {
   parseMemorySections,
   extractKeywords,
   getRelevantMemorySnippets,
+  selectTaskProgress,
   isUserTypedPrompt,
   classifyUserIntent,
   main,

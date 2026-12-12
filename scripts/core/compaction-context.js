@@ -9,6 +9,8 @@ const { isRegressingStale } = require('../regressing-state');
 const { buildMemoryContext } = require('./memory-context');
 const { getPostCompactWarning } = require('./first-turn-context');
 const { readIndexRows } = require('./index-rows');
+const { buildTaskContext } = require('./workflow-context');
+const { RECOVERY_CONTEXT_CHARS } = require('./memory-budgets');
 
 const MAX_CONTEXT_CHARS = 9000;
 const TERMINAL_DOC_STATUSES = TERMINAL_STATUSES;
@@ -55,13 +57,54 @@ function boundContext(context, maxChars = MAX_CONTEXT_CHARS) {
   return context.slice(0, half) + marker + context.slice(-half);
 }
 
+// D222_T004: the session's selected task resume, pinned before the document list so the
+// bounded middle cut never drops it (I118: the current investigation fell out of that cut).
+// Within `room` and the recovery block's own cap; null when the lookup is not ready or it
+// does not fit. Records what was carried (core/turn-state) so the next prompt does not
+// repeat it, or forgets it so the next ready prompt sends it again.
+function compactionTask(projectDir, sessionId, room) {
+  if (!sessionId) return null;
+  let task = null;
+  try {
+    const progressContext = require('./progress-context');
+    const found = progressContext.taskForSession(projectDir, sessionId);
+    if (found.ready) {
+      const frame = buildTaskContext('.', { purpose: 'compact' }).length - 1 + 2;
+      const cap = Math.min(RECOVERY_CONTEXT_CHARS, room) - frame;
+      const resume = cap > 0 ? progressContext.resumeText(found.found.progress, { maxChars: cap }) : '';
+      const text = buildTaskContext(resume, { purpose: 'compact' });
+      if (text) task = { id: found.id, fingerprint: progressContext.fingerprint(found.found), text: text + '\n\n' };
+    }
+  } catch {
+    task = null;
+  }
+  try {
+    const turnState = require('./turn-state');
+    if (task) turnState.noteEvidence(projectDir, sessionId, { id: task.id, fingerprint: task.fingerprint });
+    else turnState.forgetEvidence(projectDir, sessionId);
+  } catch {}
+  return task;
+}
+
+// A document the selected task belongs to: the task itself or a parent whose id it extends
+// (a ticket D1_T2 belongs to discussion D1).
+function belongsToTask(docId, taskId) {
+  return Boolean(taskId) && (docId === taskId || taskId.startsWith(`${docId}_`));
+}
+
 function buildCompactionContext(projectDir, options = {}) {
   const regressing = getRegressingSnapshot(projectDir, options.now || Date.now());
-  const activeDocs = getActiveDocs(projectDir);
-  const pinned = '## Crabshell Compaction Recovery Context\n\n' + getPostCompactWarning(projectDir).trim() + '\n\n'
+  const pinnedBase = '## Crabshell Compaction Recovery Context\n\n' + getPostCompactWarning(projectDir).trim() + '\n\n'
     + require('./recovery-context').buildRecoveryContext(projectDir, options.sessionId);
   const maxChars = options.maxChars || MAX_CONTEXT_CHARS;
-  if (pinned.length > maxChars) throw new Error('Compaction context limit is smaller than the pinned working rules.');
+  if (pinnedBase.length > maxChars) throw new Error('Compaction context limit is smaller than the pinned working rules.');
+  const task = compactionTask(projectDir, options.sessionId, maxChars - pinnedBase.length);
+  const pinned = pinnedBase + (task ? task.text : '');
+  // Restrict the document list to the selected work and its parent.
+  const allDocs = getActiveDocs(projectDir);
+  const activeDocs = task
+    ? allDocs.filter(doc => belongsToTask(doc.id, task.id))
+    : allDocs;
   const parts = [];
 
   if (regressing) {
@@ -84,7 +127,7 @@ function buildCompactionContext(projectDir, options = {}) {
     parts.push('### Active Documents\nNone observed.');
   }
 
-  parts.push(buildMemoryContext(projectDir, { source: 'compact', tailLines: 30, includeRecovery: false, includeCheckpoint: false }).trim());
+  parts.push(buildMemoryContext(projectDir, { source: 'compact', taskLoaded: Boolean(task), tailLines: 30, includeRecovery: false, includeCheckpoint: false }).trim());
   return pinned + boundContext(parts.join('\n\n') + '\n', maxChars - pinned.length);
 }
 

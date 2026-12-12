@@ -19,6 +19,10 @@ function buildRecoveryContext(projectDir, sessionId) {
     `Observed: ${state.updatedAt || 'unknown'}; status: ${record.status}`,
     `Remaining: ${record.remaining}`,
   ];
+  // D222_T004: the task this session selected (core/session-state), so the record says
+  // which task's progress the remaining work belongs to.
+  const selection=require('./session-state').readSelection(projectDir,sessionId);
+  if(selection)output.push(`Selected task: ${selection.id} (since ${selection.selectedAt || 'unknown'})`);
   return keepHead(output.join('\n'),RECOVERY_CONTEXT_CHARS,{lineBoundary:true})+'\n';
 }
 module.exports={buildRecoveryContext};

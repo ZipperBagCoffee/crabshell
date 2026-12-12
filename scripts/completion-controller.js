@@ -93,6 +93,19 @@ async function main(options = {}) {
   respond(payload, options);
 }
 
+// D222_T004: the Codex project changes this session made (kept by the Codex PostToolUse
+// recorder) are stored as observed task progress when its Stop is allowed. A blocked Stop,
+// an interrupt or any other event leaves them kept for the next allowed Stop; a retried Stop
+// stores nothing twice (core/progress-context keys). Nothing is written to stdout here.
+function storeObservedChanges(handled, payload, options) {
+  if (options.host !== 'codex' || handled.eventName !== 'Stop' || handled.result.action === 'block') return;
+  if (payload && (payload.is_interrupt === true || (payload.tool_response && payload.tool_response.interrupted === true))) return;
+  try {
+    const result = require('./core/progress-context').flushObserved(projectDirFor(payload, options), payload && payload.session_id);
+    if (result.failed && result.reason !== 'unavailable') process.stderr.write(`[CRABSHELL] ${result.failed} observed change(s) were not stored (${result.reason}); they stay for the next finished turn.\n`);
+  } catch {} // Never changes the Stop answer.
+}
+
 // The controller's answer to one payload, written to stdout (also used by the Codex PostToolUse
 // adapter, which reads stdin itself to run its recorders first, D214).
 function respond(payload, options = {}) {
@@ -109,6 +122,7 @@ function respond(payload, options = {}) {
       if (output.systemMessage) sent.push({ guard: SELF, channel: 'systemMessage', text: output.systemMessage });
       recordSent(handled, payload, options, sent);
     }
+    storeObservedChanges(handled, payload, options);
     return;
   }
   process.stdout.write(JSON.stringify({ decision: 'block', reason: handled.result.reason }) + '\n');

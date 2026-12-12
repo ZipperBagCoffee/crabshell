@@ -76,12 +76,47 @@ function pruneSessionStates(projectDir, now = Date.now()) {
   return removed;
 }
 
+// D222_T004: the task this session works on (a progress item id, core/progress-context).
+// Kept per session, so two sessions in one project can work on different tasks; a prompt
+// that names another task switches it, and the session's start, compaction and worker
+// context read it back to resume that task.
+const SELECTION_STATE = 'progress-selection';
+
+function readSelection(projectDir, sessionId) {
+  try {
+    const stored = readSessionState(projectDir, sessionId, SELECTION_STATE, null);
+    return stored && typeof stored.id === 'string' && stored.id ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+// Returns true when the stored selection changed. The same id is not written again.
+function writeSelection(projectDir, sessionId, id) {
+  if (id === null) return removeSessionState(projectDir, sessionId, SELECTION_STATE);
+  if (typeof id !== 'string' || !id) return false;
+  try {
+    const current = readSelection(projectDir, sessionId);
+    if (current && current.id === id) return false;
+    return writeSessionState(projectDir, sessionId, SELECTION_STATE, {
+      id,
+      previousId: current ? current.id : null,
+      selectedAt: new Date().toISOString(),
+    });
+  } catch {
+    return false;
+  }
+}
+
 module.exports = {
+  SELECTION_STATE,
   legacySessionKey,
   pruneSessionStates,
+  readSelection,
   readSessionState,
   removeSessionState,
   sessionKey,
   stateFile,
+  writeSelection,
   writeSessionState,
 };

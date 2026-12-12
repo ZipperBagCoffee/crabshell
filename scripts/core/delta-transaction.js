@@ -82,7 +82,15 @@ function cleanupOwned(directory,job,extraSummary){
   }
   return remaining;
 }
+// D222_T004: once the summary is committed and the memory locks are released, the task
+// progress index reads the changed sources again (core/progress-context refresh; only files
+// whose size or time changed are read). A refresh failure never changes the save's result.
 function finalizeDelta(projectDir,id,submittedSummary){
+  const result=commitDelta(projectDir,id,submittedSummary);
+  if(result&&result.completed){try{require('./progress-context').refreshAfterSave(projectDir);}catch{}}
+  return result;
+}
+function commitDelta(projectDir,id,submittedSummary){
   return withMemoryIndex(projectDir,directory=>withMemoryRotation(directory,()=>{
     const index=readMemoryIndex(directory),indexPath=path.join(directory,INDEX_FILE),job=index.deltaJob;
     if(!job||job.id!==id)throw Error('Delta job does not match the current prepared input.');

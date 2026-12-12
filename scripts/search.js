@@ -2,13 +2,20 @@ const fs = require('fs');
 const path = require('path');
 const { getProjectDir, getStorageRoot, readJsonOrDefault } = require('./utils');
 const { MEMORY_DIR, SESSIONS_DIR, INDEX_FILE, MEMORY_FILE, ARCHIVE_PREFIX } = require('./constants');
+const { queryStems, compactText } = require('./search-docs');
+
+// Archives written before the logbook rename (memory_<stamp>.md) are still searched.
+const LEGACY_ARCHIVE_PREFIX = 'memory_';
 
 // --- Helpers ---
 
 /**
  * Creates a matcher object with a test(text) method.
  * @param {string} query - search term or regex pattern
- * @param {object} options - { regex: boolean }
+ * @param {object} options - { regex: boolean, terms: boolean }
+ *   terms: every content word of the query must appear, whatever its Korean particle and
+ *   spacing ("책갈피는 저장" matches "책갈피를 기기에 저장"); a query of particles only
+ *   matches nothing.
  * @returns {{ test: (text: string) => boolean }}
  */
 function createMatcher(query, options = {}) {
@@ -16,8 +23,25 @@ function createMatcher(query, options = {}) {
     const re = new RegExp(query, 'i');
     return { test: (text) => re.test(text) };
   }
+  if (options.terms) {
+    const stems = queryStems(query).map(compactText);
+    return { test: (text) => stems.length > 0 && stems.every(stem => compactText(text).includes(stem)) };
+  }
   const q = query.toLowerCase();
   return { test: (text) => text.toLowerCase().includes(q) };
+}
+
+/**
+ * The logbook files of a memory folder, newest first: the current logbook, then the
+ * archives (current and legacy names) by name, newest name first. [] when the folder is missing.
+ */
+function listMemoryFiles(memoryDir, { strict = false } = {}) {
+  let names;
+  try { names = fs.readdirSync(memoryDir); } catch (e) { if (strict && e.code !== 'ENOENT') throw e; return []; }
+  const archives = names
+    .filter(f => (f.startsWith(ARCHIVE_PREFIX) || f.startsWith(LEGACY_ARCHIVE_PREFIX)) && f.endsWith('.md'))
+    .sort((a, b) => b.localeCompare(a));
+  return [...(names.includes(MEMORY_FILE) ? [MEMORY_FILE] : []), ...archives];
 }
 
 /**
@@ -128,7 +152,7 @@ function searchL3Summaries(memoryDir, matcher) {
 function searchL2Archives(memoryDir, matcher) {
   // Accept both matcher object and legacy string
   if (typeof matcher === 'string') matcher = createMatcher(matcher);
-  const files = fs.readdirSync(memoryDir).filter(f => (f.startsWith(ARCHIVE_PREFIX) || f.startsWith('memory_')) && f.endsWith('.md'));
+  const files = listMemoryFiles(memoryDir).filter(f => f !== MEMORY_FILE).sort();
   const matches = [];
   for (const file of files) {
     const lines = fs.readFileSync(path.join(memoryDir, file), 'utf8').split(/\r?\n/);
@@ -221,4 +245,4 @@ function searchL1Sessions(projectDir, matcher, options = {}) {
   return matches;
 }
 
-module.exports = { searchMemory, searchL3Summaries, searchL2Archives, searchL1Sessions, createMatcher };
+module.exports = { searchMemory, searchL3Summaries, searchL2Archives, searchL1Sessions, createMatcher, listMemoryFiles };
