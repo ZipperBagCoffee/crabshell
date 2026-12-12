@@ -1,4 +1,4 @@
-# Crabshell User Manual (v21.222.0)
+# Crabshell User Manual (v21.222.1)
 
 ## Why Do You Need This?
 
@@ -241,8 +241,8 @@ All available skills (slash commands):
 | Command | What It Does |
 |---------|-------------|
 | `/crabshell:discussing "topic"` | Create or update a Discussion document (D); records what it will not do (`## Out of Scope`) and, only when the why, success or out of scope is missing, first fills them from what you already said, then asks only about what is still missing, one concrete question at a time, and shows a summary to confirm (v21.210.0) |
-| `/crabshell:planning P001` | Append to an existing Plan document (P); new plans are written into the discussion |
-| `/crabshell:ticketing D001 "title"` | Create or update a Ticket (T) under a discussion (`D001_T001`; `P001` for an existing plan) |
+| `/crabshell:ticketing D001 "title"` | Create a ticket under the confirmed discussion, starting with `D001_T001` |
+| `/crabshell:planning P001` | Append a log entry to an existing plan document (P) |
 | `/crabshell:investigating "topic"` | Run a multi-agent Investigation (I) |
 | `/crabshell:hotfix "description"` | A small change: writes a hotfix (H) document — problem, fix, the skills it uses, how it is checked — right before the edit, then the fix goes ahead (v21.212.0); `/crabshell:hotfix H001` appends a log entry |
 
@@ -274,7 +274,9 @@ All available skills (slash commands):
 
 ### Codex Bundled Skills
 
-Installed Codex skills are invoked by name, including `crabshell:load-memory`, `crabshell:save-memory`, `crabshell:search-memory`, and `crabshell:status`. `crabshell:finding-special-cases` runs `special-cases.js` from its own skill folder (v21.213.0). `crabshell:progress` runs `progress.js` from its own skill folder with `--project-dir` set to the active project. Memory and document launchers resolve from the installed plugin and target the active project, so the project does not need its own `scripts/`. The seven document skills require an absolute `--project-dir` and invoke the shared document engine from their own skill directory. SessionStart loads shared memory/workflow state; when only a legacy project description exists, it copies that file to the canonical path without deleting the original.
+For new planned work, use `crabshell:discussing` to write or update the discussion's `## Plan`. Once you confirm it, use `crabshell:ticketing` with that same discussion. For example, the first ticket under `D001` is `D001_T001`. Use `crabshell:planning` only to append a log entry to an existing P document.
+
+Installed Codex skills are invoked by name, including `crabshell:load-memory`, `crabshell:save-memory`, `crabshell:search-memory`, and `crabshell:status`. `crabshell:finding-special-cases` runs `special-cases.js` from its own skill folder (v21.213.0). `crabshell:progress` runs `progress.js` from its own skill folder with `--project-dir` set to the active project. Memory and document launchers resolve from the installed plugin and target the active project, so the project does not need its own `scripts/`. Document launchers require an absolute `--project-dir`. SessionStart loads shared memory/workflow state. When only a legacy project description exists, it copies that file to the canonical path without deleting the original.
 
 ---
 

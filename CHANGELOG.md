@@ -1,5 +1,12 @@
 # Changelog
 
+## [21.222.1] - 2026-12-12
+
+### Codex discussion and ticket skills (D224)
+
+- In Codex, use `discussing` to write the plan, then `ticketing` under the same discussion once you confirm it. Use `planning` only to add a log entry to an existing P document.
+- The Codex skill examples now go directly from creating a discussion to creating its first ticket. The tests check the parent ID and confirm that this path creates no separate plan document.
+
 ## [21.222.0] - 2026-12-12
 
 ### Project progress and task-specific memory (D222)
