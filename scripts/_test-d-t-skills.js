@@ -2,8 +2,8 @@
 // D119 P183: the document workflow is D (a discussion that carries the plan) -> T.
 // Skill documents are instructions, not code, so these checks are structural: they
 // pin the instructions each host's skills give (new regressing cycles plan inside
-// the discussion and create D-parent tickets; new P and H documents are not
-// created; existing P and H documents can still be updated).
+// the discussion and create D-parent tickets. Existing P documents keep their
+// logs, and a small change can start a hotfix).
 const fs = require('fs');
 const path = require('path');
 const h = require('./testlib/hook-harness');
@@ -38,7 +38,13 @@ const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   const claude = read('skills/planning/SKILL.md');
   const codex = read('codex-skills/planning/SKILL.md');
   report.check('PL1 Claude planning: new plans go into the discussion; updating an existing P### stays', /new plans?[^.\n]*discussion/i.test(claude) && /\/planning P\d{3}/.test(claude));
-  report.check('PL2 Codex planning: new plans go into the discussion', /discussion/i.test(codex) && !/codex-docs\.js" plan /.test(codex));
+  const description = text => text.match(/^description: (.+)$/m)?.[1] || '';
+  report.check('PL2 Codex reserves planning for an existing P log and delegates new work to discussing and ticketing',
+    /only.*log.*existing.*P\d{3}/i.test(description(codex)) && /discussing[\s\S]*ticketing/.test(codex)
+    && !/^node /m.test(codex));
+  report.check('PL3 the Codex skill list directs new plans to discussing and confirmed discussions to ticketing',
+    /plan.*ticketing/i.test(description(read('codex-skills/discussing/SKILL.md')))
+    && /confirm.*discussion/i.test(description(read('codex-skills/ticketing/SKILL.md'))));
 }
 {
   const claude = read('skills/hotfix/SKILL.md');

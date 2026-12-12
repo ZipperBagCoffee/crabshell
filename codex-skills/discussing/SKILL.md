@@ -1,9 +1,11 @@
 ---
 name: discussing
-description: Create a Crabshell D discussion document from Codex. Use for design discussion, decisions, and intent anchors.
+description: Create or update a Crabshell discussion (D) for design decisions, intent anchors and new work plans. Confirm the plan here, then use ticketing directly under the discussion.
 ---
 
 # Discussing
+
+For a new work plan, use the current discussion's `## Plan` section. If the discussion already exists, update it in place and append a dated entry to its Discussion Log. Use the creation command only for a new discussion.
 
 Resolve `{SKILL_DIR}` to the directory containing this `SKILL.md` and
 `{PROJECT_ROOT}` to the absolute active project root. Run the bundled script

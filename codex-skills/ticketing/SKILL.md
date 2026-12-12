@@ -1,9 +1,11 @@
 ---
 name: ticketing
-description: Create a Crabshell T ticket document from Codex. Use for session-sized executable work tied to a discussion.
+description: Create or update Crabshell tickets (T). After the user confirms the plan in a discussion (D), create tickets directly under that discussion.
 ---
 
 # Ticketing
+
+For new work, read the parent discussion and check that the user confirmed its `## Plan`. If the plan or confirmation is missing, return to `discussing` on that same discussion. Once confirmed, pass its ID as `--parent`. To update a ticket, open it and append a dated log entry instead of running the creation command.
 
 Resolve `{SKILL_DIR}` to the directory containing this `SKILL.md` and
 `{PROJECT_ROOT}` to the absolute active project root. Run the bundled script

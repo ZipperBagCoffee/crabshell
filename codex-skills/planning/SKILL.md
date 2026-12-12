@@ -1,17 +1,10 @@
 ---
 name: planning
-description: Crabshell no longer creates separate plan documents. Use when asked to plan work — the plan goes into the discussion's Plan section, the user confirms it, then tickets.
+description: Use only to append a log entry to an existing Crabshell plan document identified by a P ID such as P001.
 ---
 
-# Planning
+# Update an existing plan log
 
-New plans go into the discussion's `## Plan` section, passed with `--how` when creating the discussion: approach, each file → what changes, order, rejected alternatives and why, risks, the evidence inspected, an intent check against the Intent Anchor, and the user's confirmation. Then create tickets (ticketing skill): `--parent` names the discussion and `--details` carries each ticket's part of the plan.
+For new work, use `discussing` to write the plan in the discussion's `## Plan` section. After the user confirms it, use `ticketing` directly under that discussion.
 
-Resolve `{SKILL_DIR}` to the directory containing this `SKILL.md` and
-`{PROJECT_ROOT}` to the absolute active project root. If no discussion exists yet, create one:
-
-```bash
-node "{SKILL_DIR}/scripts/codex-docs.js" discussion "topic" --intent="..." --context="..." --how="..." --project-dir="{PROJECT_ROOT}"
-```
-
-Existing P documents stay readable and searchable; append to their Log sections when work continues on them.
+For an existing P ID, open the matching `.crabshell/plan/P{NNN}-*.md` in the active project. If it is missing, stop and report the missing ID. Preserve the document and append a dated entry to its `## Log`. Update its row in `.crabshell/plan/INDEX.md` if the status or linked tickets changed. Never create a P document.

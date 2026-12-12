@@ -31,8 +31,11 @@ for (const file of requireClosure('codex-docs.js')) {
   fs.mkdirSync(path.dirname(path.join(installed, 'scripts', file)), { recursive: true });
   fs.copyFileSync(path.join(__dirname, file), path.join(installed, 'scripts', file));
 }
-const skills = ['discussing', 'planning', 'ticketing', 'investigating', 'hotfix', 'knowledge', 'regressing'];
+// Run the documented creation commands in order. A discussion alone must
+// supply everything the next skill needs to create a ticket.
+const skills = ['discussing', 'ticketing', 'investigating', 'hotfix', 'knowledge', 'regressing'];
 let passed = 0;
+let discussionId;
 for (const skill of skills) {
   const source = path.join(__dirname, '..', 'codex-skills', skill);
   const target = path.join(installed, 'codex-skills', skill);
@@ -61,6 +64,14 @@ for (const skill of skills) {
       assert.ok(document.startsWith(path.join(consumer, '.crabshell') + path.sep), relative);
       const content = fs.readFileSync(document, 'utf8');
       assert.ok(content.includes('type:'), `${skill}: generated document missing`);
+      if (skill === 'discussing' && !discussionId) {
+        discussionId = /^id: (D\d+)$/m.exec(content)[1];
+      }
+      if (skill === 'ticketing') {
+        assert.ok(path.basename(document).startsWith(`${discussionId}_T`), relative);
+        assert.ok(content.includes(`- Parent: ${discussionId}\n`), relative);
+        assert.ok(!fs.existsSync(path.join(consumer, '.crabshell', 'plan')), 'a discussion ticket needs no P document');
+      }
       assert.ok(fs.readFileSync(path.join(path.dirname(document), 'INDEX.md'), 'utf8').includes(path.basename(document, '.md')));
       assert.ok(!fs.existsSync(path.join(installed, '.crabshell')), 'plugin location must not receive documents');
       assert.ok(!fs.existsSync(path.join(consumer, 'scripts')), 'consumer must not need plugin source scripts');

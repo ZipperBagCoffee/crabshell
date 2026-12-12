@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.222.0)
+# Crabshell Plugin Structure (v21.222.1)
 
-**Version**: 21.222.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.222.1 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -29,9 +29,9 @@ crabshell/
 │   │       └── *.l1.jsonl            # L1 session transcripts (deduplicated)
 │   ├── discussion/                   # Discussion documents (D001, D002...)
 │   │   └── INDEX.md
-│   ├── plan/                         # Plan documents (P001, P002...)
+│   ├── plan/                         # Existing plan documents (P001, P002...)
 │   │   └── INDEX.md
-│   ├── ticket/                       # Ticket documents (P001_T001...)
+│   ├── ticket/                       # Discussion tickets (D001_T001...) and older plan tickets
 │   │   └── INDEX.md
 │   ├── investigation/                # Investigation documents (I001, I002...)
 │   │   └── INDEX.md
@@ -74,7 +74,7 @@ crabshell/
 │   ├── memory-worker.js                     # Detached memory save without the model (v21.220.0)
 │   ├── inject-rules.js                      # Turn-state injection (anchors, emergency stop, memory/workflow notices, snippets) and CLAUDE.md rules sync (v21.203.0)
 │   ├── _test-project-memory.js              # Setter-to-reader continuity and legacy/conflict preservation
-│   ├── _test-codex-docs.js                  # Installed document launchers targeting separate consumer projects
+│   ├── _test-codex-docs.js                  # Installed launchers and direct discussion-to-ticket creation in a consumer project
 │   ├── fixtures/hook-payloads/              # Captured success/failure JSON and provenance README
 │   ├── shared-context.js                    # Worker prompt contract + SUBAGENT_CHECKLIST (derived from core/rules-text.js WORKER_RULE_LINES, v21.203.0)
 │   ├── subagent-context.js                  # Bounded worker contract injection
@@ -329,7 +329,7 @@ The repository intentionally keeps Claude and Codex runtime surfaces side by sid
 
 Installing one runtime does not activate the other runtime. Claude and Codex each load their own manifest and native adapters; neither launches or requires the other. Both load shared memory/workflow state and apply active-workflow completion semantics; a legacy-only project description may be copied to the canonical path during a read. Claude retains automatic SessionEnd capture; behavioral pressure/sycophancy/scope hooks are unwired. Fixed-count, role-collapse, and behavior-verifier hooks are retired from both runtimes.
 
-Document skills `discussing`, `planning`, `ticketing`, `investigating`, `hotfix`, `knowledge`, and `regressing` each contain `scripts/codex-docs.js`. These small launchers resolve the shared engine from the installed plugin and require `--project-dir` so documents target the consumer project.
+Document launchers resolve the shared engine from the installed plugin and require an absolute `--project-dir`. For new work, `discussing` records the plan and `ticketing` passes the confirmed discussion ID as `--parent`. The `planning` folder still contains a launcher, but its skill only updates existing P logs.
 
 ## Core Scripts
 
@@ -531,6 +531,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.222.1 | D224 updates the Codex discussing, ticketing and planning skills. The document launcher test runs discussing and ticketing in sequence and checks the parent ID. |
 | 21.222.0 | D222 adds `/crabshell:progress` and task-specific recall. It reads existing documents and logbooks, links changes to evidence and restores the selected work when the index is current. |
 | 21.221.1 | H035: `scripts/install-codex.js` sets the top-level `sandbox_mode` in `~/.codex/config.toml` to `workspace-write` when it is missing (backup first; `--sandbox=<mode>` sets it even when present), so `codex exec` started without `--sandbox` no longer runs read-only; `core/codex-sandbox.js` (new) `ensureSandboxMode`; `_test-codex-sandbox.js` (new) |
 | 21.221.0 | D221: `core/rules-text.js` Common Sense (sensible work only), Take Pride removed, Depth (highest bar for what was asked), Verify (one review list, advisor, fix worker, separate reviewer, report; no second round; small fix or no workers: parent fixes and re-checks once), INTERNAL TASK CONTRACT evidence line, Speed and batching verify wording, Workflows (no hotfix detour), Anti-Deception / answer check (3) / not run for real (check, then state plainly), answer-check tail, Advisor line; `shared-context.js` worker contract (fix worker and reviewer roles); `skills/verifying` + new `codex-skills/verifying`; ticket template Step B and skill-check wording, `skills/ticketing`, `codex-docs.js`, `codex-skills/ticketing`; `skills/regressing` (+ anti-patterns, cycle-verification); `skills/hotfix`, `codex-skills/hotfix`; `log-guard.js`, `core/special-case-notice.js`, `core/completion-control.js` messages; tests `_test-rule-wording.js`, `_test-rules-and-injection.js`, `_test-work-gate.js`, `_test-special-case-notice.js` |

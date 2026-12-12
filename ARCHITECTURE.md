@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.222.0)
+# Crabshell Architecture (v21.222.1)
 
 ## Overview
 
@@ -120,8 +120,8 @@ Verification is using what you built the way its user would (`skills/verifying/S
 |  +---------------------------------+  +--------------------------------+ |
 |  | Operational Skills (15)         |  | Memory Skills (6)              | |
 |  | - discussing    (D documents)   |  | - save-memory                  | |
-|  | - planning      (existing P)    |  | - load-memory                  | |
-|  | - ticketing     (T documents)   |  | - search-memory                | |
+|  | - ticketing     (T documents)   |  | - load-memory                  | |
+|  | - planning      (existing P)    |  | - search-memory                | |
 |  | - investigating (I documents)   |  | - clean-memory (user-only)     | |
 |  | - hotfix        (H, small fix)  |  | - memory-delta                 | |
 |  | - regressing    (D→T loop)      |  | - memory-rotate                | |
@@ -164,7 +164,8 @@ Codex marketplace -> installed cache -> .codex-plugin/plugin.json
 - The explicit manifest hook path is a runtime boundary: Codex does not default-discover Claude's `hooks/hooks.json`.
 - Codex exposes synchronous events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PreCompact`, `PostCompact`, `SubagentStart`, `Stop`, and `Interrupt`.
 - Every Codex hook command resolves its adapter inside a Promise fail-open boundary; synchronous module-load errors and rejected adapter `main()` calls are absorbed with exit 0.
-- SessionStart reads shared memory/workflow context, judges `AGENTS.md`, syncs the managed rules block into `AGENTS.md` on first start preserving user text, and appends `RULES` outside the 9,500-char memory budget only when missing or stale (`hooks/codex-hooks.json` sets `additionalContextLimit: 5000`, v21.205.0); `getProjectMemoryPath()` may copy a legacy-only description into `.crabshell/project.md` without deleting or overwriting existing files. Explicit memory and document skills execute from installed launchers against the active project (`codex-docs.js` creates D/T/I/K only since v21.203.0). Document launchers require absolute `--project-dir`. Claude's automatic SessionEnd transcript/delta save remains Claude-only.
+- SessionStart reads shared memory/workflow context, judges `AGENTS.md`, syncs the managed rules block into `AGENTS.md` on first start preserving user text, and appends `RULES` outside the 9,500-char memory budget only when missing or stale (`hooks/codex-hooks.json` sets `additionalContextLimit: 5000`, v21.205.0). `getProjectMemoryPath()` may copy a legacy-only description into `.crabshell/project.md` without deleting or overwriting existing files. Claude's automatic SessionEnd transcript/delta save remains Claude-only.
+- Installed launchers target the active project. The document tool takes an absolute `--project-dir` and creates D/T/I/H/K documents. For new planned work, `ticketing` passes the confirmed discussion ID as `--parent`. The `planning` skill appends to an existing P log.
 - One shared completion state owner preserves active D/P/T workflow continuation on execution-authorized turns (read-only `worklog/` W docs excluded since v21.203.0) and suspends active work on interruptions (the parent check-evidence gate and `SubagentStop` handling were removed in v21.193.0). Claude retains the doc-watchdog Stop check and the best-answer question behind `completion-controller.js`; the behavioral sycophancy/scope checks are removed. Codex emits the native block decision through its adapter.
 - The pressure counters were removed in v21.172.0 (nothing read them); behavioral pressure/scope hooks, fixed-count, role-collapse, and behavior-verifier surfaces remain retired from both runtimes. Claude's sycophancy guard was restored in v21.166.0 (Stop send-back and file-write block for agreement with nothing checked in the turn) and removed again in v21.180.0 (D179, false alarms); `best-answer.js` points to the `"Before every answer"` rule in `CLAUDE.md` (which includes checked-against-tool-results) instead.
 - `codex-doctor.js` probes both CLIs and derives installed, activated, trusted, behavior-verified, degraded, drifted, and unsupported states. Codex desktop app remains a separate unexercised row.
@@ -324,20 +325,20 @@ Locks carry an owner token and are taken over only from a dead or stale owner, o
 
 ## Skills Architecture
 
-### Document Skills (D/P/T/I/W)
-Five skills manage append-only documents stored in `.crabshell/` (gitignored):
+### Document Skills
+Crabshell stores current work and earlier records in the project's gitignored `.crabshell/` folder.
 
 | Skill | Document Type | Code | Purpose |
 |-------|--------------|------|---------|
-| discussing | Discussion | D001, D002... | Explore decisions, capture context |
-| planning | Plan | P001, P002... | Detailed execution plans |
-| ticketing | Ticket | P001_T001... | Atomic work units (child of Plan) |
+| discussing | Discussion | D001 | Record decisions and confirm the implementation plan |
+| ticketing | Ticket | D001_T001 | Carry out one part of the discussion's plan |
+| planning | Existing plan | P001 | Append a log entry to an existing plan |
 | investigating | Investigation | I001, I002... | Independent research/analysis |
 | (retired: light-workflow, v21.112.0) | Worklog | W001, W002... | Legacy worklog history — read-only; no longer treated as active workflow blocking Stop (v21.203.0) |
 
-Document hierarchy: D -> T (a Discussion carries the plan as log entries and parents its Tickets, `D###_T###`). Existing P plans keep their `P###_T###` tickets. Investigations and Worklogs are independent.
+The discussion holds the current plan in `## Plan` and parents its tickets (`D###_T###`). Existing plans keep their `P###_T###` tickets. Investigations and worklogs are independent.
 
-Each document type has an INDEX.md for tracking. Status cascades upward on completion (ticket verified -> plan closes -> discussion closes).
+Each document type has an `INDEX.md` for tracking. A discussion closes through its final report or an explicit status change. Only legacy plan workflows can close a linked discussion when the plan's tickets are verified.
 
 ### Workflow Skills
 
@@ -346,7 +347,7 @@ Each document type has an INDEX.md for tracking. Status cascades upward on compl
 | hotfix | A small change (a few lines in one or two files, no hook, guard or gate code): an H document with Problem, Fix, Skills and Check (and an optional Kind line naming the broken assumption, v21.213.0) written right before the edit, its skills opened, the fix, then the check and status done (H creation came back in v21.212.0 after a pause since v21.130.0). Replaced light-workflow in v21.112.0 (D113). |
 | lint | Obsidian document linter — 5 checks (orphans, broken wikilinks, stale status, missing frontmatter, INDEX inconsistencies). |
 | search-docs | BM25 full-text search across D/P/T/I/W documents with field boosting (title 3x, tags 2x, id 1.5x). |
-| regressing | Iterative D->P->T loop. Each cycle targets the current verified gap; an explicit user count is a cap, not a partition target. |
+| regressing | Record each cycle's plan in the discussion log, then create tickets under the discussion. Each cycle addresses the latest verified gap up to the user's cycle limit. |
 | verifying | Direct-use verification and the Verify flow: one review lists every issue, the advisor decides the fixes, one worker applies them, a separate reviewer checks, and the parent reports (rewritten v21.193.0; one-pass flow v21.221.0). |
 | finding-special-cases | List edits that fix only one case (`scripts/special-cases.js --diff/--all`) and judge each: the broken assumption, every place it holds, fix or keep (v21.213.0) |
 | finding-dead-code | Find code nothing reaches from the project's declared entry points (check code and docs included), any language, with evidence per item (v21.194.0) |
@@ -580,6 +581,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.222.1 | D224 aligns Codex skill selection with Claude and agy. A discussion holds the plan and directly parents its tickets. Existing P logs remain available. |
 | 21.222.0 | D222 adds `/crabshell:progress` and task-specific recall. It reads existing documents and logbooks, links changes to evidence and restores the selected work when the index is current. |
 | 21.221.1 | H035: `scripts/install-codex.js` sets the top-level `sandbox_mode` in `~/.codex/config.toml` to `workspace-write` when it is missing (backup first; `--sandbox=<mode>` sets it even when present), so `codex exec` started without `--sandbox` no longer runs read-only; `core/codex-sandbox.js` (new) `ensureSandboxMode`; `_test-codex-sandbox.js` (new) |
 | 21.221.0 | D221: `core/rules-text.js` Common Sense (sensible work only), Take Pride removed, Depth (highest bar for what was asked), Verify (one review list, advisor, fix worker, separate reviewer, report; no second round; small fix or no workers: parent fixes and re-checks once), INTERNAL TASK CONTRACT evidence line, Speed and batching verify wording, Workflows (no hotfix detour), Anti-Deception / answer check (3) / not run for real (check, then state plainly), answer-check tail, Advisor line; `shared-context.js` worker contract (fix worker and reviewer roles); `skills/verifying` + new `codex-skills/verifying`; ticket template Step B and skill-check wording, `skills/ticketing`, `codex-docs.js`, `codex-skills/ticketing`; `skills/regressing` (+ anti-patterns, cycle-verification); `skills/hotfix`, `codex-skills/hotfix`; `log-guard.js`, `core/special-case-notice.js`, `core/completion-control.js` messages; tests `_test-rule-wording.js`, `_test-rules-and-injection.js`, `_test-work-gate.js`, `_test-special-case-notice.js` |
