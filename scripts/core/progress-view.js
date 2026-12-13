@@ -13,6 +13,9 @@
 const { COMPLETION_STATUSES, TERMINAL_STATUSES } = require('./doc-types');
 const { SNIPPET_CAP_CHARS, SESSION_START_MAX_CHARS } = require('./memory-budgets');
 const { keepHead } = require('./cut');
+// D226: the project goal header and a task's goal line are rendered by the goal module (pure
+// functions; the caller passes what it read).
+const { formatDocGoal, renderProjectGoal } = require('./project-memory');
 
 // One line of evidence text on the board; the full text is in the detail view and the
 // source. A parameter with this default (options.lineChars), not a product limit.
@@ -94,6 +97,7 @@ const STRINGS = {
     resumeIncomplete: '아직 읽지 않은 기록이 있어 최신 결정이 아닐 수 있다.',
     resumeConflict: '기록이 서로 다르다. 확인 전까지 어느 쪽도 현재 결정으로 확정하지 않는다',
     resumeAuthority: '작업 선택은 수정·배포 권한이 아니다. 권한은 현재 요청에서 확인한다.',
+    goalContribution: '목표 기여',
     kinds: { correction: '정정', release: '배포', verification: '검증', decision: '결정', result: '결과', proposal: '제안', record: '기록' },
     unknownDate: '날짜 없음',
   },
@@ -153,6 +157,7 @@ const STRINGS = {
     resumeIncomplete: 'Some records are unread, so this may not be the latest decision.',
     resumeConflict: 'Records disagree. Treat neither as the current decision until it is confirmed',
     resumeAuthority: 'Picking a work item grants no right to edit or release; take that from the current request.',
+    goalContribution: 'Goal',
     kinds: { correction: 'correction', release: 'release', verification: 'check', decision: 'decision', result: 'result', proposal: 'proposal', record: 'record' },
     unknownDate: 'no date',
   },
@@ -473,7 +478,9 @@ function asProgress(progress) {
  * The Markdown progress board.
  * @param {object} progress getProgress() result: {items, complete, warnings, asOf}
  * @param {{lang?: string, projectName?: string, since?: string, until?: string, basisLabel?: string,
- *   linkBase?: string, lineChars?: number, notices?: {saveFailed?: string|boolean, legacy?: string|boolean}}} [options]
+ *   linkBase?: string, lineChars?: number, notices?: {saveFailed?: string|boolean, legacy?: string|boolean},
+ *   projectGoal?: object}} [options] projectGoal: core/project-memory parseProjectGoal() result;
+ *   a confirmed goal is shown under the title and notices, before the groups (D226)
  * @returns {string}
  */
 function renderBoard(progress, options = {}) {
@@ -484,6 +491,9 @@ function renderBoard(progress, options = {}) {
   const allItems = list(data.items).filter(item => item && typeof item === 'object');
   const items = allItems.filter(item => itemInRange(item, range));
   const out = [...headerLines(data, opts, s), '', ...noticeLines(data, items, opts, s)];
+  const goalHeader = opts.projectGoal && opts.projectGoal.confirmed === true
+    ? renderProjectGoal(opts.projectGoal, { purpose: 'board', lang: opts.lang || 'ko' }) : '';
+  if (goalHeader) out.push('', goalHeader);
 
   const groups = { decide: [], current: [], available: [], changes: [] };
   for (const item of items) {
@@ -672,11 +682,12 @@ function fitLines(lines, limit) {
  * decision cannot push the caveats or the evidence out. '' when nothing applies, so a hook
  * can skip it. Never throws.
  * @param {object} progress getProgress({query, activeId}) result
- * @param {{lang?: string, maxChars?: number, linkBase?: string}} [options] maxChars defaults to
- *   the prompt snippet cap (core/memory-budgets SNIPPET_CAP_CHARS)
+ * @param {{lang?: string, maxChars?: number, linkBase?: string, taskGoal?: object}} [options] maxChars
+ *   defaults to the prompt snippet cap (core/memory-budgets SNIPPET_CAP_CHARS); taskGoal: the
+ *   item's contribution to the project goal (core/project-memory readDocGoal), one line (D226)
  * @returns {string}
  */
-function renderResume(progress, { lang = 'ko', maxChars, linkBase } = {}) {
+function renderResume(progress, { lang = 'ko', maxChars, linkBase, taskGoal } = {}) {
   try {
     const s = strings(lang);
     const limit = Number(maxChars) > 0 ? Number(maxChars) : SNIPPET_CAP_CHARS;
@@ -703,6 +714,7 @@ function renderResume(progress, { lang = 'ko', maxChars, linkBase } = {}) {
         text(item.next) ? `${s.next}: ${text(item.next)}` : '',
         text(item.owner) ? `${s.decider}: ${text(item.owner)}` : '',
         status === CHANGED_STATUS && list(item.files).length ? `${s.files}: ${list(item.files).map(text).join(', ')}` : '',
+        taskGoal && taskGoal.kind && taskGoal.kind !== 'unset' ? `${s.goalContribution}: ${formatDocGoal(taskGoal, lang)}` : '',
         s.resumeAuthority,
       ]);
       // Reserve enough room for the relevant source links. On a narrow budget,

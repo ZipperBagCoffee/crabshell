@@ -37,6 +37,13 @@ module.exports = {
   PROJECT_CONCEPT_LINES: 20,
   PROJECT_CONCEPT_CHARS: 1000,
 
+  // Project goal renderings (core/project-memory.js, D226): the goal block has no length cap of
+  // its own; it is shortened by whole lines only when a host context limit (SESSION_START_MAX_CHARS,
+  // the worker and compaction caps) is full. The sizes in I120 are writing advice in setup-project.
+  // A full worker context shortens the goal part; below this the part is dropped instead, so its
+  // room goes to the task scope ("## Project Goal\nOutcome: " plus a cut marker leaves only a few words).
+  GOAL_WORKER_MIN_CHARS: 60,
+
   // Codex memory command defaults (codex-memory.js)
   CODEX_TAIL_LINES: 80,
   CODEX_SUMMARY_COUNT: 5,

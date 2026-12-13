@@ -164,6 +164,8 @@ function main(argv = process.argv.slice(2), deps = {}) {
   };
 
   const read = query => getProgress(projectDir, { query, persist: false });
+  // D226: the project goal and a task's contribution, read-only; nothing when unavailable.
+  const goalModule = () => { try { return require('./core/project-memory'); } catch { return null; } };
   const guarded = fn => {
     try {
       return { value: fn() };
@@ -196,7 +198,8 @@ function main(argv = process.argv.slice(2), deps = {}) {
         viewOptions.since = viewOptions.since && viewOptions.since > since ? viewOptions.since : since;
         viewOptions.basisLabel = m.releaseBasis(flags.release);
       }
-      say(view.renderBoard(progress, viewOptions));
+      const goals = goalModule();
+      say(view.renderBoard(progress, { ...viewOptions, projectGoal: goals ? goals.readProjectGoal(projectDir) : null }));
       return 0;
     }
     const render = { show: view.renderDetail, history: view.renderHistory, evidence: view.renderEvidence }[command];
@@ -204,7 +207,9 @@ function main(argv = process.argv.slice(2), deps = {}) {
       say(render(progress, viewOptions));
       return progress && progress.selected ? 0 : 1;
     }
-    const resume = view.renderResume(progress, { lang, maxChars: Number(flags['max-chars']) || undefined, linkBase: viewOptions.linkBase });
+    const goals = goalModule();
+    const taskGoal = goals && progress && progress.selected && progress.selected.id ? goals.readDocGoal(projectDir, progress.selected.id) : null;
+    const resume = view.renderResume(progress, { lang, maxChars: Number(flags['max-chars']) || undefined, linkBase: viewOptions.linkBase, taskGoal });
     say(resume || view.renderDetail(progress, viewOptions));
     return resume ? 0 : 1;
   }

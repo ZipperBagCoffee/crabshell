@@ -157,7 +157,48 @@ function forgetEvidence(projectDir, from) {
   }
 }
 
+// D226: the confirmed project goal this session last received (session start, compaction or a
+// prompt that carried "## Project Goal Updated"). A prompt sends the goal again only when its
+// hash differs from this record. Written only with a goal hash, so a project without a
+// confirmed goal never gets this file.
+const GOAL_STATE = 'goal-sent';
+
+function readGoalSent(projectDir, from) {
+  try {
+    const session = sessionOf(from);
+    return session ? readSessionState(projectDir, session, GOAL_STATE, null) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+// record: { goalHash, outcome?, now? }. Returns true when the record was written; the same
+// hash is not written again.
+function noteGoalSent(projectDir, from, record = {}) {
+  try {
+    const session = sessionOf(from);
+    if (!session || !record || typeof record.goalHash !== 'string' || !record.goalHash) return false;
+    const stored = readSessionState(projectDir, session, GOAL_STATE, null);
+    if (stored && stored.goalHash === record.goalHash) return false;
+    return writeSessionState(projectDir, session, GOAL_STATE, { ...record, sentAt: new Date().toISOString() });
+  } catch (_) {
+    return false;
+  }
+}
+
+function forgetGoalSent(projectDir, from) {
+  try {
+    const session = sessionOf(from);
+    if (!session) return false;
+    const { removeSessionState } = require('./session-state');
+    return removeSessionState(projectDir, session, GOAL_STATE);
+  } catch (_) {
+    return false;
+  }
+}
+
 module.exports = {
   notePrompt, latestUserIntent, promptUserTyped, filterRepeatedSections, STATE_NAME,
   EVIDENCE_STATE, readEvidence, noteEvidence, forgetEvidence,
+  GOAL_STATE, readGoalSent, noteGoalSent, forgetGoalSent,
 };

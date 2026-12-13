@@ -29,7 +29,8 @@ const {
 } = require('./core/first-turn-context');
 const { classifyUserIntent, isStopRequest, userAuthoredText } = require('./core/turn-intent');
 const { OTHER, TYPED, promptOrigin } = require('./core/prompt-origin');
-const { notePrompt, latestUserIntent, filterRepeatedSections, readEvidence, noteEvidence, forgetEvidence } = require('./core/turn-state');
+const { notePrompt, latestUserIntent, filterRepeatedSections, readEvidence, noteEvidence, forgetEvidence, readGoalSent, noteGoalSent } = require('./core/turn-state');
+const { goalSnapshot, readProjectGoal, renderProjectGoal } = require('./core/project-memory');
 const { readSessionState, writeSessionState, sessionKey, readSelection, writeSelection } = require('./core/session-state');
 const { memoryNotices, checkDeltaPending, checkRotationPending } = require('./core/memory-notice');
 const { runExecutionLifecycle } = require('./core/execution-lifecycle');
@@ -293,14 +294,17 @@ function selectTaskProgress(projectDir, hookData, userPrompt, intent) {
       const previous = selection && selection.id !== id ? selection.id : null;
       const named = true;
       writeSelection(projectDir, session, id);
+      // D226: the same contribution and fingerprint the session start and the compaction use.
+      const taskGoal = progressContext.taskGoalOf(projectDir, id);
+      const print = progressContext.fingerprint(found, { taskGoal });
       const prior = readEvidence(projectDir, session);
-      if (prior && prior.id === id && prior.fingerprint === progressContext.fingerprint(found)) return { ready: true, named, text: '' };
+      if (prior && prior.id === id && prior.fingerprint === print) return { ready: true, named, text: '' };
       const previousId = previous || (prior && prior.id && prior.id !== id ? prior.id : null);
       // The heading, authority and switch lines around the resume, and the two line ends.
       const frame = buildTaskContext('.', { purpose, previousId, id }).length - 1 + 2;
-      const resume = progressContext.resumeText(found.progress, { maxChars: SNIPPET_CAP_CHARS - frame });
+      const resume = progressContext.resumeText(found.progress, { maxChars: SNIPPET_CAP_CHARS - frame, taskGoal });
       if (!resume) return null;
-      noteEvidence(projectDir, session, { id, fingerprint: progressContext.fingerprint(found) });
+      noteEvidence(projectDir, session, { id, fingerprint: print });
       return { ready: true, named, text: `\n${buildTaskContext(resume, { purpose, previousId, id })}\n` };
     }
     if (found.reason === 'ambiguous' && query) {
@@ -309,6 +313,28 @@ function selectTaskProgress(projectDir, hookData, userPrompt, intent) {
     }
     return null;
   } catch (e) {
+    return null;
+  }
+}
+
+// D226: the confirmed project goal changed after this session last received it (at its start,
+// its compaction or an earlier prompt). Separate from the task resume: the goal can change while
+// the task stays the same. Only a session that received a goal is told; a session without that
+// record, a project without a confirmed goal and an unchanged goal give null and write nothing.
+// Returns { text, snapshot }; the caller records the snapshot only after the text was emitted.
+// The renderer names each changed part against the stored snapshot and gives '' when no changed
+// line fits the budget: that gives null here, so the change is not recorded as delivered.
+function projectGoalUpdate(projectDir, hookData) {
+  try {
+    const session = hookData && hookData.session_id ? hookData.session_id : null;
+    if (!session) return null;
+    const sent = readGoalSent(projectDir, session);
+    if (!sent || !sent.goalHash) return null;
+    const goal = readProjectGoal(projectDir);
+    if (!goal || !goal.confirmed || goal.hash === sent.goalHash) return null;
+    const text = renderProjectGoal(goal, { purpose: 'prompt', previous: sent });
+    return text ? { text: `\n${text}\n`, snapshot: goalSnapshot(goal) } : null;
+  } catch {
     return null;
   }
 }
@@ -429,12 +455,15 @@ async function main(options = {}) {
       : selectRelevantMemorySnippets(projectDir, userPrompt, seenSnippets, startEvidence && startEvidence.recentChars);
 
     const workflowReminder = intent === 'execution' ? buildWorkflowContext(projectDir, { purpose: 'execution' }) : null;
+    const goalUpdate = projectGoalUpdate(projectDir, hookData);
     const added = filterRepeatedSections(projectDir, hookData, {
+      goal: goalUpdate ? goalUpdate.text : null,
       workflow: workflowReminder ? `\n${workflowReminder}\n` : null,
       tickets: checkTicketStatuses(projectDir),
       progress: taskProgress && taskProgress.text ? taskProgress.text : null,
       snippets: selectedSnippets ? selectedSnippets.text : null,
     }, { sameTurn });
+    if (added.goal) context += added.goal;
     if (added.workflow) context += added.workflow;
     if (added.tickets) context += added.tickets;
     if (added.progress) context += added.progress;
@@ -444,6 +473,8 @@ async function main(options = {}) {
     }
 
     if (context.trim()) emit(context);
+    // Recorded only once the update was in the emitted text, so a failed emit sends it again.
+    if (added.goal && goalUpdate) noteGoalSent(projectDir, session, goalUpdate.snapshot);
 
     for (const line of memory.stderr) console.error(line);
     if (workflowReminder) {
@@ -474,6 +505,7 @@ module.exports = {
   extractKeywords,
   getRelevantMemorySnippets,
   selectTaskProgress,
+  projectGoalUpdate,
   isUserTypedPrompt,
   classifyUserIntent,
   main,

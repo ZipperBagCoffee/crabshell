@@ -39,6 +39,8 @@ Larger one-pass work, or any change to hook, guard or gate code, goes through `/
    ## Problem
    {what is wrong or asked, and where it was seen}
 
+   **Goal:** {optional: G1 or independent; delete the line when unknown}
+
    **Kind:** {the assumption that broke}; same kind elsewhere: {places, or none found: how searched}
 
    ## Fix
@@ -57,6 +59,7 @@ Larger one-pass work, or any change to hook, guard or gate code, goes through `/
    {one line}
    ```
    `**Kind:**` names the assumption that broke, not the one case that showed it, and where else it holds; fix every such place. It is not enforced; when it is filled, the special-case notice stays quiet.
+   `**Goal:**` (optional) names the project goal (`G1`, `S1`) the fix serves, or `independent`; a token is enough, nothing checks it (Goal line section of the discussing skill's pipeline reference).
    `**Skills:**` lists each installed skill that covers the fix (`- <skill>: <how>`), or `none: <reason>` on the same line when none does. The docs guard blocks a new hotfix without it.
 4. **INDEX row:** append `| [[H{NNN}-{slug}|H{NNN}]] | {title} | in-progress | {YYYY-MM-DD} |` to `.crabshell/hotfix/INDEX.md`.
 5. **Open the listed skills, then fix.** The work gate blocks project file edits until each listed skill is open in this session.

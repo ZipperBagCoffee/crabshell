@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.223.0)
+# Crabshell Plugin Structure (v21.224.0)
 
-**Version**: 21.223.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.224.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -13,7 +13,7 @@ Codex compatibility is provided in the same repository through a separate `.code
 ```
 crabshell/
 ├── .crabshell/                       # Crabshell local storage
-│   ├── project.md                    # Canonical project description shared by both hosts
+│   ├── project.md                    # Canonical project description and optional user-confirmed ## Goal shared by all hosts (v21.224.0)
 │   ├── memory/                       # Project memory storage
 │   │   ├── logbook.md                # Rolling session summary (auto-rotates)
 │   │   ├── logbook_*.md               # Rotated archives (L2)
@@ -22,7 +22,7 @@ crabshell/
 │   │   ├── delta-jobs/               # Fixed delta inputs and attempt-specific summaries
 │   │   ├── completion-control.json   # Execution authorization, active-workflow Stop state, and bounded recovery information, one entry per session (v21.124.0)
 │   │   ├── counter.json              # Legacy PostToolUse counter for payloads without a session id
-│   │   ├── session-state/<key>/      # Per-session counter, L1 cursor, loaded skills, turn record, injected snippets, doc-watchdog edits, path-advisory (12-char SHA-256 hex key; legacy 8-char fallback, v21.205.0)
+│   │   ├── session-state/<key>/      # Per-session counter, L1 cursor, loaded skills, turn record, goal-sent snapshot (v21.224.0), injected snippets, doc-watchdog edits, path-advisory (12-char SHA-256 hex key; legacy 8-char fallback, v21.205.0)
 │   │   ├── project.md                # Preserved legacy description; copied to ../project.md only when absent
 │   │   ├── logs/                     # Refine logs
 │   │   └── sessions/                 # Per-session archive
@@ -74,6 +74,8 @@ crabshell/
 │   ├── memory-worker.js                     # Detached memory save without the model (v21.220.0)
 │   ├── inject-rules.js                      # Turn-state injection (anchors, emergency stop, memory/workflow notices, snippets) and CLAUDE.md rules sync (v21.203.0)
 │   ├── _test-project-memory.js              # Setter-to-reader continuity and legacy/conflict preservation
+│   ├── _test-project-goal.js                # Project ## Goal parser/gate/stripper/renderer, document Goal: inheritance, and compaction bound (v21.224.0)
+│   ├── _test-goal-hooks.js                  # Cross-host Claude/Codex/agy goal delivery, prompt diffs, worker saturation, codex-memory and progress board/resume (v21.224.0)
 │   ├── _test-codex-docs.js                  # Installed launchers and direct discussion-to-ticket creation in a consumer project
 │   ├── fixtures/hook-payloads/              # Captured success/failure JSON and provenance README
 │   ├── shared-context.js                    # Worker prompt contract + SUBAGENT_CHECKLIST (derived from core/rules-text.js WORKER_RULE_LINES, v21.203.0)
@@ -131,13 +133,13 @@ crabshell/
 │   ├── core/rules-text.js                   # Sole source of behavioral rules (RULES, WORKER_RULE_LINES, hasCurrentRulesBlock, sessionStartRulesNotice) and CLAUDE.md sync wrapper (v21.203.0)
 │   ├── core/doc-types.js                    # Single source of DOC_TYPES (creatable D/T/I/H/K, H again since v21.212.0), terminal/active status sets, emergency keywords, ticket sources, and document path patterns (v21.203.0)
 │   ├── core/limits.js                       # Time limits: regressing staleness (SKILL_ACTIVE_TTL_MS removed v21.203.0)
-│   ├── core/memory-budgets.js               # Memory size budgets (PREVIOUS_SUMMARY_CHARS: 1200, v21.203.0) and archive timestamps
+│   ├── core/memory-budgets.js               # Memory size budgets (PREVIOUS_SUMMARY_CHARS: 1200, v21.203.0; GOAL_WORKER_MIN_CHARS: 60 for saturated host fallback, v21.224.0) and archive timestamps
 │   ├── core/memory-index-file.js            # Memory index read/update, token estimates, L1 timestamps (from utils, v21.158.0)
 │   ├── core/file-lock.js                    # Owner-token file lock: memory index lock (from utils, v21.158.0); per-holder wait and refusal retry (v21.183.2)
 │   ├── core/transcript.js                   # Transcript path, last user message, and currentTurn tool calls with input (v21.203.0)
 │   ├── core/regressing-phase.js             # Regressing skill-call detection and phase advance (from regressing-state, v21.158.0)
 │   ├── core/doc-lookup.js                   # findDocument/readSection (from subagent-context, v21.158.0)
-│   ├── core/project-memory.js               # project.md readers (from shared-context, v21.158.0; readModelRouting removed v21.205.0)
+│   ├── core/project-memory.js               # project.md readers plus single-source ## Goal parser/gate/stripper/renderer, document Goal: reader with ticket inheritance, and brownfield onboarding check (v21.158.0, v21.224.0)
 │   ├── core/state-lock.js                   # Serialize state-file writers (3 s per holder, 7 s per process, v21.183.2)
 │   ├── core/cut.js                          # Cutting text or lists with a marker that says how much was cut (v21.185.0)
 │   ├── core/state-file.js                   # State JSON reads: corrupt original copied aside, newer-version file marked not to be overwritten (v21.185.0)
@@ -282,7 +284,8 @@ crabshell/
 │   ├── structuring/SKILL.md          # /crabshell:structuring (structure for the person who receives the result) (v21.144.0)
 │   └── hotfix/SKILL.md               # /crabshell:hotfix (a small change: H document written right before the edit; append to existing H records) (v21.75.0, v21.212.0)
 │
-├── codex-skills/                     # Codex-native bundled skills (17 total)
+├── codex-skills/                     # Codex-native bundled skills (18 total)
+│   ├── setup-project/                # Project concept and 4-path ## Goal setup + open-document linking (v21.224.0)
 │   ├── progress/scripts/             # Progress board skill + progress.js wrapper (runs scripts/progress.js from the installed plugin)
 │   ├── load-memory/scripts/          # Installed-cache memory wrapper
 │   ├── save-memory/scripts/          # Installed-cache memory wrapper
@@ -531,6 +534,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.224.0 | D226 adds single-source `## Goal` parsing/rendering and document `Goal:` inheritance in `core/project-memory.js`, connects confirmed goals across Claude/Codex/agy `SessionStart`/compaction/`SubagentStart`/`UserPromptSubmit` diffs, `codex-memory.js`, and `progress.js`/`core/progress-view.js`, removes mechanical goal char caps beyond host limits, adds `--goal` to `codex-docs.js`, updates D/T/H/I + `setup-project` skills (plus new `codex-skills/setup-project`, 18 Codex skills total), and adds `_test-project-goal.js` and `_test-goal-hooks.js`. |
 | 21.223.0 | D225 updates the shared rules, worker instructions, planning and verification skills, and tests for delivery to parent and worker contexts. |
 | 21.222.1 | D224 updates the Codex discussing, ticketing and planning skills. The document launcher test runs discussing and ticketing in sequence and checks the parent ID. |
 | 21.222.0 | D222 adds `/crabshell:progress` and task-specific recall. It reads existing documents and logbooks, links changes to evidence and restores the selected work when the index is current. |

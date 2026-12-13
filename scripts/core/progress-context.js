@@ -80,9 +80,10 @@ function lookup(projectDir, { query = '', activeId = '', modules: override } = {
 }
 
 // The resume text for a lookup, never longer than maxChars; '' when nothing renders.
-function resumeText(progress, { maxChars, modules: override } = {}) {
+// taskGoal (D226): the task's contribution to the project goal, shown as one line.
+function resumeText(progress, { maxChars, taskGoal, modules: override } = {}) {
   try {
-    const text = String(modules({ modules: override }).renderResume(progress, { maxChars }) || '').trim();
+    const text = String(modules({ modules: override }).renderResume(progress, { maxChars, taskGoal }) || '').trim();
     return maxChars > 0 ? keepHead(text, maxChars) : text;
   } catch {
     return '';
@@ -91,13 +92,29 @@ function resumeText(progress, { maxChars, modules: override } = {}) {
 
 // What a lookup said about the work, so the same evidence is not sent twice in a row while
 // a correction or a switch (which changes the selected item or its evidence) is sent again.
-function fingerprint(found) {
+// D226: the session start, the compaction and the prompt hook all call this with the same
+// taskGoal (taskGoalOf), so a resume carried at the start is not repeated by the next prompt.
+// Without a contribution (none, or 'unset') the hash is the one it always was.
+function fingerprint(found, { taskGoal } = {}) {
   const subject = found && found.selected
     ? { selected: found.selected, complete: Boolean(found.progress && found.progress.complete === true) }
     : { candidates: ((found && found.candidates) || []).map(item => item.id) };
+  if (taskGoal && taskGoal.kind && taskGoal.kind !== 'unset') {
+    subject.goal = { kind: taskGoal.kind, target: taskGoal.target || '', note: taskGoal.note || '', from: taskGoal.from || '' };
+  }
   let text;
   try { text = JSON.stringify(subject); } catch { text = String(Date.now()); }
   return crypto.createHash('sha1').update(text).digest('hex');
+}
+
+// D226: the contribution of a work item to the project goal (core/project-memory readDocGoal),
+// read-only; null when it cannot be read. An id that is not a document reads as 'unset'.
+function taskGoalOf(projectDir, id) {
+  try {
+    return require('./project-memory').readDocGoal(projectDir, id);
+  } catch {
+    return null;
+  }
 }
 
 // The session's selected task, looked up again: { ready, id, previousId, found } — ready only
@@ -234,4 +251,5 @@ module.exports = {
   resumeText,
   setModules,
   taskForSession,
+  taskGoalOf,
 };

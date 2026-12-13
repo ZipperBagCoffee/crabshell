@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-const { getProjectMemoryPath } = require('./core/project-memory');
+const { getProjectMemoryPath, parseProjectGoal, renderProjectGoal, stripGoalSection } = require('./core/project-memory');
 const fs = require('fs');
 const path = require('path');
 
@@ -74,7 +74,13 @@ function load(args) {
   const tail = Number(args['tail-lines'] || CODEX_TAIL_LINES);
   const sections = [];
 
-  const projectText = readFileOrDefault(getProjectMemoryPath(projectDir), '').trim();
+  // D226: a confirmed goal comes first as its own section, in full (this is a load the user
+  // asked for); the goal section, confirmed or not, is never shown inside the description.
+  const rawProject = readFileOrDefault(getProjectMemoryPath(projectDir), '');
+  const goal = parseProjectGoal(rawProject);
+  const goalText = goal && goal.confirmed ? renderProjectGoal(goal, { purpose: 'session', maxChars: Number.MAX_SAFE_INTEGER }) : '';
+  if (goalText) sections.push(goalText);
+  const projectText = stripGoalSection(rawProject).trim();
   if (projectText) sections.push(`## Project Memory\n${projectText}`);
 
   const index = readJsonOrDefault(path.join(memoryDir, INDEX_FILE), { rotatedFiles: [] });

@@ -17,6 +17,8 @@ node "{SKILL_DIR}/scripts/codex-docs.js" ticket "ticket title" --intent="..." --
 
 A discussion `--parent` such as `D001` makes the ticket ID `D001_T001`. A ticket of an existing plan takes `--parent="P001"` or the older `--plan` and gets `P001_T001`.
 
+**Goal line:** leave `--goal` out (or pass it without a value) and the ticket takes its discussion's `**Goal:**` line under `## Intent`. Pass `--goal="S1 — what this ticket adds toward S1"` only when this ticket serves a different G or S; never pass a placeholder or `unset`, because the ticket's own line replaces the discussion's value. A ticket of an existing plan (P###), or of a discussion without a Goal line or with `unset`, gives no line.
+
 A ticket under a discussion needs the discussion's `## Plan` first. The command refuses a discussion with no plan, no `**Reader Structure:**` line, or empty design lines: **Values:**, **Structure:**, **Start state:**, **User burden:**, **Skills:**, **Design review:**. `none: <reason>` counts as filled. It also needs `--details` with this ticket's part of the plan: each file → function/section → what changes, specific enough to build from the ticket alone (name every file by its project path, tests and a release's changelog, docs and version files included: the work gate blocks edits to files it does not name), and `--ac` with numbered criteria (`- [ ] AC1: …`, `- [ ] AC2: …`). Build the ticket from the discussion's current Intent Anchor, Out of Scope and Plan; an IA item is excluded only when it is Out of Scope by the user's decision or another ticket takes it; every item of the current Intent Anchor and Plan is a criterion of some ticket. Change the ticket's INDEX status as soon as its work is done or merged.
 
 Before setting the ticket to verified, fill:

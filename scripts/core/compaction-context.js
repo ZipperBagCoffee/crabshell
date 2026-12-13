@@ -11,6 +11,7 @@ const { getPostCompactWarning } = require('./first-turn-context');
 const { readIndexRows } = require('./index-rows');
 const { buildTaskContext } = require('./workflow-context');
 const { RECOVERY_CONTEXT_CHARS } = require('./memory-budgets');
+const { goalSnapshot, readProjectGoal, renderProjectGoal } = require('./project-memory');
 
 const MAX_CONTEXT_CHARS = 9000;
 const TERMINAL_DOC_STATUSES = TERMINAL_STATUSES;
@@ -54,6 +55,8 @@ function boundContext(context, maxChars = MAX_CONTEXT_CHARS) {
   const marker = '\n\n[... compaction context bounded ...]\n\n';
   if (maxChars <= marker.length) return context.slice(0, maxChars);
   const half = Math.floor((maxChars - marker.length) / 2);
+  // slice(-0) is the whole text: with no room for two halves, keep the head only.
+  if (half <= 0) return context.slice(0, maxChars);
   return context.slice(0, half) + marker + context.slice(-half);
 }
 
@@ -71,9 +74,11 @@ function compactionTask(projectDir, sessionId, room) {
     if (found.ready) {
       const frame = buildTaskContext('.', { purpose: 'compact' }).length - 1 + 2;
       const cap = Math.min(RECOVERY_CONTEXT_CHARS, room) - frame;
-      const resume = cap > 0 ? progressContext.resumeText(found.found.progress, { maxChars: cap }) : '';
+      // D226: the same contribution and fingerprint as the session start and the prompt hook.
+      const taskGoal = progressContext.taskGoalOf(projectDir, found.id);
+      const resume = cap > 0 ? progressContext.resumeText(found.found.progress, { maxChars: cap, taskGoal }) : '';
       const text = buildTaskContext(resume, { purpose: 'compact' });
-      if (text) task = { id: found.id, fingerprint: progressContext.fingerprint(found.found), text: text + '\n\n' };
+      if (text) task = { id: found.id, fingerprint: progressContext.fingerprint(found.found, { taskGoal }), text: text + '\n\n' };
     }
   } catch {
     task = null;
@@ -92,12 +97,34 @@ function belongsToTask(docId, taskId) {
   return Boolean(taskId) && (docId === taskId || taskId.startsWith(`${docId}_`));
 }
 
+// D226: the confirmed project goal, pinned with the working rules (before the task and the
+// bounded middle cut), whole when it fits the room and shortened by whole lines when it does
+// not; '' when not even that fits. Records what was carried for the session.
+function compactionGoal(projectDir, sessionId, room) {
+  const goal = readProjectGoal(projectDir);
+  if (!goal || !goal.confirmed) return '';
+  const full = renderProjectGoal(goal, { purpose: 'compact' });
+  const text = full && full.length + 2 > room
+    ? renderProjectGoal(goal, { purpose: 'compact', maxChars: Math.max(0, room - 2) })
+    : full;
+  const fits = Boolean(text) && text.length + 2 <= room;
+  if (sessionId) {
+    try {
+      const turnState = require('./turn-state');
+      if (fits) turnState.noteGoalSent(projectDir, sessionId, goalSnapshot(goal));
+      else turnState.forgetGoalSent(projectDir, sessionId);
+    } catch {}
+  }
+  return fits ? text + '\n\n' : '';
+}
+
 function buildCompactionContext(projectDir, options = {}) {
   const regressing = getRegressingSnapshot(projectDir, options.now || Date.now());
-  const pinnedBase = '## Crabshell Compaction Recovery Context\n\n' + getPostCompactWarning(projectDir).trim() + '\n\n'
-    + require('./recovery-context').buildRecoveryContext(projectDir, options.sessionId);
+  const rules = '## Crabshell Compaction Recovery Context\n\n' + getPostCompactWarning(projectDir).trim() + '\n\n';
+  const recovery = require('./recovery-context').buildRecoveryContext(projectDir, options.sessionId);
   const maxChars = options.maxChars || MAX_CONTEXT_CHARS;
-  if (pinnedBase.length > maxChars) throw new Error('Compaction context limit is smaller than the pinned working rules.');
+  if ((rules + recovery).length > maxChars) throw new Error('Compaction context limit is smaller than the pinned working rules.');
+  const pinnedBase = rules + compactionGoal(projectDir, options.sessionId, maxChars - (rules + recovery).length) + recovery;
   const task = compactionTask(projectDir, options.sessionId, maxChars - pinnedBase.length);
   const pinned = pinnedBase + (task ? task.text : '');
   // Restrict the document list to the selected work and its parent.
@@ -127,7 +154,8 @@ function buildCompactionContext(projectDir, options = {}) {
     parts.push('### Active Documents\nNone observed.');
   }
 
-  parts.push(buildMemoryContext(projectDir, { source: 'compact', taskLoaded: Boolean(task), tailLines: 30, includeRecovery: false, includeCheckpoint: false }).trim());
+  // skipGoal: the goal is already pinned above; no sessionId, so this inner build records nothing.
+  parts.push(buildMemoryContext(projectDir, { source: 'compact', taskLoaded: Boolean(task), tailLines: 30, includeRecovery: false, includeCheckpoint: false, skipGoal: true }).trim());
   return pinned + boundContext(parts.join('\n\n') + '\n', maxChars - pinned.length);
 }
 

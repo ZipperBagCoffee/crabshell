@@ -18,6 +18,8 @@ tags: []
 ## Intent
 {user's answer}
 
+**Goal:** {the parent discussion's Goal value copied, or another G/S this ticket serves; delete this line when the discussion has none (a placeholder left here hides the discussion's value)}
+
 ## Scope
 Included: {included}
 Excluded: {excluded}

@@ -11,8 +11,10 @@ description: Create and run a Crabshell I investigation document from Codex. Use
 Run the bundled script by its absolute path, with that project as the explicit target:
 
 ```bash
-node "{SKILL_DIR}/scripts/codex-docs.js" investigation "topic" --topic="what is being investigated and why" --questions="Q1; Q2; Q3" --sources="Internet: TBD; Local: TBD; User-specified: TBD" --constraints="[Project] ...; [Inferred] ..." --project-dir="{PROJECT_ROOT}"
+node "{SKILL_DIR}/scripts/codex-docs.js" investigation "topic" --topic="what is being investigated and why" --questions="Q1; Q2; Q3" --sources="Internet: TBD; Local: TBD; User-specified: TBD" --constraints="[Project] ...; [Inferred] ..." --goal="informs G1 — the uncertainty this settles" --project-dir="{PROJECT_ROOT}"
 ```
+
+`--goal` (optional) writes `**Goal:** <value>` under `## Topic`: `informs G1 — <the uncertainty this settles>` (a G or S from the `## Goal` section of `.crabshell/project.md`), `independent`, or `unset` when no goal is confirmed. Leave it out when unknown. Concluding an investigation meets no goal condition.
 
 The script creates `.crabshell/investigation/INNN-*.md` and appends to `.crabshell/investigation/INDEX.md`.
 

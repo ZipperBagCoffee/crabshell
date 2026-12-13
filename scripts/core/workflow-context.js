@@ -8,6 +8,9 @@ const { isRegressingStale } = require('../regressing-state');
 const { findDocument, readSection } = require('./doc-lookup');
 const { TERMINAL_STATUSES } = require('./doc-types');
 const { readIndexRows } = require('./index-rows');
+// D226: the goal's authority line has one definition (core/project-memory); this module only
+// reads it, so the two never require each other.
+const { GOAL_AUTHORITY, readProjectGoal, readDocGoal, formatDocGoal } = require('./project-memory');
 
 const MAX_WORKFLOW_CONTEXT_CHARS = 5000;
 
@@ -50,6 +53,9 @@ function regressingContext(projectDir, state, now) {
   const stale = isRegressingStale(state.lastUpdatedAt, { now, unknown: true });
   const paths = [discussionPath, planPath, ...ticketDocs.map(ticket => ticket.path)]
     .filter(Boolean).map(filePath => path.relative(projectDir, filePath)).join(', ');
+  // D226: with a confirmed project goal, what this discussion contributes to it.
+  const goal = discussionId ? readProjectGoal(projectDir) : null;
+  const contribution = goal && goal.confirmed ? `Project goal contribution: ${formatDocGoal(readDocGoal(projectDir, discussionId))}` : '';
 
   return [
     '### Regressing',
@@ -59,8 +65,9 @@ function regressingContext(projectDir, state, now) {
     `Active tickets: ${activeTickets.map(ticket => `${ticket.id} (${ticket.status})`).join(', ') || '<none>'}`,
     `Authoritative documents: ${paths || '<missing>'}`,
     `Unmet outcomes: ${compact(outcomeSource, 1400) || '<not available>'}`,
+    contribution,
     `Freshness: ${stale ? `STALE (last updated ${state.lastUpdatedAt || 'unknown'}): read the discussion's latest log before continuing` : 'current'}`,
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 }
 
 function buildWorkflowContext(projectDir, options = {}) {
@@ -122,6 +129,7 @@ function validateWorkflowContext(context, options = {}) {
 }
 
 module.exports = {
+  GOAL_AUTHORITY,
   MAX_WORKFLOW_CONTEXT_CHARS,
   TASK_AUTHORITY,
   TASK_HEADING,

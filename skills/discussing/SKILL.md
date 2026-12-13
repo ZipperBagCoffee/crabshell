@@ -53,6 +53,7 @@ Filename: `.crabshell/discussion/D{NNN}-{slug}.md`. `{slug}` is the title in keb
 Constraint Check:
 - [Project] {one rule per line, copied word for word from project.md or the project instruction file: a whole sentence or a clause of it, optionally followed by its source in parentheses such as "(CLAUDE.md Releases)"; or "none declared". A reworded, summarized or translated rule is your reading and goes on an [Inferred] line}
 - [Inferred] {constraints from task context, e.g., "Per D{NNN}'s cycle plan, scope limited to X"}
+- [Goal] {G#/S# this serves, independent, or unset; pipeline.md "Goal line"}
 Additional constraints? Silence = proceed.
 ```
 4. Write the confirmed constraints to the D document's `## Constraints` section.
@@ -88,6 +89,8 @@ tags: []
 
 ## Intent
 {user's answer about intent}
+
+**Goal:** {the [Goal] value, e.g. G1 - what this adds; or leave the line out}
 
 ## Context
 {user's answer about context}

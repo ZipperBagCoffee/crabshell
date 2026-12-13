@@ -5,7 +5,9 @@ const path = require('path');
 const { getStorageRoot, readJsonOrDefault } = require('../utils');
 const { REGRESSING_STATE_FILE } = require('../constants');
 const { WORKER_PROMPT_CONTRACT, SUBAGENT_CHECKLIST } = require('../shared-context');
-const { readProjectConcept } = require('./project-memory');
+const { readDocGoal, readProjectConcept, readProjectGoal, renderProjectGoal } = require('./project-memory');
+const { GOAL_WORKER_MIN_CHARS } = require('./memory-budgets');
+const { keepHead } = require('./cut');
 const { findDocument, readSection } = require('./doc-lookup');
 
 // This plugin's own agents (the memory summarizers, the files .claude-plugin/plugin.json declares), as the host names them in
@@ -138,10 +140,51 @@ function parentTask(projectDir, payload) {
   }
 }
 
+// D226: the document whose contribution the worker's goal block names: the task the parent
+// session selected (it may be one of several active tickets), else the active workflow's first
+// ticket or its discussion; '' without one.
+function workerTaskId(projectDir, state, payload) {
+  const sessionId = payload && typeof payload === 'object' ? payload.session_id : null;
+  let selected = '';
+  try { selected = sessionId ? (require('./session-state').readSelection(projectDir, sessionId) || {}).id || '' : ''; } catch { selected = ''; }
+  if (selected) return selected;
+  if (state && state.active === true) {
+    const tickets = Array.isArray(state.ticketIds) ? state.ticketIds : state.ticketId ? [state.ticketId] : [];
+    return tickets[0] || state.discussion || '';
+  }
+  return '';
+}
+
+// D226: the confirmed project goal as a worker part (outcome, this task's line and Now, whole).
+// shrink(limit) never returns more than limit: the goal is re-rendered by priority within it,
+// then cut down to its outcome, and below GOAL_WORKER_MIN_CHARS it is dropped, so a full
+// context never takes room from the task scope or the rules. null without a confirmed goal.
+function goalPart(projectDir, state, payload) {
+  const goal = readProjectGoal(projectDir);
+  if (!goal || !goal.confirmed) return null;
+  const id = workerTaskId(projectDir, state, payload);
+  const taskGoal = id ? readDocGoal(projectDir, id) : null;
+  const render = maxChars => renderProjectGoal(goal, maxChars == null ? { purpose: 'worker', taskGoal } : { purpose: 'worker', maxChars, taskGoal });
+  const text = render();
+  if (!text) return null;
+  return {
+    text,
+    shrink: limit => {
+      if (!(limit >= GOAL_WORKER_MIN_CHARS)) return '';
+      const shorter = render(limit);
+      if (shorter && shorter.length <= limit) return shorter;
+      const brief = keepHead(`## Project Goal\nOutcome: ${goal.outcome}`, limit);
+      return brief.length <= limit ? brief : '';
+    },
+  };
+}
+
 // options.payload: the SubagentStart payload. One of this plugin's own agents gets no context.
 function buildSubagentContext(projectDir, options = {}) {
   if (options.payload && isPluginAgent(options.payload, options.pluginRoot)) return '';
-  // Parts before the worker contract and rules; trimOrder marks what may be shortened, first to last.
+  // Parts before the worker contract and rules; trimOrder marks what may be shortened, first to
+  // last (D226): the concept, the parent's task resume, the goal (within the room given), the regressing
+  // state, and the task scope last, so the scope and the rules survive a full context.
   const head = [];
   const nodePath = process.execPath.replace(/\\/g, '/');
   head.push({ text:
@@ -160,15 +203,17 @@ function buildSubagentContext(projectDir, options = {}) {
     if (state.planId) text += `\nPlan: ${state.planId}`;
     const tickets = Array.isArray(state.ticketIds) ? state.ticketIds : state.ticketId ? [state.ticketId] : [];
     if (tickets.length > 0) text += `\nTickets: ${tickets.join(', ')}`;
-    head.push({ text, trimOrder: 3 });
+    head.push({ text, trimOrder: 4 });
   }
 
+  const goal = goalPart(projectDir, state, options.payload);
+  if (goal) head.push({ ...goal, trimOrder: 3 });
   const scope = activeTaskScope(projectDir);
-  if (scope) head.push({ text: scope, trimOrder: 2 });
+  if (scope) head.push({ text: scope, trimOrder: 5 });
   // D222_T004: the parent session's selected task (its current decision, next step and
-  // sources), framed so it does not widen the worker's brief; shortened last of the head parts.
+  // sources), framed so it does not widen the worker's brief.
   const task = parentTask(projectDir, options.payload);
-  if (task) head.push({ text: task, trimOrder: 4 });
+  if (task) head.push({ text: task, trimOrder: 2 });
   const tail = [WORKER_PROMPT_CONTRACT.trim(), SUBAGENT_CHECKLIST.trim()];
 
   return fitContext(head, tail, options.maxChars || MAX_CONTEXT_CHARS);
@@ -176,7 +221,7 @@ function buildSubagentContext(projectDir, options = {}) {
 
 // Fits the worker context under the cap (D219). The worker contract and rules at the end are
 // never shortened; the head parts that carry a trimOrder are shortened in that order, each
-// marked with '...', until the whole fits. Only when the fixed parts alone are over the cap
+// marked with '...' (a part with its own shrink(limit) shortens itself), until the whole fits. Only when the fixed parts alone are over the cap
 // is the end cut, as before.
 function fitContext(head, tail, maxChars) {
   const texts = head.map(part => part.text);
@@ -188,7 +233,8 @@ function fitContext(head, tail, maxChars) {
   for (const index of order) {
     if (context.length <= maxChars) break;
     const keep = texts[index].length - (context.length - maxChars) - 3;
-    texts[index] = keep > 0 ? texts[index].slice(0, keep) + '...' : '';
+    if (typeof head[index].shrink === 'function') texts[index] = head[index].shrink(Math.max(0, keep + 3));
+    else texts[index] = keep > 0 ? texts[index].slice(0, keep) + '...' : '';
     context = assemble();
   }
   return context.length <= maxChars ? context : context.slice(0, maxChars - 3) + '...';

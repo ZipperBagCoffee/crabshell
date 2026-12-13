@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.223.0)
+# Crabshell Architecture (v21.224.0)
 
 ## Overview
 
@@ -55,9 +55,10 @@ Verification is using what you built the way its user would (`skills/verifying/S
 |  | - Load logbook.md  |  | - syncClaudeMdRules() (RULES→CLAUDE.md)   |  |
 |  | - Load L3 summaries|  | - Inject runtime anchors + turn state      |  |
 |  | - Load project.md  |  |   (no per-turn rules copy, v21.203.0)      |  |
-|  | - Load moc-digest  |  | - Project description: SessionStart only  |  |
-|  | - Active workflow  |  | - Inject prompt-aware memory snippets     |  |
-|  | - Legacy copy only |  | - Execution-only cleanup/rule sync        |  |
+|  |   (+ confirmed Goal|  | - Project description: SessionStart only  |  |
+|  |    first, v21.224) |  | - Goal Updated: once on change (v21.224)  |  |
+|  | - Load moc-digest  |  | - Inject prompt-aware memory snippets     |  |
+|  | - Active workflow  |  | - Execution-only cleanup/rule sync        |  |
 |  +--------------------+  |                                           |  |
 |                          | - Detect pending delta → INSTRUCTION      |  |
 |                          | - Detect pending rotation → INSTRUCTION   |  |
@@ -581,6 +582,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.224.0 | D226 introduces user-confirmed project goals in `.crabshell/project.md` (`core/project-memory.js`), shared across Claude/Codex/agy SessionStart, compaction (with `boundContext` `half <= 0` fix), subagent context (worker-scoped goal + saturation protection), change-only prompt diffs (`turn-state.js` `goal-sent`), `progress.js` board/resume, `codex-docs.js --goal`, and D/T/H/I + 4-path `setup-project` skills (including new `codex-skills/setup-project`), with no mechanical goal length caps outside real host limits. |
 | 21.223.0 | D225 shares guidance on domain methods with workers. The parent adjusts assignments as evidence changes and integrates independent fixes before review. |
 | 21.222.1 | D224 aligns Codex skill selection with Claude and agy. A discussion holds the plan and directly parents its tickets. Existing P logs remain available. |
 | 21.222.0 | D222 adds `/crabshell:progress` and task-specific recall. It reads existing documents and logbooks, links changes to evidence and restores the selected work when the index is current. |

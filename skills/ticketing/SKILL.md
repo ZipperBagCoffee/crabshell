@@ -50,7 +50,7 @@ Glob `.crabshell/ticket/{PARENT}_T*.md`. The next number is the highest + 1, zer
 ### Step 4: Create ticket document
 
 Infer these from the discussion's Plan; ask the user only for anything missing or ambiguous:
-1. **Intent:** What part of the parent plan does this ticket fulfill? What changes after completion?
+1. **Intent:** What part of the parent plan does this ticket fulfill? What changes after completion? Its `**Goal:**` line (the discussing Pipeline's Goal line section) copies the parent discussion's value, or names another G/S only when this ticket serves a different one; with no value to copy, delete the line. A leftover placeholder replaces the discussion's value, so never keep one.
 2. **Scope:** What to do / not do in this session?
 3. **Acceptance Criteria:** Specific conditions for "done", numbered: `- [ ] AC1: …`, `- [ ] AC2: …` (the docs guard and the Codex ticket command refuse unnumbered criteria). An Intent Anchor item goes under Scope's Excluded only when the discussion puts it Out of Scope by the user's decision or another ticket takes it (name that ticket). Every item of the discussion's current Intent Anchor and Plan is a criterion of some ticket unless the user put it out of scope.
 4. **Verification:** How to verify each acceptance criterion? Rule 5 sets what counts.

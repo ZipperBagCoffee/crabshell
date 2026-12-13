@@ -77,6 +77,8 @@ tags: []
 ## Topic
 {what is being investigated and why}
 
+**Goal:** {optional: "informs G1 — <the uncertainty this settles>", "independent", or "unset"; delete the line when unknown. Concluding an investigation meets no goal condition (Goal line section of the discussing skill's pipeline reference)}
+
 ## Constraints
 - [Project] {a rule copied word for word from project.md or the project instruction file — a whole sentence or a clause of it, optionally followed by its source in parentheses — or "none declared"; a reworded, summarized or translated rule goes on an [Inferred] line}
 - [Inferred] {your own reading of the task or of the user's words — Claude's judgment, not the user's}
