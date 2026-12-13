@@ -49,12 +49,12 @@ Additional constraints? Silence = proceed.
    - **Topic:** what is investigated, and why?
    - **Questions:** which specific questions need answers?
    - **Sources:** any specific URLs, files or codebases to include?
-3. Before creating the document and launching workers, recommend execution parameters to the user once, as a compact table:
+3. If delegating under rule 5, briefly recommend the split once before launching workers. Otherwise go straight to Step 4.
 
 | Parameter | Recommendation | Rationale |
 |-----------|---------------|-----------|
-| Worker count | 0 (parent-led) for narrow topics; 2–5 for broad or contested topics | Delegate by risk (rule 5) |
-| Specialist roles | _{distinct roles relevant to topic}_ | Each worker must have a unique expert view, e.g. "Forensic Auditor", "Systems Engineer" |
+| Work split | Independent questions worth the handoff | Delegate by risk (rule 5) |
+| Evidence | Which source or method answers each question | Avoid duplicating the same search |
 
    Then state: **"Silence = proceed with these parameters. Adjust any parameter before I continue."** If the user does not answer, proceed with them.
 
@@ -117,12 +117,12 @@ tags: []
 
 ### Step 5: Investigate
 
-When rule 5 calls for workers, launch them in parallel, each on a different focus area or source type:
-- **Worker 1, internet:** find URLs with the search tools the project configured, in the order the user or the project ranks them. Without any, use the host's built-in search. Search snippets are pointers only. Read every cited source's own text in full, with a text extractor or from the raw page. Never let a worker cite a search snippet or a tool's summary of a page as evidence.
-- **Worker 2, local:** examine local files, code and configurations.
-- **Worker N:** user-specified sources or other distinct angles, as needed.
+When rule 5 calls for workers, run independent inquiries in parallel. Choose the sources each question needs:
+- **Internet:** find URLs with the search tools the project configured, in the order the user or the project ranks them. Without any, use the host's built-in search. Search snippets are pointers only. Read every cited source's own text in full, with a text extractor or from the raw page. Never let a worker cite a search snippet or a tool's summary of a page as evidence.
+- **Local:** examine local files, code and configurations.
+- **Other:** user-specified sources or other distinct angles, as needed.
 
-When the parallel workers return, fill their `### Findings:` sections in one edit.
+Collect the results in the `### Findings:` sections in one edit.
 
 ### Step 6: Cross-review
 

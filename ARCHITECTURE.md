@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.222.1)
+# Crabshell Architecture (v21.223.0)
 
 ## Overview
 
@@ -13,7 +13,7 @@ Before changing code, identify the user's scope and inspect named references. Ne
 Verification is using what you built the way its user would (`skills/verifying/SKILL.md`):
 - Try everything the request says must work, the way its user would use it (app or web page, game, command-line tool/hook/script, library/module, document/message).
 - When the request is to fix a problem, make the problem happen yourself before reading the code.
-- One review when the requested changes are done: list every issue, fix nothing yet. The advisor decides how to fix the list, one worker applies the fixes together, a separate reviewer checks the listed items and uses the feature once over the same range, and the parent reads its outputs and reports.
+- Review the requested changes once and list every issue before fixing anything. The advisor decides how to address the list. The parent keeps related fixes together and can assign independent groups in parallel when that saves time overall. A separate reviewer checks the combined result once across the original scope. The parent reads the evidence and reports.
 - No second round: an item that still fails is reported with its cause; newly found issues are reported and recorded as work still to do, not fixed. A small fix, or a host that cannot start workers, is fixed and re-checked once by the parent, which says so (v21.221.0).
 - Report what you tried and what you saw (screenshots, output, and what only a person can judge).
 
@@ -348,7 +348,7 @@ Each document type has an `INDEX.md` for tracking. A discussion closes through i
 | lint | Obsidian document linter — 5 checks (orphans, broken wikilinks, stale status, missing frontmatter, INDEX inconsistencies). |
 | search-docs | BM25 full-text search across D/P/T/I/W documents with field boosting (title 3x, tags 2x, id 1.5x). |
 | regressing | Record each cycle's plan in the discussion log, then create tickets under the discussion. Each cycle addresses the latest verified gap up to the user's cycle limit. |
-| verifying | Direct-use verification and the Verify flow: one review lists every issue, the advisor decides the fixes, one worker applies them, a separate reviewer checks, and the parent reports (rewritten v21.193.0; one-pass flow v21.221.0). |
+| verifying | Direct-use verification and the Verify flow: one review lists every issue, the advisor decides the fixes, workers apply them in one round, a separate reviewer checks the combined result, and the parent reports (rewritten v21.193.0; one-pass flow v21.221.0). |
 | finding-special-cases | List edits that fix only one case (`scripts/special-cases.js --diff/--all`) and judge each: the broken assumption, every place it holds, fix or keep (v21.213.0) |
 | finding-dead-code | Find code nothing reaches from the project's declared entry points (check code and docs included), any language, with evidence per item (v21.194.0) |
 | structuring | Reader-first structure for anything a person will see or read (v21.144.0) |
@@ -375,7 +375,7 @@ The parent agent owns the end-to-end decision path:
 internal task contract
         |
         v
-inspect -> implement -> Verify flow (review list -> advisor -> fix worker -> reviewer) -> report
+inspect -> implement -> Verify flow (review list -> advisor -> fixes -> review combined result) -> report
         |                         ^
         +-- optional workers -----+
             (bounded evidence; no completion authority)
@@ -383,7 +383,7 @@ inspect -> implement -> Verify flow (review list -> advisor -> fix worker -> rev
 
 The internal contract has five fields (v21.206.0): `original_request`, `required_outcomes`, `non_goals`, `observable_success`, and `blocking_unknowns`. The parent may delegate bounded work when it helps, but it retains named-reference resolution, diff inspection, the Verify flow (its own review, then reading the reviewer's outputs), side-effect checks, and completion authority. Explore/review workers are read-only and workers do not fan out.
 
-Regressing retains document-cycle continuation but has no parallel-worker count or parent-write delegation gate. Light-workflow also uses risk-based optional delegation without fixed agent counts or Work/Review pairing. The Verify flow is the exception: a listed fix goes to one worker and a separate reviewer checks it (v21.221.0).
+Regressing retains document-cycle continuation but has no parallel-worker count or parent-write delegation gate. Light-workflow also uses risk-based optional delegation without fixed agent counts or Work/Review pairing. The parent decides which independent outcomes justify a handoff as part of normal work. The Verify flow keeps one round of fixes and one separate review of the combined result, with the small-change and host exceptions above.
 
 ## Scripts Reference
 
@@ -581,6 +581,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.223.0 | D225 shares guidance on domain methods with workers. The parent adjusts assignments as evidence changes and integrates independent fixes before review. |
 | 21.222.1 | D224 aligns Codex skill selection with Claude and agy. A discussion holds the plan and directly parents its tickets. Existing P logs remain available. |
 | 21.222.0 | D222 adds `/crabshell:progress` and task-specific recall. It reads existing documents and logbooks, links changes to evidence and restores the selected work when the index is current. |
 | 21.221.1 | H035: `scripts/install-codex.js` sets the top-level `sandbox_mode` in `~/.codex/config.toml` to `workspace-write` when it is missing (backup first; `--sandbox=<mode>` sets it even when present), so `codex exec` started without `--sandbox` no longer runs read-only; `core/codex-sandbox.js` (new) `ensureSandboxMode`; `_test-codex-sandbox.js` (new) |

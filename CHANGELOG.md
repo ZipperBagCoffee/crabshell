@@ -1,5 +1,14 @@
 # Changelog
 
+## [21.223.0] - 2026-12-12
+
+### Work allocation and verification (D225)
+
+- Start straightforward work directly. For complex tasks, use the relevant field's methods and evidence to prioritize work that could delay the rest.
+- Split independent work when the time saved outweighs setup, handoff and integration. Keep changes with a common cause together and adjust remaining assignments as new evidence arrives.
+- Independent fixes from one review can run in parallel. The separate reviewer checks the combined result once. The existing exceptions for small fixes and hosts without workers still apply.
+- Planning, ticketing, investigation and iterative work now describe useful assignments by outcome and method. This adds no hook, approval step or reporting requirement.
+
 ## [21.222.1] - 2026-12-12
 
 ### Codex discussion and ticket skills (D224)

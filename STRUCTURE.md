@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.222.1)
+# Crabshell Plugin Structure (v21.223.0)
 
-**Version**: 21.222.1 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.223.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -242,7 +242,7 @@ crabshell/
 │   ├── _test-regressing-guard.js            # regressing-guard.js 7-test suite — phase gates + IA-2 agent section validation (v21.41.0)
 │   ├── _test-regressing-guard-edge-cases.js # regressing-guard.js 14 edge-case tests — absent heading, fail-open paths (v21.41.0)
 │   ├── _test-inject-rules-classification.js
-│   ├── _test-parallel-reminder.js
+│   ├── _test-parallel-reminder.js           # Shared guidance reaches workers without a per-turn reminder
 │   ├── utils.js                      # Shared utilities (getStorageRoot, getProjectDir)
 │   ├── lint-obsidian.js              # 5-check Obsidian document linter (orphans, wikilinks, stale, frontmatter, INDEX) (v21.70.0)
 │   ├── search-docs.js                # BM25 full-text search across D/P/T/I/H/W/K documents (v21.72.0, hotfix/ added v21.75.0)
@@ -531,6 +531,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.223.0 | D225 updates the shared rules, worker instructions, planning and verification skills, and tests for delivery to parent and worker contexts. |
 | 21.222.1 | D224 updates the Codex discussing, ticketing and planning skills. The document launcher test runs discussing and ticketing in sequence and checks the parent ID. |
 | 21.222.0 | D222 adds `/crabshell:progress` and task-specific recall. It reads existing documents and logbooks, links changes to evidence and restores the selected work when the index is current. |
 | 21.221.1 | H035: `scripts/install-codex.js` sets the top-level `sandbox_mode` in `~/.codex/config.toml` to `workspace-write` when it is missing (backup first; `--sandbox=<mode>` sets it even when present), so `codex exec` started without `--sandbox` no longer runs read-only; `core/codex-sandbox.js` (new) `ensureSandboxMode`; `_test-codex-sandbox.js` (new) |

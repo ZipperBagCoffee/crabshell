@@ -9,20 +9,20 @@ After creating the Discussion document, write the regressing state file:
 
 ### Step 2.5: Parameter Recommendation
 
-Recommend session parameters once, at session start, before execution. They apply to all cycles.
+Recommend session parameters once, at session start, before execution. Honor user choices across cycles. Adapt the remaining work as results come in.
 
 | Parameter | How to determine | Default |
 |-----------|-----------------|---------|
 | **Cycle cap** | From the invocation: a bare number after the topic is the cap. | 10 |
-| **Agent count** | Risk- and breadth-based: 0 (parent-led) for narrow work, 2–3 for focused tasks, 3–5 for broad tasks. | By risk |
-| **Specialist roles** | Give each worker a distinct expert perspective relevant to the topic (e.g., "Security Auditor", "Performance Engineer", "API Design Specialist"). Roles must not overlap. | — |
+| **Agent count** | Use the requested count if given. Otherwise delegate only independent work worth the handoff. | As needed |
+| **Assignments** | Give each worker a distinct result and the method or evidence needed to establish it. | — |
 
 Present it as a compact recommendation block:
 
 ```
 📋 Parameter Recommendation
 - Cycle cap: {N}
-- Agents: {count} — {Role1}, {Role2}, ...
+- Agents: {parent alone or proposed split by outcome}
 Silence = proceed. Adjust any parameter by responding.
 ```
 
