@@ -111,7 +111,7 @@ function compactionGoal(projectDir, sessionId, room) {
   if (sessionId) {
     try {
       const turnState = require('./turn-state');
-      if (fits) turnState.noteGoalSent(projectDir, sessionId, goalSnapshot(goal));
+      if (fits) turnState.noteGoalSent(projectDir, sessionId, goalSnapshot(goal, text));
       else turnState.forgetGoalSent(projectDir, sessionId);
     } catch {}
   }

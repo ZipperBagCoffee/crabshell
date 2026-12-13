@@ -172,14 +172,27 @@ function readGoalSent(projectDir, from) {
   }
 }
 
-// record: { goalHash, outcome?, now? }. Returns true when the record was written; the same
-// hash is not written again.
+function sameGoalSnapshot(stored, record) {
+  return Boolean(stored)
+    && stored.goalHash === record.goalHash
+    && Boolean(stored.partial) === Boolean(record.partial)
+    && JSON.stringify(stored.omitted || []) === JSON.stringify(record.omitted || [])
+    && stored.outcome === record.outcome
+    && stored.now === record.now
+    && stored.notNow === record.notNow
+    && stored.doneWhenHash === record.doneWhenHash
+    && stored.derivedHash === record.derivedHash;
+}
+
+// record: { goalHash, outcome?, now?, ... }. Returns true when the record was written; an
+// identical snapshot is not written again, while a partial delivery with different omitted
+// fields or values replaces the stored record.
 function noteGoalSent(projectDir, from, record = {}) {
   try {
     const session = sessionOf(from);
     if (!session || !record || typeof record.goalHash !== 'string' || !record.goalHash) return false;
     const stored = readSessionState(projectDir, session, GOAL_STATE, null);
-    if (stored && stored.goalHash === record.goalHash) return false;
+    if (sameGoalSnapshot(stored, record)) return false;
     return writeSessionState(projectDir, session, GOAL_STATE, { ...record, sentAt: new Date().toISOString() });
   } catch (_) {
     return false;

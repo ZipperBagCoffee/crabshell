@@ -19,9 +19,10 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const h = require('./testlib/hook-harness');
-const { GOAL_AUTHORITY, GOAL_AUTHORITY_COMPACT, GOAL_ONBOARDING } = require('./core/project-memory');
+const { GOAL_AUTHORITY, GOAL_AUTHORITY_COMPACT, GOAL_ONBOARDING, parseProjectGoal } = require('./core/project-memory');
 const { SESSION_START_MAX_CHARS } = require('./core/memory-budgets');
 const { stateFile } = require('./core/session-state');
+const { readGoalSent } = require('./core/turn-state');
 const { WORKER_PROMPT_CONTRACT, SUBAGENT_CHECKLIST } = require('./shared-context');
 
 const root = h.makeWorkRoot('goal-hooks');
@@ -274,30 +275,27 @@ function seedDocs(dir) {
     && /\nNow: G2 — /.test(sub) && /This task: G3 — workers get the goal/.test(sub) && sub.endsWith(LAST_RULE), `len=${sub.length}`);
 
   // (b) Extreme scope (all 6 compact fields maxed to ~4,067 chars so Anchor + Scope + Tail > 9,500
-  // even without a goal): goalPart.shrink(limit) must drop the goal instead of stealing bytes from Scope.
-  const makeExtreme = (name, withGoal) => {
-    const d = h.makeProject(root, name);
-    write(d, `${CRAB}/project.md`, withGoal ? `${concept.split('\n').slice(0, 5).join('\n')}\n\n${goalSection()}\n\n${concept}` : concept);
-    write(d, `${CRAB}/memory/regressing-state.json`, JSON.stringify({ active: true, discussion: 'D902', cycle: 2, totalCycles: 10, phase: 'execution', ticketIds: ['D902_T001', 'D902_T002'], lastUpdatedAt: new Date().toISOString() }));
-    const long = label => Array.from({ length: 60 }, (_, i) => `${label} sentence ${i} with enough words to fill the field.`).join(' ');
-    write(d, `${CRAB}/discussion/D902-max.md`, `---\ngoal: G3 — workers get the goal\n---\n# D902\n\n## Intent\n${long('intent')}\n\n## Constraints\n${long('constraint')}\n`);
-    for (const id of ['D902_T001', 'D902_T002']) {
-      write(d, `${CRAB}/ticket/${id}-max.md`, `# ${id}\n\n## Intent\n${long('task')}\n\n## Scope\nIncluded: ${long('included')}\nExcluded: ${long('excluded')}\n\n## Acceptance Criteria\n${long('criterion')}\n`);
-    }
-    return d;
-  };
-  const extremeWith = makeExtreme('extreme-with-goal', true);
-  const extremeWithout = makeExtreme('extreme-no-goal', false);
-  const outWith = buildSubagentContext(extremeWith);
-  const outWithout = buildSubagentContext(extremeWithout);
+  // even without a goal): tested in the EXACT SAME directory path so goalPart.shrink(limit) must
+  // preserve identical scope length (zero bytes stolen).
+  const extremeDir = h.makeProject(root, 'extreme-scope');
+  write(extremeDir, `${CRAB}/memory/regressing-state.json`, JSON.stringify({ active: true, discussion: 'D902', cycle: 2, totalCycles: 10, phase: 'execution', ticketIds: ['D902_T001', 'D902_T002'], lastUpdatedAt: new Date().toISOString() }));
+  const long = label => Array.from({ length: 60 }, (_, i) => `${label} sentence ${i} with enough words to fill the field.`).join(' ');
+  write(extremeDir, `${CRAB}/discussion/D902-max.md`, `---\ngoal: G3 — workers get the goal\n---\n# D902\n\n## Intent\n${long('intent')}\n\n## Constraints\n${long('constraint')}\n`);
+  for (const id of ['D902_T001', 'D902_T002']) {
+    write(extremeDir, `${CRAB}/ticket/${id}-max.md`, `# ${id}\n\n## Intent\n${long('task')}\n\n## Scope\nIncluded: ${long('included')}\nExcluded: ${long('excluded')}\n\n## Acceptance Criteria\n${long('criterion')}\n`);
+  }
+  write(extremeDir, `${CRAB}/project.md`, `${concept.split('\n').slice(0, 5).join('\n')}\n\n${goalSection()}\n\n${concept}`);
+  const outWith = buildSubagentContext(extremeDir);
+  write(extremeDir, `${CRAB}/project.md`, concept);
+  const outWithout = buildSubagentContext(extremeDir);
   const scopeLen = ctx => {
     const start = ctx.indexOf('## Active Worker Task Scope');
     const end = ctx.indexOf(FIRST_CONTRACT);
     return start >= 0 && end > start ? ctx.slice(start, end).trim().length : 0;
   };
-  report.check('H17b extreme maxed-out scope (~4,067 chars, Anchor+Scope+Tail > 9,500): goalPart.shrink steals zero bytes from Active Worker Task Scope',
+  report.check('H17b extreme maxed-out scope (~4,067 chars, Anchor+Scope+Tail > 9,500): same-path goalPart.shrink steals zero bytes from Active Worker Task Scope',
     outWith.length <= MAX_CONTEXT_CHARS && outWith.endsWith(LAST_RULE)
-    && scopeLen(outWith) >= scopeLen(outWithout) - 4,
+    && scopeLen(outWith) === scopeLen(outWithout),
     `with=${scopeLen(outWith)} without=${scopeLen(outWithout)} len=${outWith.length}`);
 }
 
@@ -325,6 +323,7 @@ function seedDocs(dir) {
   const variants = {
     indented: longProject(draft.replace('## Goal', '  ## Goal')),
     bom: `\uFEFF${draft}\n\n# Fixture project\nA shared notebook for a small team.\n\n## Constraints\n- keep it local\n`,
+    indentedConfirm: `# Fixture project\nA shared notebook for a small team.\n\n  ## Goal\nOutcome: ${SECRET}\n\n    Confirmed: user, 2026-12-13\n\n## Constraints\n- keep it local\n`,
   };
   for (const [name, text] of Object.entries(variants)) {
     const dir = h.makeProject(root, `shifted-${name}`);
@@ -339,7 +338,8 @@ function seedDocs(dir) {
       'progress board': progress(dir, 'board', '--lang=en').stdout,
     };
     const leaked = Object.entries(outputs).filter(([, out]) => out.includes(SECRET) || out.includes('## Project Goal\n')).map(([host]) => host);
-    report.check(`U4 an unconfirmed goal (${name === 'bom' ? 'after a UTF-8 BOM' : 'under "  ## Goal"'}) reaches no start, memory load, worker or board`,
+    const label = name === 'bom' ? 'after a UTF-8 BOM' : name === 'indentedConfirm' ? 'with 4-space indented Confirmed' : 'under "  ## Goal"';
+    report.check(`U4 an unconfirmed goal (${label}) reaches no start, memory load, worker or board`,
       leaked.length === 0 && outputs['Claude start'].includes('A shared notebook for a small team.'), leaked.join(', '));
   }
 }
@@ -394,6 +394,119 @@ function seedDocs(dir) {
   report.check('N3 no discussions: no onboarding line', !freshStart.includes(GOAL_ONBOARDING) && !freshStart.includes('## Project Goal'));
   const records = [brownfield, declined, fresh].flatMap(goalRecords);
   report.check('N4 projects without a confirmed goal get no goal record from any hook', records.length === 0, records.join(','));
+}
+
+// ---------- D227_T002 edge cases: 8,600-char fit, 15,000-char partial recovery, same-turn 2nd Done when ----------
+{
+  const dir = h.makeProject(root, 'd227-edges');
+  const fitVal = 'x'.repeat(8600);
+  write(dir, `${CRAB}/project.md`, `# P\n\n## Goal\nOutcome: Done\nNot now: ${fitVal}\nConfirmed: user, 2026-12-13\n`);
+  const sFit = sid();
+  const outFit = claude.start(dir, sFit).context;
+  report.check('E1 SessionStart keeps an 8,600-char Not now whole when total fits inside 9,500 chars',
+    outFit.length <= SESSION_START_MAX_CHARS && outFit.includes(`Not now: ${fitVal}`),
+    `len=${outFit.length} hasNotNow=${outFit.includes('Not now: ')}`);
+
+  const hugeVal = 'y'.repeat(15000);
+  write(dir, `${CRAB}/project.md`, `# P\n\n## Goal\nOutcome: Done\nNot now: ${hugeVal}\nConfirmed: user, 2026-12-13\n`);
+  const sHuge = sid();
+  const outHugeStart = claude.start(dir, sHuge).context;
+  const outHugePrompt1 = claude.prompt(dir, sHuge, 'Next step.').context;
+  const outHugePrompt2 = claude.prompt(dir, sHuge, 'Another step.').context;
+  report.check('E2 15,000-char Not now: SessionStart stays <=9500 with cut marker, does not mark fully delivered, next prompt delivers whole once then stops',
+    outHugeStart.length <= SESSION_START_MAX_CHARS && outHugeStart.includes('chars cut]')
+    && outHugePrompt1.includes(`Not now: ${hugeVal}`) && !outHugePrompt2.includes('Project Goal Updated'),
+    `startLen=${outHugeStart.length} p1HasFull=${outHugePrompt1.includes(hugeVal)} p2HasGoal=${outHugePrompt2.includes('Project Goal Updated')}`);
+
+  const sSameTurn = sid();
+  const mkDw = txt => `# P\n\n## Goal\nOutcome: Done\nDone when:\n- G1: ${txt}\nConfirmed: user, 2026-12-13\n`;
+  write(dir, `${CRAB}/project.md`, mkDw('Initial'));
+  claude.start(dir, sSameTurn);
+  const sharedPromptId = sid();
+  write(dir, `${CRAB}/project.md`, mkDw('Alpha'));
+  const st1 = run(dir, 'inject-rules.js', { hook_event_name: 'UserPromptSubmit', prompt: 'First in turn', session_id: sSameTurn, cwd: dir, prompt_id: sharedPromptId }).context;
+  write(dir, `${CRAB}/project.md`, mkDw('Beta'));
+  const st2 = run(dir, 'inject-rules.js', { hook_event_name: 'UserPromptSubmit', prompt: 'Second in same turn', session_id: sSameTurn, cwd: dir, prompt_id: sharedPromptId }).context;
+  const st3 = run(dir, 'inject-rules.js', { hook_event_name: 'UserPromptSubmit', prompt: 'Third unchanged', session_id: sSameTurn, cwd: dir, prompt_id: sharedPromptId }).context;
+  const storedE3 = readGoalSent(dir, sSameTurn);
+  const expectedBetaHash = parseProjectGoal(mkDw('Beta')).hash;
+  report.check('E3 same-turn consecutive Done when changes (Alpha -> Beta) both deliver, store Beta hash, and third unchanged turn emits empty',
+    st1.includes('Project Goal Updated') && st1.includes('Alpha')
+    && st2.includes('Project Goal Updated') && st2.includes('Beta')
+    && storedE3 && storedE3.goalHash === expectedBetaHash
+    && st3 === '',
+    `st1=${st1.includes('Alpha')} st2=${st2.includes('Beta')} hashOk=${storedE3 && storedE3.goalHash === expectedBetaHash} st3=${JSON.stringify(st3)}`);
+
+  // E4: oversized multi-stage compaction recovery (Codex start -> PostCompact -> prompt -> follow-up; Claude compact -> prompt -> follow-up).
+  const dirE4 = h.makeProject(root, 'd227-e4');
+  const hugeG1 = 'g'.repeat(8350);
+  const hugeNotNowE4 = 'n'.repeat(15000);
+  const e4Doc = [
+    '# Oversized goal fixture',
+    '',
+    '## Goal',
+    'Outcome: Keep full goals across compaction.',
+    'Done when:',
+    `- G1: ${hugeG1}`,
+    '- G2: board shows the goal',
+    'Derived:',
+    '- S1 <- G2: board wording stays clear',
+    'Now: G1 — exit: verified (since 2026-12-10)',
+    `Not now: ${hugeNotNowE4}`,
+    'Confirmed: user, 2026-12-13',
+    '',
+  ].join('\n');
+  write(dirE4, `${CRAB}/project.md`, e4Doc);
+  const e4Goal = parseProjectGoal(e4Doc);
+
+  const sCodexE4 = sid();
+  const codexStartE4 = codex.start(dirE4, sCodexE4).context;
+  const codexSnap1 = readGoalSent(dirE4, sCodexE4);
+  const codexCompactE4 = codex.compact(dirE4, sCodexE4, 'PostCompact').context;
+  const codexSnap2 = readGoalSent(dirE4, sCodexE4);
+  const codexRecoverE4 = codex.prompt(dirE4, sCodexE4, 'Continue after compaction.').context;
+  const codexSnap3 = readGoalSent(dirE4, sCodexE4);
+  const codexFollowUpE4 = codex.prompt(dirE4, sCodexE4, 'Next step.').context;
+
+  const sClaudeE4 = sid();
+  const claudeCompactE4 = claude.start(dirE4, sClaudeE4, 'compact').context;
+  const claudeSnap1 = readGoalSent(dirE4, sClaudeE4);
+  const claudeRecoverE4 = claude.prompt(dirE4, sClaudeE4, 'Continue after compaction.').context;
+  const claudeSnap2 = readGoalSent(dirE4, sClaudeE4);
+  const claudeFollowUpE4 = claude.prompt(dirE4, sClaudeE4, 'Next step.').context;
+
+  report.check('E4 oversized multi-stage compaction recovery: Codex start(partial #1) -> PostCompact(tighter partial #2) -> prompt recovers Done when/Derived/Not now & stores full hash -> follow-up empty; Claude compact -> prompt -> follow-up empty',
+    codexStartE4.split('=== End of Memory ===')[0].length <= SESSION_START_MAX_CHARS
+    && codexSnap1 && codexSnap1.partial === true && codexSnap1.goalHash === `partial:notNow:${e4Goal.hash}`
+    && codexCompactE4.length <= 9000
+    && codexSnap2 && codexSnap2.partial === true && codexSnap2.goalHash !== codexSnap1.goalHash
+    && Array.isArray(codexSnap2.omitted) && codexSnap2.omitted.includes('doneWhen') && codexSnap2.omitted.includes('derived') && codexSnap2.omitted.includes('notNow')
+    && codexRecoverE4.includes('Done when:') && codexRecoverE4.includes('G2: board shows the goal')
+    && codexRecoverE4.includes('Derived:') && codexRecoverE4.includes('S1 <- G2: board wording stays clear')
+    && codexRecoverE4.includes(`Not now: ${hugeNotNowE4}`)
+    && codexSnap3 && codexSnap3.goalHash === e4Goal.hash && !codexSnap3.partial
+    && !codexFollowUpE4.includes('Project Goal')
+    && claudeCompactE4.length <= SESSION_START_MAX_CHARS
+    && claudeSnap1 && claudeSnap1.partial === true
+    && Array.isArray(claudeSnap1.omitted) && claudeSnap1.omitted.includes('doneWhen') && claudeSnap1.omitted.includes('derived') && claudeSnap1.omitted.includes('notNow')
+    && claudeRecoverE4.includes('Done when:') && claudeRecoverE4.includes('G2: board shows the goal')
+    && claudeRecoverE4.includes('Derived:') && claudeRecoverE4.includes('S1 <- G2: board wording stays clear')
+    && claudeRecoverE4.includes(`Not now: ${hugeNotNowE4}`)
+    && claudeSnap2 && claudeSnap2.goalHash === e4Goal.hash && !claudeSnap2.partial
+    && !claudeFollowUpE4.includes('Project Goal'),
+    JSON.stringify({
+      codexSnap1: codexSnap1 && { h: codexSnap1.goalHash, omitted: codexSnap1.omitted },
+      codexCompactLen: codexCompactE4.length,
+      codexSnap2: codexSnap2 && { h: codexSnap2.goalHash, omitted: codexSnap2.omitted },
+      codexRecoverFlags: [codexRecoverE4.includes('Done when:'), codexRecoverE4.includes('Derived:'), codexRecoverE4.includes(hugeNotNowE4)],
+      codexSnap3HashOk: codexSnap3 && codexSnap3.goalHash === e4Goal.hash,
+      codexFollowUpHasGoal: codexFollowUpE4.includes('Project Goal'),
+      claudeCompactLen: claudeCompactE4.length,
+      claudeSnap1: claudeSnap1 && { h: claudeSnap1.goalHash, omitted: claudeSnap1.omitted },
+      claudeRecoverFlags: [claudeRecoverE4.includes('Done when:'), claudeRecoverE4.includes('Derived:'), claudeRecoverE4.includes(hugeNotNowE4)],
+      claudeSnap2HashOk: claudeSnap2 && claudeSnap2.goalHash === e4Goal.hash,
+      claudeFollowUpHasGoal: claudeFollowUpE4.includes('Project Goal'),
+    }));
 }
 
 report.finish();

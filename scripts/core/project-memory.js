@@ -95,6 +95,8 @@ const GOAL_ONBOARDING = 'No confirmed project goal is set yet. The setup-project
 const GOAL_KINDS = ['goal', 'derived', 'informs', 'independent', 'unset'];
 
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
+// CommonMark indented code block: 4+ spaces or 0–3 spaces followed by a tab (4-space tab stop).
+const INDENTED_CODE = /^(?: {4}| {0,3}\t)/;
 // Markdown headings may be indented by up to three spaces (four is a code block).
 const GOAL_HEADING = /^ {0,3}##[ \t]+Goal[ \t]*#*[ \t]*$/i;
 // A heading of the same or a higher level ends the section.
@@ -225,7 +227,7 @@ function parseProjectGoal(content) {
     const { spans, fenced, sections } = goalSections(text);
     let declined = null;
     spans.forEach((span, index) => {
-      const match = !fenced[index] && !declined ? DECLINED.exec(span.text.trim()) : null;
+      const match = !fenced[index] && !INDENTED_CODE.test(span.text) && !declined ? DECLINED.exec(span.text.trim()) : null;
       if (match) declined = { date: match[1], validDate: isCalendarDate(match[1]) };
     });
     if (!sections.length && !declined) return null;
@@ -240,7 +242,7 @@ function parseProjectGoal(content) {
       const { startLine, endLine } = sections[0];
       let list = null;
       for (let index = startLine + 1; index < endLine; index++) {
-        if (fenced[index]) continue;
+        if (fenced[index] || INDENTED_CODE.test(spans[index].text)) continue;
         const line = spans[index].text.trim();
         if (!line) continue;
         body.push(line);
@@ -354,7 +356,7 @@ function parseDocGoal(content) {
     const spans = lineSpans(bodyText);
     const fenced = fencedFlags(spans);
     for (let index = 0; index < spans.length; index++) {
-      if (fenced[index]) continue;
+      if (fenced[index] || INDENTED_CODE.test(spans[index].text)) continue;
       const line = DOC_GOAL_LINE.exec(spans[index].text);
       if (!line) continue;
       const parsed = classifyGoalValue(line[1]);
@@ -475,12 +477,44 @@ const listHash = entries => crypto.createHash('sha1').update(JSON.stringify(entr
 /**
  * What a session record keeps of a delivered goal (core/turn-state noteGoalSent), or null:
  * the whole-goal hash, and each part a later prompt compares to name what changed.
+ * When renderedText is given (session/compaction), any field dropped or truncated for a host
+ * budget is marked omitted instead of recorded as fully delivered.
  */
-function goalSnapshot(goal) {
-  return goal && goal.confirmed === true && goal.hash ? {
-    goalHash: goal.hash, outcome: goal.outcome, now: nowLine(goal),
-    doneWhenHash: listHash(goal.doneWhen), derivedHash: listHash(goal.derived), notNow: goal.notNow,
-  } : null;
+function goalSnapshot(goal, renderedText) {
+  if (!goal || goal.confirmed !== true || !goal.hash) return null;
+  const doneWhenLines = goal.doneWhen.map(e => `${e.id}: ${e.text}${e.met ? ` [met ${e.metNote}]` : ''}`);
+  const derivedLines = goal.derived.map(e => `${e.id}${e.parent ? ` <- ${e.parent}` : ''}: ${e.text}`);
+  const snap = {
+    goalHash: goal.hash,
+    outcome: goal.outcome,
+    now: nowLine(goal),
+    doneWhenHash: listHash(goal.doneWhen),
+    derivedHash: listHash(goal.derived),
+    doneWhenLines,
+    derivedLines,
+    notNow: goal.notNow,
+  };
+  if (typeof renderedText === 'string') {
+    const lines = renderedText.split('\n');
+    const lineSet = new Set(lines);
+    const omitted = [];
+    if (goal.outcome && !lineSet.has(`Outcome: ${goal.outcome}`)) { snap.outcome = null; omitted.push('outcome'); }
+    if (snap.now && !lineSet.has(snap.now)) { snap.now = null; omitted.push('now'); }
+    if (goal.notNow && !lineSet.has(`Not now: ${goal.notNow}`)) { snap.notNow = null; omitted.push('notNow'); }
+    const nowRepeats = e => goal.now && goal.now.targetId === e.id && goal.now.text === e.text;
+    const openMissing = goal.doneWhen.some(e => !e.met && !nowRepeats(e) && !lineSet.has(`Open: ${e.id} — ${e.text}`));
+    const metIds = goal.doneWhen.filter(e => e.met).map(e => e.id);
+    const metMissing = metIds.length > 0 && !lineSet.has(`Met: ${metIds.join(', ')}`);
+    if (openMissing || metMissing) { snap.doneWhenHash = ''; snap.doneWhenLines = []; omitted.push('doneWhen'); }
+    const derivedMissing = goal.derived.some(e => !lineSet.has(`Derived: ${e.id}${e.parent ? ` <- ${e.parent}` : ''} — ${e.text}`));
+    if (derivedMissing) { snap.derivedHash = ''; snap.derivedLines = []; omitted.push('derived'); }
+    if (omitted.length > 0) {
+      snap.partial = true;
+      snap.omitted = omitted;
+      snap.goalHash = `partial:${omitted.join(',')}:${goal.hash}`;
+    }
+  }
+  return snap;
 }
 
 function renderBoardGoal(goal, lang) {
@@ -512,15 +546,17 @@ const MIN_CUT_LINE_CHARS = 40;
 function fitGoalLines(fixed, candidates, cap) {
   const used = () => fixed.concat(kept.map(entry => entry.line)).join('\n').length;
   const kept = [];
-  const order = candidates.map((entry, index) => ({ ...entry, index })).sort((a, b) => a.priority - b.priority || a.index - b.index);
+  const order = candidates.map((entry, index) => ({ ...entry, rawLine: entry.line, index })).sort((a, b) => a.priority - b.priority || a.index - b.index);
   const skipped = [];
   const place = (entry, room) => {
     if (entry.line.length <= room) return entry;
-    if (entry.cut && room >= MIN_CUT_LINE_CHARS) return { ...entry, line: keepHead(entry.line, room) };
+    if (entry.cut && room >= MIN_CUT_LINE_CHARS) return { ...entry, line: keepHead(entry.rawLine, room) };
     return null;
   };
   order.forEach((entry, at) => {
-    const reserve = order.slice(at + 1).filter(later => later.cut)
+    // Only reserve room for core high-priority cut lines (priority <= 2), never letting a
+    // low-priority line like Not now shorten Outcome or Now.
+    const reserve = order.slice(at + 1).filter(later => later.cut && later.priority <= 2)
       .reduce((sum, later) => sum + 1 + Math.min(later.line.length, MIN_CUT_LINE_CHARS), 0);
     const room = cap - used() - 1;
     const placed = place(entry, room - reserve) || place(entry, room);
@@ -528,14 +564,31 @@ function fitGoalLines(fixed, candidates, cap) {
     else skipped.push(entry);
   });
   const moreLine = () => {
-    const count = skipped.filter(entry => entry.group).length;
+    const count = skipped.filter(entry => entry.group || entry.priority >= 3).length;
     return count ? `(${count} more goal line${count === 1 ? '' : 's'} in ${GOAL_SOURCE})` : '';
   };
   while (moreLine() && used() + 1 + moreLine().length > cap) {
     const drop = kept.filter(entry => entry.group).sort((a, b) => b.priority - a.priority || b.index - a.index)[0];
-    if (!drop) break;
-    kept.splice(kept.indexOf(drop), 1);
-    skipped.push(drop);
+    if (drop) {
+      kept.splice(kept.indexOf(drop), 1);
+      skipped.push(drop);
+      continue;
+    }
+    const need = used() + 1 + moreLine().length - cap;
+    const shrinkable = kept
+      .filter(entry => entry.cut && entry.line.length > MIN_CUT_LINE_CHARS)
+      .sort((a, b) => b.priority - a.priority || b.index - a.index);
+    let shrunk = false;
+    for (const entry of shrinkable) {
+      const targetLen = Math.max(MIN_CUT_LINE_CHARS, entry.line.length - need);
+      const nextLine = keepHead(entry.rawLine, targetLen);
+      if (nextLine.length < entry.line.length) {
+        entry.line = nextLine;
+        shrunk = true;
+        break;
+      }
+    }
+    if (!shrunk) break;
   }
   kept.sort((a, b) => a.index - b.index);
   const lines = fixed.concat(kept.map(entry => entry.line));
@@ -549,20 +602,62 @@ function fitGoalLines(fixed, candidates, cap) {
 const COMPACT_AUTHORITY_PURPOSES = new Set(['worker', 'prompt']);
 
 // The prompt block after the goal changed: only the parts that differ from what the session
-// last received (options.previous, a goalSnapshot record; a part the record lacks counts as
-// changed). Each changed Outcome / Now / Not now line is sent, cut when it is longer than the
-// room; '' when no changed line fits, so the caller does not record the goal as delivered.
+// last received (options.previous, a goalSnapshot record). Legacy 3-field records lacking
+// doneWhenHash/derivedHash/notNow never falsely claim Done when or Derived changed.
 function promptCandidates(goal, previous = {}) {
   const current = goalSnapshot(goal) || {};
-  const differs = key => previous[key] === undefined || previous[key] !== current[key];
+  const isLegacy = Boolean(previous && previous.goalHash && previous.doneWhenHash === undefined && previous.derivedHash === undefined && previous.notNow === undefined);
+  const differsKnown = key => previous[key] !== undefined && previous[key] !== current[key];
   const candidates = [];
-  // The short list line goes first: the longer changed lines below can be cut, it cannot.
-  const lists = [differs('doneWhenHash') && 'Done when', differs('derivedHash') && 'Derived'].filter(Boolean);
-  if (lists.length) candidates.push({ line: `Changed: ${lists.join(', ')}.`, priority: 0, change: true });
-  if (differs('outcome')) candidates.push({ line: `Outcome: ${goal.outcome}`, priority: 1, cut: true, change: true });
-  if (differs('now') && (current.now || previous.now)) candidates.push({ line: current.now || 'Now: none', priority: 1, cut: true, change: true });
-  if (differs('notNow') && (goal.notNow || previous.notNow)) candidates.push({ line: `Not now: ${goal.notNow || 'none'}`, priority: 2, cut: true, change: true });
-  if (!candidates.length) candidates.push({ line: 'Changed: wording or confirmation only.', priority: 1, change: true });
+
+  const idOf = line => (/^([GSA]\d+)\b/.exec(String(line || '').trim()) || [])[1] || '';
+  const pushListDiff = (hashKey, linesKey, label) => {
+    if (!differsKnown(hashKey)) return;
+    const prevLines = Array.isArray(previous[linesKey]) ? previous[linesKey] : null;
+    const currLines = Array.isArray(current[linesKey]) ? current[linesKey] : [];
+    const prevSet = new Set(prevLines || []);
+    const currSet = new Set(currLines);
+    const currIds = new Set(currLines.map(idOf).filter(Boolean));
+    const addedOrChanged = currLines.filter(line => !prevSet.has(line));
+    const removed = prevLines
+      ? prevLines.filter(line => {
+        const id = idOf(line);
+        return id ? !currIds.has(id) : !currSet.has(line);
+      })
+      : [];
+    if (prevLines && (addedOrChanged.length > 0 || removed.length > 0)) {
+      if (addedOrChanged.length > 0) {
+        candidates.push({ line: `${label}: ${addedOrChanged.join(' | ')}`, priority: 0, cut: true, change: true });
+      }
+      if (removed.length > 0) {
+        candidates.push({ line: `${label} removed: ${removed.join(' | ')}`, priority: 0, cut: true, change: true });
+      }
+    } else {
+      candidates.push({ line: `Changed: ${label}.`, priority: 0, change: true });
+    }
+  };
+  pushListDiff('doneWhenHash', 'doneWhenLines', 'Done when');
+  pushListDiff('derivedHash', 'derivedLines', 'Derived');
+  if (previous.outcome === undefined || previous.outcome !== current.outcome) {
+    candidates.push({ line: `Outcome: ${goal.outcome}`, priority: 1, cut: true, change: true });
+  }
+  const nowChanged = previous.now === undefined ? Boolean(current.now) : previous.now !== current.now;
+  if (nowChanged && (current.now || previous.now)) {
+    candidates.push({ line: current.now || 'Now: none', priority: 1, cut: true, change: true });
+  }
+  const notNowChanged = previous.notNow !== undefined
+    ? previous.notNow !== current.notNow
+    : (isLegacy && Boolean(goal.notNow));
+  if (notNowChanged && (goal.notNow || previous.notNow)) {
+    candidates.push({ line: `Not now: ${goal.notNow || 'none'}`, priority: 2, cut: true, change: true });
+  }
+  if (!candidates.length) {
+    candidates.push({
+      line: isLegacy ? `Changed: project goal updated (see ${GOAL_SOURCE}).` : 'Changed: wording or confirmation only.',
+      priority: 1,
+      change: true,
+    });
+  }
   candidates.push({ line: `Confirmed ${goal.confirmedAt}${goal.rev ? ` (rev ${goal.rev})` : ''}; full goal: ${GOAL_SOURCE}`, priority: 3 });
   return candidates;
 }
@@ -619,8 +714,8 @@ function renderProjectGoal(goal, options = {}) {
       candidates.push({ line: `Derived: ${entry.id}${entry.parent ? ` <- ${entry.parent}` : ''} — ${entry.text}`, priority: related.has(entry.id) ? 4 : 6, group: true });
     }
     const met = goal.doneWhen.filter(item => item.met).map(item => item.id);
-    if (met.length) candidates.push({ line: `Met: ${met.join(', ')}`, priority: 7 });
-    if (goal.notNow) candidates.push({ line: `Not now: ${goal.notNow}`, priority: 8 });
+    if (met.length) candidates.push({ line: `Met: ${met.join(', ')}`, priority: 7, group: true });
+    if (goal.notNow) candidates.push({ line: `Not now: ${goal.notNow}`, priority: 8, cut: true, group: true });
     return fitGoalLines(frame, candidates, maxChars).text;
   } catch {
     return '';

@@ -214,14 +214,13 @@ function noteTaskSent(projectDir, options, task, sent, recentChars) {
   } catch {}
 }
 
-// D226: records the confirmed goal the start context carried (core/turn-state), so a prompt
-// sends it again only after it changes; forgets the record when the goal did not fit. A
-// project without a confirmed goal, or a call without a session, writes nothing.
-function noteGoalDelivered(projectDir, options, goal, delivered) {
+// D226: records what the start context actually carried for the confirmed goal (core/turn-state),
+// so a prompt sends omitted or later-changed parts once; forgets when the goal did not fit.
+function noteGoalDelivered(projectDir, options, goal, delivered, renderedGoal) {
   if (!options.sessionId || !goal) return;
   try {
     const turnState = require('./turn-state');
-    if (delivered) turnState.noteGoalSent(projectDir, options.sessionId, goalSnapshot(goal));
+    if (delivered) turnState.noteGoalSent(projectDir, options.sessionId, goalSnapshot(goal, renderedGoal));
     else turnState.forgetGoalSent(projectDir, options.sessionId);
   } catch {}
 }
@@ -245,7 +244,10 @@ function buildMemoryContext(projectDir, options = {}) {
   const footer = [MEMORY_NOTES.trim(), hasMemory ? '=== End of Memory ===' : ''].filter(Boolean);
   // Lines a session start hook adds after the memory (the runner copy notice), inside the budget.
   const notices = (Array.isArray(options.notices) ? options.notices : []).filter(Boolean);
-  let remaining = budget - [header, warning, ...footer, ...notices].join('\n\n').length - 120;
+  const baseFilteredLen = [header, warning, ...footer, ...notices].filter(Boolean).join('\n\n').length;
+  // Priority-1 goal uses the real budget headroom (exact '\n\n' before body + trailing '\n' = 3);
+  // trimOrder below pays for leftOutLine and strictly holds output <= budget.
+  let remaining = Math.max(0, budget - baseFilteredLen - 3);
 
   const rawParts = {
     goal: parts.goal,
@@ -266,7 +268,7 @@ function buildMemoryContext(projectDir, options = {}) {
   function admit(name, text, keepTail) {
     if (!text) return;
     const limit = Math.min(PART_CAPS[name], remaining);
-    if (limit < MIN_PART_CHARS) { leftOut.push(name); return; }
+    if (limit <= 0 || (text.length > limit && limit < MIN_PART_CHARS)) { leftOut.push(name); return; }
     // The goal is shortened by whole lines (its renderer), any other part at a line end.
     const fitted = name === 'goal' && goal && text.length > limit
       ? renderProjectGoal(goal, { purpose: goalPurpose, maxChars: limit })
@@ -327,6 +329,11 @@ function buildMemoryContext(projectDir, options = {}) {
     const trimOrder = ['digest', 'knowledge', 'unreflected', 'pending', 'previous', 'recent', 'recovery', 'task', 'workflow', 'project', 'goal'];
     for (const name of trimOrder) {
       if (output.length <= budget) break;
+      if (name === 'goal' && includeLeftOutLine) {
+        includeLeftOutLine = false;
+        output = render();
+        if (output.length <= budget) break;
+      }
       if (!admitted[name]) continue;
       const overflow = output.length - budget;
       if (name === 'recent') {
@@ -359,7 +366,7 @@ function buildMemoryContext(projectDir, options = {}) {
   }
   noteTaskSent(projectDir, options, task, Boolean(admitted.task),
     admitted.recent ? admitted.recent.length - recentHeading.length : 0);
-  noteGoalDelivered(projectDir, options, goal, Boolean(goal && admitted.goal && output.includes(admitted.goal)));
+  noteGoalDelivered(projectDir, options, goal, Boolean(goal && admitted.goal && output.includes(admitted.goal)), admitted.goal);
   // Out-of-budget context (e.g. one-time SessionStart RULES fallback on hosts
   // whose instruction file was missing or stale) is appended after the memory
   // portion so memory sections keep their full budget.

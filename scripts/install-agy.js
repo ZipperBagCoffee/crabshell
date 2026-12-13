@@ -6,6 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { readValidJsonObject, isSameOrSubpath } = require('./core/host-sync');
 
 const PLUGIN_NAME = 'crabshell';
 
@@ -42,17 +43,23 @@ function findAgy(explicit) {
   throw new Error('agy not found on PATH. Install Antigravity CLI or pass --agy=<path>.');
 }
 
+function spawnAgy(agy, args) {
+  return agy.toLowerCase().endsWith('.js')
+    ? spawnSync(process.execPath, [agy, ...args], { encoding: 'utf8', windowsHide: true })
+    : spawnSync(agy, args, { encoding: 'utf8', windowsHide: true });
+}
+
 function run(agy, args, dryRun) {
   console.log(`$ agy ${args.join(' ')}`);
   if (dryRun) return '';
-  const res = spawnSync(agy, args, { encoding: 'utf8' });
+  const res = spawnAgy(agy, args);
   if (res.error) throw res.error;
   if (res.status !== 0) throw new Error(`agy ${args.join(' ')} failed (exit ${res.status}): ${(res.stderr || res.stdout || '').trim()}`);
   return res.stdout || '';
 }
 
 function installedEntry(agy) {
-  const res = spawnSync(agy, ['plugin', 'list', '--json'], { encoding: 'utf8' });
+  const res = spawnAgy(agy, ['plugin', 'list', '--json']);
   if (res.error || res.status !== 0) throw new Error('agy plugin list --json failed');
   const list = JSON.parse(res.stdout || '[]');
   return Array.isArray(list) ? list.find(p => p && p.name === PLUGIN_NAME) : null;
@@ -65,13 +72,21 @@ function main() {
   const pluginRoot = path.resolve(args.pluginRoot || process.env.CLAUDE_PLUGIN_ROOT || path.join(__dirname, '..'));
   const manifest = path.join(pluginRoot, '.antigravity-plugin', 'plugin.json');
   const hooksFile = path.join(pluginRoot, 'hooks.json');
-  if (!fs.existsSync(manifest) || !fs.existsSync(hooksFile)) {
-    throw new Error(`Not an agy-ready Crabshell copy (needs .antigravity-plugin/plugin.json and hooks.json): ${pluginRoot}`);
+  const manifestCheck = readValidJsonObject(manifest);
+  if (!manifestCheck.ok || typeof manifestCheck.data.version !== 'string' || !manifestCheck.data.version.trim()) {
+    throw new Error(`Invalid .antigravity-plugin/plugin.json in ${pluginRoot}: ${manifestCheck.ok ? 'missing non-empty string version' : manifestCheck.reason}`);
+  }
+  const hooksCheck = readValidJsonObject(hooksFile);
+  if (!hooksCheck.ok) {
+    throw new Error(`Invalid hooks.json in ${pluginRoot}: ${hooksCheck.reason}`);
   }
   const agy = findAgy(args.agy);
   console.log(`plugin root: ${pluginRoot}`);
 
   const before = args.dryRun ? null : installedEntry(agy);
+  if (before && before.path && isSameOrSubpath(pluginRoot, before.path)) {
+    throw new Error('cannot reinstall agy from its own installed directory (uninstall would delete source)');
+  }
   if (args.dryRun || before) run(agy, ['plugin', 'uninstall', PLUGIN_NAME], args.dryRun);
   run(agy, ['plugin', 'install', pluginRoot], args.dryRun);
   if (args.dryRun) return;

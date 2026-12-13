@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.224.0)
+# Crabshell Plugin Structure (v21.225.0)
 
-**Version**: 21.224.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.225.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -74,8 +74,9 @@ crabshell/
 │   ├── memory-worker.js                     # Detached memory save without the model (v21.220.0)
 │   ├── inject-rules.js                      # Turn-state injection (anchors, emergency stop, memory/workflow notices, snippets) and CLAUDE.md rules sync (v21.203.0)
 │   ├── _test-project-memory.js              # Setter-to-reader continuity and legacy/conflict preservation
-│   ├── _test-project-goal.js                # Project ## Goal parser/gate/stripper/renderer, document Goal: inheritance, and compaction bound (v21.224.0)
-│   ├── _test-goal-hooks.js                  # Cross-host Claude/Codex/agy goal delivery, prompt diffs, worker saturation, codex-memory and progress board/resume (v21.224.0)
+│   ├── _test-project-goal.js                # Project ## Goal parser/gate/stripper/renderer, document Goal: inheritance, and compaction bound (v21.224.0, v21.225.0)
+│   ├── _test-goal-hooks.js                  # Cross-host Claude/Codex/agy goal delivery, prompt diffs, worker saturation, codex-memory and progress board/resume (v21.224.0, v21.225.0)
+│   ├── _test-host-sync.js                   # Cross-host auto-sync triggers, lock/notice safety, agy/Codex upgrade & junction tests (v21.225.0)
 │   ├── _test-codex-docs.js                  # Installed launchers and direct discussion-to-ticket creation in a consumer project
 │   ├── fixtures/hook-payloads/              # Captured success/failure JSON and provenance README
 │   ├── shared-context.js                    # Worker prompt contract + SUBAGENT_CHECKLIST (derived from core/rules-text.js WORKER_RULE_LINES, v21.203.0)
@@ -132,7 +133,9 @@ crabshell/
 │   ├── core/guard-fires.js                  # One line per guard block or notice a hook sent, after the output (v21.179.0)
 │   ├── core/rules-text.js                   # Sole source of behavioral rules (RULES, WORKER_RULE_LINES, hasCurrentRulesBlock, sessionStartRulesNotice) and CLAUDE.md sync wrapper (v21.203.0)
 │   ├── core/doc-types.js                    # Single source of DOC_TYPES (creatable D/T/I/H/K, H again since v21.212.0), terminal/active status sets, emergency keywords, ticket sources, and document path patterns (v21.203.0)
-│   ├── core/limits.js                       # Time limits: regressing staleness (SKILL_ACTIVE_TTL_MS removed v21.203.0)
+│   ├── core/limits.js                       # Time limits: regressing staleness, HOST_SYNC_STALE_MS (v21.225.0; SKILL_ACTIVE_TTL_MS removed v21.203.0)
+│   ├── core/host-sync.js                    # Cross-host auto-upgrade core: global autoSyncHosts config, cache detection, semver guard, run lock, agy/Codex sync and one-time startup notice (v21.225.0)
+│   ├── sync-hosts.js                        # Cross-host sync CLI and detached SessionStart background worker (--status/--enable/--disable/--dry-run/--force, v21.225.0)
 │   ├── core/memory-budgets.js               # Memory size budgets (PREVIOUS_SUMMARY_CHARS: 1200, v21.203.0; GOAL_WORKER_MIN_CHARS: 60 for saturated host fallback, v21.224.0) and archive timestamps
 │   ├── core/memory-index-file.js            # Memory index read/update, token estimates, L1 timestamps (from utils, v21.158.0)
 │   ├── core/file-lock.js                    # Owner-token file lock: memory index lock (from utils, v21.158.0); per-holder wait and refusal retry (v21.183.2)
@@ -248,12 +251,13 @@ crabshell/
 │   ├── utils.js                      # Shared utilities (getStorageRoot, getProjectDir)
 │   ├── lint-obsidian.js              # 5-check Obsidian document linter (orphans, wikilinks, stale, frontmatter, INDEX) (v21.70.0)
 │   ├── search-docs.js                # BM25 full-text search across D/P/T/I/H/W/K documents (v21.72.0, hotfix/ added v21.75.0)
-│   ├── install-agy.js                # Claude-installed copy -> agy plugin install, checks the installed hooks (v21.196.0)
-│   ├── install-codex.js              # Legacy/development Claude checkout -> Codex bridge (v21.94.0); sets ~/.codex/config.toml sandbox_mode when missing (v21.221.1)
+│   ├── install-agy.js                # Claude-installed copy -> agy plugin install, pre-uninstall JSON & self-install checks, verifies installed hooks (v21.196.0, v21.225.0)
+│   ├── install-codex.js              # Legacy/development Claude checkout -> Codex bridge + native marketplace refresh (`--bridge-only` skips native) + `~/.codex/config.toml` sandbox_mode (v21.94.0, v21.221.1, v21.225.0)
 │   ├── core/codex-sandbox.js         # ensureSandboxMode: top-level sandbox_mode in Codex config text (v21.221.1)
 │   └── migrate-obsidian.js           # Frontmatter + wikilink migration; --generate-digest; hotfix + knowledge sections (v21.75.0)
 │
-├── skills/                           # Slash command skills (25 total)
+├── skills/                           # Slash command skills (26 total)
+│   ├── sync-hosts/SKILL.md           # /crabshell:sync-hosts (cross-host auto-sync status, toggle and manual upgrade, v21.225.0)
 │   ├── progress/SKILL.md             # /crabshell:progress (progress board, work item detail and resume, link corrections)
 │   ├── clean-claude/SKILL.md         # /crabshell:clean-claude (user-only: global CLAUDE.md/rules cleanup + settings.json merge) (v21.203.0)
 │   ├── clear-claude-memory/SKILL.md  # /crabshell:clear-claude-memory (user-only: move Claude auto memory folders to backup) (v21.203.0)
@@ -284,7 +288,8 @@ crabshell/
 │   ├── structuring/SKILL.md          # /crabshell:structuring (structure for the person who receives the result) (v21.144.0)
 │   └── hotfix/SKILL.md               # /crabshell:hotfix (a small change: H document written right before the edit; append to existing H records) (v21.75.0, v21.212.0)
 │
-├── codex-skills/                     # Codex-native bundled skills (18 total)
+├── codex-skills/                     # Codex-native bundled skills (19 total)
+│   ├── sync-hosts/scripts/           # Cross-host sync skill + junction-safe sync-hosts.js wrapper (v21.225.0)
 │   ├── setup-project/                # Project concept and 4-path ## Goal setup + open-document linking (v21.224.0)
 │   ├── progress/scripts/             # Progress board skill + progress.js wrapper (runs scripts/progress.js from the installed plugin)
 │   ├── load-memory/scripts/          # Installed-cache memory wrapper
@@ -534,6 +539,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.225.0 | D227 adds cross-host automatic plugin sync (`core/host-sync.js`, `scripts/sync-hosts.js`, `HOST_SYNC_STALE_MS` in `core/limits.js`, `SessionStart` wiring across Claude/Codex/agy, `skills/sync-hosts/` 26th Claude/agy skill, `codex-skills/sync-hosts/scripts/sync-hosts.js` 19th Codex skill, native Codex refresh in `install-codex.js`, pre-uninstall JSON/self-install checks in `install-agy.js`, `_test-host-sync.js`, and `codex-skills` command validation in `_test-doc-commands.js`) and fixes all 6 D226 goal edge cases (`core/project-memory.js`, `core/memory-context.js`, `core/compaction-context.js`, `core/turn-state.js`, `inject-rules.js`). |
 | 21.224.0 | D226 adds single-source `## Goal` parsing/rendering and document `Goal:` inheritance in `core/project-memory.js`, connects confirmed goals across Claude/Codex/agy `SessionStart`/compaction/`SubagentStart`/`UserPromptSubmit` diffs, `codex-memory.js`, and `progress.js`/`core/progress-view.js`, removes mechanical goal char caps beyond host limits, adds `--goal` to `codex-docs.js`, updates D/T/H/I + `setup-project` skills (plus new `codex-skills/setup-project`, 18 Codex skills total), and adds `_test-project-goal.js` and `_test-goal-hooks.js`. |
 | 21.223.0 | D225 updates the shared rules, worker instructions, planning and verification skills, and tests for delivery to parent and worker contexts. |
 | 21.222.1 | D224 updates the Codex discussing, ticketing and planning skills. The document launcher test runs discussing and ticketing in sequence and checks the parent ID. |

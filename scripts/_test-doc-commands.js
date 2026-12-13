@@ -38,6 +38,11 @@ function collectDocFiles(repoRoot) {
     else if (path.basename(dir) === 'references' && name.endsWith('.md')) files.push(full);
   });
 
+  walkDir(path.join(repoRoot, 'codex-skills'), (full, dir, name) => {
+    if (name === 'SKILL.md') files.push(full);
+    else if (path.basename(dir) === 'references' && name.endsWith('.md')) files.push(full);
+  });
+
   for (const topDoc of ['USER-MANUAL.md', 'README.md']) {
     const full = path.join(repoRoot, topDoc);
     if (fs.existsSync(full) && fs.statSync(full).isFile()) files.push(full);
@@ -335,10 +340,45 @@ function extractCommandsFromMarkdown(text, docRel) {
   return commands;
 }
 
-function resolveScriptPath(scriptToken, repoRoot, skillScriptsByName) {
+function resolveScriptPath(scriptToken, repoRoot, skillScriptsByName, docRel = '') {
   const norm = toPosix(scriptToken).replace(/^\.\//, '');
   const rootResolved = path.resolve(repoRoot);
   const rootPrefix = rootResolved.endsWith(path.sep) ? rootResolved : rootResolved + path.sep;
+
+  // 0. Codex skill bundled wrapper path ({SKILL_DIR}/...): must resolve inside <skillDir>/scripts/
+  // so commands work when ~/.codex/skills/<skill> is a symlink or Windows junction (D227 M6).
+  if (docRel && toPosix(docRel).startsWith('codex-skills/') && /^\{SKILL_DIR\}\//.test(norm)) {
+    const skillDir = path.dirname(path.join(repoRoot, docRel));
+    const scriptsDir = path.resolve(skillDir, 'scripts');
+    const scriptsPrefix = scriptsDir.endsWith(path.sep) ? scriptsDir : scriptsDir + path.sep;
+    const relFromSkill = norm.slice('{SKILL_DIR}/'.length);
+    const candidate = path.resolve(skillDir, relFromSkill);
+    if (!candidate.startsWith(scriptsPrefix)) {
+      return {
+        found: false,
+        relPath: norm,
+        reason: `codex-skills command must target a wrapper under {SKILL_DIR}/scripts/ (got ${scriptToken})`,
+      };
+    }
+    if (!fs.existsSync(candidate) || !fs.statSync(candidate).isFile()) {
+      return { found: false, relPath: toPosix(path.relative(repoRoot, candidate)) };
+    }
+    const wrapperSrc = fs.readFileSync(candidate, 'utf8');
+    const wrapMatch = /require\(\s*['"](\.\.\/\.\.\/\.\.\/scripts\/[^'"]+)['"]\s*\)/.exec(wrapperSrc);
+    if (wrapMatch) {
+      let target = path.resolve(path.dirname(candidate), wrapMatch[1]);
+      if (!target.endsWith('.js')) target += '.js';
+      if (target.startsWith(rootPrefix) && fs.existsSync(target) && fs.statSync(target).isFile()) {
+        return { found: true, fullPath: target, relPath: toPosix(path.relative(repoRoot, target)) };
+      }
+      return {
+        found: false,
+        relPath: toPosix(path.relative(repoRoot, candidate)),
+        reason: `wrapper ${toPosix(path.relative(repoRoot, candidate))} requires missing target ${wrapMatch[1]}`,
+      };
+    }
+    return { found: true, fullPath: candidate, relPath: toPosix(path.relative(repoRoot, candidate)) };
+  }
 
   const tryInsideRepo = relPath => {
     const full = path.resolve(repoRoot, relPath);
@@ -450,7 +490,7 @@ function flagInSource(source, flag) {
 }
 
 function checkCommand(cmd, repoRoot, skillScriptsByName, parserCache) {
-  const resolved = resolveScriptPath(cmd.scriptToken, repoRoot, skillScriptsByName);
+  const resolved = resolveScriptPath(cmd.scriptToken, repoRoot, skillScriptsByName, cmd.doc);
   const allFlagText = cmd.flags.map(f => f.raw).join(' ');
 
   if (!resolved.found) {
@@ -459,7 +499,7 @@ function checkCommand(cmd, repoRoot, skillScriptsByName, parserCache) {
       mode: 'static',
       script: resolved.relPath,
       flagsText: allFlagText,
-      reason: `script file not found (${cmd.scriptToken})`,
+      reason: resolved.reason || `script file not found (${cmd.scriptToken})`,
     };
   }
 
@@ -516,11 +556,17 @@ function runControls(repoRoot, skillScriptsByName, parserCache) {
       expectedMode: 'static',
       line: '"{NODE_PATH}" "{SCRIPTS_PATH}/counter.js" search-memory --nonexistent-control-flag --project-dir="{PROJECT_DIR}"',
     },
+    {
+      label: 'control (codex-skills escape)',
+      doc: 'codex-skills/sync-hosts/SKILL.md',
+      expectedMode: 'static',
+      line: 'node "{SKILL_DIR}/../../scripts/sync-hosts.js" --status',
+    },
   ];
 
   const results = [];
   for (const item of cases) {
-    const extracted = extractCommandsFromMarkdown(item.line, `<${item.label}>`);
+    const extracted = extractCommandsFromMarkdown(item.line, item.doc || `<${item.label}>`);
     if (extracted.length !== 1) {
       results.push({
         ok: false,

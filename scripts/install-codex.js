@@ -4,13 +4,15 @@ const os = require('os');
 const path = require('path');
 
 function parseArgs(argv) {
-  const args = { dryRun: false, home: os.homedir(), force: false, sandbox: null };
+  const args = { dryRun: false, home: os.homedir(), force: false, sandbox: null, bridgeOnly: false, codexBin: null };
   for (const arg of argv) {
     if (arg === '--dry-run') args.dryRun = true;
     else if (arg === '--force') args.force = true;
+    else if (arg === '--bridge-only') args.bridgeOnly = true;
     else if (arg.startsWith('--home=')) args.home = path.resolve(arg.slice('--home='.length));
     else if (arg.startsWith('--plugin-root=')) args.pluginRoot = path.resolve(arg.slice('--plugin-root='.length));
     else if (arg.startsWith('--sandbox=')) args.sandbox = arg.slice('--sandbox='.length);
+    else if (arg.startsWith('--codex=')) args.codexBin = arg.slice('--codex='.length).trim();
     else if (arg === '--help' || arg === '-h') args.help = true;
     else {
       console.error(`Unknown argument: ${arg}`);
@@ -21,16 +23,16 @@ function parseArgs(argv) {
 }
 
 function usage() {
-  console.log(`Usage: node scripts/install-codex.js [--dry-run] [--force] [--home=<path>] [--plugin-root=<path>] [--sandbox=<mode>]
+  console.log(`Usage: node scripts/install-codex.js [--dry-run] [--force] [--bridge-only] [--home=<path>] [--plugin-root=<path>] [--sandbox=<mode>]
 
-LEGACY/DEVELOPMENT BRIDGE. Prefer native Codex marketplace installation.
-
-Links this Claude-installed Crabshell checkout into Codex:
+Links this Claude-installed Crabshell checkout into Codex and refreshes an installed
+native Codex marketplace copy (crabshell@crabshell-repo) so Codex hooks stay in sync:
 - ~/.agents/plugins/plugins/crabshell -> <plugin-root>
 - ~/.agents/plugins/marketplace.json local crabshell entry
 - ~/.codex/skills/<skill> -> <plugin-root>/codex-skills/<skill>
 - ~/.codex/config.toml sandbox_mode: set to workspace-write when missing, so codex exec
   started without --sandbox can write; --sandbox=<mode> sets it even when present
+- native Codex plugin refresh (marketplace upgrade + remove/add) unless --bridge-only
 
 Use --dry-run to print actions without writing.`);
 }
@@ -215,6 +217,25 @@ function main() {
   upsertMarketplace(marketplaceFile, args.dryRun);
   installSkills(pluginRoot, args.home, args.dryRun, args.force);
   ensureCodexSandbox(args.home, args.sandbox, args.dryRun);
+
+  if (!args.bridgeOnly) {
+    const { syncCodex, withSyncRunLock } = require('./core/host-sync');
+    const runNative = () => syncCodex({
+      pluginRoot,
+      home: args.home,
+      dryRun: args.dryRun,
+      force: args.force,
+      codexBin: args.codexBin,
+    });
+    const native = args.dryRun ? runNative() : withSyncRunLock(args.home, runNative);
+    if (native && native.skipped) {
+      throw new Error(`Codex host sync lock is busy (${native.reason || 'lock-busy'}); try again shortly.`);
+    }
+    console.log(`native codex plugin: ${native.status}${native.pluginId ? ` (${native.pluginId})` : ''}${native.to ? ` -> ${native.to}` : ''}${native.reason ? ` — ${native.reason}` : ''}`);
+    if (native.status === 'error') {
+      throw new Error(`native Codex plugin refresh failed: ${native.reason || 'unknown error'}`);
+    }
+  }
 
   console.log('Done. Restart Codex to pick up the Crabshell plugin and skills.');
 }

@@ -19,6 +19,13 @@ async function main() {
   if (normalized.source === 'startup') {
     try { require('../../core/worktree-notice').baseline(normalized.projectDir); } catch {}
     try { notices.push(require('../../core/worktree-check').sessionStartText(normalized.projectDir)); } catch {}
+    // D227: surface one-time cross-host sync result and launch background upgrade once per new version.
+    try {
+      const hostSync = require('../../core/host-sync');
+      const syncNote = hostSync.consumeHostSyncNotice();
+      if (syncNote) notices.push(syncNote);
+      hostSync.maybeStartHostSync({ host: 'codex' });
+    } catch {}
   }
   // Judge by AGENTS.md (Codex's instruction file). When missing or stale before
   // sync, sync the managed block into AGENTS.md (fail-open, preserving user text)

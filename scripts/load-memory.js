@@ -35,6 +35,13 @@ async function main(options = {}) {
     if (hookData.source === 'startup') {
       try { require('./core/worktree-notice').baseline(projectDir); } catch {}
       try { notices.push(require('./core/worktree-check').sessionStartText(projectDir)); } catch {}
+      // D227: surface one-time cross-host sync result and launch background upgrade once per new version.
+      try {
+        const hostSync = require('./core/host-sync');
+        const syncNote = hostSync.consumeHostSyncNotice();
+        if (syncNote) notices.push(syncNote);
+        hostSync.maybeStartHostSync({ host: 'claude' });
+      } catch {}
     }
     // The managed rules block of an existing CLAUDE.md follows the installed
     // plugin as soon as a session starts (D148). Only the block between the

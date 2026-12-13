@@ -110,6 +110,32 @@ const DOC = (goal, rest = '') => `# Project\nIntro line.\n\n${goal}\n\n## Constr
   report.check('P11 a confirmed goal after a BOM parses; a heading indented four spaces (a code block) is not a section',
     bomConfirmed && bomConfirmed.confirmed && bomConfirmed.hash === pm.parseProjectGoal(GOAL).hash
     && pm.parseProjectGoal(codeBlock) === null && pm.stripGoalSection(codeBlock) === codeBlock);
+
+  // D227_T002: 4-space or tab indented lines inside ## Goal are indented code blocks and never confirm or decline.
+  const indentedConfirm = `  ## Goal\nOutcome: ${SECRET}\n\n    Confirmed: user, 2026-12-13\n\n## Constraints\n- keep\n`;
+  const tabConfirm = `## Goal\nOutcome: ${SECRET}\n\tConfirmed: user, 2026-12-13\n`;
+  const indentedDecline = `# Project\n\n    Goal: none — declined 2026-12-13\n`;
+  const pIndented = pm.parseProjectGoal(indentedConfirm);
+  const pTab = pm.parseProjectGoal(tabConfirm);
+  report.check('P12 4-space or tab indented Confirmed/declined lines are code examples, never confirming a draft or declining',
+    pIndented && !pIndented.confirmed && pIndented.reason === 'unconfirmed'
+    && pTab && !pTab.confirmed && pTab.reason === 'unconfirmed'
+    && pm.parseProjectGoal(indentedDecline) === null,
+    JSON.stringify({ pIndented, pTab, declined: pm.parseProjectGoal(indentedDecline) }));
+
+  // D227_T002 H6: CommonMark 0–3 spaces + tab indented code blocks (4-space tab stop).
+  const mixedTabConfirms = [' \t', '  \t', '   \t'].map(prefix => {
+    const parsed = pm.parseProjectGoal(`## Goal\nOutcome: ${SECRET}\n${prefix}Confirmed: user, 2026-12-13\n`);
+    return { prefix, ok: Boolean(parsed && parsed.present && !parsed.confirmed && parsed.reason === 'unconfirmed') };
+  });
+  const mixedTabDecline = pm.parseProjectGoal('# Project\n\n  \tGoal: none — declined 2026-12-13\n');
+  const mixedTabHeading = `# Project\n\n \t## Goal\nOutcome: ${SECRET}\nConfirmed: user, 2026-12-13\n`;
+  report.check('P13 CommonMark 1-3 spaces + tab indented Confirmed/declined/heading lines are code blocks',
+    mixedTabConfirms.every(c => c.ok)
+    && mixedTabDecline === null
+    && pm.parseProjectGoal(mixedTabHeading) === null
+    && pm.stripGoalSection(mixedTabHeading) === mixedTabHeading,
+    JSON.stringify({ mixedTabConfirms, mixedTabDecline, headingParsed: pm.parseProjectGoal(mixedTabHeading) }));
 }
 
 // ---- the Confirmed gate ----
@@ -253,6 +279,118 @@ const DOC = (goal, rest = '') => `# Project\nIntro line.\n\n${goal}\n\n## Constr
     && derivedOnly.includes('\nChanged: Derived.\n') && !derivedOnly.includes('Done when') && !derivedOnly.includes('Not now'),
     [notNowOnly, doneWhenOnly, derivedOnly].join('\n---\n'));
 
+  // D227_T002: legacy 3-field goal-sent snapshot never falsely claims Done when / Derived changed,
+  // and handles both Not now changes and Not now removal accurately.
+  const legacyPrev = { goalHash: 'oldhash', outcome: goal.outcome, now: snapshot.now };
+  const legacyNotNowChanged = pm.renderProjectGoal(goal, { purpose: 'prompt', previous: legacyPrev });
+  const goalWithoutNotNow = pm.parseProjectGoal(DOC(GOAL.replace(/^Not now:.*$/m, '')));
+  const legacyNotNowRemoved = pm.renderProjectGoal(goalWithoutNotNow, { purpose: 'prompt', previous: legacyPrev });
+  report.check('R11 legacy 3-field snapshot reports Not now without false Done when/Derived and reports fallback on removal',
+    legacyNotNowChanged.includes('\nNot now: statistics over closed discussions')
+    && !legacyNotNowChanged.includes('Done when') && !legacyNotNowChanged.includes('Derived')
+    && legacyNotNowRemoved.includes('Changed: project goal updated')
+    && !legacyNotNowRemoved.includes('Done when') && !legacyNotNowRemoved.includes('Derived'),
+    [legacyNotNowChanged, legacyNotNowRemoved].join('\n---\n'));
+
+  // D227_T002: partial goalSnapshot marks omitted/truncated fields so they are never recorded as delivered.
+  const hugeNotNow = pm.parseProjectGoal(DOC(GOAL.replace(/^Not now:.*$/m, `Not now: ${'z'.repeat(15000)}`)));
+  const cappedHuge = pm.renderProjectGoal(hugeNotNow, { purpose: 'session', maxChars: 1200 });
+  const partialSnap = pm.goalSnapshot(hugeNotNow, cappedHuge);
+  report.check('R12 goalSnapshot marks a truncated/omitted 15,000-char Not now as partial with omitted field list in goalHash',
+    cappedHuge.length <= 1200 && cappedHuge.includes('Not now: z') && cappedHuge.includes('chars cut]')
+    && partialSnap && partialSnap.partial === true && partialSnap.notNow === null
+    && partialSnap.goalHash === `partial:notNow:${hugeNotNow.hash}`,
+    JSON.stringify({ len: cappedHuge.length, snap: partialSnap }));
+
+  // D227_T002 M3: fitGoalLines never drops "(N more goal line...)" when non-group cut lines fill cap,
+  // and re-cutting from rawLine never emits a duplicate "[… N chars cut]" marker.
+  const hugeOutcomeGoal = pm.parseProjectGoal(`## Goal\nOutcome: ${'o'.repeat(8650)}\nNot now: ${'n'.repeat(15000)}\nConfirmed: user, 2026-12-13\n`);
+  const fit8800 = pm.renderProjectGoal(hugeOutcomeGoal, { purpose: 'session', maxChars: 8800 });
+  const hugeOutcomeWithNow = pm.parseProjectGoal(`## Goal\nOutcome: ${'o'.repeat(8650)}\nDone when:\n- G1: ship\nNow: G1 — exit: ${'e'.repeat(150)}\nNot now: ${'n'.repeat(15000)}\nConfirmed: user, 2026-12-13\n`);
+  const fit9000 = pm.renderProjectGoal(hugeOutcomeWithNow, { purpose: 'session', maxChars: 9000 });
+  const hugeOutcome9000Only = pm.parseProjectGoal(`## Goal\nOutcome: ${'o'.repeat(8820)}\nNot now: ${'n'.repeat(15000)}\nConfirmed: user, 2026-12-13\n`);
+  const fit9000Outcome = pm.renderProjectGoal(hugeOutcome9000Only, { purpose: 'session', maxChars: 9000 });
+  const cutCount = s => (s.match(/chars cut\]/g) || []).length;
+  const outcomeLineOf = s => s.split('\n').find(l => l.startsWith('Outcome: ')) || '';
+  report.check('R13 fitGoalLines shrinks non-group cut lines cleanly (single cut marker) to preserve "(1 more goal line...)" at cap 8800 and 9000',
+    fit8800.length <= 8800 && cutCount(outcomeLineOf(fit8800)) === 1 && cutCount(fit8800) === 1
+    && fit8800.includes('(1 more goal line in .crabshell/project.md)')
+    && fit9000.length <= 9000 && cutCount(fit9000) === 1
+    && fit9000.includes('(1 more goal line in .crabshell/project.md)')
+    && fit9000Outcome.length <= 9000 && cutCount(outcomeLineOf(fit9000Outcome)) === 1 && cutCount(fit9000Outcome) === 1
+    && fit9000Outcome.includes('(1 more goal line in .crabshell/project.md)'),
+    JSON.stringify({
+      l8800: fit8800.length, c8800: cutCount(fit8800), m8800: fit8800.includes('1 more goal line'),
+      l9000: fit9000.length, c9000: cutCount(fit9000), m9000: fit9000.includes('1 more goal line'),
+      l9000o: fit9000Outcome.length, c9000o: cutCount(fit9000Outcome), m9000o: fit9000Outcome.includes('1 more goal line'),
+    }));
+
+  // D227_T002 M4: distinct partial hashes, noteGoalSent persists tighter partial snapshots, prompt recovers all omitted fields.
+  const turnState = require('./core/turn-state');
+  const m4Dir = h.makeProject(root, 'partial-snap');
+  const m4Goal = pm.parseProjectGoal([
+    '## Goal',
+    'Outcome: Keep full goals across compaction.',
+    'Done when:',
+    '- G1: first condition',
+    '- G2: second condition',
+    'Derived:',
+    '- S1 <- G2: derived check',
+    'Now: G1 — exit: verified (since 2026-12-10)',
+    `Not now: ${'z'.repeat(15000)}`,
+    'Confirmed: user, 2026-12-13',
+  ].join('\n'));
+  const m4RenderNotNowOnly = pm.renderProjectGoal(m4Goal, { purpose: 'session', maxChars: 600 });
+  const m4Snap1 = pm.goalSnapshot(m4Goal, m4RenderNotNowOnly);
+  const m4RenderTighter = pm.renderProjectGoal(m4Goal, { purpose: 'session', maxChars: 340 });
+  const m4Snap2 = pm.goalSnapshot(m4Goal, m4RenderTighter);
+  const m4NoDerived = pm.parseProjectGoal([
+    '## Goal',
+    'Outcome: Keep full goals across compaction.',
+    'Done when:',
+    '- G1: first condition',
+    '- G2: second condition',
+    'Now: G1 — exit: verified (since 2026-12-10)',
+    `Not now: ${'z'.repeat(15000)}`,
+    'Confirmed: user, 2026-12-13',
+  ].join('\n'));
+  const m4SnapNoDerived = pm.goalSnapshot(m4NoDerived, pm.renderProjectGoal(m4NoDerived, { purpose: 'session', maxChars: 340 }));
+  const m4Session = 'partial-snap-session';
+  const w1 = turnState.noteGoalSent(m4Dir, m4Session, m4Snap1);
+  const w1Dup = turnState.noteGoalSent(m4Dir, m4Session, m4Snap1);
+  const w2 = turnState.noteGoalSent(m4Dir, m4Session, m4Snap2);
+  const storedM4 = turnState.readGoalSent(m4Dir, m4Session);
+  const sameHashDiffOmitted = turnState.noteGoalSent(m4Dir, m4Session, { ...m4Snap2, outcome: null, omitted: ['outcome', ...m4Snap2.omitted] });
+  const m4Recovered = pm.renderProjectGoal(m4Goal, { purpose: 'prompt', previous: m4Snap2 });
+  report.check('R14 distinct partial goalHash values update via noteGoalSent and promptCandidates recovers all omitted fields',
+    m4Snap1.goalHash === `partial:notNow:${m4Goal.hash}`
+    && m4SnapNoDerived.goalHash === `partial:notNow,doneWhen:${m4NoDerived.hash}`
+    && m4Snap2.goalHash === `partial:notNow,doneWhen,derived:${m4Goal.hash}`
+    && w1 === true && w1Dup === false && w2 === true && sameHashDiffOmitted === true
+    && storedM4 && storedM4.goalHash === m4Snap2.goalHash
+    && m4Recovered.includes('Done when:') && m4Recovered.includes('G2: second condition')
+    && m4Recovered.includes('Derived:') && m4Recovered.includes('S1 <- G2: derived check')
+    && m4Recovered.includes(`Not now: ${'z'.repeat(15000)}`),
+    JSON.stringify({ h1: m4Snap1.goalHash, hNoDer: m4SnapNoDerived.goalHash, h2: m4Snap2.goalHash, w1, w1Dup, w2, sameHashDiffOmitted, storedHash: storedM4 && storedM4.goalHash }));
+
+  // D227_T002 L2: removed Done when / Derived items are named explicitly; in-place edits are not flagged as removed.
+  const withoutG3 = pm.parseProjectGoal(DOC(GOAL.replace(/^- G3:.*\n/m, '')));
+  const withoutS1 = pm.parseProjectGoal(DOC(GOAL.replace(/^- S1 .*\n/m, '')));
+  const editedG1 = pm.parseProjectGoal(DOC(GOAL.replace(/^- G1:.*$/m, '- G1: updated wording [met 2026-12-01, D200]')));
+  const editedS1 = pm.parseProjectGoal(DOC(GOAL.replace(/^- S1 .*$/m, '- S1 <- G2: updated derived wording')));
+  const pRemovedG3 = pm.renderProjectGoal(withoutG3, { purpose: 'prompt', previous: snapshot });
+  const pRemovedS1 = pm.renderProjectGoal(withoutS1, { purpose: 'prompt', previous: snapshot });
+  const pEditedG1 = pm.renderProjectGoal(editedG1, { purpose: 'prompt', previous: snapshot });
+  const pEditedS1 = pm.renderProjectGoal(editedS1, { purpose: 'prompt', previous: snapshot });
+  report.check('R15 promptCandidates names removed Done when/Derived items and never flags in-place edits as removed',
+    pRemovedG3.includes('Done when removed: G3: a worker gets the goal with its task')
+    && !pRemovedG3.includes('\nDone when:') && !pRemovedG3.includes('Changed: Done when.')
+    && pRemovedS1.includes('Derived removed: S1 <- G2: board wording reads plainly')
+    && !pRemovedS1.includes('\nDerived:') && !pRemovedS1.includes('Changed: Derived.')
+    && pEditedG1.includes('Done when: G1: updated wording') && !pEditedG1.includes('Done when removed:')
+    && pEditedS1.includes('Derived: S1 <- G2: updated derived wording') && !pEditedS1.includes('Derived removed:'),
+    [pRemovedG3, pRemovedS1, pEditedG1, pEditedS1].join('\n---\n'));
+
   const board = pm.renderProjectGoal(goal, { purpose: 'board', lang: 'ko' });
   report.check('R5 the board header has the visible Korean words in order and no authority line',
     /^## 프로젝트 목표\n\n목표: .+\n현재 초점: G2 — .+\n종료 조건: .+\n남은 조건: G2 .+ · G3 .+\n파생 목표: S1 .+$/.test(board) && !board.includes(pm.GOAL_AUTHORITY), board);
@@ -296,6 +434,14 @@ const DOC = (goal, rest = '') => `# Project\nIntro line.\n\n${goal}\n\n## Constr
     && pick(pm.readDocGoal(dir, path.join(dir, CRAB, 'hotfix', 'H004-fix.md'))) === 'goal:G2:own:H004'
     && pm.formatDocGoal(read('D010_T002')) === 'G2 — puts the goal on the board (inherited from D010)'
     && pm.formatDocGoal(read('D010_T002'), 'ko') === 'G2 — puts the goal on the board (D010에서 이어받음)');
+
+  // D227_T002 H6: parseDocGoal ignores CommonMark indented code blocks (4+ spaces or 0–3 spaces + tab).
+  const indentedDocCases = ['    Goal: G9 — 4 spaces', '\tGoal: G9 — tab', ' \tGoal: G9 — 1sp+tab', '  \tGoal: G9 — 2sp+tab', '   \tGoal: G9 — 3sp+tab'];
+  const docCodeLeaks = indentedDocCases.filter(line => pm.parseDocGoal(`# D014\n\n${line}\n`).explicit);
+  const twoSpaceDoc = pm.parseDocGoal('# D015\n\n  Goal: G2 — indented two spaces\n');
+  report.check('G3 parseDocGoal skips indented code block Goal: lines (4 spaces or 0-3 spaces + tab) while allowing <=3 spaces',
+    docCodeLeaks.length === 0 && twoSpaceDoc.explicit && twoSpaceDoc.kind === 'goal' && twoSpaceDoc.target === 'G2',
+    JSON.stringify({ docCodeLeaks, twoSpaceDoc }));
 }
 
 // ---- onboarding ----
@@ -334,6 +480,32 @@ const DOC = (goal, rest = '') => `# Project\nIntro line.\n\n${goal}\n\n## Constr
   const sizes = [marker.length + 1, marker.length + 2, marker.length + 3, 100, 9000].map(max => [max, boundContext(text, max).length]);
   report.check('B1 the compaction bound never returns more than asked, including when no half fits (slice(-0))',
     sizes.every(([max, len]) => len <= max), JSON.stringify(sizes));
+
+  // D227_T002 M2: exact 9,500-char buildMemoryContext preserves full Not now with zero truncation on startup and compact.
+  const { buildMemoryContext } = require('./core/memory-context');
+  const { SESSION_START_MAX_CHARS } = require('./core/memory-budgets');
+  const exactResults = [];
+  for (const source of ['startup', 'compact']) {
+    const exactDir = h.makeProject(root, `exact-9500-${source}`);
+    const mkGoalOnly = val => `## Goal\nOutcome: Exact budget fit.\nNot now: ${val}\nConfirmed: user, 2026-12-13\n`;
+    write(exactDir, `${CRAB}/project.md`, mkGoalOnly('x'));
+    const baseOut = buildMemoryContext(exactDir, { source });
+    const exactVal = 'x'.repeat(1 + (SESSION_START_MAX_CHARS - baseOut.length));
+    write(exactDir, `${CRAB}/project.md`, mkGoalOnly(exactVal));
+    const exactOut = buildMemoryContext(exactDir, { source });
+    // Also verify when an overview line exists and gets left out: leftOutLine yields before trimming goal.
+    write(exactDir, `${CRAB}/project.md`, `# Project\nShort intro.\n\n${mkGoalOnly(exactVal)}`);
+    const exactWithLeftOut = buildMemoryContext(exactDir, { source });
+    exactResults.push({
+      source,
+      ok: exactOut.length === SESSION_START_MAX_CHARS && exactOut.includes(`Not now: ${exactVal}`) && !exactOut.includes('chars cut]')
+        && exactWithLeftOut.length === SESSION_START_MAX_CHARS && exactWithLeftOut.includes(`Not now: ${exactVal}`) && !exactWithLeftOut.includes('chars cut]'),
+      len: exactOut.length,
+      lenWithLeftOut: exactWithLeftOut.length,
+    });
+  }
+  report.check('B2 exact 9,500-char buildMemoryContext (startup and compact) keeps full Not now with zero truncation and length === 9500',
+    exactResults.every(r => r.ok), JSON.stringify(exactResults));
 }
 
 report.finish();

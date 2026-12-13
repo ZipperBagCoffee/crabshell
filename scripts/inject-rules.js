@@ -457,13 +457,14 @@ async function main(options = {}) {
     const workflowReminder = intent === 'execution' ? buildWorkflowContext(projectDir, { purpose: 'execution' }) : null;
     const goalUpdate = projectGoalUpdate(projectDir, hookData);
     const added = filterRepeatedSections(projectDir, hookData, {
-      goal: goalUpdate ? goalUpdate.text : null,
       workflow: workflowReminder ? `\n${workflowReminder}\n` : null,
       tickets: checkTicketStatuses(projectDir),
       progress: taskProgress && taskProgress.text ? taskProgress.text : null,
       snippets: selectedSnippets ? selectedSnippets.text : null,
     }, { sameTurn });
-    if (added.goal) context += added.goal;
+    // Goal updates are already one-shot per unique goalHash, so bypass same-turn string
+    // deduplication to allow distinct consecutive goal changes within the same prompt_id.
+    if (goalUpdate && goalUpdate.text) context += goalUpdate.text;
     if (added.workflow) context += added.workflow;
     if (added.tickets) context += added.tickets;
     if (added.progress) context += added.progress;
@@ -474,7 +475,7 @@ async function main(options = {}) {
 
     if (context.trim()) emit(context);
     // Recorded only once the update was in the emitted text, so a failed emit sends it again.
-    if (added.goal && goalUpdate) noteGoalSent(projectDir, session, goalUpdate.snapshot);
+    if (goalUpdate && goalUpdate.text) noteGoalSent(projectDir, session, goalUpdate.snapshot);
 
     for (const line of memory.stderr) console.error(line);
     if (workflowReminder) {
