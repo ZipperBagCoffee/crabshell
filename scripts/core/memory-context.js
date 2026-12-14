@@ -70,6 +70,8 @@ const PART_CAPS = {
   previous: PREVIOUS_SUMMARY_CHARS, pending: 400, unreflected: 800, knowledge: 500, digest: 2500,
 };
 const MIN_PART_CHARS = 80;
+// Shortest cut notice worth keeping: a readable head plus the "[… N chars cut]" marker (core/cut.js).
+const MIN_NOTICE_CHARS = 40;
 // Where to read a part that did not fit the budget.
 const PART_SOURCES = {
   goal: '.crabshell/project.md (## Goal)', project: '.crabshell/project.md', workflow: 'the active workflow documents', task: 'the progress skill (current task)', recovery: 'the last work record',
@@ -308,11 +310,12 @@ function buildMemoryContext(projectDir, options = {}) {
     ? `Left out for the SessionStart budget: ${leftOut.map(name => `${name} (${PART_SOURCES[name]})`).join(', ')} — run the load-memory skill or read them.`
     : '');
   let includeLeftOutLine = true;
+  const admittedNotices = [...notices];
   const render = () => {
     const memoryBody = ['goal', 'project', 'previous', 'pending', 'recent', 'unreflected', 'knowledge', 'digest']
       .filter(name => admitted[name]).map(name => admitted[name]).join('\n\n---\n\n');
     const leftOutLine = includeLeftOutLine ? formatLeftOut() : '';
-    return [header, warning, memoryBody, admitted.workflow, admitted.task, admitted.recovery, leftOutLine, ...footer, ...notices].filter(Boolean).join('\n\n') + '\n';
+    return [header, warning, memoryBody, admitted.workflow, admitted.task, admitted.recovery, leftOutLine, ...footer, ...admittedNotices].filter(Boolean).join('\n\n') + '\n';
   };
   let output = render();
   if (output.length > budget && admitted.recent) {
@@ -361,6 +364,17 @@ function buildMemoryContext(projectDir, options = {}) {
     }
     if (output.length > budget && includeLeftOutLine) {
       includeLeftOutLine = false;
+      output = render();
+    }
+    for (let i = admittedNotices.length - 1; i >= 0 && output.length > budget; i--) {
+      const overflow = output.length - budget;
+      const noticeText = String(admittedNotices[i]);
+      const nextLimit = noticeText.length - overflow;
+      if (nextLimit >= MIN_NOTICE_CHARS) {
+        admittedNotices[i] = headWithin(noticeText, nextLimit);
+      } else {
+        admittedNotices.splice(i, 1);
+      }
       output = render();
     }
   }

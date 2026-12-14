@@ -6,14 +6,22 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { readValidJsonObject, isSameOrSubpath } = require('./core/host-sync');
+const {
+  readValidJsonObject,
+  isSameOrSubpath,
+  compareSemver,
+  backupAgyDir,
+  restoreAgyInstall,
+  cleanupAgyBackup,
+} = require('./core/host-sync');
 
 const PLUGIN_NAME = 'crabshell';
 
 function parseArgs(argv) {
-  const args = { dryRun: false };
+  const args = { dryRun: false, force: false };
   for (const arg of argv) {
     if (arg === '--dry-run') args.dryRun = true;
+    else if (arg === '--force') args.force = true;
     else if (arg.startsWith('--plugin-root=')) args.pluginRoot = path.resolve(arg.slice('--plugin-root='.length));
     else if (arg.startsWith('--agy=')) args.agy = arg.slice('--agy='.length);
     else if (arg === '--help' || arg === '-h') args.help = true;
@@ -23,11 +31,11 @@ function parseArgs(argv) {
 }
 
 function usage() {
-  console.log(`Usage: node scripts/install-agy.js [--dry-run] [--plugin-root=<path>] [--agy=<agy executable>]
+  console.log(`Usage: node scripts/install-agy.js [--dry-run] [--force] [--plugin-root=<path>] [--agy=<agy executable>]
 
 Installs this Crabshell copy into Antigravity CLI (agy): removes an installed crabshell
 (for example one brought in by "agy plugin import claude"), runs "agy plugin install <plugin root>",
-then checks that agy lists crabshell with the agy hook file of this copy.`);
+then checks that agy lists crabshell with the matching version and agy hook file of this copy.`);
 }
 
 function findAgy(explicit) {
@@ -76,6 +84,7 @@ function main() {
   if (!manifestCheck.ok || typeof manifestCheck.data.version !== 'string' || !manifestCheck.data.version.trim()) {
     throw new Error(`Invalid .antigravity-plugin/plugin.json in ${pluginRoot}: ${manifestCheck.ok ? 'missing non-empty string version' : manifestCheck.reason}`);
   }
+  const targetVersion = manifestCheck.data.version.trim();
   const hooksCheck = readValidJsonObject(hooksFile);
   if (!hooksCheck.ok) {
     throw new Error(`Invalid hooks.json in ${pluginRoot}: ${hooksCheck.reason}`);
@@ -87,19 +96,69 @@ function main() {
   if (before && before.path && isSameOrSubpath(pluginRoot, before.path)) {
     throw new Error('cannot reinstall agy from its own installed directory (uninstall would delete source)');
   }
-  if (args.dryRun || before) run(agy, ['plugin', 'uninstall', PLUGIN_NAME], args.dryRun);
-  run(agy, ['plugin', 'install', pluginRoot], args.dryRun);
-  if (args.dryRun) return;
+  if (before && before.version && !args.force) {
+    const cmp = compareSemver(before.version, targetVersion);
+    if (cmp !== null && cmp > 0) {
+      throw new Error(`Refusing to downgrade agy crabshell from v${before.version} to v${targetVersion}. Re-run with --force to override.`);
+    }
+  }
+  if (args.dryRun) {
+    run(agy, ['plugin', 'uninstall', PLUGIN_NAME], true);
+    run(agy, ['plugin', 'install', pluginRoot], true);
+    return;
+  }
 
-  const after = installedEntry(agy);
-  if (!after) throw new Error('agy does not list crabshell after install.');
-  const installedHooks = path.join(after.path, 'hooks.json');
-  const same = fs.existsSync(installedHooks)
-    && fs.readFileSync(installedHooks, 'utf8') === fs.readFileSync(hooksFile, 'utf8');
-  if (!same) throw new Error(`Installed crabshell at ${after.path} does not carry this copy's agy hooks.json.`);
-  const skills = Array.isArray(after.skills) ? after.skills.length : 0;
-  console.log(`installed: crabshell ${after.version} in agy (${skills} skills, agy hooks) at ${after.path}`);
-  console.log('Start a new agy session to use it. Run this again after each Crabshell update.');
+  const backup = (before && before.path && fs.existsSync(before.path)) ? backupAgyDir(before.path) : null;
+  const execFn = cliArgs => spawnAgy(agy, cliArgs);
+  const failWithRollback = (msg, needUninstall) => {
+    if (!backup) throw new Error(msg);
+    const rb = restoreAgyInstall(backup, execFn, {
+      needUninstall,
+      expectedVersion: before && before.version ? before.version : '',
+    });
+    const suffix = rb.restored
+      ? 'rollback succeeded (previous agy install restored)'
+      : `rollback failed (${rb.detail})`;
+    throw new Error(`${msg}; ${suffix}`);
+  };
+
+  try {
+    if (before) run(agy, ['plugin', 'uninstall', PLUGIN_NAME], false);
+    try {
+      run(agy, ['plugin', 'install', pluginRoot], false);
+    } catch (installErr) {
+      failWithRollback(installErr.message, false);
+    }
+
+    let after;
+    try {
+      after = installedEntry(agy);
+    } catch (listErr) {
+      failWithRollback(`agy verification failed after install: ${listErr.message}`, true);
+    }
+    if (!after) failWithRollback('agy does not list crabshell after install.', false);
+    if (after.version !== targetVersion) {
+      failWithRollback(`Installed crabshell version (${after.version || 'unknown'}) does not match expected v${targetVersion}.`, true);
+    }
+    const installedHooks = after.path && path.join(after.path, 'hooks.json');
+    let same = false;
+    let hooksReadErr = '';
+    try {
+      same = Boolean(installedHooks && fs.existsSync(installedHooks)
+        && fs.readFileSync(installedHooks, 'utf8') === fs.readFileSync(hooksFile, 'utf8'));
+    } catch (err) {
+      same = false;
+      hooksReadErr = err && err.message ? ` (${err.message})` : '';
+    }
+    if (!same) {
+      failWithRollback(`Installed crabshell at ${after.path} does not carry this copy's agy hooks.json${hooksReadErr}.`, true);
+    }
+    const skills = Array.isArray(after.skills) ? after.skills.length : 0;
+    console.log(`installed: crabshell ${after.version} in agy (${skills} skills, agy hooks) at ${after.path}`);
+    console.log('Start a new agy session to use it. Run this again after each Crabshell update.');
+  } finally {
+    cleanupAgyBackup(backup);
+  }
 }
 
 try {

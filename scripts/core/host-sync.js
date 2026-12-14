@@ -22,6 +22,11 @@ const { claudeConfigDir } = require('./claude-config-dir');
 
 const PLUGIN_NAME = 'crabshell';
 const DEFAULT_PLUGIN_ROOT = path.resolve(__dirname, '..', '..');
+const PLUGIN_MANIFEST_REL_PATHS = [
+  '.claude-plugin/plugin.json',
+  '.codex-plugin/plugin.json',
+  '.antigravity-plugin/plugin.json',
+];
 const GLOBAL_CONFIG_FILE = 'config.json';
 const SYNC_STATE_FILE = 'host-sync-state.json';
 const SYNC_LOCK_FILE = 'host-sync.running.lock';
@@ -76,18 +81,42 @@ function writeSyncState(next, home = os.homedir()) {
 }
 
 function readPluginVersion(pluginRoot = DEFAULT_PLUGIN_ROOT) {
-  const candidates = [
-    path.join(pluginRoot, '.claude-plugin', 'plugin.json'),
-    path.join(pluginRoot, '.codex-plugin', 'plugin.json'),
-    path.join(pluginRoot, '.antigravity-plugin', 'plugin.json'),
-  ];
-  for (const file of candidates) {
+  for (const relPath of PLUGIN_MANIFEST_REL_PATHS) {
+    const file = path.join(pluginRoot, ...relPath.split('/'));
     const parsed = readJsonOrDefault(file, null);
     if (parsed && typeof parsed.version === 'string' && parsed.version.trim()) {
       return parsed.version.trim();
     }
   }
   return '';
+}
+
+function checkPluginManifestConsistency(pluginRoot) {
+  const found = [];
+  for (const relPath of PLUGIN_MANIFEST_REL_PATHS) {
+    const fullPath = path.join(pluginRoot, ...relPath.split('/'));
+    if (!fs.existsSync(fullPath)) continue;
+    const check = readValidJsonObject(fullPath);
+    if (!check.ok) {
+      return { ok: false, reason: oneLine(`inconsistent plugin manifests: invalid ${relPath} (${check.reason})`, 300) };
+    }
+    const ver = typeof check.data.version === 'string' ? check.data.version.trim() : '';
+    if (!ver) {
+      return { ok: false, reason: `inconsistent plugin manifests: ${relPath} missing non-empty string version` };
+    }
+    found.push({ relPath, version: ver });
+  }
+  if (found.length === 0) {
+    return { ok: true, version: '', manifests: found };
+  }
+  const first = found[0];
+  for (let i = 1; i < found.length; i++) {
+    if (found[i].version !== first.version) {
+      const summary = found.map(m => `${m.relPath}=v${m.version}`).join(', ');
+      return { ok: false, reason: oneLine(`inconsistent plugin manifests: ${summary}`, 300) };
+    }
+  }
+  return { ok: true, version: first.version, manifests: found };
 }
 
 function oneLine(text, maxLen = 0) {
@@ -335,14 +364,18 @@ function shouldAutoSync(options = {}) {
       return { run: false, reason: 'already-synced' };
     }
   }
-  const existingLock = readJsonOrDefault(hostSyncLockPath(home), null);
-  if (lockActive(existingLock)) return { run: false, reason: 'lock-busy' };
+  if (!options.skipLockCheck) {
+    const existingLock = readJsonOrDefault(hostSyncLockPath(home), null);
+    if (lockActive(existingLock)) return { run: false, reason: 'lock-busy' };
+  }
   return { run: true, version, pluginRoot, home };
 }
 
 function formatSyncNotice(state) {
   if (!state || !state.noticePending || !state.lastAttemptVersion) return '';
-  const results = state.results || {};
+  const results = (state.noticeResults && typeof state.noticeResults === 'object' && !Array.isArray(state.noticeResults))
+    ? state.noticeResults
+    : (state.results || {});
   const parts = [];
   for (const host of ['agy', 'codex']) {
     const r = results[host];
@@ -373,7 +406,7 @@ function consumeHostSyncNotice(options = {}) {
       const state = readJsonOrDefault(file, null);
       if (!state || typeof state !== 'object' || Array.isArray(state) || !state.noticePending) return '';
       const line = formatSyncNotice(state);
-      writeJson(file, { ...state, noticePending: false });
+      writeJson(file, { ...state, noticePending: false, noticeResults: null });
       return line;
     });
   } catch {
@@ -442,6 +475,111 @@ function execAgy(args, options = {}) {
   return { missing: false, ...res };
 }
 
+function backupAgyDir(currentPath) {
+  if (!currentPath || !fs.existsSync(currentPath)) return null;
+  const tempBase = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell-agy-bak-'));
+  const backupCopy = path.join(tempBase, PLUGIN_NAME);
+  try {
+    fs.cpSync(currentPath, backupCopy, { recursive: true });
+    return { tempBase, backupCopy };
+  } catch (err) {
+    try { fs.rmSync(tempBase, { recursive: true, force: true }); } catch {}
+    throw err;
+  }
+}
+
+function cleanupAgyBackup(backup) {
+  if (!backup || !backup.tempBase) return;
+  try { fs.rmSync(backup.tempBase, { recursive: true, force: true }); } catch {}
+}
+
+function restoreAgyInstall(backup, execFn, { needUninstall = false, expectedVersion = '' } = {}) {
+  if (!backup || !backup.backupCopy || !fs.existsSync(backup.backupCopy)) {
+    return { restored: false, detail: 'no backup available' };
+  }
+  const runInstallOnce = () => {
+    try {
+      return { res: execFn(['plugin', 'install', backup.backupCopy]), threw: null };
+    } catch (err) {
+      return { res: null, threw: err };
+    }
+  };
+  if (needUninstall) {
+    try { execFn(['plugin', 'uninstall', PLUGIN_NAME]); } catch {}
+  }
+  let attempt = runInstallOnce();
+  const failedAttempt = a => a.threw || !a.res || a.res.error || a.res.status !== 0;
+  if (failedAttempt(attempt) && !needUninstall) {
+    try { execFn(['plugin', 'uninstall', PLUGIN_NAME]); } catch {}
+    attempt = runInstallOnce();
+  }
+  if (attempt.threw) {
+    return { restored: false, detail: oneLine(attempt.threw.message || 'restore install threw', 160) };
+  }
+  const res = attempt.res;
+  if (!res || res.error || res.status !== 0) {
+    const msg = res
+      ? oneLine(res.stderr || res.stdout || (res.error && res.error.message) || 'restore install failed', 160)
+      : 'restore install failed';
+    return { restored: false, detail: msg };
+  }
+
+  let verifyRes;
+  try {
+    verifyRes = execFn(['plugin', 'list', '--json']);
+  } catch (err) {
+    return { restored: false, detail: oneLine(`restore verify list threw: ${err.message}`, 160) };
+  }
+  if (!verifyRes || verifyRes.error || verifyRes.status !== 0) {
+    const msg = verifyRes
+      ? oneLine(verifyRes.stderr || verifyRes.stdout || (verifyRes.error && verifyRes.error.message) || 'restore verify list failed', 160)
+      : 'restore verify list failed';
+    return { restored: false, detail: `restore verify list failed: ${msg}` };
+  }
+  let entries;
+  try {
+    entries = JSON.parse(verifyRes.stdout || '');
+  } catch (err) {
+    return { restored: false, detail: oneLine(`invalid restore verify json: ${err.message}`, 160) };
+  }
+  if (!Array.isArray(entries)) {
+    return { restored: false, detail: 'restore verify list did not return a JSON array' };
+  }
+  const restored = entries.find(p => p && p.name === PLUGIN_NAME);
+  if (!restored) {
+    return { restored: false, detail: 'crabshell not listed after restore install' };
+  }
+
+  const backupManifest = readValidJsonObject(path.join(backup.backupCopy, '.antigravity-plugin', 'plugin.json'));
+  const backupVer = (backupManifest.ok && typeof backupManifest.data.version === 'string' && backupManifest.data.version.trim())
+    ? backupManifest.data.version.trim()
+    : '';
+  const expectedVer = backupVer || (typeof expectedVersion === 'string' ? expectedVersion.trim() : '');
+  if (expectedVer && restored.version !== expectedVer) {
+    return {
+      restored: false,
+      detail: oneLine(`restored agy version (${restored.version || 'unknown'}) does not match expected (${expectedVer})`, 160),
+    };
+  }
+
+  const backupHooks = path.join(backup.backupCopy, 'hooks.json');
+  if (fs.existsSync(backupHooks)) {
+    let hooksOk = false;
+    try {
+      const restoredHooks = restored.path && path.join(restored.path, 'hooks.json');
+      hooksOk = Boolean(restoredHooks && fs.existsSync(restoredHooks)
+        && fs.readFileSync(restoredHooks, 'utf8') === fs.readFileSync(backupHooks, 'utf8'));
+    } catch {
+      hooksOk = false;
+    }
+    if (!hooksOk) {
+      return { restored: false, detail: 'restored agy hooks.json missing or differs from backup' };
+    }
+  }
+
+  return { restored: true, detail: 'previous agy install restored' };
+}
+
 function syncAgy(options = {}) {
   const pluginRoot = path.resolve(options.pluginRoot || DEFAULT_PLUGIN_ROOT);
   const manifest = path.join(pluginRoot, '.antigravity-plugin', 'plugin.json');
@@ -457,7 +595,19 @@ function syncAgy(options = {}) {
   if (!hooksCheck.ok) {
     return { status: 'error', reason: oneLine(`invalid hooks.json: ${hooksCheck.reason}`, 300) };
   }
-  const targetVersion = options.version || readPluginVersion(pluginRoot) || manifestCheck.data.version.trim();
+  const agyManifestVersion = manifestCheck.data.version.trim();
+  const requestedVersion = typeof options.version === 'string' ? options.version.trim() : '';
+  if (requestedVersion && requestedVersion !== agyManifestVersion) {
+    return {
+      status: 'error',
+      reason: `agy manifest version (${agyManifestVersion}) differs from requested version (${requestedVersion})`,
+    };
+  }
+  const consistency = checkPluginManifestConsistency(pluginRoot);
+  if (!consistency.ok) {
+    return { status: 'error', reason: consistency.reason };
+  }
+  const targetVersion = agyManifestVersion;
 
   const listed = execAgy(['plugin', 'list', '--json'], options);
   if (listed.missing) return { status: 'cli-missing' };
@@ -505,54 +655,96 @@ function syncAgy(options = {}) {
     return { status: 'would-update', from: current ? current.version : null, to: targetVersion };
   }
 
-  if (current) {
-    const rm = execAgy(['plugin', 'uninstall', PLUGIN_NAME], options);
-    if (rm.error || rm.status !== 0) {
-      return { status: 'error', reason: oneLine(`agy uninstall failed: ${rm.stderr || rm.stdout || (rm.error && rm.error.message) || 'uninstall failed'}`, 300) };
+  let backup = null;
+  if (current && current.path && fs.existsSync(current.path)) {
+    try {
+      backup = backupAgyDir(current.path);
+    } catch (err) {
+      return {
+        status: 'error',
+        reason: oneLine(`agy backup failed before uninstall (existing install kept): ${err.message}`, 300),
+      };
     }
   }
-  const add = execAgy(['plugin', 'install', pluginRoot], options);
-  if (add.error || add.status !== 0) {
-    return { status: 'error', reason: oneLine(`agy install failed: ${add.stderr || add.stdout || (add.error && add.error.message) || 'install failed'}`, 300) };
-  }
-  const verify = execAgy(['plugin', 'list', '--json'], options);
-  if (verify.error || verify.status !== 0) {
-    return { status: 'error', reason: 'agy verify list failed after install' };
-  }
-  let afterEntries;
-  try { afterEntries = JSON.parse(verify.stdout || '[]'); }
-  catch { return { status: 'error', reason: 'invalid agy verify json' }; }
-  const after = Array.isArray(afterEntries) ? afterEntries.find(p => p && p.name === PLUGIN_NAME) : null;
-  if (!after) return { status: 'error', reason: 'crabshell missing after agy install' };
-  if (after.version !== targetVersion) {
-    return {
-      status: 'error',
-      from: current ? current.version : null,
-      to: after.version || null,
-      reason: `installed agy version (${after.version || 'unknown'}) does not match target (${targetVersion})`,
-    };
-  }
-  let verifiedHooks = false;
+  const execFn = cliArgs => execAgy(cliArgs, options);
+  const rollbackNote = (needUninstall) => {
+    if (!backup) return '';
+    const rb = restoreAgyInstall(backup, execFn, {
+      needUninstall,
+      expectedVersion: current && current.version ? current.version : '',
+    });
+    return rb.restored
+      ? '; rollback succeeded (previous agy install restored)'
+      : `; rollback failed (${rb.detail})`;
+  };
+
   try {
-    const afterHooks = after.path && path.join(after.path, 'hooks.json');
-    verifiedHooks = Boolean(afterHooks && fs.existsSync(afterHooks)
-      && fs.readFileSync(afterHooks, 'utf8') === fs.readFileSync(hooksFile, 'utf8'));
-  } catch {
-    verifiedHooks = false;
+    if (current) {
+      const rm = execAgy(['plugin', 'uninstall', PLUGIN_NAME], options);
+      if (rm.error || rm.status !== 0) {
+        return { status: 'error', reason: oneLine(`agy uninstall failed: ${rm.stderr || rm.stdout || (rm.error && rm.error.message) || 'uninstall failed'}`, 300) };
+      }
+    }
+    const add = execAgy(['plugin', 'install', pluginRoot], options);
+    if (add.error || add.status !== 0) {
+      const rbNote = rollbackNote(false);
+      const errDetail = oneLine(add.stderr || add.stdout || (add.error && add.error.message) || 'install failed', 180);
+      return { status: 'error', reason: oneLine(`agy install failed: ${errDetail}${rbNote}`, 360) };
+    }
+    const verify = execAgy(['plugin', 'list', '--json'], options);
+    if (verify.error || verify.status !== 0) {
+      const rbNote = rollbackNote(true);
+      return { status: 'error', reason: oneLine(`agy verify list failed after install${rbNote}`, 300) };
+    }
+    let afterEntries;
+    try { afterEntries = JSON.parse(verify.stdout || '[]'); }
+    catch {
+      const rbNote = rollbackNote(true);
+      return { status: 'error', reason: oneLine(`invalid agy verify json${rbNote}`, 300) };
+    }
+    const after = Array.isArray(afterEntries) ? afterEntries.find(p => p && p.name === PLUGIN_NAME) : null;
+    if (!after) {
+      const rbNote = rollbackNote(false);
+      return { status: 'error', reason: oneLine(`crabshell missing after agy install${rbNote}`, 300) };
+    }
+    if (after.version !== targetVersion) {
+      const rbNote = rollbackNote(true);
+      return {
+        status: 'error',
+        from: current ? current.version : null,
+        to: after.version || null,
+        reason: oneLine(`installed agy version (${after.version || 'unknown'}) does not match target (${targetVersion})${rbNote}`, 300),
+      };
+    }
+    let verifiedHooks = false;
+    try {
+      const afterHooks = after.path && path.join(after.path, 'hooks.json');
+      verifiedHooks = Boolean(afterHooks && fs.existsSync(afterHooks)
+        && fs.readFileSync(afterHooks, 'utf8') === fs.readFileSync(hooksFile, 'utf8'));
+    } catch {
+      verifiedHooks = false;
+    }
+    if (!verifiedHooks) {
+      const rbNote = rollbackNote(true);
+      return { status: 'error', reason: oneLine(`installed agy hooks.json differs from source${rbNote}`, 300) };
+    }
+    return { status: 'updated', from: current ? current.version : null, to: after.version };
+  } finally {
+    cleanupAgyBackup(backup);
   }
-  if (!verifiedHooks) return { status: 'error', reason: 'installed agy hooks.json differs from source' };
-  return { status: 'updated', from: current ? current.version : null, to: after.version };
 }
 
 // ---- Codex sync ----
 
-function parseInstalledCodexPlugin(listOutput) {
+function parseInstalledCodexPlugin(listOutput, expectedMarketplace = '') {
   const raw = String(listOutput || '').trim();
+  const expected = typeof expectedMarketplace === 'string' ? expectedMarketplace.trim() : '';
+  const filterByMarketplace = list => (expected ? list.filter(x => x.marketplace === expected) : list);
   if (raw.startsWith('{') || raw.startsWith('[')) {
     try {
       const parsed = JSON.parse(raw);
       const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.installed) ? parsed.installed : []);
-      const matches = list
+      const matches = filterByMarketplace(list
         .filter(item => item && item.name === PLUGIN_NAME && item.installed !== false)
         .map(item => ({
           id: item.pluginId || `${item.name}@${item.marketplaceName || 'crabshell-repo'}`,
@@ -560,8 +752,8 @@ function parseInstalledCodexPlugin(listOutput) {
           version: item.version || '',
           sourceType: item.marketplaceSource && item.marketplaceSource.sourceType ? item.marketplaceSource.sourceType : '',
           sourcePath: (item.source && typeof item.source.path === 'string' ? item.source.path : '') || '',
-        }));
-      return matches.find(x => x.sourceType === 'git') || matches.find(x => x.marketplace !== 'local-marketplace') || matches[0] || null;
+        })));
+      return selectPreferredCodexPlugin(matches);
     } catch {}
   }
   const lines = raw.split(/\r?\n/);
@@ -570,13 +762,175 @@ function parseInstalledCodexPlugin(listOutput) {
     const m = /^\s*(crabshell@([^\s]+))\s+installed\b(?:[^\r\n]*?\b(\d+\.\d+\.\d+))?/i.exec(line);
     if (m) matches.push({ id: m[1], marketplace: m[2], version: m[3] || '', sourceType: m[2] === 'local-marketplace' ? 'local' : 'git', sourcePath: '' });
   }
+  const filtered = filterByMarketplace(matches);
   // Prefer native git/crabshell-repo over local-marketplace when both appear.
-  return matches.find(x => x.marketplace !== 'local-marketplace') || matches[0] || null;
+  return filtered.find(x => x.marketplace !== 'local-marketplace') || filtered[0] || null;
 }
 
-function shortErr(res, fallback) {
+function cliErrorText(res) {
+  if (!res || typeof res !== 'object') return '';
+  return `${res.stderr || ''}\n${res.stdout || ''}`;
+}
+
+function isUnsupportedCliFlagError(res, flag) {
+  if (!res || res.error || res.status === 0 || res.status === null || res.status === undefined) return false;
+  const text = cliErrorText(res);
+  if (!text.trim()) return false;
+  const matchesUnsupported = /\b(?:unexpected argument|unrecognized (?:option|flag|argument)|unknown (?:flag|option|argument)|unsupported (?:flag|option|argument)|(?:flag|option|argument)\s+unsupported|flag provided but not defined|not recognized)\b|--[a-z0-9-]+\s+unsupported\b/i.test(text);
+  if (!matchesUnsupported) return false;
+  if (flag) {
+    const mentionedFlags = text.match(/--[a-z0-9-]+/gi);
+    if (mentionedFlags && mentionedFlags.length > 0) {
+      return mentionedFlags.some(f => f.toLowerCase() === String(flag).toLowerCase());
+    }
+  }
+  return true;
+}
+
+function isUnsupportedMarketplaceListError(res) {
+  if (!res || res.error || res.status === 0 || res.status === null || res.status === undefined) return false;
+  const text = cliErrorText(res);
+  if (!text.trim()) return false;
+  return /\b(?:unrecognized (?:subcommand|command)|unknown (?:subcommand|command)|invalid (?:subcommand|command)|no such (?:subcommand|command)|unexpected argument|not recognized|unsupported (?:subcommand|command|flag|option)|(?:marketplace|list|subcommand|command)\s+unsupported)\b/i.test(text);
+}
+
+function parseMarketplaceNames(stdout) {
+  const raw = String(stdout || '').trim();
+  if (!raw) return null;
+  if (raw.startsWith('[') || raw.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw);
+      const list = Array.isArray(parsed)
+        ? parsed
+        : (Array.isArray(parsed.marketplaces) ? parsed.marketplaces : null);
+      if (!list) return null;
+      const names = [];
+      for (const item of list) {
+        const name = typeof item === 'string'
+          ? item.trim()
+          : (item && typeof (item.name || item.marketplaceName) === 'string' ? (item.name || item.marketplaceName).trim() : '');
+        if (name && !names.includes(name)) names.push(name);
+      }
+      return names;
+    } catch {
+      return null;
+    }
+  }
+  const lines = raw.split(/\r?\n/);
+  let sawHeader = false;
+  const names = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (/^MARKETPLACE(?:\s+|$)/i.test(trimmed)) {
+      sawHeader = true;
+      continue;
+    }
+    if (!sawHeader) continue;
+    if (/^[-=]+$/.test(trimmed)) continue;
+    const token = trimmed.split(/\s+/)[0];
+    if (token && !names.includes(token)) names.push(token);
+  }
+  return sawHeader ? names : null;
+}
+
+function selectPreferredCodexPlugin(matches) {
+  if (!Array.isArray(matches) || matches.length === 0) return null;
+  return matches.find(x => x.sourceType === 'git')
+    || matches.find(x => x.marketplace !== 'local-marketplace')
+    || matches[0]
+    || null;
+}
+
+function buildCodexOpts(options = {}) {
+  const home = path.resolve(options.home || os.homedir());
+  const codexHome = options.codexHome ? path.resolve(options.codexHome) : path.join(home, '.codex');
+  const env = { ...(options.env || process.env), CODEX_HOME: codexHome };
+  return { home, codexHome, env, codexBin: options.codexBin, timeout: options.timeout || CLI_TIMEOUT_MS };
+}
+
+// Scoped query avoids bare `codex plugin list --json` hitting remote `openai-curated` (~45s ETIMEDOUT).
+// Falls back to `codex plugin list --json` ONLY when `marketplace list` or `--marketplace` is unsupported.
+function listInstalledCodexPlugins(codexOpts, options = {}) {
+  if (options.marketplace) {
+    const scoped = runCodex(['plugin', 'list', '--marketplace', options.marketplace, '--json'], codexOpts);
+    if (scoped.error && scoped.error.code === 'ENOENT') return { ok: false, cliMissing: true, res: scoped };
+    if (!scoped.error && scoped.status === 0) {
+      return { ok: true, cliMissing: false, installed: parseInstalledCodexPlugin(scoped.stdout, options.marketplace), res: scoped };
+    }
+    if (!isUnsupportedCliFlagError(scoped, '--marketplace')) {
+      return { ok: false, cliMissing: false, res: scoped };
+    }
+    const fallback = runCodex(['plugin', 'list', '--json'], codexOpts);
+    if (fallback.error && fallback.error.code === 'ENOENT') return { ok: false, cliMissing: true, res: fallback };
+    if (fallback.error || fallback.status !== 0) return { ok: false, cliMissing: false, res: fallback };
+    return { ok: true, cliMissing: false, installed: parseInstalledCodexPlugin(fallback.stdout, options.marketplace), res: fallback };
+  }
+
+  const mktRes = runCodex(['plugin', 'marketplace', 'list'], codexOpts);
+  if (mktRes.error && mktRes.error.code === 'ENOENT') return { ok: false, cliMissing: true, res: mktRes };
+  if (mktRes.error || mktRes.status !== 0) {
+    if (!isUnsupportedMarketplaceListError(mktRes)) {
+      return { ok: false, cliMissing: false, res: mktRes };
+    }
+  } else {
+    const allNames = parseMarketplaceNames(mktRes.stdout);
+    if (allNames !== null) {
+      const nonOpenAi = allNames.filter(name => !/^openai-/i.test(name));
+      if (nonOpenAi.length === 0) {
+        return { ok: true, cliMissing: false, installed: null, res: mktRes };
+      }
+      const ordered = [
+        ...nonOpenAi.filter(n => n === 'crabshell-repo'),
+        ...nonOpenAi.filter(n => n !== 'crabshell-repo' && n !== 'local-marketplace'),
+        ...nonOpenAi.filter(n => n === 'local-marketplace'),
+      ];
+      const matches = [];
+      let anySucceeded = false;
+      let firstFailedRes = null;
+      let sawUnsupportedFlag = false;
+      for (const name of ordered) {
+        const res = runCodex(['plugin', 'list', '--marketplace', name, '--json'], codexOpts);
+        if (res.error && res.error.code === 'ENOENT') return { ok: false, cliMissing: true, res };
+        if (res.error || res.status !== 0) {
+          if (!firstFailedRes) firstFailedRes = res;
+          if (isUnsupportedCliFlagError(res, '--marketplace')) sawUnsupportedFlag = true;
+          continue;
+        }
+        anySucceeded = true;
+        const entry = parseInstalledCodexPlugin(res.stdout, name);
+        if (entry) matches.push(entry);
+      }
+      if (anySucceeded) {
+        const selected = selectPreferredCodexPlugin(matches);
+        if (selected) return { ok: true, cliMissing: false, installed: selected };
+        if (firstFailedRes) return { ok: false, cliMissing: false, res: firstFailedRes };
+        return { ok: true, cliMissing: false, installed: null };
+      }
+      if (!sawUnsupportedFlag) {
+        return { ok: false, cliMissing: false, res: firstFailedRes };
+      }
+    }
+  }
+
+  const listed = runCodex(['plugin', 'list', '--json'], codexOpts);
+  if (listed.error && listed.error.code === 'ENOENT') return { ok: false, cliMissing: true, res: listed };
+  if (listed.error || listed.status !== 0) return { ok: false, cliMissing: false, res: listed };
+  return { ok: true, cliMissing: false, installed: parseInstalledCodexPlugin(listed.stdout), res: listed };
+}
+
+function shortErr(res, fallback, maxLen = 300) {
   const text = (res && (res.stderr || (res.error && res.error.message) || res.stdout)) || fallback;
-  return oneLine(text, 300);
+  return oneLine(text, maxLen);
+}
+
+function isCrabshellPluginRootPath(candidateRoot) {
+  const base = path.basename(candidateRoot);
+  if (/^(?:crabshell|memory-keeper-plugin)$/i.test(base)) return true;
+  const parentBase = path.basename(path.dirname(candidateRoot));
+  const isVersionDir = Boolean(parseSemver(base)) || /^[0-9a-f]{7,40}$/i.test(base) || /^local$/i.test(base);
+  if (isVersionDir && /^crabshell$/i.test(parentBase)) return true;
+  return false;
 }
 
 function isCrabshellSkillLink(linkPath) {
@@ -587,19 +941,20 @@ function isCrabshellSkillLink(linkPath) {
     return false;
   }
   const resolved = path.resolve(path.dirname(linkPath), rawTarget);
-  if (fs.existsSync(resolved)) {
-    const candidateRoot = path.resolve(resolved, '..', '..');
-    const codexManifest = readJsonOrDefault(path.join(candidateRoot, '.codex-plugin', 'plugin.json'), null);
-    if (codexManifest && typeof codexManifest === 'object' && !Array.isArray(codexManifest)) {
-      return codexManifest.name === PLUGIN_NAME;
+  const candidateRoot = path.resolve(resolved, '..', '..');
+  let sawManifest = false;
+  for (const relPath of PLUGIN_MANIFEST_REL_PATHS) {
+    const manifestPath = path.join(candidateRoot, ...relPath.split('/'));
+    if (!fs.existsSync(manifestPath)) continue;
+    sawManifest = true;
+    const manifest = readJsonOrDefault(manifestPath, null);
+    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest) || manifest.name !== PLUGIN_NAME) {
+      return false;
     }
-    const claudeManifest = readJsonOrDefault(path.join(candidateRoot, '.claude-plugin', 'plugin.json'), null);
-    if (claudeManifest && typeof claudeManifest === 'object' && !Array.isArray(claudeManifest)) {
-      return claudeManifest.name === PLUGIN_NAME;
-    }
-    return /(?:^|[\\/])(?:crabshell[^\\/]*|memory-keeper-plugin)[\\/]/i.test(resolved);
   }
-  return /crabshell|codex-skills/i.test(rawTarget);
+  if (sawManifest) return true;
+  if (!/^codex-skills$/i.test(path.basename(path.dirname(resolved)))) return false;
+  return isCrabshellPluginRootPath(candidateRoot);
 }
 
 function readLinkTargetVersion(linkPath, levelsUp = 0) {
@@ -621,17 +976,29 @@ function safeReplaceJunction(target, linkPath, dryRun) {
   let stat = null;
   try { stat = fs.lstatSync(linkPath); } catch (err) { if (err.code !== 'ENOENT') throw err; }
   if (stat && !stat.isSymbolicLink()) return false;
+  let prevTarget = null;
   if (stat) {
     let realTarget = null;
     let realLink = null;
     try { realTarget = fs.realpathSync(target); } catch {}
     try { realLink = fs.realpathSync(linkPath); } catch {}
     if (realTarget && realLink && normPath(realTarget) === normPath(realLink)) return false;
-    if (!dryRun) fs.rmSync(linkPath, { force: true, recursive: false });
+    if (!dryRun) {
+      prevTarget = fs.readlinkSync(linkPath);
+      fs.rmSync(linkPath, { force: true, recursive: false });
+    }
   }
   if (!dryRun) {
-    fs.mkdirSync(path.dirname(linkPath), { recursive: true });
-    fs.symlinkSync(target, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+    try {
+      fs.mkdirSync(path.dirname(linkPath), { recursive: true });
+      fs.symlinkSync(target, linkPath, linkType);
+    } catch (err) {
+      if (prevTarget !== null) {
+        try { fs.symlinkSync(prevTarget, linkPath, linkType); } catch {}
+      }
+      throw err;
+    }
   }
   return true;
 }
@@ -641,20 +1008,23 @@ function safeReplaceJunction(target, linkPath, dryRun) {
 // or unrelated third-party skill symlinks).
 function refreshExistingCodexLinks(pluginRoot, home, dryRun, options = {}) {
   const force = Boolean(options.force);
+  const skipBridge = Boolean(options.skipBridge);
   const targetVersion = options.targetVersion || readPluginVersion(pluginRoot);
   const updated = [];
-  const bridgeLink = path.join(home, '.agents', 'plugins', 'plugins', PLUGIN_NAME);
-  try {
-    const st = fs.lstatSync(bridgeLink);
-    if (st.isSymbolicLink()) {
-      const existingVer = readLinkTargetVersion(bridgeLink, 0);
-      const bridgeCmp = (!force && targetVersion && existingVer) ? compareSemver(existingVer, targetVersion) : null;
-      const newerBridge = bridgeCmp !== null && bridgeCmp > 0;
-      if (!newerBridge && safeReplaceJunction(pluginRoot, bridgeLink, dryRun)) {
-        updated.push('local-marketplace-link');
+  if (!skipBridge) {
+    const bridgeLink = path.join(home, '.agents', 'plugins', 'plugins', PLUGIN_NAME);
+    try {
+      const st = fs.lstatSync(bridgeLink);
+      if (st.isSymbolicLink()) {
+        const existingVer = readLinkTargetVersion(bridgeLink, 0);
+        const bridgeCmp = (!force && targetVersion && existingVer) ? compareSemver(existingVer, targetVersion) : null;
+        const newerBridge = bridgeCmp !== null && bridgeCmp > 0;
+        if (!newerBridge && safeReplaceJunction(pluginRoot, bridgeLink, dryRun)) {
+          updated.push('local-marketplace-link');
+        }
       }
-    }
-  } catch {}
+    } catch {}
+  }
 
   const skillsSource = path.join(pluginRoot, 'codex-skills');
   const skillsDest = path.join(home, '.codex', 'skills');
@@ -696,20 +1066,41 @@ function refreshExistingCodexLinks(pluginRoot, home, dryRun, options = {}) {
 
 function syncCodex(options = {}) {
   const pluginRoot = path.resolve(options.pluginRoot || DEFAULT_PLUGIN_ROOT);
-  const targetVersion = options.version || readPluginVersion(pluginRoot);
-  const home = path.resolve(options.home || os.homedir());
-  const codexHome = options.codexHome ? path.resolve(options.codexHome) : path.join(home, '.codex');
-  const env = { ...(options.env || process.env), CODEX_HOME: codexHome };
-  const codexOpts = { env, codexBin: options.codexBin, timeout: options.timeout || CLI_TIMEOUT_MS };
+  const consistency = checkPluginManifestConsistency(pluginRoot);
+  if (!consistency.ok) {
+    return { status: 'error', reason: consistency.reason };
+  }
+  const codexManifestPath = path.join(pluginRoot, '.codex-plugin', 'plugin.json');
+  let codexManifestVersion = '';
+  if (fs.existsSync(codexManifestPath)) {
+    const cm = readValidJsonObject(codexManifestPath);
+    if (!cm.ok || typeof cm.data.version !== 'string' || !cm.data.version.trim()) {
+      return {
+        status: 'error',
+        reason: oneLine(`invalid .codex-plugin/plugin.json: ${cm.ok ? 'missing non-empty string version' : cm.reason}`, 300),
+      };
+    }
+    codexManifestVersion = cm.data.version.trim();
+  }
+  const manifestVersion = codexManifestVersion || consistency.version;
+  const requestedVersion = typeof options.version === 'string' ? options.version.trim() : '';
+  if (requestedVersion && manifestVersion && requestedVersion !== manifestVersion) {
+    return {
+      status: 'error',
+      reason: `codex manifest version (${manifestVersion}) differs from requested version (${requestedVersion})`,
+    };
+  }
+  const targetVersion = requestedVersion || manifestVersion;
+  const { home, codexHome, env, codexBin, timeout } = buildCodexOpts(options);
+  const codexOpts = { env, codexBin, timeout };
 
-  // --json returns only installed plugins (~10 KB) instead of the multi-MB remote catalog.
-  const listed = runCodex(['plugin', 'list', '--json'], codexOpts);
-  if (listed.error && listed.error.code === 'ENOENT') return { status: 'cli-missing' };
-  if (listed.error || listed.status !== 0) {
-    return { status: 'error', reason: shortErr(listed, 'codex plugin list --json failed') };
+  const listed = listInstalledCodexPlugins(codexOpts);
+  if (listed.cliMissing) return { status: 'cli-missing' };
+  if (!listed.ok) {
+    return { status: 'error', reason: shortErr(listed.res, 'codex plugin list --json failed') };
   }
 
-  const installed = parseInstalledCodexPlugin(listed.stdout);
+  const installed = listed.installed;
   if (installed && installed.version && !options.force) {
     const cmp = compareSemver(installed.version, targetVersion);
     if (cmp !== null && cmp > 0) {
@@ -722,9 +1113,10 @@ function syncCodex(options = {}) {
     }
   }
 
-  // Dry-run link plan first; never mutate junctions before native upgrade + verification succeed.
+  // Dry-run link plan first; never mutate junctions before native upgrade + verification succeed
+  // (except local-marketplace bridge link, which must point at pluginRoot before remove+add and rolls back on failure).
   const linkOpts = { force: options.force, targetVersion };
-  const plannedLinks = refreshExistingCodexLinks(pluginRoot, home, true, linkOpts);
+  const plannedLinks = options.skipLinks ? [] : refreshExistingCodexLinks(pluginRoot, home, true, linkOpts);
 
   if (!installed && !options.installMissing) {
     if (plannedLinks.length > 0) {
@@ -771,7 +1163,7 @@ function syncCodex(options = {}) {
     return { status: 'would-update', pluginId, from: installed ? installed.version : null, to: targetVersion, linksUpdated: plannedLinks };
   }
 
-  // For remote Git marketplaces, upgrade MUST succeed before removing the working install.
+  // For remote Git marketplaces, upgrade + manifest validation MUST succeed before removing the working install.
   if (!isLocal) {
     const upg = runCodex(['plugin', 'marketplace', 'upgrade', marketplace], codexOpts);
     if (upg.error || upg.status !== 0) {
@@ -782,53 +1174,193 @@ function syncCodex(options = {}) {
       };
     }
     if (installed && installed.sourcePath) {
-      const mktManifest = readJsonOrDefault(path.join(installed.sourcePath, '.codex-plugin', 'plugin.json'), null);
-      if (mktManifest && mktManifest.name === PLUGIN_NAME && typeof mktManifest.version === 'string') {
-        const mktVer = mktManifest.version.trim();
-        const mktCmp = compareSemver(mktVer, targetVersion);
-        if (mktCmp !== null && mktCmp < 0) {
-          return {
-            status: 'error',
-            pluginId,
-            from: installed.version,
-            to: installed.version,
-            reason: `codex marketplace still at v${mktVer} (target v${targetVersion} not published yet)`,
-          };
-        }
+      const mktManifestPath = path.join(installed.sourcePath, '.codex-plugin', 'plugin.json');
+      const mktCheck = readValidJsonObject(mktManifestPath);
+      if (!mktCheck.ok) {
+        return {
+          status: 'error',
+          pluginId,
+          from: installed.version,
+          to: installed.version,
+          reason: oneLine(`codex marketplace manifest invalid (${mktCheck.reason}); existing install kept`, 300),
+        };
+      }
+      if (mktCheck.data.name !== PLUGIN_NAME) {
+        return {
+          status: 'error',
+          pluginId,
+          from: installed.version,
+          to: installed.version,
+          reason: oneLine(`codex marketplace manifest name mismatch (${mktCheck.data.name || 'missing'}); existing install kept`, 300),
+        };
+      }
+      const mktVer = typeof mktCheck.data.version === 'string' ? mktCheck.data.version.trim() : '';
+      if (!mktVer) {
+        return {
+          status: 'error',
+          pluginId,
+          from: installed.version,
+          to: installed.version,
+          reason: 'codex marketplace manifest missing non-empty string version; existing install kept',
+        };
+      }
+      const mktCmp = compareSemver(mktVer, targetVersion);
+      if (mktCmp === null) {
+        return {
+          status: 'error',
+          pluginId,
+          from: installed.version,
+          to: installed.version,
+          reason: oneLine(`codex marketplace manifest version (${mktVer}) is not valid semver for target v${targetVersion}; existing install kept`, 300),
+        };
+      }
+      if (mktCmp < 0) {
+        return {
+          status: 'error',
+          pluginId,
+          from: installed.version,
+          to: installed.version,
+          reason: `codex marketplace still at v${mktVer} (target v${targetVersion} not published yet)`,
+        };
       }
     }
   }
 
+  // For local-marketplace, Codex reads the plugin from ~/.agents/plugins/plugins/crabshell during add.
+  // Pre-refresh ONLY that bridge junction and roll it back if remove/add/verify fails.
+  const bridgeLink = path.join(home, '.agents', 'plugins', 'plugins', PLUGIN_NAME);
+  let prevBridgeTarget = null;
+  let bridgePreUpdated = false;
+  if (isLocal && !options.skipLinks) {
+    let bridgeStat;
+    try {
+      bridgeStat = fs.lstatSync(bridgeLink);
+    } catch (err) {
+      return {
+        status: 'error',
+        pluginId,
+        reason: oneLine(`local-marketplace bridge link missing or not a symlink (existing install kept): ${err.message}`, 300),
+      };
+    }
+    if (!bridgeStat.isSymbolicLink()) {
+      return {
+        status: 'error',
+        pluginId,
+        reason: oneLine(`local-marketplace bridge link missing or not a symlink (existing install kept): ${bridgeLink}`, 300),
+      };
+    }
+    const existingVer = readLinkTargetVersion(bridgeLink, 0);
+    const bridgeCmp = (!options.force && targetVersion && existingVer) ? compareSemver(existingVer, targetVersion) : null;
+    const newerBridge = bridgeCmp !== null && bridgeCmp > 0;
+    if (!options.force && newerBridge) {
+      return {
+        status: 'skipped-newer',
+        pluginId,
+        version: existingVer,
+        reason: `local-marketplace bridge link points to v${existingVer} which is newer than source v${targetVersion}`,
+      };
+    }
+    try {
+      const savedTarget = fs.readlinkSync(bridgeLink);
+      if (safeReplaceJunction(pluginRoot, bridgeLink, false)) {
+        prevBridgeTarget = savedTarget;
+        bridgePreUpdated = true;
+      }
+    } catch (err) {
+      return {
+        status: 'error',
+        pluginId,
+        reason: oneLine(`local-marketplace bridge pre-refresh failed (existing install kept): ${err.message}`, 300),
+      };
+    }
+  }
+
+  const restoreBridge = () => {
+    if (!bridgePreUpdated || !prevBridgeTarget) {
+      return { restored: false, detail: 'bridge was not modified' };
+    }
+    try {
+      let st = null;
+      try { st = fs.lstatSync(bridgeLink); } catch (err) {
+        if (err.code !== 'ENOENT') {
+          return { restored: false, detail: oneLine(`lstat failed: ${err.message}`, 160) };
+        }
+      }
+      if (st && st.isSymbolicLink()) fs.rmSync(bridgeLink, { force: true, recursive: false });
+      else if (st) return { restored: false, detail: 'bridge path is no longer a symlink' };
+      fs.symlinkSync(prevBridgeTarget, bridgeLink, process.platform === 'win32' ? 'junction' : 'dir');
+      return { restored: true, detail: 'previous bridge link restored' };
+    } catch (err) {
+      return { restored: false, detail: oneLine(err.message || 'restore symlink failed', 160) };
+    }
+  };
+  const bridgeRollbackSuffix = () => {
+    if (!bridgePreUpdated) return '';
+    const rb = restoreBridge();
+    return rb.restored
+      ? '; bridge rollback succeeded (previous bridge link restored)'
+      : `; bridge rollback failed (${rb.detail})`;
+  };
+
   if (installed) {
     const rm = runCodex(['plugin', 'remove', pluginId], codexOpts);
     if (rm.error || rm.status !== 0) {
-      return { status: 'error', pluginId, reason: `codex plugin remove failed: ${shortErr(rm, 'remove failed')}` };
+      const rbNote = bridgeRollbackSuffix();
+      return { status: 'error', pluginId, reason: oneLine(`codex plugin remove failed: ${shortErr(rm, 'remove failed', 200)}${rbNote}`, 360) };
     }
   }
 
   const add = runCodex(['plugin', 'add', pluginId], codexOpts);
   if (add.error || add.status !== 0) {
-    return { status: 'error', pluginId, reason: `codex plugin add failed: ${shortErr(add, 'add failed')}` };
+    const rbNote = bridgeRollbackSuffix();
+    return { status: 'error', pluginId, reason: oneLine(`codex plugin add failed: ${shortErr(add, 'add failed', 200)}${rbNote}`, 360) };
   }
 
-  const verify = runCodex(['plugin', 'list', '--json'], codexOpts);
-  const after = verify.status === 0 ? parseInstalledCodexPlugin(verify.stdout) : null;
-  if (!after) return { status: 'error', pluginId, reason: 'crabshell not listed after codex plugin add' };
+  const verify = listInstalledCodexPlugins(codexOpts, { marketplace });
+  if (!verify.ok) {
+    const rbNote = bridgeRollbackSuffix();
+    return {
+      status: 'error',
+      pluginId,
+      reason: oneLine(`codex verify list failed after add: ${shortErr(verify.res, 'verify list failed', 200)}${rbNote}`, 360),
+    };
+  }
+  const after = verify.installed;
+  if (!after || after.id !== pluginId || after.marketplace !== marketplace) {
+    const rbNote = bridgeRollbackSuffix();
+    return {
+      status: 'error',
+      pluginId,
+      reason: oneLine(
+        !after
+          ? `crabshell not listed after codex plugin add${rbNote}`
+          : `codex listed ${after.id} (marketplace ${after.marketplace}) instead of expected ${pluginId}${rbNote}`,
+        360
+      ),
+    };
+  }
   const afterCmp = compareSemver(after.version, targetVersion);
   const versionOk = Boolean(after.version) && (after.version === targetVersion || (afterCmp !== null && afterCmp >= 0));
   if (!versionOk) {
+    const rbNote = bridgeRollbackSuffix();
     return {
       status: 'error',
       pluginId: after.id,
       from: installed ? installed.version : null,
       to: after.version || null,
-      reason: !after.version
-        ? 'codex plugin version missing after add'
-        : `codex installed v${after.version} instead of target v${targetVersion} (marketplace may not have v${targetVersion} yet)`,
+      reason: oneLine(
+        (!after.version
+          ? 'codex plugin version missing after add'
+          : `codex installed v${after.version} instead of target v${targetVersion} (marketplace may not have v${targetVersion} yet)`) + rbNote,
+        360
+      ),
     };
   }
 
-  const linksUpdated = refreshExistingCodexLinks(pluginRoot, home, false, linkOpts);
+  const remainingLinks = options.skipLinks
+    ? []
+    : refreshExistingCodexLinks(pluginRoot, home, false, { ...linkOpts, skipBridge: bridgePreUpdated });
+  const linksUpdated = bridgePreUpdated ? ['local-marketplace-link', ...remainingLinks] : remainingLinks;
   return {
     status: 'updated',
     pluginId: after.id,
@@ -846,7 +1378,24 @@ function runHostSync(options = {}) {
   const home = path.resolve(options.home || os.homedir());
   const sourceHost = options.sourceHost || '';
 
-  return withSyncRunLock(home, () => {
+  const execute = () => {
+    if (options.background) {
+      const recheck = shouldAutoSync({
+        pluginRoot,
+        version,
+        home,
+        env: options.env,
+        allowDev: options.allowDev,
+        force: options.force,
+        host: sourceHost,
+        fromBackgroundWorker: true,
+        skipLockCheck: !options.dryRun,
+      });
+      if (!recheck.run) {
+        return { skipped: true, reason: recheck.reason };
+      }
+    }
+
     const results = {};
     if (sourceHost === 'agy' && !options.force) {
       results.agy = { status: 'skipped-source' };
@@ -859,11 +1408,6 @@ function runHostSync(options = {}) {
       results.codex = syncCodex({ ...options, pluginRoot, version, home });
     }
 
-    const statuses = Object.values(results).map(r => r.status);
-    const hasError = statuses.includes('error');
-    const hasUpdated = statuses.includes('updated');
-    const overall = options.dryRun ? 'dry-run' : hasError ? (hasUpdated ? 'partial' : 'error') : 'ok';
-
     if (options.dryRun) {
       return {
         lastAttemptVersion: version,
@@ -871,11 +1415,15 @@ function runHostSync(options = {}) {
         attemptedRoots: [pluginRoot],
         sourceHost: sourceHost || 'cli',
         at: new Date().toISOString(),
-        status: overall,
+        status: 'dry-run',
         noticePending: false,
         results,
       };
     }
+
+    const thisRunStatuses = Object.values(results).map(r => r && r.status);
+    const thisRunHasError = thisRunStatuses.includes('error');
+    const thisRunHasUpdated = thisRunStatuses.includes('updated');
 
     const stateFile = hostSyncStatePath(home);
     return withStateLock(stateFile, () => {
@@ -902,8 +1450,34 @@ function runHostSync(options = {}) {
         }
       }
 
-      const thisRunNotice = Boolean(options.background && (hasUpdated || hasError));
-      const noticePending = thisRunNotice || Boolean(sameVer && options.background && prev.noticePending);
+      const mergedStatuses = Object.values(mergedResults).map(r => r && r.status);
+      const mergedHasError = mergedStatuses.includes('error');
+      const mergedHasUpdated = mergedStatuses.includes('updated');
+      const overall = mergedHasError ? (mergedHasUpdated ? 'partial' : 'error') : 'ok';
+
+      const thisRunNotice = Boolean(options.background && (thisRunHasUpdated || thisRunHasError));
+      const keepPrevNotice = Boolean(sameVer && options.background && prev.noticePending);
+      const noticePending = thisRunNotice || keepPrevNotice;
+
+      let noticeResults = null;
+      if (noticePending) {
+        noticeResults = { ...results };
+        if (keepPrevNotice) {
+          const prevNotice = (prev.noticeResults && typeof prev.noticeResults === 'object' && !Array.isArray(prev.noticeResults))
+            ? prev.noticeResults
+            : (prev.results && typeof prev.results === 'object' ? prev.results : null);
+          if (prevNotice) {
+            for (const host of ['agy', 'codex']) {
+              if (
+                noticeResults[host] && noticeResults[host].status === 'skipped-source'
+                && prevNotice[host] && prevNotice[host].status && prevNotice[host].status !== 'skipped-source'
+              ) {
+                noticeResults[host] = prevNotice[host];
+              }
+            }
+          }
+        }
+      }
 
       const record = {
         lastAttemptVersion: version,
@@ -913,17 +1487,22 @@ function runHostSync(options = {}) {
         at: new Date().toISOString(),
         status: overall,
         noticePending,
+        noticeResults,
         results: mergedResults,
       };
       writeJson(stateFile, record);
       return record;
     });
-  }, { staleMs: options.staleMs });
+  };
+
+  if (options.dryRun) return execute();
+  return withSyncRunLock(home, execute, { staleMs: options.staleMs });
 }
 
 module.exports = {
   PLUGIN_NAME,
   DEFAULT_PLUGIN_ROOT,
+  PLUGIN_MANIFEST_REL_PATHS,
   globalDir,
   globalConfigPath,
   hostSyncStatePath,
@@ -933,6 +1512,7 @@ module.exports = {
   readSyncState,
   writeSyncState,
   readPluginVersion,
+  checkPluginManifestConsistency,
   compareSemver,
   readValidJsonObject,
   isSameOrSubpath,
@@ -943,8 +1523,18 @@ module.exports = {
   formatSyncNotice,
   consumeHostSyncNotice,
   maybeStartHostSync,
+  backupAgyDir,
+  cleanupAgyBackup,
+  restoreAgyInstall,
+  parseMarketplaceNames,
+  isUnsupportedCliFlagError,
+  isUnsupportedMarketplaceListError,
+  buildCodexOpts,
+  listInstalledCodexPlugins,
   parseInstalledCodexPlugin,
   isCrabshellSkillLink,
+  readLinkTargetVersion,
+  safeReplaceJunction,
   refreshExistingCodexLinks,
   syncAgy,
   syncCodex,

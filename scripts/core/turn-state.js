@@ -181,7 +181,11 @@ function sameGoalSnapshot(stored, record) {
     && stored.now === record.now
     && stored.notNow === record.notNow
     && stored.doneWhenHash === record.doneWhenHash
-    && stored.derivedHash === record.derivedHash;
+    && stored.derivedHash === record.derivedHash
+    && JSON.stringify(Array.isArray(stored.doneWhenLines) ? stored.doneWhenLines : null)
+      === JSON.stringify(Array.isArray(record.doneWhenLines) ? record.doneWhenLines : null)
+    && JSON.stringify(Array.isArray(stored.derivedLines) ? stored.derivedLines : null)
+      === JSON.stringify(Array.isArray(record.derivedLines) ? record.derivedLines : null);
 }
 
 // record: { goalHash, outcome?, now?, ... }. Returns true when the record was written; an

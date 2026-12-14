@@ -51,13 +51,56 @@ else if (args[0] === 'plugin' && args[1] === 'list') {
   if (state.failUninstall) { console.error(state.failUninstall); fs.writeFileSync(stateFile, JSON.stringify(state, null, 2)); process.exit(1); }
   state.installed = null;
 } else if (args[0] === 'plugin' && args[1] === 'install') {
+  if (state.failInstallPartialOnce) {
+    const msg = typeof state.failInstallPartialOnce === 'string' ? state.failInstallPartialOnce : 'partial install failed';
+    state.failInstallPartialOnce = false;
+    const partialDest = path.join(path.dirname(stateFile), 'agy-partial-' + state.calls.length);
+    fs.mkdirSync(partialDest, { recursive: true });
+    state.installed = { name: 'crabshell', version: '21.225.0-partial', path: partialDest, skills: [] };
+    console.error(msg);
+    fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
+    process.exit(1);
+  }
+  if (state.failInstallOnce) {
+    const msg = typeof state.failInstallOnce === 'string' ? state.failInstallOnce : 'install failed once';
+    state.failInstallOnce = false;
+    console.error(msg);
+    fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
+    process.exit(1);
+  }
   if (state.failInstall) { console.error(state.failInstall); fs.writeFileSync(stateFile, JSON.stringify(state, null, 2)); process.exit(1); }
+  if (state.rejectInstallIfPresent && state.installed) {
+    console.error('plugin crabshell is already installed');
+    fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
+    process.exit(1);
+  }
   const src = args[2];
+  const isRestore = src.includes('crabshell-agy-bak-');
+  if (isRestore && state.silentNoopRestore) {
+    fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
+    process.exit(0);
+  }
   const manifest = JSON.parse(fs.readFileSync(path.join(src, '.antigravity-plugin', 'plugin.json'), 'utf8'));
-  const installedVersion = state.installVersionOverride !== undefined ? state.installVersionOverride : manifest.version;
-  const dest = path.join(path.dirname(stateFile), 'agy-installed-' + (installedVersion || 'unknown'));
-  fs.mkdirSync(dest, { recursive: true });
-  fs.copyFileSync(path.join(src, 'hooks.json'), path.join(dest, 'hooks.json'));
+  let installedVersion = manifest.version;
+  if (isRestore && state.restoreVersionOverride !== undefined) {
+    installedVersion = state.restoreVersionOverride;
+  } else if (state.installVersionOverrideOnce !== undefined) {
+    installedVersion = state.installVersionOverrideOnce;
+    delete state.installVersionOverrideOnce;
+  } else if (state.installVersionOverride !== undefined) {
+    installedVersion = state.installVersionOverride;
+  }
+  const dest = path.join(path.dirname(stateFile), 'agy-installed-' + (installedVersion || 'unknown') + '-' + state.calls.length);
+  fs.mkdirSync(path.join(dest, '.antigravity-plugin'), { recursive: true });
+  fs.writeFileSync(path.join(dest, '.antigravity-plugin', 'plugin.json'), JSON.stringify({ name: 'crabshell', version: installedVersion }, null, 2));
+  if (isRestore && state.corruptRestoreHooks) {
+    fs.writeFileSync(path.join(dest, 'hooks.json'), JSON.stringify({ corruptedRestore: true }));
+  } else if (state.corruptHooksOnce) {
+    state.corruptHooksOnce = false;
+    fs.writeFileSync(path.join(dest, 'hooks.json'), JSON.stringify({ corrupted: true }));
+  } else {
+    fs.copyFileSync(path.join(src, 'hooks.json'), path.join(dest, 'hooks.json'));
+  }
   state.installed = { name: 'crabshell', version: installedVersion, path: dest, skills: ['setup-project', 'sync-hosts'] };
 }
 fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
@@ -68,23 +111,39 @@ fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
 function makeMockCodex(name, stateFile) {
   const bin = path.join(root, `mock-codex-${name}.js`);
   write(bin, `'use strict';
-const fs = require('fs');
+const fs = require('fs'), path = require('path');
 const stateFile = ${JSON.stringify(stateFile)};
 const args = process.argv.slice(2);
 const state = fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : { installed: null, latestVersion: '21.225.0', failUpgrade: false, calls: [] };
 state.calls.push(args.join(' '));
 fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
-if (args[0] === 'plugin' && args[1] === 'list') {
+if (args[0] === 'plugin' && args[1] === 'marketplace' && args[2] === 'list') {
+  if (state.sleepMarketplaceListMs) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, state.sleepMarketplaceListMs); }
+  if (state.failMarketplaceList) { console.error(typeof state.failMarketplaceList === 'string' ? state.failMarketplaceList : 'marketplace list unsupported'); process.exit(1); }
+  if (Array.isArray(state.marketplaces)) {
+    console.log('MARKETPLACE             ROOT');
+    for (const m of state.marketplaces) console.log(m + '  C:\\\\mock\\\\' + m);
+  }
+} else if (args[0] === 'plugin' && args[1] === 'list') {
   if (state.failList) { console.error(state.failList); process.exit(1); }
+  const mktIdx = args.indexOf('--marketplace');
+  const filterMkt = mktIdx !== -1 ? args[mktIdx + 1] : null;
+  if (filterMkt && state.sleepScopedMs) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, state.sleepScopedMs); }
+  if (filterMkt && state.failScopedList) { console.error(typeof state.failScopedList === 'string' ? state.failScopedList : 'network error'); process.exit(1); }
+  if (filterMkt && state.failMarketplaceListFlag) { console.error(typeof state.failMarketplaceListFlag === 'string' ? state.failMarketplaceListFlag : 'unknown flag --marketplace'); process.exit(1); }
+  if (!filterMkt && state.forbidBareList) { console.error('bare plugin list forbidden'); process.exit(1); }
+  if (filterMkt && state.forbidOpenAi && /^openai-/i.test(filterMkt)) { console.error('openai marketplace forbidden'); process.exit(1); }
   if (args.includes('--json')) {
-    const installed = state.installed ? [{
+    const instMkt = state.installed ? (state.installed.id.split('@')[1] || 'crabshell-repo') : null;
+    const include = state.installed && (!filterMkt || instMkt === filterMkt);
+    const installed = include ? [{
       pluginId: state.installed.id,
       name: 'crabshell',
-      marketplaceName: state.installed.id.split('@')[1] || 'crabshell-repo',
+      marketplaceName: instMkt,
       version: state.installed.version,
       installed: true,
       enabled: true,
-      marketplaceSource: { sourceType: state.installed.sourceType || 'git' },
+      marketplaceSource: { sourceType: state.installed.sourceType || (instMkt === 'local-marketplace' ? 'local' : 'git') },
       source: state.installed.sourcePath ? { path: state.installed.sourcePath } : undefined,
     }] : [];
     console.log(JSON.stringify({ installed, available: [] }));
@@ -101,7 +160,15 @@ if (args[0] === 'plugin' && args[1] === 'list') {
   fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
 } else if (args[0] === 'plugin' && args[1] === 'add') {
   if (state.failAdd) { console.error(typeof state.failAdd === 'string' ? state.failAdd : 'add failed'); process.exit(1); }
-  state.installed = { id: args[2], version: state.latestVersion };
+  let version = state.latestVersion;
+  if (state.readFromBridge) {
+    const manifestPath = path.join(state.readFromBridge, '.codex-plugin', 'plugin.json');
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    version = manifest.version;
+  }
+  const targetId = state.addSilentWrongMarketplace || args[2];
+  const mkt = String(targetId || '').split('@')[1] || 'crabshell-repo';
+  state.installed = { id: targetId, version, sourceType: mkt === 'local-marketplace' ? 'local' : 'git' };
   fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
 }
 `);
@@ -696,6 +763,970 @@ setTimeout(() => { console.log(JSON.stringify(res)); }, 150);
     singleLine(agyErr.reason) && singleLine(codexErr.reason) && singleLine(notice)
     && notice.includes('multi line reason here'),
     JSON.stringify({ agyErr, codexErr, notice }));
+}
+
+// D228 N1: Background runHostSync rechecks shouldAutoSync inside withSyncRunLock (no duplicate run or state overwrite)
+{
+  const home = path.join(root, 'home-n1');
+  hs.setAutoSyncEnabled(true, home);
+  const plugin225 = makeFakePlugin('n1-225', '21.225.0');
+  const plugin226 = makeFakePlugin('n1-226', '21.226.0');
+  const agyStateFile = path.join(root, 'agy-n1.json');
+  const agyOld = makeFakePlugin('n1-agy-old', '21.224.0');
+  write(agyStateFile, JSON.stringify({ installed: { name: 'crabshell', version: '21.224.0', path: agyOld }, calls: [] }));
+  const codexStateFile = path.join(root, 'codex-n1.json');
+  write(codexStateFile, JSON.stringify({ installed: { id: 'crabshell@crabshell-repo', version: '21.224.0' }, latestVersion: '21.225.0', calls: [] }));
+  const agyBin = makeMockAgy('n1', agyStateFile);
+  const codexBin = makeMockCodex('n1', codexStateFile);
+
+  const first = hs.runHostSync({ pluginRoot: plugin225, home, sourceHost: 'claude', background: true, agyBin, codexBin });
+  const stateAfterFirst = hs.readSyncState(home);
+  const agyCallsAfterFirst = JSON.parse(fs.readFileSync(agyStateFile, 'utf8')).calls.length;
+  const codexCallsAfterFirst = JSON.parse(fs.readFileSync(codexStateFile, 'utf8')).calls.length;
+
+  // Racing second background worker enters runHostSync after lock release -> skipped inside lock with zero CLI calls
+  const second = hs.runHostSync({ pluginRoot: plugin225, home, sourceHost: 'claude', background: true, agyBin, codexBin });
+  const stateAfterSecond = hs.readSyncState(home);
+  const agyCallsAfterSecond = JSON.parse(fs.readFileSync(agyStateFile, 'utf8')).calls.length;
+  const codexCallsAfterSecond = JSON.parse(fs.readFileSync(codexStateFile, 'utf8')).calls.length;
+
+  // Racing worker for older version after newer version synced -> skipped as older-version
+  hs.writeSyncState({ ...stateAfterFirst, lastAttemptVersion: '21.226.0', lastAttemptRoot: plugin226, attemptedRoots: [plugin226] }, home);
+  const olderRace = hs.runHostSync({ pluginRoot: plugin225, home, sourceHost: 'claude', background: true, agyBin, codexBin });
+
+  // --background --allow-dev forwards allowDev through lock-internal recheck
+  const devHome = path.join(root, 'home-n1-dev');
+  hs.setAutoSyncEnabled(true, devHome);
+  const devPlugin = makeFakePlugin('n1-dev', '21.225.0', { withGit: true });
+  const bgAllowDev = spawnSync(process.execPath, [
+    SYNC_SCRIPT, '--background', '--allow-dev', `--home=${devHome}`, `--plugin-root=${devPlugin}`, `--agy=${agyBin}`, `--codex=${codexBin}`,
+  ], { encoding: 'utf8', env: { ...process.env, CRABSHELL_BACKGROUND: '1' } });
+
+  report.check('N1 background runHostSync rechecks eligibility inside lock (blocks racing duplicate/older workers, preserves allowDev)',
+    first.status === 'ok'
+    && second.skipped === true && second.reason === 'already-synced'
+    && agyCallsAfterSecond === agyCallsAfterFirst && codexCallsAfterSecond === codexCallsAfterFirst
+    && stateAfterSecond.at === stateAfterFirst.at
+    && olderRace.skipped === true && olderRace.reason === 'older-version'
+    && bgAllowDev.status === 0 && fs.existsSync(hs.hostSyncStatePath(devHome)),
+    JSON.stringify({ first, second, olderRace, agyCallsAfterFirst, agyCallsAfterSecond, bgAllowDevStatus: bgAllowDev.status }));
+}
+
+// D228 N2: local-marketplace bridge pre-refresh before remove+add, and rollback on failure
+{
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  const oldPlugin = makeFakePlugin('n2-old', '21.224.0');
+  const newPlugin = makeFakePlugin('n2-new', '21.225.0');
+
+  // (a) Success: local-marketplace bridge updates before add so codex reads v21.225.0, then skills update without double bridge entry
+  const homeOk = path.join(root, 'home-n2-ok');
+  const bridgeOk = path.join(homeOk, '.agents', 'plugins', 'plugins', 'crabshell');
+  const skillOk = path.join(homeOk, '.codex', 'skills', 'sync-hosts');
+  fs.mkdirSync(path.dirname(bridgeOk), { recursive: true });
+  fs.mkdirSync(path.dirname(skillOk), { recursive: true });
+  fs.symlinkSync(oldPlugin, bridgeOk, linkType);
+  fs.symlinkSync(path.join(oldPlugin, 'codex-skills', 'sync-hosts'), skillOk, linkType);
+
+  const okStateFile = path.join(root, 'codex-n2-ok.json');
+  write(okStateFile, JSON.stringify({
+    installed: { id: 'crabshell@local-marketplace', version: '21.224.0', sourceType: 'local' },
+    readFromBridge: bridgeOk,
+    calls: [],
+  }));
+  const okRes = hs.syncCodex({ pluginRoot: newPlugin, home: homeOk, codexBin: makeMockCodex('n2-ok', okStateFile) });
+  const bridgeUpdated = fs.realpathSync(bridgeOk).toLowerCase() === fs.realpathSync(newPlugin).toLowerCase();
+  const skillUpdated = fs.realpathSync(skillOk).toLowerCase() === fs.realpathSync(path.join(newPlugin, 'codex-skills', 'sync-hosts')).toLowerCase();
+  const bridgeCount = Array.isArray(okRes.linksUpdated) ? okRes.linksUpdated.filter(x => x === 'local-marketplace-link').length : 0;
+
+  // (b) Failure on add: bridge junction is rolled back to oldPlugin, skill junction untouched
+  const homeFailAdd = path.join(root, 'home-n2-fail-add');
+  const bridgeFailAdd = path.join(homeFailAdd, '.agents', 'plugins', 'plugins', 'crabshell');
+  const skillFailAdd = path.join(homeFailAdd, '.codex', 'skills', 'sync-hosts');
+  fs.mkdirSync(path.dirname(bridgeFailAdd), { recursive: true });
+  fs.mkdirSync(path.dirname(skillFailAdd), { recursive: true });
+  fs.symlinkSync(oldPlugin, bridgeFailAdd, linkType);
+  fs.symlinkSync(path.join(oldPlugin, 'codex-skills', 'sync-hosts'), skillFailAdd, linkType);
+  const failAddFile = path.join(root, 'codex-n2-fail-add.json');
+  write(failAddFile, JSON.stringify({
+    installed: { id: 'crabshell@local-marketplace', version: '21.224.0', sourceType: 'local' },
+    failAdd: 'simulated local add error',
+    calls: [],
+  }));
+  const failAddRes = hs.syncCodex({ pluginRoot: newPlugin, home: homeFailAdd, codexBin: makeMockCodex('n2-fail-add', failAddFile) });
+  const bridgeRestoredOnAdd = fs.realpathSync(bridgeFailAdd).toLowerCase() === fs.realpathSync(oldPlugin).toLowerCase();
+  const skillKeptOnAdd = fs.realpathSync(skillFailAdd).toLowerCase() === fs.realpathSync(path.join(oldPlugin, 'codex-skills', 'sync-hosts')).toLowerCase();
+
+  // (c) Failure on post-add version mismatch: bridge junction is rolled back to oldPlugin
+  const homeFailVer = path.join(root, 'home-n2-fail-ver');
+  const bridgeFailVer = path.join(homeFailVer, '.agents', 'plugins', 'plugins', 'crabshell');
+  fs.mkdirSync(path.dirname(bridgeFailVer), { recursive: true });
+  fs.symlinkSync(oldPlugin, bridgeFailVer, linkType);
+  const failVerFile = path.join(root, 'codex-n2-fail-ver.json');
+  write(failVerFile, JSON.stringify({
+    installed: { id: 'crabshell@local-marketplace', version: '21.224.0', sourceType: 'local' },
+    latestVersion: '21.224.0',
+    calls: [],
+  }));
+  const failVerRes = hs.syncCodex({ pluginRoot: newPlugin, home: homeFailVer, codexBin: makeMockCodex('n2-fail-ver', failVerFile) });
+  const bridgeRestoredOnVer = fs.realpathSync(bridgeFailVer).toLowerCase() === fs.realpathSync(oldPlugin).toLowerCase();
+
+  report.check('N2 local-marketplace pre-refreshes bridge before add and rolls bridge back on add/verify failure',
+    okRes.status === 'updated' && okRes.to === '21.225.0' && bridgeUpdated && skillUpdated && bridgeCount === 1
+    && failAddRes.status === 'error' && bridgeRestoredOnAdd && skillKeptOnAdd
+    && failVerRes.status === 'error' && bridgeRestoredOnVer,
+    JSON.stringify({ okRes, bridgeUpdated, skillUpdated, bridgeCount, failAddRes, bridgeRestoredOnAdd, skillKeptOnAdd, failVerRes, bridgeRestoredOnVer }));
+}
+
+// D228 N3: syncAgy uses .antigravity-plugin/plugin.json authoritatively and rejects manifest mismatch pre-uninstall
+{
+  const mismatchPlugin = makeFakePlugin('n3-mismatch', '21.225.0');
+  write(path.join(mismatchPlugin, '.antigravity-plugin', 'plugin.json'), JSON.stringify({ name: 'crabshell', version: '21.224.0' }, null, 2));
+  const agyStateFile = path.join(root, 'agy-n3.json');
+  const agyOld = makeFakePlugin('n3-old', '21.223.0');
+  write(agyStateFile, JSON.stringify({ installed: { name: 'crabshell', version: '21.223.0', path: agyOld }, calls: [] }));
+  const agyBin = makeMockAgy('n3', agyStateFile);
+
+  const errNoReqVer = hs.syncAgy({ pluginRoot: mismatchPlugin, agyBin });
+  const errWithReqVer = hs.syncAgy({ pluginRoot: mismatchPlugin, version: '21.225.0', agyBin });
+  const callsAfterMismatch = JSON.parse(fs.readFileSync(agyStateFile, 'utf8')).calls;
+
+  // Agy-only plugin root (no .claude-plugin) upgrades cleanly using .antigravity-plugin/plugin.json
+  const agyOnlyPlugin = path.join(root, 'plugin-n3-agy-only');
+  write(path.join(agyOnlyPlugin, '.antigravity-plugin', 'plugin.json'), JSON.stringify({ name: 'crabshell', version: '21.225.0' }, null, 2));
+  write(path.join(agyOnlyPlugin, 'hooks.json'), JSON.stringify({ version: '21.225.0', hooks: {} }, null, 2));
+  const agyOnlyRes = hs.syncAgy({ pluginRoot: agyOnlyPlugin, agyBin });
+
+  report.check('N3 syncAgy rejects root/requested vs agy manifest mismatch pre-uninstall and uses agy manifest authoritatively',
+    errNoReqVer.status === 'error' && /inconsistent plugin manifests/i.test(errNoReqVer.reason)
+    && errWithReqVer.status === 'error' && /differs from requested version/i.test(errWithReqVer.reason)
+    && callsAfterMismatch.length === 0
+    && agyOnlyRes.status === 'updated' && agyOnlyRes.to === '21.225.0',
+    JSON.stringify({ errNoReqVer, errWithReqVer, callsAfterMismatch, agyOnlyRes }));
+}
+
+// D228 N4: Merged overall status, no re-emitted consumed errors, unconsumed merge, and CLI partial exit 1
+{
+  const home = path.join(root, 'home-n4');
+  hs.setAutoSyncEnabled(true, home);
+  const agyRoot = makeFakePlugin('n4-agy-root', '21.225.0');
+  const codexRoot = makeFakePlugin('n4-codex-root', '21.225.0');
+
+  const agyStateFile = path.join(root, 'agy-n4.json');
+  const agyOld = makeFakePlugin('n4-agy-old', '21.224.0');
+  write(agyStateFile, JSON.stringify({ installed: { name: 'crabshell', version: '21.224.0', path: agyOld }, calls: [] }));
+  const codexStateFile = path.join(root, 'codex-n4.json');
+  write(codexStateFile, JSON.stringify({ installed: { id: 'crabshell@crabshell-repo', version: '21.224.0' }, latestVersion: '21.225.0', failUpgrade: 'codex offline', calls: [] }));
+  const agyBin = makeMockAgy('n4', agyStateFile);
+  const codexBin = makeMockCodex('n4', codexStateFile);
+
+  // Run 1 from agy: codex fails -> consume notice 1
+  const run1 = hs.runHostSync({ pluginRoot: agyRoot, home, sourceHost: 'agy', background: true, agyBin, codexBin });
+  const note1 = hs.consumeHostSyncNotice({ pluginRoot: agyRoot, home, env: {} });
+  const afterConsume1 = hs.readSyncState(home);
+
+  // Run 2 from codex: agy updates, codex skipped-source (retains prior error in mergedResults) -> overall MUST be partial, notice2 MUST NOT re-emit codex failure
+  const run2 = hs.runHostSync({ pluginRoot: codexRoot, home, sourceHost: 'codex', background: true, agyBin, codexBin });
+  const note2 = hs.consumeHostSyncNotice({ pluginRoot: codexRoot, home, env: {} });
+
+  // Unconsumed merge: Run 1 fails codex (not consumed yet), Run 2 updates agy -> single notice carries both
+  const homeMerge = path.join(root, 'home-n4-merge');
+  hs.setAutoSyncEnabled(true, homeMerge);
+  const agyState2 = path.join(root, 'agy-n4-merge.json');
+  write(agyState2, JSON.stringify({ installed: { name: 'crabshell', version: '21.224.0', path: agyOld }, calls: [] }));
+  hs.runHostSync({ pluginRoot: agyRoot, home: homeMerge, sourceHost: 'agy', background: true, agyBin: makeMockAgy('n4m', agyState2), codexBin });
+  hs.runHostSync({ pluginRoot: codexRoot, home: homeMerge, sourceHost: 'codex', background: true, agyBin: makeMockAgy('n4m2', agyState2), codexBin });
+  const mergedNote = hs.consumeHostSyncNotice({ pluginRoot: codexRoot, home: homeMerge, env: {} });
+  const mergedNote2 = hs.consumeHostSyncNotice({ pluginRoot: codexRoot, home: homeMerge, env: {} });
+
+  // Non-background CLI partial -> exit 1
+  const homeCli = path.join(root, 'home-n4-cli');
+  const agyStateCli = path.join(root, 'agy-n4-cli.json');
+  write(agyStateCli, JSON.stringify({ installed: { name: 'crabshell', version: '21.224.0', path: agyOld }, calls: [] }));
+  const cliPartial = spawnSync(process.execPath, [
+    SYNC_SCRIPT, '--json', `--home=${homeCli}`, `--plugin-root=${agyRoot}`,
+    `--agy=${makeMockAgy('n4-cli', agyStateCli)}`, `--codex=${codexBin}`,
+  ], { encoding: 'utf8' });
+  const parsedPartial = cliPartial.stdout.trim() ? JSON.parse(cliPartial.stdout) : null;
+
+  report.check('N4 merged overall reflects retained error, consumed errors are not re-emitted, and CLI exits 1 on partial',
+    run1.status === 'error' && note1.includes('codex=failed') && afterConsume1.noticePending === false && afterConsume1.noticeResults === null
+    && run2.status === 'partial' && run2.results.codex.status === 'error' && run2.results.agy.status === 'updated'
+    && note2.includes('agy=updated') && !note2.includes('codex=failed')
+    && mergedNote.includes('agy=updated') && mergedNote.includes('codex=failed') && mergedNote2 === ''
+    && parsedPartial && parsedPartial.status === 'partial' && cliPartial.status === 1,
+    JSON.stringify({ run1: run1.status, note1, run2: run2.status, note2, mergedNote, cliPartialStatus: cliPartial.status, parsedPartial }));
+}
+
+// D228 N5: --dry-run creates zero directories or files in an empty home
+{
+  const plugin = makeFakePlugin('n5-225', '21.225.0');
+  const agyBin = makeMockAgy('n5', path.join(root, 'agy-n5.json'));
+  const codexBin = makeMockCodex('n5', path.join(root, 'codex-n5.json'));
+
+  const emptyHomeApi = path.join(root, 'home-n5-api');
+  fs.mkdirSync(emptyHomeApi, { recursive: true });
+  const apiRes = hs.runHostSync({ pluginRoot: plugin, home: emptyHomeApi, dryRun: true, agyBin, codexBin });
+
+  const emptyHomeCli = path.join(root, 'home-n5-cli');
+  fs.mkdirSync(emptyHomeCli, { recursive: true });
+  const cliRes = spawnSync(process.execPath, [
+    SYNC_SCRIPT, '--dry-run', '--json', `--home=${emptyHomeCli}`, `--plugin-root=${plugin}`, `--agy=${agyBin}`, `--codex=${codexBin}`,
+  ], { encoding: 'utf8' });
+
+  report.check('N5 --dry-run (API and CLI) creates zero files or .crabshell directories in an empty home',
+    apiRes.status === 'dry-run' && !fs.existsSync(hs.globalDir(emptyHomeApi)) && fs.readdirSync(emptyHomeApi).length === 0
+    && cliRes.status === 0 && !fs.existsSync(hs.globalDir(emptyHomeCli)) && fs.readdirSync(emptyHomeCli).length === 0,
+    JSON.stringify({ apiRes: apiRes.status, apiEntries: fs.readdirSync(emptyHomeApi), cliStatus: cliRes.status, cliEntries: fs.readdirSync(emptyHomeCli) }));
+}
+
+// D228 H5: Dangling third-party codex-skills symlink is NOT treated as Crabshell and is preserved
+{
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  const home = path.join(root, 'home-h5-dangling');
+  const skillsDir = path.join(home, '.codex', 'skills');
+  fs.mkdirSync(skillsDir, { recursive: true });
+
+  const thirdPartyTarget = path.join(root, 'other-vendor-dangling', 'codex-skills', 'setup-project');
+  const thirdPartyVerTarget = path.join(root, 'other-vendor-ver', '1.0.0', 'codex-skills', 'other-skill');
+  const crabshellTarget = path.join(root, 'h5-dangling-crab', 'crabshell', 'codex-skills', 'sync-hosts');
+  const crabshellCacheTarget = path.join(root, 'cache', 'crabshell-repo', 'crabshell', '21.224.0', 'codex-skills', 'status');
+  const repoTarget = path.join(root, 'memory-keeper-plugin', 'codex-skills', 'progress');
+  fs.mkdirSync(thirdPartyTarget, { recursive: true });
+  fs.mkdirSync(thirdPartyVerTarget, { recursive: true });
+  fs.mkdirSync(crabshellTarget, { recursive: true });
+  fs.mkdirSync(crabshellCacheTarget, { recursive: true });
+  fs.mkdirSync(repoTarget, { recursive: true });
+
+  const thirdPartyLink = path.join(skillsDir, 'setup-project');
+  const thirdPartyVerLink = path.join(skillsDir, 'other-skill');
+  const crabshellLink = path.join(skillsDir, 'sync-hosts');
+  const crabshellCacheLink = path.join(skillsDir, 'status');
+  const repoLink = path.join(skillsDir, 'progress');
+  fs.symlinkSync(thirdPartyTarget, thirdPartyLink, linkType);
+  fs.symlinkSync(thirdPartyVerTarget, thirdPartyVerLink, linkType);
+  fs.symlinkSync(crabshellTarget, crabshellLink, linkType);
+  fs.symlinkSync(crabshellCacheTarget, crabshellCacheLink, linkType);
+  fs.symlinkSync(repoTarget, repoLink, linkType);
+
+  // Remove targets so all links are dangling
+  fs.rmSync(path.join(root, 'other-vendor-dangling'), { recursive: true, force: true });
+  fs.rmSync(path.join(root, 'other-vendor-ver'), { recursive: true, force: true });
+  fs.rmSync(path.join(root, 'h5-dangling-crab'), { recursive: true, force: true });
+  fs.rmSync(path.join(root, 'cache'), { recursive: true, force: true });
+  fs.rmSync(path.join(root, 'memory-keeper-plugin'), { recursive: true, force: true });
+
+  const isThird = hs.isCrabshellSkillLink(thirdPartyLink);
+  const isThirdVer = hs.isCrabshellSkillLink(thirdPartyVerLink);
+  const isCrab = hs.isCrabshellSkillLink(crabshellLink);
+  const isCrabCache = hs.isCrabshellSkillLink(crabshellCacheLink);
+  const isRepo = hs.isCrabshellSkillLink(repoLink);
+
+  const plugin225 = makeFakePlugin('h5-dangling-225', '21.225.0');
+  const rawBefore = fs.readlinkSync(thirdPartyLink);
+  hs.refreshExistingCodexLinks(plugin225, home, false, { targetVersion: '21.225.0' });
+  const rawAfter = fs.readlinkSync(thirdPartyLink);
+  const crabUpdated = fs.realpathSync(crabshellLink).toLowerCase() === fs.realpathSync(path.join(plugin225, 'codex-skills', 'sync-hosts')).toLowerCase();
+
+  report.check('H5 dangling third-party codex-skills symlink is rejected by isCrabshellSkillLink and preserved on refresh',
+    isThird === false && isThirdVer === false && isCrab === true && isCrabCache === true && isRepo === true
+    && rawBefore === rawAfter && crabUpdated,
+    JSON.stringify({ isThird, isThirdVer, isCrab, isCrabCache, isRepo, rawBefore, rawAfter, crabUpdated }));
+}
+
+// D228 M1: Missing, malformed, wrong-name, or non-semver Codex marketplace manifest blocks pre-remove
+{
+  const plugin225 = makeFakePlugin('m1-strict-225', '21.225.0');
+  const cases = [
+    { name: 'missing', setup: dir => { fs.mkdirSync(dir, { recursive: true }); } },
+    { name: 'malformed', setup: dir => { write(path.join(dir, '.codex-plugin', 'plugin.json'), '{bad-json'); } },
+    { name: 'wrong-name', setup: dir => { write(path.join(dir, '.codex-plugin', 'plugin.json'), JSON.stringify({ name: 'other-plugin', version: '21.225.0' })); } },
+    { name: 'bad-semver', setup: dir => { write(path.join(dir, '.codex-plugin', 'plugin.json'), JSON.stringify({ name: 'crabshell', version: 'next-nightly' })); } },
+  ];
+  const outcomes = cases.map(c => {
+    const mktDir = path.join(root, `m1-mkt-${c.name}`);
+    c.setup(mktDir);
+    const stateFile = path.join(root, `codex-m1-${c.name}.json`);
+    write(stateFile, JSON.stringify({
+      installed: { id: 'crabshell@crabshell-repo', version: '21.224.0', sourcePath: mktDir },
+      latestVersion: '21.225.0',
+      calls: [],
+    }));
+    const res = hs.syncCodex({ pluginRoot: plugin225, home: path.join(root, `home-m1-${c.name}`), codexBin: makeMockCodex(`m1-${c.name}`, stateFile) });
+    const calls = JSON.parse(fs.readFileSync(stateFile, 'utf8')).calls;
+    return { name: c.name, status: res.status, reason: res.reason, removed: calls.some(x => x.includes('plugin remove')) };
+  });
+
+  report.check('M1 missing, malformed, wrong-name, and non-semver marketplace manifests block before codex plugin remove',
+    outcomes.every(o => o.status === 'error' && !o.removed),
+    JSON.stringify(outcomes));
+}
+
+// D228 R1: Scoped --marketplace <name> --json avoids openai-curated/bare list and falls back for legacy CLIs
+{
+  const plugin225 = makeFakePlugin('r1-225', '21.225.0');
+
+  // (a) Modern Codex: marketplace list returns crabshell-repo + openai-curated -> only queries --marketplace non-openai
+  const scopedFile = path.join(root, 'codex-r1-scoped.json');
+  write(scopedFile, JSON.stringify({
+    marketplaces: ['local-marketplace', 'openai-bundled', 'crabshell-repo', 'openai-curated'],
+    installed: { id: 'crabshell@crabshell-repo', version: '21.224.0' },
+    latestVersion: '21.225.0',
+    forbidBareList: true,
+    forbidOpenAi: true,
+    calls: [],
+  }));
+  const scopedRes = hs.syncCodex({ pluginRoot: plugin225, home: path.join(root, 'home-r1-scoped'), codexBin: makeMockCodex('r1-scoped', scopedFile) });
+  const scopedCalls = JSON.parse(fs.readFileSync(scopedFile, 'utf8')).calls;
+  const calledCrabshellMkt = scopedCalls.filter(c => c === 'plugin list --marketplace crabshell-repo --json').length >= 2;
+  const calledBareList = scopedCalls.some(c => c === 'plugin list --json');
+  const calledOpenAi = scopedCalls.some(c => c.includes('openai-'));
+
+  // (b) Only openai-* marketplaces -> returns not-installed without calling bare list or openai-*
+  const openAiOnlyFile = path.join(root, 'codex-r1-openai.json');
+  write(openAiOnlyFile, JSON.stringify({
+    marketplaces: ['openai-bundled', 'openai-curated'],
+    installed: null,
+    forbidBareList: true,
+    forbidOpenAi: true,
+    calls: [],
+  }));
+  const openAiRes = hs.syncCodex({ pluginRoot: plugin225, home: path.join(root, 'home-r1-openai'), codexBin: makeMockCodex('r1-openai', openAiOnlyFile) });
+  const openAiCalls = JSON.parse(fs.readFileSync(openAiOnlyFile, 'utf8')).calls;
+
+  // (c) Fallback when marketplace list fails AND when --marketplace flag is unsupported
+  const fbMktFile = path.join(root, 'codex-r1-fb1.json');
+  write(fbMktFile, JSON.stringify({
+    failMarketplaceList: true,
+    installed: { id: 'crabshell@crabshell-repo', version: '21.224.0' },
+    latestVersion: '21.225.0',
+    calls: [],
+  }));
+  const fbMktRes = hs.syncCodex({ pluginRoot: plugin225, home: path.join(root, 'home-r1-fb1'), codexBin: makeMockCodex('r1-fb1', fbMktFile) });
+
+  const fbFlagFile = path.join(root, 'codex-r1-fb2.json');
+  write(fbFlagFile, JSON.stringify({
+    marketplaces: ['crabshell-repo'],
+    failMarketplaceListFlag: true,
+    installed: { id: 'crabshell@crabshell-repo', version: '21.224.0' },
+    latestVersion: '21.225.0',
+    calls: [],
+  }));
+  const fbFlagRes = hs.syncCodex({ pluginRoot: plugin225, home: path.join(root, 'home-r1-fb2'), codexBin: makeMockCodex('r1-fb2', fbFlagFile) });
+
+  report.check('R1 scoped --marketplace query avoids bare list and openai-curated while falling back for older CLIs',
+    scopedRes.status === 'updated' && scopedRes.to === '21.225.0' && calledCrabshellMkt && !calledBareList && !calledOpenAi
+    && openAiRes.status === 'not-installed' && !openAiCalls.some(c => c.includes('plugin list'))
+    && fbMktRes.status === 'updated' && fbFlagRes.status === 'updated',
+    JSON.stringify({ scopedRes, scopedCalls, openAiRes, openAiCalls, fbMktRes, fbFlagRes }));
+}
+
+// D228 R2: Failed agy install or verification mismatch automatically rolls back to previous working install
+{
+  const oldInstalled = makeFakePlugin('r2-old-224', '21.224.0');
+  const newPlugin = makeFakePlugin('r2-new-225', '21.225.0');
+
+  // (a) syncAgy install failure -> restores 21.224.0
+  const syncFailFile = path.join(root, 'agy-r2-sync-fail.json');
+  write(syncFailFile, JSON.stringify({
+    installed: { name: 'crabshell', version: '21.224.0', path: oldInstalled },
+    failInstallOnce: 'disk error during install',
+    calls: [],
+  }));
+  const syncFailRes = hs.syncAgy({ pluginRoot: newPlugin, agyBin: makeMockAgy('r2-sf', syncFailFile) });
+  const syncFailState = JSON.parse(fs.readFileSync(syncFailFile, 'utf8'));
+
+  // (b) syncAgy post-install version mismatch -> uninstalls bad copy, restores 21.224.0
+  const syncVerFile = path.join(root, 'agy-r2-sync-ver.json');
+  write(syncVerFile, JSON.stringify({
+    installed: { name: 'crabshell', version: '21.224.0', path: oldInstalled },
+    installVersionOverrideOnce: '21.223.0',
+    calls: [],
+  }));
+  const syncVerRes = hs.syncAgy({ pluginRoot: newPlugin, agyBin: makeMockAgy('r2-sv', syncVerFile) });
+  const syncVerState = JSON.parse(fs.readFileSync(syncVerFile, 'utf8'));
+
+  // (c) install-agy.js install failure & hooks mismatch -> exits 1 and restores 21.224.0
+  const cliFailFile = path.join(root, 'agy-r2-cli-fail.json');
+  write(cliFailFile, JSON.stringify({
+    installed: { name: 'crabshell', version: '21.224.0', path: oldInstalled },
+    failInstallOnce: 'cli install boom',
+    calls: [],
+  }));
+  const cliFail = spawnSync(process.execPath, [INSTALL_AGY_SCRIPT, `--plugin-root=${newPlugin}`, `--agy=${makeMockAgy('r2-cf', cliFailFile)}`], { encoding: 'utf8' });
+  const cliFailState = JSON.parse(fs.readFileSync(cliFailFile, 'utf8'));
+
+  const cliHooksFile = path.join(root, 'agy-r2-cli-hooks.json');
+  write(cliHooksFile, JSON.stringify({
+    installed: { name: 'crabshell', version: '21.224.0', path: oldInstalled },
+    corruptHooksOnce: true,
+    calls: [],
+  }));
+  const cliHooks = spawnSync(process.execPath, [INSTALL_AGY_SCRIPT, `--plugin-root=${newPlugin}`, `--agy=${makeMockAgy('r2-ch', cliHooksFile)}`], { encoding: 'utf8' });
+  const cliHooksState = JSON.parse(fs.readFileSync(cliHooksFile, 'utf8'));
+
+  report.check('R2 syncAgy and install-agy roll back to the previous working agy install on install/verify failure',
+    syncFailRes.status === 'error' && /rollback succeeded/i.test(syncFailRes.reason) && syncFailState.installed && syncFailState.installed.version === '21.224.0'
+    && syncVerRes.status === 'error' && /rollback succeeded/i.test(syncVerRes.reason) && syncVerState.installed && syncVerState.installed.version === '21.224.0'
+    && cliFail.status !== 0 && /rollback succeeded/i.test(cliFail.stderr) && cliFailState.installed && cliFailState.installed.version === '21.224.0'
+    && cliHooks.status !== 0 && /rollback succeeded/i.test(cliHooks.stderr) && cliHooksState.installed && cliHooksState.installed.version === '21.224.0',
+    JSON.stringify({ syncFailRes, syncFailInstalled: syncFailState.installed, syncVerRes, syncVerInstalled: syncVerState.installed, cliFailErr: cliFail.stderr, cliHooksErr: cliHooks.stderr }));
+}
+
+// D228 H2/H4/H5 (install-codex.js): lock-first zero mutation, remote fail zero mutation, skipped-newer, bridge downgrade guard, third-party skill preservation, local-marketplace
+{
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  const plugin224 = makeFakePlugin('ic-224', '21.224.0');
+  const plugin225 = makeFakePlugin('ic-225', '21.225.0');
+  const plugin226 = makeFakePlugin('ic-226', '21.226.0');
+
+  // (a) Lock busy -> exit 1 with ZERO bridge/skills/config mutations
+  const lockHome = path.join(root, 'home-ic-lock');
+  write(hs.hostSyncLockPath(lockHome), JSON.stringify({ pid: process.pid, token: 'busy', startedAt: new Date().toISOString() }));
+  const lockRun = spawnSync(process.execPath, [
+    INSTALL_CODEX_SCRIPT, `--home=${lockHome}`, `--plugin-root=${plugin225}`, `--codex=${makeMockCodex('ic-lock', path.join(root, 'codex-ic-lock.json'))}`,
+  ], { encoding: 'utf8' });
+  const lockZeroMut = !fs.existsSync(path.join(lockHome, '.agents')) && !fs.existsSync(path.join(lockHome, '.codex'));
+
+  // (b) Remote native failure -> exit 1 with ZERO bridge/skills/config mutations
+  const failHome = path.join(root, 'home-ic-fail');
+  fs.mkdirSync(failHome, { recursive: true });
+  const failState = path.join(root, 'codex-ic-fail.json');
+  write(failState, JSON.stringify({ installed: { id: 'crabshell@crabshell-repo', version: '21.224.0' }, latestVersion: '21.225.0', failUpgrade: true, calls: [] }));
+  const failRun = spawnSync(process.execPath, [
+    INSTALL_CODEX_SCRIPT, `--home=${failHome}`, `--plugin-root=${plugin225}`, `--codex=${makeMockCodex('ic-fail', failState)}`,
+  ], { encoding: 'utf8' });
+  const failZeroMut = !fs.existsSync(path.join(failHome, '.agents')) && !fs.existsSync(path.join(failHome, '.codex'));
+
+  // (c) Remote native skipped-newer -> does NOT downgrade bridge link or write config.toml
+  const newerHome = path.join(root, 'home-ic-newer');
+  const newerBridge = path.join(newerHome, '.agents', 'plugins', 'plugins', 'crabshell');
+  fs.mkdirSync(path.dirname(newerBridge), { recursive: true });
+  fs.symlinkSync(plugin226, newerBridge, linkType);
+  const newerState = path.join(root, 'codex-ic-newer.json');
+  write(newerState, JSON.stringify({ installed: { id: 'crabshell@crabshell-repo', version: '21.226.0' }, latestVersion: '21.226.0', calls: [] }));
+  const newerRun = spawnSync(process.execPath, [
+    INSTALL_CODEX_SCRIPT, `--home=${newerHome}`, `--plugin-root=${plugin225}`, `--codex=${makeMockCodex('ic-newer', newerState)}`,
+  ], { encoding: 'utf8' });
+  const newerKept = fs.realpathSync(newerBridge).toLowerCase() === fs.realpathSync(plugin226).toLowerCase()
+    && !fs.existsSync(path.join(newerHome, '.codex', 'config.toml'));
+
+  // (d) Bridge-only downgrade refused without --force, allowed with --force
+  const dgHome = path.join(root, 'home-ic-dg');
+  const dgBridge = path.join(dgHome, '.agents', 'plugins', 'plugins', 'crabshell');
+  fs.mkdirSync(path.dirname(dgBridge), { recursive: true });
+  fs.symlinkSync(plugin226, dgBridge, linkType);
+  const dgRefused = spawnSync(process.execPath, [INSTALL_CODEX_SCRIPT, '--bridge-only', `--home=${dgHome}`, `--plugin-root=${plugin225}`], { encoding: 'utf8' });
+  const dgStill226 = fs.realpathSync(dgBridge).toLowerCase() === fs.realpathSync(plugin226).toLowerCase();
+  const dgForced = spawnSync(process.execPath, [INSTALL_CODEX_SCRIPT, '--bridge-only', '--force', `--home=${dgHome}`, `--plugin-root=${plugin225}`], { encoding: 'utf8' });
+  const dgNow225 = fs.realpathSync(dgBridge).toLowerCase() === fs.realpathSync(plugin225).toLowerCase();
+
+  // (e) Third-party skill symlink is NOT hijacked by install-codex.js without --force
+  const tpHome = path.join(root, 'home-ic-tp');
+  const tpRoot = path.join(root, 'third-party-ic');
+  write(path.join(tpRoot, '.codex-plugin', 'plugin.json'), JSON.stringify({ name: 'other-vendor', version: '1.0.0' }));
+  write(path.join(tpRoot, 'codex-skills', 'setup-project', 'SKILL.md'), '# third party\n');
+  const tpSkillLink = path.join(tpHome, '.codex', 'skills', 'setup-project');
+  fs.mkdirSync(path.dirname(tpSkillLink), { recursive: true });
+  fs.symlinkSync(path.join(tpRoot, 'codex-skills', 'setup-project'), tpSkillLink, linkType);
+  const tpRun = spawnSync(process.execPath, [INSTALL_CODEX_SCRIPT, '--bridge-only', `--home=${tpHome}`, `--plugin-root=${plugin225}`], { encoding: 'utf8' });
+  const tpPreserved = fs.realpathSync(tpSkillLink).toLowerCase() === fs.realpathSync(path.join(tpRoot, 'codex-skills', 'setup-project')).toLowerCase();
+  const tpSyncSkillCreated = fs.existsSync(path.join(tpHome, '.codex', 'skills', 'sync-hosts'));
+
+  // (f) local-marketplace via install-codex: success updates bridge+native; failAdd restores bridge and exits 1
+  const locHome = path.join(root, 'home-ic-loc');
+  const locBridge = path.join(locHome, '.agents', 'plugins', 'plugins', 'crabshell');
+  fs.mkdirSync(path.dirname(locBridge), { recursive: true });
+  fs.symlinkSync(plugin224, locBridge, linkType);
+  const locState = path.join(root, 'codex-ic-loc.json');
+  write(locState, JSON.stringify({
+    installed: { id: 'crabshell@local-marketplace', version: '21.224.0', sourceType: 'local' },
+    readFromBridge: locBridge,
+    calls: [],
+  }));
+  const locRun = spawnSync(process.execPath, [
+    INSTALL_CODEX_SCRIPT, `--home=${locHome}`, `--plugin-root=${plugin225}`, `--codex=${makeMockCodex('ic-loc', locState)}`,
+  ], { encoding: 'utf8' });
+  const locAfter = JSON.parse(fs.readFileSync(locState, 'utf8'));
+
+  const locFailHome = path.join(root, 'home-ic-loc-fail');
+  const locFailBridge = path.join(locFailHome, '.agents', 'plugins', 'plugins', 'crabshell');
+  fs.mkdirSync(path.dirname(locFailBridge), { recursive: true });
+  fs.symlinkSync(plugin224, locFailBridge, linkType);
+  const locFailState = path.join(root, 'codex-ic-loc-fail.json');
+  write(locFailState, JSON.stringify({
+    installed: { id: 'crabshell@local-marketplace', version: '21.224.0', sourceType: 'local' },
+    failAdd: 'local add failed',
+    calls: [],
+  }));
+  const locFailRun = spawnSync(process.execPath, [
+    INSTALL_CODEX_SCRIPT, `--home=${locFailHome}`, `--plugin-root=${plugin225}`, `--codex=${makeMockCodex('ic-loc-fail', locFailState)}`,
+  ], { encoding: 'utf8' });
+  const locFailRestored = fs.realpathSync(locFailBridge).toLowerCase() === fs.realpathSync(plugin224).toLowerCase();
+
+  report.check('H2/H4/H5 install-codex enforces lock-first, zero-mutation on remote fail/skipped-newer, bridge downgrade guard, third-party skill preservation, and local-marketplace',
+    lockRun.status !== 0 && !lockRun.stdout.includes('Done.') && lockZeroMut
+    && failRun.status !== 0 && !failRun.stdout.includes('Done.') && failZeroMut
+    && newerRun.status === 0 && newerRun.stdout.includes('skipped-newer') && !newerRun.stdout.includes('Done.') && newerKept
+    && dgRefused.status !== 0 && dgStill226 && dgForced.status === 0 && dgNow225
+    && tpRun.status === 0 && tpPreserved && tpSyncSkillCreated
+    && locRun.status === 0 && locRun.stdout.includes('Done.') && locAfter.installed && locAfter.installed.version === '21.225.0'
+    && locFailRun.status !== 0 && !locFailRun.stdout.includes('Done.') && locFailRestored,
+    JSON.stringify({
+      lockStatus: lockRun.status, lockZeroMut, failStatus: failRun.status, failZeroMut,
+      newerStatus: newerRun.status, newerKept, dgRefusedStatus: dgRefused.status, dgStill226, dgForcedStatus: dgForced.status, dgNow225,
+      tpRunStatus: tpRun.status, tpPreserved, tpSyncSkillCreated, locRunStatus: locRun.status, locInstalled: locAfter.installed,
+      locFailStatus: locFailRun.status, locFailRestored,
+    }));
+}
+
+// D228 H2/M1 (install-agy.js): downgrade guard, --force override, and post-install version verification
+{
+  const plugin225 = makeFakePlugin('ia-225', '21.225.0');
+  const installed226 = makeFakePlugin('ia-inst-226', '21.226.0');
+  const installed224 = makeFakePlugin('ia-inst-224', '21.224.0');
+
+  // (a) Downgrade refused without --force (no uninstall)
+  const dgFile = path.join(root, 'agy-ia-dg.json');
+  write(dgFile, JSON.stringify({ installed: { name: 'crabshell', version: '21.226.0', path: installed226 }, calls: [] }));
+  const dgBin = makeMockAgy('ia-dg', dgFile);
+  const dgRefused = spawnSync(process.execPath, [INSTALL_AGY_SCRIPT, `--plugin-root=${plugin225}`, `--agy=${dgBin}`], { encoding: 'utf8' });
+  const dgCallsBeforeForce = JSON.parse(fs.readFileSync(dgFile, 'utf8')).calls;
+
+  // (b) --force overrides downgrade guard
+  const dgForced = spawnSync(process.execPath, [INSTALL_AGY_SCRIPT, '--force', `--plugin-root=${plugin225}`, `--agy=${dgBin}`], { encoding: 'utf8' });
+  const dgStateAfterForce = JSON.parse(fs.readFileSync(dgFile, 'utf8'));
+
+  // (c) Post-install version mismatch fails non-zero and rolls back to 21.224.0
+  const verFile = path.join(root, 'agy-ia-ver.json');
+  write(verFile, JSON.stringify({
+    installed: { name: 'crabshell', version: '21.224.0', path: installed224 },
+    installVersionOverrideOnce: '21.223.0',
+    calls: [],
+  }));
+  const verFail = spawnSync(process.execPath, [INSTALL_AGY_SCRIPT, `--plugin-root=${plugin225}`, `--agy=${makeMockAgy('ia-ver', verFile)}`], { encoding: 'utf8' });
+  const verState = JSON.parse(fs.readFileSync(verFile, 'utf8'));
+
+  report.check('H2/M1 install-agy refuses downgrades without --force, allows --force, and rejects/rolls back version mismatch',
+    dgRefused.status !== 0 && /downgrade/i.test(dgRefused.stderr) && !dgCallsBeforeForce.some(c => c.includes('uninstall'))
+    && dgForced.status === 0 && dgStateAfterForce.installed && dgStateAfterForce.installed.version === '21.225.0'
+    && verFail.status !== 0 && /does not match expected/i.test(verFail.stderr) && /rollback succeeded/i.test(verFail.stderr)
+    && verState.installed && verState.installed.version === '21.224.0',
+    JSON.stringify({ dgRefusedErr: dgRefused.stderr, dgCallsBeforeForce, dgForcedStatus: dgForced.status, dgAfter: dgStateAfterForce.installed, verFailErr: verFail.stderr, verInstalled: verState.installed }));
+}
+
+// D228 Verify N2: missing/non-symlink/newer/EPERM bridge pre-refresh blocks pre-remove; install-codex deferLocalNative fails with zero skill/marketplace/config mutations
+{
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  const plugin224 = makeFakePlugin('vn2-224', '21.224.0');
+  const plugin225 = makeFakePlugin('vn2-225', '21.225.0');
+  const plugin226 = makeFakePlugin('vn2-226', '21.226.0');
+
+  // (a) Missing bridge link -> error before codex plugin remove
+  const missHome = path.join(root, 'home-vn2-miss');
+  fs.mkdirSync(missHome, { recursive: true });
+  const missStateFile = path.join(root, 'codex-vn2-miss.json');
+  write(missStateFile, JSON.stringify({
+    installed: { id: 'crabshell@local-marketplace', version: '21.224.0', sourceType: 'local' },
+    latestVersion: '21.225.0',
+    calls: [],
+  }));
+  const missRes = hs.syncCodex({ pluginRoot: plugin225, home: missHome, codexBin: makeMockCodex('vn2-miss', missStateFile) });
+  const missState = JSON.parse(fs.readFileSync(missStateFile, 'utf8'));
+
+  // (b) Non-symlink bridge directory -> error before codex plugin remove
+  const dirHome = path.join(root, 'home-vn2-dir');
+  const dirBridge = path.join(dirHome, '.agents', 'plugins', 'plugins', 'crabshell');
+  fs.mkdirSync(dirBridge, { recursive: true });
+  const dirStateFile = path.join(root, 'codex-vn2-dir.json');
+  write(dirStateFile, JSON.stringify({
+    installed: { id: 'crabshell@local-marketplace', version: '21.224.0', sourceType: 'local' },
+    latestVersion: '21.225.0',
+    calls: [],
+  }));
+  const dirRes = hs.syncCodex({ pluginRoot: plugin225, home: dirHome, codexBin: makeMockCodex('vn2-dir', dirStateFile) });
+  const dirState = JSON.parse(fs.readFileSync(dirStateFile, 'utf8'));
+
+  // (c) Newer bridge link (21.226.0) -> skipped-newer before codex plugin remove
+  const newerHome = path.join(root, 'home-vn2-newer');
+  const newerBridge = path.join(newerHome, '.agents', 'plugins', 'plugins', 'crabshell');
+  fs.mkdirSync(path.dirname(newerBridge), { recursive: true });
+  fs.symlinkSync(plugin226, newerBridge, linkType);
+  const newerStateFile = path.join(root, 'codex-vn2-newer.json');
+  write(newerStateFile, JSON.stringify({
+    installed: { id: 'crabshell@local-marketplace', version: '21.224.0', sourceType: 'local' },
+    latestVersion: '21.225.0',
+    calls: [],
+  }));
+  const newerRes = hs.syncCodex({ pluginRoot: plugin225, home: newerHome, codexBin: makeMockCodex('vn2-newer', newerStateFile) });
+  const newerState = JSON.parse(fs.readFileSync(newerStateFile, 'utf8'));
+
+  // (d) EPERM on symlinkSync during bridge pre-refresh -> safeReplaceJunction restores prevTarget and syncCodex stops before remove
+  const epermHome = path.join(root, 'home-vn2-eperm');
+  const epermBridge = path.join(epermHome, '.agents', 'plugins', 'plugins', 'crabshell');
+  fs.mkdirSync(path.dirname(epermBridge), { recursive: true });
+  fs.symlinkSync(plugin224, epermBridge, linkType);
+  const epermStateFile = path.join(root, 'codex-vn2-eperm.json');
+  write(epermStateFile, JSON.stringify({
+    installed: { id: 'crabshell@local-marketplace', version: '21.224.0', sourceType: 'local' },
+    latestVersion: '21.225.0',
+    calls: [],
+  }));
+  const origSymlinkSync = fs.symlinkSync;
+  let symlinkFailsLeft = 1;
+  let epermRes;
+  try {
+    fs.symlinkSync = (...callArgs) => {
+      if (symlinkFailsLeft > 0) {
+        symlinkFailsLeft -= 1;
+        const err = new Error('EPERM: simulated symlink failure');
+        err.code = 'EPERM';
+        throw err;
+      }
+      return origSymlinkSync(...callArgs);
+    };
+    epermRes = hs.syncCodex({ pluginRoot: plugin225, home: epermHome, codexBin: makeMockCodex('vn2-eperm', epermStateFile) });
+  } finally {
+    fs.symlinkSync = origSymlinkSync;
+  }
+  const epermState = JSON.parse(fs.readFileSync(epermStateFile, 'utf8'));
+  const epermRestored = fs.realpathSync(epermBridge).toLowerCase() === fs.realpathSync(plugin224).toLowerCase();
+
+  // (e) install-codex deferLocalNative failure: zero marketplace.json / skills / config.toml mutations, and rolls back all bridge prior states
+  const icFailHome = path.join(root, 'home-vn2-ic-fail');
+  const icFailBridge = path.join(icFailHome, '.agents', 'plugins', 'plugins', 'crabshell');
+  fs.mkdirSync(path.dirname(icFailBridge), { recursive: true });
+  fs.symlinkSync(plugin224, icFailBridge, linkType);
+  const icFailState = path.join(root, 'codex-vn2-ic-fail.json');
+  write(icFailState, JSON.stringify({
+    installed: { id: 'crabshell@local-marketplace', version: '21.224.0', sourceType: 'local' },
+    failAdd: 'local add boom',
+    calls: [],
+  }));
+  const icFailRun = spawnSync(process.execPath, [
+    INSTALL_CODEX_SCRIPT, `--home=${icFailHome}`, `--plugin-root=${plugin225}`, `--codex=${makeMockCodex('vn2-ic-fail', icFailState)}`,
+  ], { encoding: 'utf8' });
+  const icFailBridgeRestored = fs.realpathSync(icFailBridge).toLowerCase() === fs.realpathSync(plugin224).toLowerCase();
+  const icFailZeroOtherMut = !fs.existsSync(path.join(icFailHome, '.agents', 'plugins', 'marketplace.json'))
+    && !fs.existsSync(path.join(icFailHome, '.codex', 'skills'))
+    && !fs.existsSync(path.join(icFailHome, '.codex', 'config.toml'));
+
+  // (f) install-codex deferLocalNative with non-symlink dir + --force -> restores moved .bak directory on native failure
+  const icBakHome = path.join(root, 'home-vn2-ic-bak');
+  const icBakBridge = path.join(icBakHome, '.agents', 'plugins', 'plugins', 'crabshell');
+  write(path.join(icBakBridge, 'marker.txt'), 'original-dir');
+  const icBakState = path.join(root, 'codex-vn2-ic-bak.json');
+  write(icBakState, JSON.stringify({
+    installed: { id: 'crabshell@local-marketplace', version: '21.224.0', sourceType: 'local' },
+    failAdd: 'local add boom',
+    calls: [],
+  }));
+  const icBakRun = spawnSync(process.execPath, [
+    INSTALL_CODEX_SCRIPT, '--force', `--home=${icBakHome}`, `--plugin-root=${plugin225}`, `--codex=${makeMockCodex('vn2-ic-bak', icBakState)}`,
+  ], { encoding: 'utf8' });
+  const icBakRestored = fs.existsSync(path.join(icBakBridge, 'marker.txt'))
+    && !fs.lstatSync(icBakBridge).isSymbolicLink()
+    && fs.readFileSync(path.join(icBakBridge, 'marker.txt'), 'utf8') === 'original-dir'
+    && !fs.existsSync(path.join(icBakHome, '.agents', 'plugins', 'marketplace.json'))
+    && !fs.existsSync(path.join(icBakHome, '.codex', 'skills'))
+    && !fs.existsSync(path.join(icBakHome, '.codex', 'config.toml'));
+
+  // (g) install-codex deferLocalNative with missing bridge -> removes newly created bridge on native failure
+  const icMissHome = path.join(root, 'home-vn2-ic-miss');
+  fs.mkdirSync(icMissHome, { recursive: true });
+  const icMissState = path.join(root, 'codex-vn2-ic-miss.json');
+  write(icMissState, JSON.stringify({
+    installed: { id: 'crabshell@local-marketplace', version: '21.224.0', sourceType: 'local' },
+    failAdd: 'local add boom',
+    calls: [],
+  }));
+  const icMissRun = spawnSync(process.execPath, [
+    INSTALL_CODEX_SCRIPT, `--home=${icMissHome}`, `--plugin-root=${plugin225}`, `--codex=${makeMockCodex('vn2-ic-miss', icMissState)}`,
+  ], { encoding: 'utf8' });
+  const icMissCleaned = !fs.existsSync(path.join(icMissHome, '.agents', 'plugins', 'plugins', 'crabshell'))
+    && !fs.existsSync(path.join(icMissHome, '.agents', 'plugins', 'marketplace.json'))
+    && !fs.existsSync(path.join(icMissHome, '.codex', 'skills'))
+    && !fs.existsSync(path.join(icMissHome, '.codex', 'config.toml'));
+
+  // (h) install-codex linkDir EPERM during symlinkSync -> restores prior symlink target and exits 1
+  const icLinkHome = path.join(root, 'home-vn2-ic-eperm');
+  const icLinkBridge = path.join(icLinkHome, '.agents', 'plugins', 'plugins', 'crabshell');
+  fs.mkdirSync(path.dirname(icLinkBridge), { recursive: true });
+  fs.symlinkSync(plugin224, icLinkBridge, linkType);
+  const epermPreload = path.join(root, 'vn2-eperm-preload.js');
+  write(epermPreload, `'use strict';
+const fs = require('fs');
+const orig = fs.symlinkSync;
+let failOnce = true;
+fs.symlinkSync = function(...a) {
+  if (failOnce) { failOnce = false; const e = new Error('EPERM: mock linkDir fail'); e.code = 'EPERM'; throw e; }
+  return orig.apply(this, a);
+};
+`);
+  const icLinkRun = spawnSync(process.execPath, [
+    '-r', epermPreload, INSTALL_CODEX_SCRIPT, '--bridge-only', `--home=${icLinkHome}`, `--plugin-root=${plugin225}`,
+  ], { encoding: 'utf8' });
+  const icLinkRestored = fs.realpathSync(icLinkBridge).toLowerCase() === fs.realpathSync(plugin224).toLowerCase();
+
+  report.check('Verify N2 missing/non-symlink/newer/EPERM bridge stops pre-remove and install-codex deferLocalNative fails with zero side mutations',
+    missRes.status === 'error' && /missing or not a symlink/i.test(missRes.reason) && !missState.calls.some(c => c.includes('plugin remove'))
+    && dirRes.status === 'error' && /missing or not a symlink/i.test(dirRes.reason) && !dirState.calls.some(c => c.includes('plugin remove'))
+    && newerRes.status === 'skipped-newer' && !newerState.calls.some(c => c.includes('plugin remove'))
+    && epermRes.status === 'error' && /bridge pre-refresh failed/i.test(epermRes.reason) && epermRestored && !epermState.calls.some(c => c.includes('plugin remove'))
+    && icFailRun.status !== 0 && icFailBridgeRestored && icFailZeroOtherMut
+    && icBakRun.status !== 0 && icBakRestored
+    && icMissRun.status !== 0 && icMissCleaned
+    && icLinkRun.status !== 0 && icLinkRestored,
+    JSON.stringify({ missRes, dirRes, newerRes, epermRes, epermRestored, icFailBridgeRestored, icFailZeroOtherMut, icBakRestored, icMissCleaned, icLinkRestored }));
+}
+
+// D228 Verify R2: install-agy EACCES hooks read rollback, partial "already installed" uninstall+retry rollback, and unverified 0-exit restore reported failed
+{
+  const oldInstalled = makeFakePlugin('vr2-old-224', '21.224.0');
+  const newPlugin = makeFakePlugin('vr2-new-225', '21.225.0');
+
+  // (a) install-agy EACCES reading newly installed hooks.json triggers rollback instead of leaking/skipping
+  const eaccesFile = path.join(root, 'agy-vr2-eacces.json');
+  write(eaccesFile, JSON.stringify({
+    installed: { name: 'crabshell', version: '21.224.0', path: oldInstalled },
+    calls: [],
+  }));
+  const eaccesPreload = path.join(root, 'vr2-eacces-preload.js');
+  write(eaccesPreload, `'use strict';
+const fs = require('fs');
+const orig = fs.readFileSync;
+fs.readFileSync = function(p, ...rest) {
+  if (typeof p === 'string' && p.includes('agy-installed-21.225.0-') && p.endsWith('hooks.json')) {
+    const err = new Error('EACCES: permission denied, open ' + p);
+    err.code = 'EACCES';
+    throw err;
+  }
+  return orig.call(this, p, ...rest);
+};
+`);
+  const eaccesCli = spawnSync(process.execPath, [
+    '-r', eaccesPreload, INSTALL_AGY_SCRIPT, `--plugin-root=${newPlugin}`, `--agy=${makeMockAgy('vr2-eacces', eaccesFile)}`,
+  ], { encoding: 'utf8' });
+  const eaccesState = JSON.parse(fs.readFileSync(eaccesFile, 'utf8'));
+
+  // (b) Partial install left registered ("already installed" on restore) -> uninstall + retry restore once -> succeeds
+  const partialFile = path.join(root, 'agy-vr2-partial.json');
+  write(partialFile, JSON.stringify({
+    installed: { name: 'crabshell', version: '21.224.0', path: oldInstalled },
+    failInstallPartialOnce: 'aborted halfway after registering',
+    rejectInstallIfPresent: true,
+    calls: [],
+  }));
+  const partialRes = hs.syncAgy({ pluginRoot: newPlugin, agyBin: makeMockAgy('vr2-partial', partialFile) });
+  const partialState = JSON.parse(fs.readFileSync(partialFile, 'utf8'));
+
+  // (c) Restore exits 0 without actually registering crabshell -> reported as rollback failed
+  const noopFile = path.join(root, 'agy-vr2-noop.json');
+  write(noopFile, JSON.stringify({
+    installed: { name: 'crabshell', version: '21.224.0', path: oldInstalled },
+    failInstallOnce: 'install failed',
+    silentNoopRestore: true,
+    calls: [],
+  }));
+  const noopRes = hs.syncAgy({ pluginRoot: newPlugin, agyBin: makeMockAgy('vr2-noop', noopFile) });
+
+  // (d) Restore exits 0 with corrupted hooks.json -> reported as rollback failed
+  const badHooksFile = path.join(root, 'agy-vr2-badhooks.json');
+  write(badHooksFile, JSON.stringify({
+    installed: { name: 'crabshell', version: '21.224.0', path: oldInstalled },
+    failInstallOnce: 'install failed',
+    corruptRestoreHooks: true,
+    calls: [],
+  }));
+  const badHooksRes = hs.syncAgy({ pluginRoot: newPlugin, agyBin: makeMockAgy('vr2-badhooks', badHooksFile) });
+
+  // (e) Restore exits 0 with wrong version -> reported as rollback failed
+  const badVerFile = path.join(root, 'agy-vr2-badver.json');
+  write(badVerFile, JSON.stringify({
+    installed: { name: 'crabshell', version: '21.224.0', path: oldInstalled },
+    failInstallOnce: 'install failed',
+    restoreVersionOverride: '21.220.0',
+    calls: [],
+  }));
+  const badVerRes = hs.syncAgy({ pluginRoot: newPlugin, agyBin: makeMockAgy('vr2-badver', badVerFile) });
+
+  report.check('Verify R2 install-agy EACCES triggers rollback, partial already-installed retries after uninstall, and unverified 0-exit restores report failed',
+    eaccesCli.status !== 0 && /rollback succeeded/i.test(eaccesCli.stderr) && eaccesState.installed && eaccesState.installed.version === '21.224.0'
+    && partialRes.status === 'error' && /rollback succeeded/i.test(partialRes.reason) && partialState.installed && partialState.installed.version === '21.224.0'
+    && noopRes.status === 'error' && /rollback failed/i.test(noopRes.reason) && /not listed/i.test(noopRes.reason)
+    && badHooksRes.status === 'error' && /rollback failed/i.test(badHooksRes.reason) && /hooks\.json/i.test(badHooksRes.reason)
+    && badVerRes.status === 'error' && /rollback failed/i.test(badVerRes.reason) && /does not match expected/i.test(badVerRes.reason),
+    JSON.stringify({ eaccesErr: eaccesCli.stderr, eaccesInst: eaccesState.installed, partialRes, partialInst: partialState.installed, noopRes, badHooksRes, badVerRes }));
+}
+
+// D228 Verify R1: operational ETIMEDOUT/network errors NEVER fall back to bare plugin list; post-add fallback never accepts wrong marketplace
+{
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  const plugin224 = makeFakePlugin('vr1-224', '21.224.0');
+  const plugin225 = makeFakePlugin('vr1-225', '21.225.0');
+
+  // (a) Operational spawn ETIMEDOUT on `plugin marketplace list` -> NEVER calls bare `plugin list --json`
+  const mktToFile = path.join(root, 'codex-vr1-mkt-to.json');
+  write(mktToFile, JSON.stringify({ sleepMarketplaceListMs: 1500, forbidBareList: true, calls: [] }));
+  const mktToRes = hs.syncCodex({ pluginRoot: plugin225, home: path.join(root, 'home-vr1-mkt-to'), codexBin: makeMockCodex('vr1-mkt-to', mktToFile), timeout: 250 });
+  const mktToCalls = JSON.parse(fs.readFileSync(mktToFile, 'utf8')).calls;
+
+  // (b) Operational spawn ETIMEDOUT on `plugin list --marketplace crabshell-repo --json` -> NEVER calls bare `plugin list --json`
+  const scopedToFile = path.join(root, 'codex-vr1-scoped-to.json');
+  write(scopedToFile, JSON.stringify({ marketplaces: ['crabshell-repo'], sleepScopedMs: 1500, forbidBareList: true, calls: [] }));
+  const scopedToRes = hs.syncCodex({ pluginRoot: plugin225, home: path.join(root, 'home-vr1-scoped-to'), codexBin: makeMockCodex('vr1-scoped-to', scopedToFile), timeout: 250 });
+  const scopedToCalls = JSON.parse(fs.readFileSync(scopedToFile, 'utf8')).calls;
+
+  // (c) Operational non-zero exit ('network error') on scoped list -> NEVER calls bare `plugin list --json`
+  const netErrFile = path.join(root, 'codex-vr1-net.json');
+  write(netErrFile, JSON.stringify({ marketplaces: ['crabshell-repo'], failScopedList: 'network error: ETIMEDOUT', forbidBareList: true, calls: [] }));
+  const netErrRes = hs.syncCodex({ pluginRoot: plugin225, home: path.join(root, 'home-vr1-net'), codexBin: makeMockCodex('vr1-net', netErrFile) });
+  const netErrCalls = JSON.parse(fs.readFileSync(netErrFile, 'utf8')).calls;
+
+  // (d) Post-add verify fallback (`--marketplace` unsupported) MUST NOT accept wrong marketplace entry and rolls back bridge
+  const wrongMktHome = path.join(root, 'home-vr1-wrong-mkt');
+  const wrongMktBridge = path.join(wrongMktHome, '.agents', 'plugins', 'plugins', 'crabshell');
+  fs.mkdirSync(path.dirname(wrongMktBridge), { recursive: true });
+  fs.symlinkSync(plugin224, wrongMktBridge, linkType);
+  const wrongMktFile = path.join(root, 'codex-vr1-wrong-mkt.json');
+  write(wrongMktFile, JSON.stringify({
+    marketplaces: ['local-marketplace'],
+    failMarketplaceListFlag: "error: unexpected argument '--marketplace' found",
+    installed: { id: 'crabshell@local-marketplace', version: '21.224.0', sourceType: 'local' },
+    addSilentWrongMarketplace: 'crabshell@crabshell-repo',
+    latestVersion: '21.225.0',
+    calls: [],
+  }));
+  const wrongMktRes = hs.syncCodex({ pluginRoot: plugin225, home: wrongMktHome, codexBin: makeMockCodex('vr1-wrong-mkt', wrongMktFile) });
+  const wrongMktBridgeRestored = fs.realpathSync(wrongMktBridge).toLowerCase() === fs.realpathSync(plugin224).toLowerCase();
+
+  // (e) parseInstalledCodexPlugin filters by expectedMarketplace in both JSON and plain-text outputs
+  const jsonMulti = JSON.stringify({
+    installed: [
+      { pluginId: 'crabshell@crabshell-repo', name: 'crabshell', marketplaceName: 'crabshell-repo', version: '21.225.0', installed: true },
+    ],
+  });
+  const textMulti = 'crabshell@crabshell-repo  installed, enabled  21.225.0  C:\\mock\n';
+  const filterJsonWrong = hs.parseInstalledCodexPlugin(jsonMulti, 'local-marketplace');
+  const filterJsonRight = hs.parseInstalledCodexPlugin(jsonMulti, 'crabshell-repo');
+  const filterTextWrong = hs.parseInstalledCodexPlugin(textMulti, 'local-marketplace');
+  const filterTextRight = hs.parseInstalledCodexPlugin(textMulti, 'crabshell-repo');
+
+  report.check('Verify R1 operational ETIMEDOUT/network errors never fall back to bare list and post-add verify rejects wrong marketplace',
+    mktToRes.status === 'error' && !mktToCalls.includes('plugin list --json')
+    && scopedToRes.status === 'error' && !scopedToCalls.includes('plugin list --json')
+    && netErrRes.status === 'error' && !netErrCalls.includes('plugin list --json')
+    && wrongMktRes.status === 'error' && /not listed|instead of expected/i.test(wrongMktRes.reason) && /bridge rollback succeeded/i.test(wrongMktRes.reason) && wrongMktBridgeRestored
+    && filterJsonWrong === null && filterJsonRight && filterJsonRight.marketplace === 'crabshell-repo'
+    && filterTextWrong === null && filterTextRight && filterTextRight.marketplace === 'crabshell-repo',
+    JSON.stringify({ mktToRes, mktToCalls, scopedToRes, scopedToCalls, netErrRes, netErrCalls, wrongMktRes, wrongMktBridgeRestored }));
+}
+
+// D228 Verify N3: explicit matching version still rejects conflicting claude/codex manifests; syncCodex rejects mismatched manifests pre-remove
+{
+  // (a) .antigravity=21.225.0, .claude=21.225.0, .codex=21.224.0 + explicit version:'21.225.0' -> syncAgy AND syncCodex reject
+  const conflictCodex = makeFakePlugin('vn3-conflict-codex', '21.225.0');
+  write(path.join(conflictCodex, '.codex-plugin', 'plugin.json'), JSON.stringify({ name: 'crabshell', version: '21.224.0' }, null, 2));
+
+  const conflictClaude = makeFakePlugin('vn3-conflict-claude', '21.225.0');
+  write(path.join(conflictClaude, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'crabshell', version: '21.224.0' }, null, 2));
+
+  const agyStateFile = path.join(root, 'agy-vn3.json');
+  const agyOld = makeFakePlugin('vn3-old', '21.223.0');
+  write(agyStateFile, JSON.stringify({ installed: { name: 'crabshell', version: '21.223.0', path: agyOld }, calls: [] }));
+  const agyBin = makeMockAgy('vn3', agyStateFile);
+
+  const codexStateFile = path.join(root, 'codex-vn3.json');
+  write(codexStateFile, JSON.stringify({ installed: { id: 'crabshell@crabshell-repo', version: '21.223.0' }, latestVersion: '21.225.0', calls: [] }));
+  const codexBin = makeMockCodex('vn3', codexStateFile);
+
+  const agyExplicitConflictCodex = hs.syncAgy({ pluginRoot: conflictCodex, version: '21.225.0', agyBin });
+  const agyExplicitConflictClaude = hs.syncAgy({ pluginRoot: conflictClaude, version: '21.225.0', agyBin });
+  const codexConflict = hs.syncCodex({ pluginRoot: conflictCodex, home: path.join(root, 'home-vn3'), codexBin });
+
+  const consistent224 = makeFakePlugin('vn3-ok-224', '21.224.0');
+  const codexExplicitMismatch = hs.syncCodex({ pluginRoot: consistent224, version: '21.225.0', home: path.join(root, 'home-vn3'), codexBin });
+
+  const agyCalls = JSON.parse(fs.readFileSync(agyStateFile, 'utf8')).calls;
+  const codexCalls = JSON.parse(fs.readFileSync(codexStateFile, 'utf8')).calls;
+
+  report.check('Verify N3 explicit matching version still rejects conflicting manifests and syncCodex rejects manifest/version mismatch before CLI calls',
+    agyExplicitConflictCodex.status === 'error' && /inconsistent plugin manifests/i.test(agyExplicitConflictCodex.reason)
+    && agyExplicitConflictClaude.status === 'error' && /inconsistent plugin manifests/i.test(agyExplicitConflictClaude.reason)
+    && codexConflict.status === 'error' && /inconsistent plugin manifests/i.test(codexConflict.reason)
+    && codexExplicitMismatch.status === 'error' && /differs from requested version/i.test(codexExplicitMismatch.reason)
+    && agyCalls.length === 0 && codexCalls.length === 0,
+    JSON.stringify({ agyExplicitConflictCodex, agyExplicitConflictClaude, codexConflict, codexExplicitMismatch, agyCalls, codexCalls }));
+}
+
+// D228 Verify H5: dangling crabshell-extras and dangling crabshell with foreign/corrupt manifest are NOT classified as Crabshell and are preserved
+{
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  const home = path.join(root, 'home-vh5');
+  const skillsDir = path.join(home, '.codex', 'skills');
+  fs.mkdirSync(skillsDir, { recursive: true });
+
+  // 1. Dangling crabshell-extras/codex-skills/setup-project
+  const extrasTarget = path.join(root, 'vh5-extras', 'crabshell-extras', 'codex-skills', 'setup-project');
+  fs.mkdirSync(extrasTarget, { recursive: true });
+  const extrasLink = path.join(skillsDir, 'setup-project');
+  fs.symlinkSync(extrasTarget, extrasLink, linkType);
+  fs.rmSync(path.join(root, 'vh5-extras'), { recursive: true, force: true });
+
+  // 2. Dangling crabshell/codex-skills/sync-hosts where candidateRoot still has a foreign .codex-plugin/plugin.json
+  const foreignRoot = path.join(root, 'vh5-foreign', 'crabshell');
+  const foreignSkillTarget = path.join(foreignRoot, 'codex-skills', 'sync-hosts');
+  write(path.join(foreignRoot, '.codex-plugin', 'plugin.json'), JSON.stringify({ name: 'foreign-plugin', version: '1.0.0' }));
+  fs.mkdirSync(foreignSkillTarget, { recursive: true });
+  const foreignLink = path.join(skillsDir, 'sync-hosts');
+  fs.symlinkSync(foreignSkillTarget, foreignLink, linkType);
+  fs.rmSync(foreignSkillTarget, { recursive: true, force: true });
+
+  // 3. Dangling crabshell/codex-skills/progress with corrupt .antigravity-plugin/plugin.json (fail-closed)
+  const corruptRoot = path.join(root, 'vh5-corrupt', 'crabshell');
+  const corruptSkillTarget = path.join(corruptRoot, 'codex-skills', 'progress');
+  write(path.join(corruptRoot, '.antigravity-plugin', 'plugin.json'), '{bad-json');
+  fs.mkdirSync(corruptSkillTarget, { recursive: true });
+  const corruptLink = path.join(skillsDir, 'progress');
+  fs.symlinkSync(corruptSkillTarget, corruptLink, linkType);
+  fs.rmSync(corruptSkillTarget, { recursive: true, force: true });
+
+  // 4. Dangling crabshell/custom-skills/status (not under codex-skills)
+  const wrongParentTarget = path.join(root, 'vh5-wrong-parent', 'crabshell', 'custom-skills', 'status');
+  fs.mkdirSync(wrongParentTarget, { recursive: true });
+  const wrongParentLink = path.join(skillsDir, 'status');
+  fs.symlinkSync(wrongParentTarget, wrongParentLink, linkType);
+  fs.rmSync(path.join(root, 'vh5-wrong-parent'), { recursive: true, force: true });
+
+  // 5. Legitimate Crabshell link in the same dir so refreshExistingCodexLinks runs its loop
+  const oldCrab = makeFakePlugin('vh5-old-crab', '21.224.0');
+  const newCrab = makeFakePlugin('vh5-new-crab', '21.225.0');
+  write(path.join(oldCrab, 'codex-skills', 'lint', 'SKILL.md'), '---\nname: lint\n---\n');
+  write(path.join(newCrab, 'codex-skills', 'lint', 'SKILL.md'), '---\nname: lint\n---\n');
+  const legitLink = path.join(skillsDir, 'lint');
+  fs.symlinkSync(path.join(oldCrab, 'codex-skills', 'lint'), legitLink, linkType);
+
+  const extrasBefore = fs.readlinkSync(extrasLink);
+  const foreignBefore = fs.readlinkSync(foreignLink);
+  const corruptBefore = fs.readlinkSync(corruptLink);
+  const wrongParentBefore = fs.readlinkSync(wrongParentLink);
+
+  const isExtras = hs.isCrabshellSkillLink(extrasLink);
+  const isForeign = hs.isCrabshellSkillLink(foreignLink);
+  const isCorrupt = hs.isCrabshellSkillLink(corruptLink);
+  const isWrongParent = hs.isCrabshellSkillLink(wrongParentLink);
+
+  hs.refreshExistingCodexLinks(newCrab, home, false, { targetVersion: '21.225.0' });
+
+  const extrasPreserved = fs.readlinkSync(extrasLink) === extrasBefore;
+  const foreignPreserved = fs.readlinkSync(foreignLink) === foreignBefore;
+  const corruptPreserved = fs.readlinkSync(corruptLink) === corruptBefore;
+  const wrongParentPreserved = fs.readlinkSync(wrongParentLink) === wrongParentBefore;
+  const legitUpdated = fs.realpathSync(legitLink).toLowerCase() === fs.realpathSync(path.join(newCrab, 'codex-skills', 'lint')).toLowerCase();
+
+  report.check('Verify H5 dangling crabshell-extras, foreign/corrupt-manifest crabshell, and non-codex-skills links are rejected and preserved',
+    isExtras === false && isForeign === false && isCorrupt === false && isWrongParent === false
+    && extrasPreserved && foreignPreserved && corruptPreserved && wrongParentPreserved && legitUpdated,
+    JSON.stringify({ isExtras, isForeign, isCorrupt, isWrongParent, extrasPreserved, foreignPreserved, corruptPreserved, wrongParentPreserved, legitUpdated }));
 }
 
 report.finish();

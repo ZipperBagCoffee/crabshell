@@ -507,6 +507,228 @@ function seedDocs(dir) {
       claudeSnap2HashOk: claudeSnap2 && claudeSnap2.goalHash === e4Goal.hash,
       claudeFollowUpHasGoal: claudeFollowUpE4.includes('Project Goal'),
     }));
+
+  // D228_T002 E5 (M4): older 6-field goal-sent.json is upgraded on SessionStart (filling doneWhenLines/derivedLines),
+  // identical follow-up does not rewrite the file, and a later Done when deletion reports exact removed detail.
+  {
+    const dirE5 = h.makeProject(root, 'd228-e5-m4');
+    const e5File = write(dirE5, `${CRAB}/project.md`, longProject(goalSection()));
+    const { goalSnapshot } = require('./core/project-memory');
+    const { writeSessionState } = require('./core/session-state');
+    const e5Snap = goalSnapshot(parseProjectGoal(fs.readFileSync(e5File, 'utf8')));
+    const sE5 = sid();
+    writeSessionState(dirE5, sE5, 'goal-sent', {
+      goalHash: e5Snap.goalHash,
+      outcome: e5Snap.outcome,
+      now: e5Snap.now,
+      doneWhenHash: e5Snap.doneWhenHash,
+      derivedHash: e5Snap.derivedHash,
+      notNow: e5Snap.notNow,
+    });
+    claude.start(dirE5, sE5);
+    const upgradedE5 = readGoalSent(dirE5, sE5);
+    const mtimeAfterUpgrade = mtime(goalSentFile(dirE5, sE5));
+    // Repeat identical SessionStart — should NOT rewrite goal-sent.json (zero writes).
+    claude.start(dirE5, sE5);
+    const mtimeAfterRepeat = mtime(goalSentFile(dirE5, sE5));
+    // Now delete G3 and run UserPromptSubmit — exact removal detail appears because doneWhenLines was upgraded.
+    fs.writeFileSync(e5File, fs.readFileSync(e5File, 'utf8').replace(/^- G3:.*\n/m, ''));
+    const removedOutE5 = claude.prompt(dirE5, sE5, 'Continue.').context;
+    report.check('E5 M4: 6-field goal-sent.json upgrades on SessionStart with doneWhenLines/derivedLines, skips repeat writes, and later deletion emits Done when removed',
+      Array.isArray(upgradedE5 && upgradedE5.doneWhenLines) && upgradedE5.doneWhenLines.length === 3
+      && Array.isArray(upgradedE5 && upgradedE5.derivedLines) && upgradedE5.derivedLines.length === 1
+      && mtimeAfterRepeat === mtimeAfterUpgrade
+      && removedOutE5.includes('Done when removed: G3: a worker gets the goal with its task')
+      && !removedOutE5.includes('Changed: Done when.'),
+      JSON.stringify({ upgradedE5, mtimeSame: mtimeAfterRepeat === mtimeAfterUpgrade, removedSnippet: removedOutE5.slice(0, 400) }));
+  }
+
+  // D228_T002 E6 (L2): partial delivery keeps rendered doneWhenLines/derivedLines -> deleting previously-visible
+  // G1/S1 before next prompt emits both "* removed:" and recovery of omitted G2/S2.
+  {
+    const dirE6 = h.makeProject(root, 'd228-e6-l2');
+    const padG1 = 'g'.repeat(7700);
+    const padG2 = 'h'.repeat(1600);
+    const padS2 = 's'.repeat(1600);
+    const e6Initial = [
+      '# L2 partial removal fixture',
+      '',
+      '## Goal',
+      'Outcome: Keep rendered subset on partial delivery.',
+      'Done when:',
+      `- G1: ${padG1}`,
+      `- G2: omitted open condition ${padG2}`,
+      'Derived:',
+      '- S1 <- G1: visible derived check',
+      `- S2 <- G2: omitted derived check ${padS2}`,
+      'Now: G1 — exit: verified (since 2026-12-10)',
+      'Confirmed: user, 2026-12-13',
+      '',
+    ].join('\n');
+    const e6File = write(dirE6, `${CRAB}/project.md`, e6Initial);
+    const sE6 = sid();
+    const startE6 = claude.start(dirE6, sE6).context;
+    const snapE6 = readGoalSent(dirE6, sE6);
+
+    // Delete previously-visible G1 (and Now: G1) and visible S1, keeping previously-omitted G2 and S2.
+    const e6AfterDelete = [
+      '# L2 partial removal fixture',
+      '',
+      '## Goal',
+      'Outcome: Keep rendered subset on partial delivery.',
+      'Done when:',
+      `- G2: omitted open condition ${padG2}`,
+      'Derived:',
+      `- S2 <- G2: omitted derived check ${padS2}`,
+      'Confirmed: user, 2026-12-13',
+      '',
+    ].join('\n');
+    fs.writeFileSync(e6File, e6AfterDelete);
+    const promptE6 = claude.prompt(dirE6, sE6, 'Proceed.').context;
+    const followUpE6 = claude.prompt(dirE6, sE6, 'Next.').context;
+    report.check('E6 L2: partial SessionStart keeps rendered G1/S1 in snapshot; deleting G1/S1 emits Done when removed + Derived removed and recovers omitted G2/S2',
+      startE6.length <= SESSION_START_MAX_CHARS
+      && startE6.includes(`Now: G1 — ${padG1}`) && !startE6.includes('Open: G2 —')
+      && startE6.includes('Derived: S1 <- G1 — visible derived check') && !startE6.includes('Derived: S2 <- G2 —')
+      && snapE6 && snapE6.partial === true
+      && JSON.stringify(snapE6.doneWhenLines) === JSON.stringify([`G1: ${padG1}`])
+      && JSON.stringify(snapE6.derivedLines) === JSON.stringify(['S1 <- G1: visible derived check'])
+      && promptE6.includes(`Done when removed: G1: ${padG1}`)
+      && promptE6.includes(`Done when: G2: omitted open condition ${padG2}`)
+      && promptE6.includes('Derived removed: S1 <- G1: visible derived check')
+      && promptE6.includes(`Derived: S2 <- G2: omitted derived check ${padS2}`)
+      && !followUpE6.includes('Project Goal'),
+      JSON.stringify({
+        startLen: startE6.length,
+        snapOmitted: snapE6 && snapE6.omitted,
+        snapDwCount: snapE6 && snapE6.doneWhenLines && snapE6.doneWhenLines.length,
+        snapDer: snapE6 && snapE6.derivedLines,
+        hasDwRemoved: promptE6.includes('Done when removed: G1:'),
+        hasDwRecovered: promptE6.includes('Done when: G2: omitted open condition'),
+        hasDerRemoved: promptE6.includes('Derived removed: S1 <- G1:'),
+        hasDerRecovered: promptE6.includes('Derived: S2 <- G2: omitted derived check'),
+        followUpHasGoal: followUpE6.includes('Project Goal'),
+      }));
+  }
+
+  // D228_T002 E7 (N6): oversized 9,000-char fixed notices (single-line & multi-line) in buildMemoryContext
+  // stay <= 9,500 with cut markers and clear a prior goal-sent record when the goal is crowded out.
+  {
+    const { buildMemoryContext } = require('./core/memory-context');
+    const dirE7 = h.makeProject(root, 'd228-e7-n6');
+    write(dirE7, `${CRAB}/project.md`, longProject(goalSection()));
+    const sE7 = sid();
+    // Establish a goal-sent record first via normal SessionStart, then simulate a compact/start with a 9,000-char notice.
+    claude.start(dirE7, sE7);
+    const hadRecordBefore = Boolean(readGoalSent(dirE7, sE7));
+    const outE7Single = buildMemoryContext(dirE7, { source: 'startup', sessionId: sE7, notices: ['Q'.repeat(9000)] });
+    const storedAfterN6 = readGoalSent(dirE7, sE7);
+    const multiNotice = Array.from({ length: 300 }, (_, i) => `Notice ${String(i).padStart(3, '0')}: fixed session notice entry line.`).join('\n');
+    const outE7Multi = buildMemoryContext(dirE7, { source: 'startup', notices: [multiNotice] });
+    report.check('E7 N6: 9,000-char single-line and multi-line fixed notices stay <= 9,500 with cut markers and clear crowded-out goal-sent',
+      hadRecordBefore
+      && outE7Single.length <= SESSION_START_MAX_CHARS && outE7Single.includes('chars cut]') && outE7Single.includes('QQQQ')
+      && storedAfterN6 === null
+      && multiNotice.length > 9000 && outE7Multi.length <= SESSION_START_MAX_CHARS && outE7Multi.includes('chars cut]') && outE7Multi.includes('Notice 000:'),
+      JSON.stringify({ hadRecordBefore, singleLen: outE7Single.length, storedAfterN6, multiLen: outE7Multi.length }));
+  }
+
+  // D228_T002 E8 (L2 Verify fix): when Now: G1 is omitted (oversized notice) or cut (real Claude
+  // SessionStart / Codex PostCompact), removing Now: while keeping G1 recovers Done when: G1 on
+  // the next prompt, stores the full hash, and leaves the follow-up prompt empty.
+  {
+    const { buildMemoryContext } = require('./core/memory-context');
+    const { renderProjectGoal } = require('./core/project-memory');
+
+    // (a) Omitted Now: via oversized notice under SESSION_START_MAX_CHARS -> real claude.prompt recovery.
+    const dirOmit = h.makeProject(root, 'd228-e8-l2-omit');
+    const omitOutcome = 'Ship clean snapshots cleanly across hosts.';
+    const omitInitial = [
+      '## Goal',
+      `Outcome: ${omitOutcome}`,
+      'Done when:',
+      '- G1: unseen condition',
+      'Now: G1 — exit: done',
+      'Confirmed: user, 2026-12-13',
+      '',
+    ].join('\n');
+    const omitAfter = [
+      '## Goal',
+      `Outcome: ${omitOutcome}`,
+      'Done when:',
+      '- G1: unseen condition',
+      'Confirmed: user, 2026-12-13',
+      '',
+    ].join('\n');
+    const omitFile = write(dirOmit, `${CRAB}/project.md`, omitInitial);
+    const fullOmitGoal = renderProjectGoal(parseProjectGoal(omitInitial), { purpose: 'session' });
+    const outcomeOnlyLen = ['## Project Goal', GOAL_AUTHORITY, `Outcome: ${omitOutcome}`].join('\n').length;
+    const probeOmit = buildMemoryContext(dirOmit, { source: 'startup', notices: ['X'] });
+    const noticeLen = SESSION_START_MAX_CHARS - (probeOmit.length - fullOmitGoal.length - 1) - (outcomeOnlyLen + 10);
+    const sOmit = sid();
+    const startOmit = buildMemoryContext(dirOmit, { source: 'startup', sessionId: sOmit, notices: ['N'.repeat(noticeLen)] });
+    const snapOmit1 = readGoalSent(dirOmit, sOmit);
+    fs.writeFileSync(omitFile, omitAfter);
+    const expectedAfterHash = parseProjectGoal(omitAfter).hash;
+    const promptOmit1 = claude.prompt(dirOmit, sOmit, 'Continue.').context;
+    const snapOmit2 = readGoalSent(dirOmit, sOmit);
+    const promptOmit2 = claude.prompt(dirOmit, sOmit, 'Next step.').context;
+
+    // (b) Cut Now: in real Claude SessionStart and Codex PostCompact subprocesses -> prompt recovery.
+    const dirCut = h.makeProject(root, 'd228-e8-l2-cut');
+    const cutInitial = [
+      '## Goal',
+      `Outcome: ${omitOutcome}`,
+      'Done when:',
+      '- G1: unseen condition',
+      `Now: G1 — exit: ${'e'.repeat(9000)}`,
+      'Confirmed: user, 2026-12-13',
+      '',
+    ].join('\n');
+    const cutFile = write(dirCut, `${CRAB}/project.md`, cutInitial);
+    const sClaudeCut = sid();
+    const sCodexCut = sid();
+    const claudeStartCut = claude.start(dirCut, sClaudeCut).context;
+    const claudeSnapCut1 = readGoalSent(dirCut, sClaudeCut);
+    const codexCompactCut = codex.compact(dirCut, sCodexCut, 'PostCompact').context;
+    const codexSnapCut1 = readGoalSent(dirCut, sCodexCut);
+    fs.writeFileSync(cutFile, omitAfter);
+    const claudePromptCut1 = claude.prompt(dirCut, sClaudeCut, 'Continue.').context;
+    const claudeSnapCut2 = readGoalSent(dirCut, sClaudeCut);
+    const claudePromptCut2 = claude.prompt(dirCut, sClaudeCut, 'Next step.').context;
+    const codexPromptCut1 = codex.prompt(dirCut, sCodexCut, 'Continue.').context;
+    const codexSnapCut2 = readGoalSent(dirCut, sCodexCut);
+    const codexPromptCut2 = codex.prompt(dirCut, sCodexCut, 'Next step.').context;
+
+    const isUnseenNowSnap = snap => Boolean(
+      snap && snap.partial === true && snap.now === null
+      && Array.isArray(snap.omitted) && snap.omitted.includes('now') && snap.omitted.includes('doneWhen')
+      && snap.doneWhenHash === '' && JSON.stringify(snap.doneWhenLines) === '[]',
+    );
+    const recoveredFull = (promptText, snapAfter, followUp) => (
+      promptText.includes('Done when: G1: unseen condition')
+      && !promptText.includes('Changed: wording or confirmation only.')
+      && snapAfter && snapAfter.goalHash === expectedAfterHash && !snapAfter.partial
+      && !followUp.includes('Project Goal')
+    );
+
+    report.check('E8 L2: omitted or cut Now: G1 records doneWhen omitted (empty hash/lines); removing Now: while keeping G1 recovers G1, writes full hash, and emits nothing on follow-up',
+      startOmit.length <= SESSION_START_MAX_CHARS && !startOmit.includes('Now:')
+      && isUnseenNowSnap(snapOmit1) && recoveredFull(promptOmit1, snapOmit2, promptOmit2)
+      && claudeStartCut.length <= SESSION_START_MAX_CHARS && claudeStartCut.includes('Now:') && claudeStartCut.includes('chars cut]')
+      && isUnseenNowSnap(claudeSnapCut1) && recoveredFull(claudePromptCut1, claudeSnapCut2, claudePromptCut2)
+      && codexCompactCut.length <= 9000 && codexCompactCut.includes('Now:') && codexCompactCut.includes('chars cut]')
+      && isUnseenNowSnap(codexSnapCut1) && recoveredFull(codexPromptCut1, codexSnapCut2, codexPromptCut2),
+      JSON.stringify({
+        startOmitLen: startOmit.length, startOmitHasNow: startOmit.includes('Now:'),
+        snapOmit1, snapOmit2HashOk: snapOmit2 && snapOmit2.goalHash === expectedAfterHash,
+        promptOmit1: promptOmit1.slice(0, 300), promptOmit2HasGoal: promptOmit2.includes('Project Goal'),
+        claudeSnapCut1, claudeSnapCut2HashOk: claudeSnapCut2 && claudeSnapCut2.goalHash === expectedAfterHash,
+        claudePromptCut1: claudePromptCut1.slice(0, 300),
+        codexSnapCut1, codexSnapCut2HashOk: codexSnapCut2 && codexSnapCut2.goalHash === expectedAfterHash,
+        codexPromptCut1: codexPromptCut1.slice(0, 300),
+      }));
+  }
 }
 
 report.finish();

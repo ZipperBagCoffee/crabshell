@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.225.0)
+# Crabshell Architecture (v21.225.1)
 
 ## Overview
 
@@ -585,6 +585,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.225.1 | D228 hardens cross-host sync (`--marketplace` scoped Codex listing, `agy` auto-rollback, cross-manifest consistency, lock-recheck, `noticeResults`, `local-marketplace` bridge pre-refresh), manual installers (`install-codex.js`, `install-agy.js`), and goal snapshot/notice budget edges (`turn-state.js`, `project-memory.js`, `memory-context.js`). |
 | 21.225.0 | D227 adds opt-in automatic cross-host plugin sync on `SessionStart` (`core/host-sync.js`, `scripts/sync-hosts.js`, `/crabshell:sync-hosts`, `codex-skills/sync-hosts/scripts/sync-hosts.js`, `install-codex.js` native refresh, `install-agy.js` pre-uninstall checks) and fixes all 6 D226 goal edge cases across `project-memory.js`, `memory-context.js`, `compaction-context.js`, `turn-state.js`, and `inject-rules.js`. |
 | 21.224.0 | D226 introduces user-confirmed project goals in `.crabshell/project.md` (`core/project-memory.js`), shared across Claude/Codex/agy SessionStart, compaction (with `boundContext` `half <= 0` fix), subagent context (worker-scoped goal + saturation protection), change-only prompt diffs (`turn-state.js` `goal-sent`), `progress.js` board/resume, `codex-docs.js --goal`, and D/T/H/I + 4-path `setup-project` skills (including new `codex-skills/setup-project`), with no mechanical goal length caps outside real host limits. |
 | 21.223.0 | D225 shares guidance on domain methods with workers. The parent adjusts assignments as evidence changes and integrates independent fixes before review. |

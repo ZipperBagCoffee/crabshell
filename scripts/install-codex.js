@@ -1,7 +1,19 @@
 #!/usr/bin/env node
+'use strict';
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const {
+  readValidJsonObject,
+  readPluginVersion,
+  compareSemver,
+  withSyncRunLock,
+  buildCodexOpts,
+  listInstalledCodexPlugins,
+  isCrabshellSkillLink,
+  readLinkTargetVersion,
+  syncCodex,
+} = require('./core/host-sync');
 
 function parseArgs(argv) {
   const args = { dryRun: false, home: os.homedir(), force: false, sandbox: null, bridgeOnly: false, codexBin: null };
@@ -70,6 +82,7 @@ function moveAside(linkPath, dryRun) {
   const backup = `${linkPath}.${stamp()}.bak`;
   console.log(`move existing path aside: ${linkPath} -> ${backup}`);
   if (!dryRun) fs.renameSync(linkPath, backup);
+  return backup;
 }
 
 function linkDir(target, linkPath, dryRun, force) {
@@ -81,23 +94,39 @@ function linkDir(target, linkPath, dryRun, force) {
   // deleted plugin version as missing, so it was never replaced (EEXIST).
   let stat = null;
   try { stat = fs.lstatSync(linkPath); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  let prevTarget = null;
+  let movedBackup = null;
   if (stat) {
     if (sameTarget(linkPath, target)) {
       console.log(`ok link: ${linkPath} -> ${target}`);
-      return;
+      return { changed: false, prevTarget: null, backupPath: null };
     }
     if (!stat.isSymbolicLink() && !force) {
       throw new Error(`Refusing to replace non-symlink path: ${linkPath}. Re-run with --force if this is intentional.`);
     }
-    if (stat.isSymbolicLink()) removeLink(linkPath, dryRun);
-    else moveAside(linkPath, dryRun);
+    if (stat.isSymbolicLink()) {
+      if (!dryRun) prevTarget = fs.readlinkSync(linkPath);
+      removeLink(linkPath, dryRun);
+    } else {
+      movedBackup = moveAside(linkPath, dryRun);
+    }
   }
 
   console.log(`link: ${linkPath} -> ${target}`);
   if (!dryRun) {
     const type = process.platform === 'win32' ? 'junction' : 'dir';
-    fs.symlinkSync(target, linkPath, type);
+    try {
+      fs.symlinkSync(target, linkPath, type);
+    } catch (err) {
+      if (prevTarget !== null) {
+        try { fs.symlinkSync(prevTarget, linkPath, type); } catch {}
+      } else if (movedBackup && fs.existsSync(movedBackup)) {
+        try { fs.renameSync(movedBackup, linkPath); } catch {}
+      }
+      throw err;
+    }
   }
+  return { changed: true, prevTarget, backupPath: movedBackup };
 }
 
 function backupFile(file) {
@@ -174,6 +203,37 @@ function ensureCodexSandbox(home, mode, dryRun) {
   fs.writeFileSync(file, result.text, 'utf8');
 }
 
+function checkBridgeDowngrade(bridgeLink, sourceVersion, force) {
+  if (force || !sourceVersion) return;
+  const existingVer = readLinkTargetVersion(bridgeLink, 0);
+  if (!existingVer) return;
+  const cmp = compareSemver(existingVer, sourceVersion);
+  if (cmp !== null && cmp > 0) {
+    throw new Error(`Refusing to downgrade Codex bridge link from v${existingVer} to v${sourceVersion}. Re-run with --force to override.`);
+  }
+}
+
+function checkSkillsDowngrade(home, sourceVersion, force) {
+  if (force || !sourceVersion) return;
+  const destRoot = path.join(home, '.codex', 'skills');
+  if (!fs.existsSync(destRoot)) return;
+  for (const entry of fs.readdirSync(destRoot, { withFileTypes: true })) {
+    const full = path.join(destRoot, entry.name);
+    let st = null;
+    try { st = fs.lstatSync(full); } catch { continue; }
+    if (!st.isSymbolicLink() || !isCrabshellSkillLink(full)) continue;
+    const existingVer = readLinkTargetVersion(full, 2);
+    const cmp = existingVer ? compareSemver(existingVer, sourceVersion) : null;
+    if (cmp !== null && cmp > 0) {
+      throw new Error(`Refusing to downgrade Codex skill link (${entry.name}) from v${existingVer} to v${sourceVersion}. Re-run with --force to override.`);
+    }
+  }
+}
+
+function formatNativeStatus(native) {
+  return `native codex plugin: ${native.status}${native.pluginId ? ` (${native.pluginId})` : ''}${native.to ? ` -> ${native.to}` : ''}${native.reason ? ` — ${native.reason}` : ''}`;
+}
+
 function installSkills(pluginRoot, home, dryRun, force) {
   const skillsRoot = path.join(pluginRoot, 'codex-skills');
   if (!fs.existsSync(skillsRoot)) {
@@ -184,7 +244,14 @@ function installSkills(pluginRoot, home, dryRun, force) {
   ensureDir(destRoot, dryRun);
   for (const item of fs.readdirSync(skillsRoot, { withFileTypes: true })) {
     if (!item.isDirectory()) continue;
-    linkDir(path.join(skillsRoot, item.name), path.join(destRoot, item.name), dryRun, force);
+    const destLink = path.join(destRoot, item.name);
+    let st = null;
+    try { st = fs.lstatSync(destLink); } catch (err) { if (err.code !== 'ENOENT') throw err; }
+    if (st && st.isSymbolicLink() && !isCrabshellSkillLink(destLink) && !force) {
+      console.log(`skip third-party skill link: ${destLink} (re-run with --force to replace)`);
+      continue;
+    }
+    linkDir(path.join(skillsRoot, item.name), destLink, dryRun, force);
   }
 }
 
@@ -199,9 +266,13 @@ function main() {
 
   const pluginRoot = path.resolve(args.pluginRoot || process.env.CLAUDE_PLUGIN_ROOT || path.join(__dirname, '..'));
   const codexManifest = path.join(pluginRoot, '.codex-plugin', 'plugin.json');
-  if (!fs.existsSync(codexManifest)) {
-    throw new Error(`Not a Codex-compatible Crabshell plugin root: ${pluginRoot}`);
+  const manifestCheck = readValidJsonObject(codexManifest);
+  if (!manifestCheck.ok) {
+    throw new Error(`Not a Codex-compatible Crabshell plugin root: ${pluginRoot} (${manifestCheck.reason})`);
   }
+  const sourceVersion = (typeof manifestCheck.data.version === 'string' && manifestCheck.data.version.trim())
+    ? manifestCheck.data.version.trim()
+    : readPluginVersion(pluginRoot);
 
   const agentsRoot = path.join(args.home, '.agents', 'plugins');
   const localPluginsRoot = path.join(agentsRoot, 'plugins');
@@ -212,32 +283,142 @@ function main() {
   console.log(`home: ${args.home}`);
   if (args.dryRun) console.log('mode: dry-run');
 
-  ensureDir(localPluginsRoot, args.dryRun);
-  linkDir(pluginRoot, crabshellLink, args.dryRun, args.force);
-  upsertMarketplace(marketplaceFile, args.dryRun);
-  installSkills(pluginRoot, args.home, args.dryRun, args.force);
-  ensureCodexSandbox(args.home, args.sandbox, args.dryRun);
+  const runInstall = () => {
+    let native = null;
+    let deferLocalNative = false;
 
-  if (!args.bridgeOnly) {
-    const { syncCodex, withSyncRunLock } = require('./core/host-sync');
-    const runNative = () => syncCodex({
-      pluginRoot,
-      home: args.home,
-      dryRun: args.dryRun,
-      force: args.force,
-      codexBin: args.codexBin,
-    });
-    const native = args.dryRun ? runNative() : withSyncRunLock(args.home, runNative);
-    if (native && native.skipped) {
-      throw new Error(`Codex host sync lock is busy (${native.reason || 'lock-busy'}); try again shortly.`);
+    if (!args.bridgeOnly) {
+      const codexOpts = buildCodexOpts({ home: args.home, codexBin: args.codexBin });
+      const listed = listInstalledCodexPlugins(codexOpts);
+      if (listed.cliMissing) {
+        native = { status: 'cli-missing' };
+      } else if (!listed.ok) {
+        const reason = (listed.res && (listed.res.stderr || (listed.res.error && listed.res.error.message) || listed.res.stdout)) || 'codex plugin list --json failed';
+        throw new Error(`native Codex plugin check failed: ${String(reason).replace(/\s+/g, ' ').trim()}`);
+      } else if (listed.installed) {
+        const installed = listed.installed;
+        const isLocal = installed.sourceType === 'local' || installed.marketplace === 'local-marketplace';
+        if (!args.force && installed.version && sourceVersion) {
+          const cmp = compareSemver(installed.version, sourceVersion);
+          if (cmp !== null && cmp > 0) {
+            console.log(formatNativeStatus({
+              status: 'skipped-newer',
+              pluginId: installed.id,
+              reason: `installed v${installed.version} is newer than source v${sourceVersion}`,
+            }));
+            return;
+          }
+        }
+        checkBridgeDowngrade(crabshellLink, sourceVersion, args.force);
+        checkSkillsDowngrade(args.home, sourceVersion, args.force);
+        if (!isLocal) {
+          native = syncCodex({
+            pluginRoot,
+            home: args.home,
+            dryRun: args.dryRun,
+            force: args.force,
+            codexBin: args.codexBin,
+            skipLinks: true,
+          });
+          console.log(formatNativeStatus(native));
+          if (native.status === 'skipped-newer') return;
+          if (native.status === 'error') {
+            throw new Error(`native Codex plugin refresh failed: ${native.reason || 'unknown error'}`);
+          }
+        } else {
+          deferLocalNative = true;
+        }
+      } else {
+        native = { status: 'not-installed' };
+      }
     }
-    console.log(`native codex plugin: ${native.status}${native.pluginId ? ` (${native.pluginId})` : ''}${native.to ? ` -> ${native.to}` : ''}${native.reason ? ` — ${native.reason}` : ''}`);
-    if (native.status === 'error') {
-      throw new Error(`native Codex plugin refresh failed: ${native.reason || 'unknown error'}`);
+
+    if (!deferLocalNative) {
+      checkBridgeDowngrade(crabshellLink, sourceVersion, args.force);
+      checkSkillsDowngrade(args.home, sourceVersion, args.force);
     }
+
+    let priorBridge = { kind: 'missing', target: null, backupPath: null };
+    let hadAgentsRoot = false;
+    let hadLocalPluginsRoot = false;
+    if (deferLocalNative && !args.dryRun) {
+      hadAgentsRoot = fs.existsSync(agentsRoot);
+      hadLocalPluginsRoot = fs.existsSync(localPluginsRoot);
+      try {
+        const st = fs.lstatSync(crabshellLink);
+        if (st.isSymbolicLink()) {
+          priorBridge = { kind: 'symlink', target: fs.readlinkSync(crabshellLink), backupPath: null };
+        } else {
+          priorBridge = { kind: 'other', target: null, backupPath: null };
+        }
+      } catch (e) {
+        if (e.code !== 'ENOENT') throw e;
+      }
+    }
+
+    ensureDir(localPluginsRoot, args.dryRun);
+    const linkOutcome = linkDir(pluginRoot, crabshellLink, args.dryRun, args.force);
+    if (deferLocalNative && !args.dryRun && priorBridge.kind === 'other' && linkOutcome && linkOutcome.backupPath) {
+      priorBridge.backupPath = linkOutcome.backupPath;
+    }
+
+    const rollbackBridge = () => {
+      if (args.dryRun || !linkOutcome || !linkOutcome.changed) return;
+      const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+      try {
+        let st = null;
+        try { st = fs.lstatSync(crabshellLink); } catch (e) { if (e.code !== 'ENOENT') return; }
+        if (st && st.isSymbolicLink()) {
+          fs.rmSync(crabshellLink, { force: true, recursive: false });
+        } else if (st) {
+          return;
+        }
+        if (priorBridge.kind === 'symlink' && priorBridge.target) {
+          fs.symlinkSync(priorBridge.target, crabshellLink, linkType);
+        } else if (priorBridge.kind === 'other' && priorBridge.backupPath && fs.existsSync(priorBridge.backupPath)) {
+          fs.renameSync(priorBridge.backupPath, crabshellLink);
+        } else if (priorBridge.kind === 'missing') {
+          if (!hadLocalPluginsRoot) { try { fs.rmdirSync(localPluginsRoot); } catch {} }
+          if (!hadAgentsRoot) { try { fs.rmdirSync(agentsRoot); } catch {} }
+        }
+      } catch {}
+    };
+
+    if (deferLocalNative) {
+      native = syncCodex({
+        pluginRoot,
+        home: args.home,
+        dryRun: args.dryRun,
+        force: args.force,
+        codexBin: args.codexBin,
+        skipLinks: true,
+      });
+      console.log(formatNativeStatus(native));
+      if (native.status === 'skipped-newer') {
+        rollbackBridge();
+        return;
+      }
+      if (native.status === 'error') {
+        rollbackBridge();
+        throw new Error(`native Codex plugin refresh failed: ${native.reason || 'unknown error'}`);
+      }
+    }
+
+    upsertMarketplace(marketplaceFile, args.dryRun);
+    installSkills(pluginRoot, args.home, args.dryRun, args.force);
+    ensureCodexSandbox(args.home, args.sandbox, args.dryRun);
+
+    if (!deferLocalNative && !args.bridgeOnly && native && (native.status === 'not-installed' || native.status === 'cli-missing')) {
+      console.log(formatNativeStatus(native));
+    }
+
+    console.log('Done. Restart Codex to pick up the Crabshell plugin and skills.');
+  };
+
+  const lockResult = args.dryRun ? runInstall() : withSyncRunLock(args.home, runInstall);
+  if (lockResult && lockResult.skipped) {
+    throw new Error(`Codex host sync lock is busy (${lockResult.reason || 'lock-busy'}); try again shortly.`);
   }
-
-  console.log('Done. Restart Codex to pick up the Crabshell plugin and skills.');
 }
 
 try {

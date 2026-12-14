@@ -1,5 +1,29 @@
 # Changelog
 
+## [21.225.1] - 2026-12-13
+
+### Cross-host sync, installer hardening, and goal snapshot/budget fixes (D228)
+
+- **Fast marketplace-scoped Codex sync (`scripts/core/host-sync.js`)**: `listInstalledCodexPlugins` queries configured non-`openai-*` marketplaces via `codex plugin list --marketplace <name> --json` first (cutting real-world `sync-hosts.js --dry-run` from 45s+ `openai-curated` catalog timeouts to ~1.1s), falls back to `codex plugin list --json` only on unsupported flag/subcommand errors, and filters post-add verification strictly to the requested marketplace.
+- **Automatic `agy` rollback on failed upgrade (`scripts/core/host-sync.js`, `scripts/install-agy.js`)**: both `syncAgy` and `install-agy.js` back up the installed `agy` copy before `agy plugin uninstall`, automatically retry with `uninstall` + `install <backup>` if a partial install remains registered, verify the restored version and `hooks.json`, catch `hooks.json` read errors (e.g. `EACCES`), and remove temp backup folders in `finally`.
+- **Sync & installer safety hardening (`scripts/core/host-sync.js`, `scripts/sync-hosts.js`, `scripts/install-codex.js`, `scripts/install-agy.js`)**:
+  - `runHostSync` rechecks `shouldAutoSync(..., { fromBackgroundWorker: true, skipLockCheck: true })` inside `withSyncRunLock`, skips lock/directory creation on `--dry-run`, computes `overall` from `mergedResults`, and isolates `noticeResults` so consumed errors from prior runs do not reappear; `sync-hosts.js` exits `1` on both `error` and `partial`.
+  - `syncAgy` and `syncCodex` enforce cross-manifest version consistency (`checkPluginManifestConsistency`) before any `uninstall`/`remove`; remote `syncCodex` validates `installed.sourcePath/.codex-plugin/plugin.json` with `readValidJsonObject` before `remove`; `local-marketplace` pre-refreshes and rolls back the bridge link safely before `remove`/`add`.
+  - `install-codex.js` acquires `withSyncRunLock` and validates native/remote status before mutating bridge links, skill junctions, `marketplace.json`, or `config.toml`, preserves third-party skill symlinks (including dangling links outside exact `crabshell`/`memory-keeper-plugin` roots or with foreign manifests) unless `--force`, and defers skill/config writes on `local-marketplace` until native refresh succeeds.
+  - `install-agy.js` adds `--force`, refuses semver downgrades without `--force`, and verifies `after.version === targetVersion` after install.
+- **Goal snapshot upgrades, partial removal details, and notice budget cap (`scripts/core/turn-state.js`, `scripts/core/project-memory.js`, `scripts/core/memory-context.js`)**:
+  - `sameGoalSnapshot` compares `doneWhenLines` and `derivedLines` so older 6-field v21.224.0 snapshots upgrade automatically on fresh delivery while unchanged repeats still write zero times.
+  - `goalSnapshot` preserves actually-rendered `doneWhenLines`/`derivedLines` on partial deliveries and marks `Now`-repeated open conditions omitted whenever `Now:` itself was omitted or cut, ensuring full recovery and explicit `Done when removed:` / `Derived removed:` notices.
+  - `buildMemoryContext` trims oversized caller-supplied `notices` with cut markers after `trimOrder` so total `SessionStart` output strictly stays within the 9,500-char budget.
+- **Known limitations (extreme fault-injection edge cases deferred per user decision)**:
+  - Mixed simultaneous marketplace failures (`crabshell-repo` `ETIMEDOUT` alongside `local-marketplace` success or `unknown flag`), non-empty unrecognized `marketplace list` output, or JSON entries omitting both `pluginId` and `marketplaceName` can still bypass failure handling (`host-sync.js`).
+  - Persistent double `EPERM` on both replacement and restoration `symlinkSync` after `rmSync` loses the previous `local-marketplace` bridge (native removal still blocked).
+  - Restoring a backup taken from an already-broken `agy` install missing `hooks.json` reports restore success without hook byte comparison.
+- **Checked**:
+  - 13 test suites passed on Windows FS (`_test-host-sync.js` 36/36, `_test-project-goal.js` 47/47, `_test-goal-hooks.js` 59/59, `_test-doc-commands.js` 79/79, `_test-codex-docs.js` 7/7, `_test-codex-sandbox.js` 7/7, `_test-agy-adapters.js` 7/7, `_test-codex-native-install.js` 9/9, plus 5 memory/compaction/budget suites); `_test-single-source.js` 7/10 with only the 3 pre-existing `memory-worker.js` failures.
+  - `claude plugin validate .`, `claude plugin validate .claude-plugin/plugin.json`, and `agy plugin validate .` pass with expected warnings (26 skills).
+  - Live `node scripts/sync-hosts.js --dry-run --json` completed in 1,064ms (exit 0).
+
 ## [21.225.0] - 2026-12-13
 
 ### Automatic cross-host plugin sync and D226 goal edge-case fixes (D227)

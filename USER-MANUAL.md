@@ -1,4 +1,4 @@
-# Crabshell User Manual (v21.225.0)
+# Crabshell User Manual (v21.225.1)
 
 ## Why Do You Need This?
 
@@ -268,8 +268,8 @@ All available skills (slash commands):
 | `/crabshell:clean-claude` | User-only (`disable-model-invocation: true`, v21.203.0; hardened v21.205.0): inspects global `CLAUDE.md` and `rules/*.md` under `CLAUDE_CONFIG_DIR` (or `~/.claude`) and proposes a keep/remove split in a temporary file; after your confirmation (`--apply <path>`), backs up originals and `settings.json` to `<config>/crabshell-backup/<timestamp>/` on every run (creating `settings.json.bak` only once without overwriting it), writes the cleaned files, and merges `"autoMemoryEnabled": false` + deduplicated `permissions.deny` (`Edit(~/.claude/...)`, or `Edit(//.../...)` when `CLAUDE_CONFIG_DIR` is set) while preserving all other keys and leaving auto memory untouched |
 | `/crabshell:clear-claude-memory` | User-only (`disable-model-invocation: true`, v21.203.0): lists Claude Code's built-in auto memory folders (`<config>/projects/*/memory/`) and file counts without modifying anything; after your confirmation (`확인` / `--confirm`), moves only those folders into `<config>/crabshell-backup/<timestamp>/memory/<projectFolder>/` without deleting files and without touching `.crabshell/memory/`, `<config>/memory/`, or session `.jsonl` files |
 | `/crabshell:sync-hosts` | Check cross-host sync status (`--status`), toggle automatic `SessionStart` background upgrades (`--enable` / `--disable` in `~/.crabshell/config.json`), or preview/run a manual upgrade (`--dry-run` / `--force`) across installed agy and Codex copies without touching `~/.claude/plugins/cache/` (v21.225.0) |
-| `/crabshell:install-agy` | Install this Crabshell into Antigravity CLI (agy) with its memory, rules and document guard; validates manifest and `hooks.json` before uninstalling (v21.225.0) |
-| `/crabshell:install-codex` | Legacy/development bridge into Codex locations that now also refreshes an installed `crabshell@crabshell-repo` native plugin unless `--bridge-only` is passed (v21.225.0). Also sets `sandbox_mode = "workspace-write"` in `~/.codex/config.toml` when missing, so `codex exec` without `--sandbox` can write (v21.221.1) |
+| `/crabshell:install-agy` | Install this Crabshell into Antigravity CLI (agy) with its memory, rules and document guard; validates manifest and `hooks.json`, refuses downgrades without `--force`, verifies installed version/hooks, and rolls back automatically on failure (v21.225.1) |
+| `/crabshell:install-codex` | Legacy/development bridge into Codex locations that locks and refreshes an installed `crabshell@crabshell-repo` native plugin first unless `--bridge-only` is passed, guarding against downgrades and third-party skill links (v21.225.1). Also sets `sandbox_mode = "workspace-write"` in `~/.codex/config.toml` when missing, so `codex exec` without `--sandbox` can write (v21.221.1) |
 
 > **Tip:** For basic memory operations, you can also just ask Claude directly (e.g., "save memory now", "search memory for auth").
 

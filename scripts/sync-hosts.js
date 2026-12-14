@@ -171,6 +171,7 @@ function runMain(args) {
     sourceHost: args.sourceHost,
     dryRun: args.dryRun,
     force: args.force,
+    allowDev: args.allowDev,
     installMissing: args.installMissing,
     background: args.background,
     agyBin: args.agyBin,
@@ -181,7 +182,7 @@ function runMain(args) {
   if (!args.background) {
     if (args.json) console.log(JSON.stringify(record, null, 2));
     else printHumanRun(record);
-    if (record.status === 'error') process.exitCode = 1;
+    if (record.status === 'error' || record.status === 'partial') process.exitCode = 1;
   }
 }
 

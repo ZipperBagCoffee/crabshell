@@ -482,8 +482,10 @@ const listHash = entries => crypto.createHash('sha1').update(JSON.stringify(entr
  */
 function goalSnapshot(goal, renderedText) {
   if (!goal || goal.confirmed !== true || !goal.hash) return null;
-  const doneWhenLines = goal.doneWhen.map(e => `${e.id}: ${e.text}${e.met ? ` [met ${e.metNote}]` : ''}`);
-  const derivedLines = goal.derived.map(e => `${e.id}${e.parent ? ` <- ${e.parent}` : ''}: ${e.text}`);
+  const formatDoneWhenLine = e => `${e.id}: ${e.text}${e.met ? ` [met ${e.metNote}]` : ''}`;
+  const formatDerivedLine = e => `${e.id}${e.parent ? ` <- ${e.parent}` : ''}: ${e.text}`;
+  const doneWhenLines = goal.doneWhen.map(formatDoneWhenLine);
+  const derivedLines = goal.derived.map(formatDerivedLine);
   const snap = {
     goalHash: goal.hash,
     outcome: goal.outcome,
@@ -501,13 +503,26 @@ function goalSnapshot(goal, renderedText) {
     if (goal.outcome && !lineSet.has(`Outcome: ${goal.outcome}`)) { snap.outcome = null; omitted.push('outcome'); }
     if (snap.now && !lineSet.has(snap.now)) { snap.now = null; omitted.push('now'); }
     if (goal.notNow && !lineSet.has(`Not now: ${goal.notNow}`)) { snap.notNow = null; omitted.push('notNow'); }
-    const nowRepeats = e => goal.now && goal.now.targetId === e.id && goal.now.text === e.text;
-    const openMissing = goal.doneWhen.some(e => !e.met && !nowRepeats(e) && !lineSet.has(`Open: ${e.id} — ${e.text}`));
+    const nowRepeats = e => Boolean(goal.now && goal.now.targetId === e.id && goal.now.text === e.text);
+    const isOpenRendered = e => (nowRepeats(e) && Boolean(snap.now)) || lineSet.has(`Open: ${e.id} — ${e.text}`);
+    const openMissing = goal.doneWhen.some(e => !e.met && !isOpenRendered(e));
     const metIds = goal.doneWhen.filter(e => e.met).map(e => e.id);
-    const metMissing = metIds.length > 0 && !lineSet.has(`Met: ${metIds.join(', ')}`);
-    if (openMissing || metMissing) { snap.doneWhenHash = ''; snap.doneWhenLines = []; omitted.push('doneWhen'); }
-    const derivedMissing = goal.derived.some(e => !lineSet.has(`Derived: ${e.id}${e.parent ? ` <- ${e.parent}` : ''} — ${e.text}`));
-    if (derivedMissing) { snap.derivedHash = ''; snap.derivedLines = []; omitted.push('derived'); }
+    const metRendered = metIds.length > 0 && lineSet.has(`Met: ${metIds.join(', ')}`);
+    const metMissing = metIds.length > 0 && !metRendered;
+    if (openMissing || metMissing) {
+      snap.doneWhenHash = '';
+      snap.doneWhenLines = goal.doneWhen
+        .filter(e => (e.met ? metRendered : isOpenRendered(e)))
+        .map(formatDoneWhenLine);
+      omitted.push('doneWhen');
+    }
+    const isDerivedRendered = e => lineSet.has(`Derived: ${e.id}${e.parent ? ` <- ${e.parent}` : ''} — ${e.text}`);
+    const derivedMissing = goal.derived.some(e => !isDerivedRendered(e));
+    if (derivedMissing) {
+      snap.derivedHash = '';
+      snap.derivedLines = goal.derived.filter(isDerivedRendered).map(formatDerivedLine);
+      omitted.push('derived');
+    }
     if (omitted.length > 0) {
       snap.partial = true;
       snap.omitted = omitted;

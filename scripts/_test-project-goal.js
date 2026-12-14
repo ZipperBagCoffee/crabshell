@@ -391,6 +391,181 @@ const DOC = (goal, rest = '') => `# Project\nIntro line.\n\n${goal}\n\n## Constr
     && pEditedS1.includes('Derived: S1 <- G2: updated derived wording') && !pEditedS1.includes('Derived removed:'),
     [pRemovedG3, pRemovedS1, pEditedG1, pEditedS1].join('\n---\n'));
 
+  // D228_T002 M4: sameGoalSnapshot upgrades older 6-field snapshots lacking doneWhenLines/derivedLines
+  // and updates partial snapshots when the rendered subset changes, while keeping zero writes on repeats.
+  {
+    const { writeSessionState } = require('./core/session-state');
+    const dirM4Upgrade = h.makeProject(root, 'm4-upgrade');
+    const sessionUpgrade = 'legacy-6field-session';
+    const old6Field = {
+      goalHash: snapshot.goalHash,
+      outcome: snapshot.outcome,
+      now: snapshot.now,
+      doneWhenHash: snapshot.doneWhenHash,
+      derivedHash: snapshot.derivedHash,
+      notNow: snapshot.notNow,
+    };
+    writeSessionState(dirM4Upgrade, sessionUpgrade, turnState.GOAL_STATE, old6Field);
+    const upgraded = turnState.noteGoalSent(dirM4Upgrade, sessionUpgrade, snapshot);
+    const afterUpgrade = turnState.readGoalSent(dirM4Upgrade, sessionUpgrade);
+    const repeatFull = turnState.noteGoalSent(dirM4Upgrade, sessionUpgrade, snapshot);
+    const partialA = { ...snapshot, partial: true, omitted: ['doneWhen'], goalHash: `partial:doneWhen:${goal.hash}`, doneWhenHash: '', doneWhenLines: ['G1: a'] };
+    const partialB = { ...partialA, doneWhenLines: ['G1: a', 'G2: b'] };
+    const wrotePartialA = turnState.noteGoalSent(dirM4Upgrade, sessionUpgrade, partialA);
+    const repeatPartialA = turnState.noteGoalSent(dirM4Upgrade, sessionUpgrade, partialA);
+    const wrotePartialB = turnState.noteGoalSent(dirM4Upgrade, sessionUpgrade, partialB);
+    const afterPartialB = turnState.readGoalSent(dirM4Upgrade, sessionUpgrade);
+    report.check('R16 sameGoalSnapshot upgrades 6-field snapshots missing doneWhenLines/derivedLines, updates changed partial line subsets, and skips identical repeats',
+      upgraded === true && repeatFull === false
+      && Array.isArray(afterUpgrade && afterUpgrade.doneWhenLines) && afterUpgrade.doneWhenLines.length === snapshot.doneWhenLines.length
+      && Array.isArray(afterUpgrade && afterUpgrade.derivedLines) && afterUpgrade.derivedLines.length === snapshot.derivedLines.length
+      && wrotePartialA === true && repeatPartialA === false && wrotePartialB === true
+      && JSON.stringify(afterPartialB && afterPartialB.doneWhenLines) === JSON.stringify(partialB.doneWhenLines),
+      JSON.stringify({ upgraded, repeatFull, afterUpgrade, wrotePartialA, repeatPartialA, wrotePartialB, afterPartialB }));
+  }
+
+  // D228_T002 L2: goalSnapshot preserves actually-rendered doneWhenLines / derivedLines on partial delivery
+  // so removing a previously-visible item emits "* removed:" while still recovering omitted items.
+  {
+    const l2GoalText = [
+      '## Goal',
+      'Outcome: Ship cross-host goal tracking.',
+      'Done when:',
+      '- G1: first visible via Now',
+      '- G2: second visible open item',
+      `- G3: third omitted open item ${'x'.repeat(200)}`,
+      'Derived:',
+      '- S1 <- G1: first visible derived item',
+      `- S2 <- G3: second omitted derived item ${'y'.repeat(200)}`,
+      'Now: G1 — exit: verified (since 2026-12-10)',
+      'Confirmed: user, 2026-12-13',
+    ].join('\n');
+    const l2Goal = pm.parseProjectGoal(DOC(l2GoalText));
+    // Pick a cap where Outcome + Now(G1) + Open(G2) + Derived(S1) fit whole, while G3 and S2 are omitted.
+    const l2Full = pm.renderProjectGoal(l2Goal, { purpose: 'session' });
+    const l2KeptLines = l2Full.split('\n').filter(l => !l.includes('G3') && !l.includes('S2'));
+    const l2Cap = l2KeptLines.join('\n').length + 60;
+    const l2Rendered = pm.renderProjectGoal(l2Goal, { purpose: 'session', maxChars: l2Cap });
+    const l2Snap = pm.goalSnapshot(l2Goal, l2Rendered);
+
+    // Delete previously-visible G1 (with Now cleared) and S1; G2 stays visible, G3 & S2 were omitted.
+    const l2EditedText = [
+      '## Goal',
+      'Outcome: Ship cross-host goal tracking.',
+      'Done when:',
+      '- G2: second visible open item',
+      `- G3: third omitted open item ${'x'.repeat(200)}`,
+      'Derived:',
+      `- S2 <- G3: second omitted derived item ${'y'.repeat(200)}`,
+      'Confirmed: user, 2026-12-13',
+    ].join('\n');
+    const l2Edited = pm.parseProjectGoal(DOC(l2EditedText));
+    const l2Prompt = pm.renderProjectGoal(l2Edited, { purpose: 'prompt', previous: l2Snap });
+
+    // Also verify Met: rendered vs omitted in partial doneWhenLines.
+    const l2MetGoal = pm.parseProjectGoal(DOC([
+      '## Goal',
+      'Outcome: Met tracking check.',
+      'Done when:',
+      '- G1: already met condition [met 2026-12-01, D200]',
+      '- G2: visible open item',
+      `- G3: omitted open item ${'z'.repeat(240)}`,
+      'Confirmed: user, 2026-12-13',
+    ].join('\n')));
+    const l2MetWithMetLine = [
+      '## Project Goal', pm.GOAL_AUTHORITY, 'Outcome: Met tracking check.',
+      'Open: G2 — visible open item', 'Met: G1',
+    ].join('\n');
+    const l2MetWithoutMetLine = [
+      '## Project Goal', pm.GOAL_AUTHORITY, 'Outcome: Met tracking check.',
+      'Open: G2 — visible open item',
+    ].join('\n');
+    const snapMetPresent = pm.goalSnapshot(l2MetGoal, l2MetWithMetLine);
+    const snapMetMissing = pm.goalSnapshot(l2MetGoal, l2MetWithoutMetLine);
+
+    report.check('R17 goalSnapshot preserves actually-rendered doneWhenLines/derivedLines on partial delivery, enabling removed detail + omitted recovery',
+      l2Rendered.includes('Now: G1 — first visible via Now') && l2Rendered.includes('Open: G2 — second visible open item')
+      && !l2Rendered.includes('Open: G3 —') && l2Rendered.includes('Derived: S1 <- G1 — first visible derived item')
+      && !l2Rendered.includes('Derived: S2 <- G3 —')
+      && l2Snap && l2Snap.partial === true && l2Snap.doneWhenHash === '' && l2Snap.derivedHash === ''
+      && JSON.stringify(l2Snap.doneWhenLines) === JSON.stringify(['G1: first visible via Now', 'G2: second visible open item'])
+      && JSON.stringify(l2Snap.derivedLines) === JSON.stringify(['S1 <- G1: first visible derived item'])
+      && l2Prompt.includes('Done when removed: G1: first visible via Now')
+      && l2Prompt.includes(`Done when: G3: third omitted open item ${'x'.repeat(200)}`)
+      && !l2Prompt.includes('G2: second visible open item')
+      && l2Prompt.includes('Derived removed: S1 <- G1: first visible derived item')
+      && l2Prompt.includes(`Derived: S2 <- G3: second omitted derived item ${'y'.repeat(200)}`)
+      && JSON.stringify(snapMetPresent.doneWhenLines) === JSON.stringify(['G1: already met condition [met 2026-12-01, D200]', 'G2: visible open item'])
+      && JSON.stringify(snapMetMissing.doneWhenLines) === JSON.stringify(['G2: visible open item']),
+      JSON.stringify({ l2Snap, l2Prompt, snapMetPresent: snapMetPresent && snapMetPresent.doneWhenLines, snapMetMissing: snapMetMissing && snapMetMissing.doneWhenLines }));
+  }
+
+  // D228_T002 L2 (Verify fix): when Now: is omitted or cut under a tight cap and no other open
+  // condition is missing, goalSnapshot marks doneWhen omitted with empty hash/lines, so removing
+  // Now: while keeping G1 recovers G1 and deleting both never emits "Done when removed: G1".
+  {
+    const g1OnlyGoal = pm.parseProjectGoal(DOC([
+      '## Goal',
+      'Outcome: Ship clean snapshots cleanly across hosts.',
+      'Done when:',
+      '- G1: unseen condition',
+      'Now: G1 — exit: done',
+      'Confirmed: user, 2026-12-13',
+    ].join('\n')));
+    const outcomeOnly = ['## Project Goal', pm.GOAL_AUTHORITY, `Outcome: ${g1OnlyGoal.outcome}`].join('\n');
+    const omittedRender = pm.renderProjectGoal(g1OnlyGoal, { purpose: 'session', maxChars: outcomeOnly.length + 10 });
+    const omittedSnap = pm.goalSnapshot(g1OnlyGoal, omittedRender);
+
+    const g1LongNowGoal = pm.parseProjectGoal(DOC([
+      '## Goal',
+      'Outcome: Ship clean snapshots cleanly across hosts.',
+      'Done when:',
+      '- G1: unseen condition',
+      `Now: G1 — exit: ${'e'.repeat(120)}`,
+      'Confirmed: user, 2026-12-13',
+    ].join('\n')));
+    const cutRender = pm.renderProjectGoal(g1LongNowGoal, { purpose: 'session', maxChars: outcomeOnly.length + 60 });
+    const cutSnap = pm.goalSnapshot(g1LongNowGoal, cutRender);
+
+    const noNowKeepG1 = pm.parseProjectGoal(DOC([
+      '## Goal',
+      'Outcome: Ship clean snapshots cleanly across hosts.',
+      'Done when:',
+      '- G1: unseen condition',
+      'Confirmed: user, 2026-12-13',
+    ].join('\n')));
+    const deletedBoth = pm.parseProjectGoal(DOC([
+      '## Goal',
+      'Outcome: Ship clean snapshots cleanly across hosts.',
+      'Confirmed: user, 2026-12-13',
+    ].join('\n')));
+
+    const promptKeepG1FromOmitted = pm.renderProjectGoal(noNowKeepG1, { purpose: 'prompt', previous: omittedSnap });
+    const promptDelBothFromOmitted = pm.renderProjectGoal(deletedBoth, { purpose: 'prompt', previous: omittedSnap });
+    const promptKeepG1FromCut = pm.renderProjectGoal(noNowKeepG1, { purpose: 'prompt', previous: cutSnap });
+    const promptDelBothFromCut = pm.renderProjectGoal(deletedBoth, { purpose: 'prompt', previous: cutSnap });
+
+    report.check('R18 goalSnapshot marks doneWhen omitted (empty hash & lines) when Now: is omitted or cut, recovering G1 on Now removal and never emitting false Done when removed',
+      !omittedRender.includes('Now:')
+      && omittedSnap && omittedSnap.now === null && omittedSnap.partial === true
+      && Array.isArray(omittedSnap.omitted) && omittedSnap.omitted.includes('now') && omittedSnap.omitted.includes('doneWhen')
+      && omittedSnap.doneWhenHash === '' && JSON.stringify(omittedSnap.doneWhenLines) === '[]'
+      && cutRender.includes('Now:') && cutRender.includes('chars cut]')
+      && cutSnap && cutSnap.now === null && cutSnap.partial === true
+      && Array.isArray(cutSnap.omitted) && cutSnap.omitted.includes('now') && cutSnap.omitted.includes('doneWhen')
+      && cutSnap.doneWhenHash === '' && JSON.stringify(cutSnap.doneWhenLines) === '[]'
+      && promptKeepG1FromOmitted.includes('Done when: G1: unseen condition')
+      && !promptKeepG1FromOmitted.includes('Changed: wording or confirmation only.')
+      && !promptDelBothFromOmitted.includes('Done when removed: G1')
+      && promptKeepG1FromCut.includes('Done when: G1: unseen condition')
+      && !promptKeepG1FromCut.includes('Changed: wording or confirmation only.')
+      && !promptDelBothFromCut.includes('Done when removed: G1'),
+      JSON.stringify({
+        omittedRender, omittedSnap, cutRender, cutSnap,
+        promptKeepG1FromOmitted, promptDelBothFromOmitted, promptKeepG1FromCut, promptDelBothFromCut,
+      }));
+  }
+
   const board = pm.renderProjectGoal(goal, { purpose: 'board', lang: 'ko' });
   report.check('R5 the board header has the visible Korean words in order and no authority line',
     /^## 프로젝트 목표\n\n목표: .+\n현재 초점: G2 — .+\n종료 조건: .+\n남은 조건: G2 .+ · G3 .+\n파생 목표: S1 .+$/.test(board) && !board.includes(pm.GOAL_AUTHORITY), board);
@@ -506,6 +681,47 @@ const DOC = (goal, rest = '') => `# Project\nIntro line.\n\n${goal}\n\n## Constr
   }
   report.check('B2 exact 9,500-char buildMemoryContext (startup and compact) keeps full Not now with zero truncation and length === 9500',
     exactResults.every(r => r.ok), JSON.stringify(exactResults));
+
+  // D228_T002 N6: buildMemoryContext enforces output.length <= budget even for oversized fixed notices
+  // (single-line, multi-line, and multi-notice drop+trim), while leaving normal short notices untouched.
+  {
+    const n6Dir = h.makeProject(root, 'n6-notices');
+    write(n6Dir, `${CRAB}/project.md`, DOC(GOAL));
+    const singleLineNotice = 'N'.repeat(9000);
+    const outSingle = buildMemoryContext(n6Dir, { source: 'startup', notices: [singleLineNotice] });
+    const multiLineNotice = Array.from({ length: 300 }, (_, i) => `Notice line ${String(i).padStart(3, '0')}: fixed session notice detail text.`).join('\n');
+    const outMulti = buildMemoryContext(n6Dir, { source: 'startup', notices: [multiLineNotice] });
+    // Two notices: long first + short tail that cannot fit under a tight budget -> tail dropped, first trimmed.
+    const outDropAndTrim = buildMemoryContext(n6Dir, {
+      source: 'startup',
+      maxChars: 2000,
+      notices: ['A'.repeat(1600), 'TAIL-SHORT-NOTICE-25CHARS'],
+    });
+    // Normal short 57-char notice on exact 9,500-char M2 boundary remains completely untouched.
+    const exactNoticeDir = h.makeProject(root, 'n6-exact-short-notice');
+    const short57 = 'Notice: runner copy is active for this session (57 chars)';
+    const mkGoalOnly = val => `## Goal\nOutcome: Exact budget fit.\nNot now: ${val}\nConfirmed: user, 2026-12-13\n`;
+    write(exactNoticeDir, `${CRAB}/project.md`, mkGoalOnly('x'));
+    const baseWithShort = buildMemoryContext(exactNoticeDir, { source: 'startup', notices: [short57] });
+    const exactValShort = 'x'.repeat(1 + (SESSION_START_MAX_CHARS - baseWithShort.length));
+    write(exactNoticeDir, `${CRAB}/project.md`, mkGoalOnly(exactValShort));
+    const exactOutShort = buildMemoryContext(exactNoticeDir, { source: 'startup', notices: [short57] });
+
+    report.check('B3 buildMemoryContext enforces output <= budget for 9,000-char single-line/multi-line/multi notices while leaving a 57-char exact-9500 notice untouched',
+      short57.length === 57
+      && outSingle.length <= SESSION_START_MAX_CHARS && outSingle.includes('chars cut]') && outSingle.includes('NNNN')
+      && multiLineNotice.length > 9000 && outMulti.length <= SESSION_START_MAX_CHARS && outMulti.includes('chars cut]') && outMulti.includes('Notice line 000:')
+      && outDropAndTrim.length <= 2000 && outDropAndTrim.includes('chars cut]') && !outDropAndTrim.includes('TAIL-SHORT-NOTICE-25CHARS')
+      && exactOutShort.length === SESSION_START_MAX_CHARS && exactOutShort.includes(short57)
+      && exactOutShort.includes(`Not now: ${exactValShort}`) && !exactOutShort.includes('chars cut]'),
+      JSON.stringify({
+        singleLen: outSingle.length,
+        multiLen: outMulti.length,
+        dropTrimLen: outDropAndTrim.length,
+        exactShortLen: exactOutShort.length,
+        short57Len: short57.length,
+      }));
+  }
 }
 
 report.finish();
