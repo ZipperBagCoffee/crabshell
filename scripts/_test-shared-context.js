@@ -45,12 +45,14 @@ test('SUBAGENT_CHECKLIST is derived verbatim from core/rules-text WORKER_RULE_LI
   assert(!SUBAGENT_CHECKLIST.includes('Before every answer'), 'parent-only best-answer rule excluded');
 });
 
-test('WORKER_PROMPT_CONTRACT has no duplicate batching/gap text or conflicting image rule', function() {
+test('WORKER_PROMPT_CONTRACT has no duplicate batching/gap text or conflicting image rule and stays compact', function() {
   assert(typeof WORKER_PROMPT_CONTRACT === 'string' && WORKER_PROMPT_CONTRACT.includes('## Worker Contract'));
-  assert(!WORKER_PROMPT_CONTRACT.includes('Work in batches:'), 'batching rule lives once in SUBAGENT_CHECKLIST');
+  assert(!WORKER_PROMPT_CONTRACT.includes('Work in batches:'), 'batching rule not duplicated in contract');
   assert(!WORKER_PROMPT_CONTRACT.includes('gives it to a separate short-lived worker'), 'conflicting image rule removed');
   assert(!WORKER_PROMPT_CONTRACT.includes('Do not start other workers.'), 'replaced by brief-gated phrasing');
-  assert(WORKER_PROMPT_CONTRACT.includes('Start other workers only when the brief allows it.'));
+  assert(WORKER_PROMPT_CONTRACT.includes('spawn sub-workers only if the brief allows it'));
+  assert(WORKER_RULE_LINES.length === 4, 'worker checklist keeps only the 4 core execution rules');
+  assert(WORKER_PROMPT_CONTRACT.trim().length + SUBAGENT_CHECKLIST.trim().length <= 2800, 'fixed worker context stays compact');
 });
 
 test('ORCHESTRATION_DEFAULTS comes from core/rules-text', function() {

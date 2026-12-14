@@ -1,6 +1,6 @@
 ---
 name: hotfix
-description: Writes a hotfix (H) document for a small change (a few lines in one or two files, no hook, guard or gate code) right before the edit, then the fix goes ahead at once. Larger one-pass work goes through a discussion with one ticket. Korean requests: 핫픽스, 작은 수정, 간단히 고쳐.
+description: "Writes a hotfix (H) document for a small change (a few lines in one or two files, no hook, guard or gate code) right before the edit, then the fix goes ahead at once. Larger one-pass work goes through a discussion with one ticket. Korean requests: 핫픽스, 작은 수정, 간단히 고쳐."
 ---
 
 # Hotfix

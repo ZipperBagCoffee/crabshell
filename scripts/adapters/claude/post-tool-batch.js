@@ -1,7 +1,7 @@
 'use strict';
 
-// Claude PostToolBatch (D186): once after every batch of tool calls, before the next model call. The
-// skill check reads the whole batch, so it sees a Skill call anywhere in a Code Mode script.
+// Claude PostToolBatch (D186, D229): once after every batch of tool calls, before the next model call,
+// flushes queued special-case and worktree notices (skill-check retired in D229).
 if (process.env.CRABSHELL_BACKGROUND === '1') process.exit(0);
 
 const { readStdin } = require('../../transcript-utils');
@@ -9,13 +9,6 @@ const { emit } = require('./dispatch');
 const { runChecks } = require('../../core/dispatch');
 
 const CHECKS = [
-  {
-    name: 'skill-check',
-    run: (payload, projectDir) => {
-      const text = require('../../skill-check').batchReminder(payload, projectDir);
-      return text ? { context: text } : null;
-    },
-  },
   {
     // D215: the special-case edits PostToolUse queued, one line per prompt.
     name: 'special-case-notice',

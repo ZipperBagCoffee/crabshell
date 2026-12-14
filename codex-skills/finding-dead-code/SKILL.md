@@ -1,6 +1,6 @@
 ---
 name: finding-dead-code
-description: "Find code a project no longer uses - files, functions, exports, branches, fields, config keys, tests, check scripts, fixtures and docs that nothing reaches - in any language or layout, with evidence for each. Use when asked to find or remove dead, unused, orphaned or leftover code, after a feature or system is removed, before a cleanup, or when someone says 안 쓰는 코드, 죽은 코드, 찌꺼기, 남은 거 찾아."
+description: "Find unused or orphaned code, exports, fields, config keys, tests, fixtures, and docs with evidence per item. Use after removals or before cleanup. Korean: 안 쓰는 코드, 죽은 코드, 찌꺼기, 남은 거 찾아."
 ---
 
 # Finding dead code

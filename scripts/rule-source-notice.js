@@ -193,7 +193,7 @@ function displayPath(file, projectDir) {
 // adding write is noticed; with no prompt id the session's notices count as one prompt.
 function ruleSourceNotice(payload, projectDir, options = {}) {
   try {
-    if (!payload || typeof payload !== 'object') return null;
+    if (!payload || typeof payload !== 'object' || payload.agent_id) return null;
     const env = options.env || process.env;
     const base = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : projectDir;
     const session = sessionId(payload);

@@ -5,17 +5,22 @@
 // D189: no summary is asked for any more (D181 asked for one, so an answer with nothing to fix
 // was written a second time). D218: a failed check gets only its corrections (at most 3 short
 // bullets), and every answer ends with one sentence on what is now true and what the user must decide.
-// The per-turn checklist (shared-context.js) defines best and ad hoc. A rule read before the
-// answer is written has no draft to aim at; this asks after the answer exists. Once per user
-// prompt (prompt_id); deferred while another Stop check blocks; not asked of an empty answer; Claude only.
+// The definitions live in the CLAUDE.md rules block (core/rules-text.js, "Before every answer").
+// A rule read before the answer is written has no draft to aim at; this asks after the answer
+// exists. Once per user prompt (prompt_id); deferred while another Stop check blocks; not asked
+// of an empty answer; Claude only. D229 (E1): mode defaults to "tools-only" (371-turn audit:
+// 37.4% catch rate on tool-using turns vs 83.5% pass-only overhead on zero-tool chat turns);
+// configurable via bestAnswer.mode ("tools-only" | "always" | "off") or legacy bestAnswer.ask.
 
+const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { getStorageRoot, readJsonOrDefault, writeJson } = require('./utils');
 const stateFile = require('./core/state-file');
 const { SESSION_STATE_MAX_AGE_MS, STORAGE_ROOT } = require('./constants');
 const { withStateLock } = require('./core/state-lock');
-const { OTHER, TYPED, promptOrigin } = require('./core/prompt-origin');
+const { OTHER, TYPED, promptOrigin, scanBackward } = require('./core/prompt-origin');
+const { turnId } = require('./core/turn-id');
 const { promptUserTyped } = require('./core/turn-state');
 
 // The definitions live in the CLAUDE.md rules block (core/rules-text.js, "Before every answer");
@@ -62,16 +67,89 @@ function questionFor(settings = {}) {
   return language ? questionOf(language) : QUESTION;
 }
 
-// On unless bestAnswer.ask is false (user-wide or project config), or the run's entrypoint
+const DEFAULT_MODE = 'tools-only';
+const VALID_MODES = new Set(['tools-only', 'always', 'off']);
+const TRANSCRIPT_MAX_BYTES = 1024 * 1024;
+const TRANSCRIPT_CHUNK_BYTES = 64 * 1024;
+
+function modeOf(settings = {}) {
+  if (settings.ask === false) return 'off';
+  const raw = typeof settings.mode === 'string' ? settings.mode.trim().toLowerCase() : '';
+  return VALID_MODES.has(raw) ? raw : DEFAULT_MODE;
+}
+
+// On unless bestAnswer.ask is false / mode is "off", or the run's entrypoint
 // starts with one of bestAnswer.skipEntrypoints (default ["sdk"]); an unreadable file keeps
 // the defaults.
 function enabled(projectDir, env = process.env) {
   const settings = settingsOf(projectDir);
-  if (settings.ask === false) return false;
+  if (modeOf(settings) === 'off') return false;
   const skip = Array.isArray(settings.skipEntrypoints)
     ? settings.skipEntrypoints.filter(item => typeof item === 'string' && item) : DEFAULT_SKIP_ENTRYPOINTS;
   const entry = String(env.CLAUDE_CODE_ENTRYPOINT || '');
   return !skip.some(prefix => entry.startsWith(prefix));
+}
+
+// Returns true if the current prompt (identified by promptId) in transcript_path invoked
+// at least one tool, false ONLY when the complete prompt was read back to a prior-prompt
+// boundary or file start with zero tool uses and zero malformed records, or null when
+// unknown (missing/unreadable/stale/truncated/malformed transcript -> fail-open to asking).
+function turnHadToolUse(transcriptPath, promptId, options = {}) {
+  if (!transcriptPath || typeof transcriptPath !== 'string' || !promptId || typeof promptId !== 'string') return null;
+  const maxBytes = Number.isFinite(options.maxBytes) && options.maxBytes > 0 ? Math.floor(options.maxBytes) : TRANSCRIPT_MAX_BYTES;
+  const chunkBytes = Number.isFinite(options.chunkBytes) && options.chunkBytes > 0 ? Math.floor(options.chunkBytes) : TRANSCRIPT_CHUNK_BYTES;
+  try {
+    let sawCurrentPrompt = false;
+    let pendingAssistantTool = false;
+    let sawMalformed = false;
+    const outcome = scanBackward(transcriptPath, maxBytes, chunkBytes, lineBuf => {
+      const text = lineBuf.toString('utf8');
+      if (!text.trim()) return null;
+      let obj;
+      try { obj = JSON.parse(text); } catch { sawMalformed = true; return null; }
+      if (!obj || typeof obj !== 'object') { sawMalformed = true; return null; }
+      if (obj.type === 'assistant') {
+        const content = obj.message && obj.message.content;
+        if (Array.isArray(content)) {
+          for (const block of content) {
+            if (!block || typeof block !== 'object') { sawMalformed = true; continue; }
+            if (block.type === 'tool_use') pendingAssistantTool = true;
+          }
+        } else if (content !== undefined && typeof content !== 'string') {
+          sawMalformed = true;
+        }
+        return null;
+      }
+      if (obj.type === 'user' && typeof obj.promptId === 'string') {
+        if (obj.promptId === promptId) {
+          sawCurrentPrompt = true;
+          if (pendingAssistantTool) return 'tool';
+          const content = obj.message && obj.message.content;
+          if (Array.isArray(content)) {
+            for (const block of content) {
+              if (!block || typeof block !== 'object') { sawMalformed = true; continue; }
+              if (block.type === 'tool_result') return 'tool';
+            }
+          } else if (content !== undefined && typeof content !== 'string') {
+            sawMalformed = true;
+          }
+          pendingAssistantTool = false;
+          return null;
+        }
+        // Older prompt boundary: only stop once we have read entries of promptId.
+        if (sawCurrentPrompt) return 'boundary';
+        // Any assistant records after this older prompt belonged to it, not to promptId.
+        pendingAssistantTool = false;
+        return null;
+      }
+      return null;
+    });
+    if (outcome === 'tool') return true;
+    if (!sawCurrentPrompt || sawMalformed) return null;
+    return outcome === 'boundary' || outcome === 'start' ? false : null;
+  } catch {
+    return null;
+  }
 }
 
 function statePath(projectDir) {
@@ -142,9 +220,11 @@ function othersMayRun(payload, projectDir) {
 function stopStep(payload, projectDir, othersBlocked) {
   if (!isMainStop(payload) || !enabled(projectDir)) return null;
   if (!isUserStartedTurn(payload, projectDir)) return null;
+  const settings = settingsOf(projectDir);
+  if (modeOf(settings) === 'tools-only' && turnHadToolUse(payload.transcript_path, turnId(payload)) === false) return null;
   if (!payload.prompt_id) {
     // No prompt id (older host): the continuation flag alone keeps it to one question.
-    return othersBlocked || payload.stop_hook_active === true || emptyAnswer(payload) ? null : questionFor(settingsOf(projectDir));
+    return othersBlocked || payload.stop_hook_active === true || emptyAnswer(payload) ? null : questionFor(settings);
   }
   const entry = entryFor(readState(projectDir), payload);
   if (othersBlocked) {
@@ -160,7 +240,7 @@ function stopStep(payload, projectDir, othersBlocked) {
     // Unsaved: ask only where the continuation flag still guards against a second time.
     if (payload.stop_hook_active === true) return null;
   }
-  return questionFor(settingsOf(projectDir));
+  return questionFor(settings);
 }
 
-module.exports = { QUESTION, STATE_FILE, enabled, questionFor, statePath, othersMayRun, stopStep };
+module.exports = { DEFAULT_MODE, QUESTION, STATE_FILE, enabled, modeOf, questionFor, statePath, othersMayRun, stopStep, turnHadToolUse };

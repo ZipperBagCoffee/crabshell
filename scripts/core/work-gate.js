@@ -170,12 +170,10 @@ function ignoredOutputs(projectDir, targets, timeoutMs = IGNORE_TIMEOUT_MS) {
 const IGNORE_TIMEOUT_MS = 3000;
 function namesExactly(text, relative) {
   const target = relative.toLowerCase();
-  if (text.includes(target)) return true;
   const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (new RegExp(`(?:^|[^\\w.-])${escape(target)}(?![\\w-])`).test(text)) return true;
   const base = target.split('/').pop();
-  if (new RegExp(`(?:^|[^\\w.-])${escape(base)}(?![\\w-])`).test(text)) return true;
-  const folder = target.split('/').slice(0, -1).join('/');
-  return folder.includes('/') && text.includes(`${folder}/`);
+  return new RegExp(`(?:^|[^\\w.-])${escape(base)}(?![\\w-])`).test(text);
 }
 
 // The skills the document lists: a ticket's come from its discussion's plan, a hotfix's
@@ -280,12 +278,16 @@ function evaluateWorkGate(payload, projectDir, options = {}) {
       : unplannedText(toolName, waiting.map(relative), docs, hotfixRef);
     return { reason, log: `[WORK-GATE] ${reason}` };
   }
-  for (const entry of owned) {
-    if (!entry.owners.length) continue;
-    const problem = missingForEdit(projectDir, session, installed, payload.agent_id, entry.owners);
-    if (problem) {
-      const reason = blockText(toolName, entry.target, projectDir, problem, hotfixRef, options.skillFile, options.skillTool);
-      return { reason, log: `[WORK-GATE] ${reason}` };
+  // D229 (E2): subagents still stay inside planned file scope above, but skip the
+  // skill-reopen block because the parent already opened/briefed the planned skills.
+  if (!payload.agent_id) {
+    for (const entry of owned) {
+      if (!entry.owners.length) continue;
+      const problem = missingForEdit(projectDir, session, installed, payload.agent_id, entry.owners);
+      if (problem) {
+        const reason = blockText(toolName, entry.target, projectDir, problem, hotfixRef, options.skillFile, options.skillTool);
+        return { reason, log: `[WORK-GATE] ${reason}` };
+      }
     }
   }
   return null;

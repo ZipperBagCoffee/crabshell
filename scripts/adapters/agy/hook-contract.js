@@ -37,11 +37,15 @@ function resolveWorkspaceDir(payload) {
 function commonFields(payload) {
   const workspaceDir = resolveWorkspaceDir(payload);
   const projectDir = findProjectRoot(workspaceDir);
+  const model = (payload && typeof payload.model === 'string' && payload.model)
+    || (payload && typeof payload.modelName === 'string' && payload.modelName)
+    || null;
   return {
     projectDir,
     sessionId: payload && typeof payload.conversationId === 'string' && payload.conversationId ? payload.conversationId : null,
     transcriptPath: payload && typeof payload.transcriptPath === 'string' && payload.transcriptPath ? payload.transcriptPath : null,
     prompt: payload && typeof payload.lastUserInput === 'string' ? payload.lastUserInput : '',
+    model,
   };
 }
 
@@ -74,6 +78,7 @@ function normalizePreInvocation(payload) {
       transcript_path: common.transcriptPath,
       cwd: common.projectDir,
       prompt: common.prompt,
+      ...(common.model ? { model: common.model } : {}),
     },
   };
 }
@@ -93,6 +98,7 @@ function normalizePreToolUse(payload) {
       tool_name: toolCall.name,
       tool_input: normalizeAgyToolInput(toolCall.name, toolCall.args),
       tool_use_id: typeof toolCall.id === 'string' ? toolCall.id : null,
+      ...(common.model ? { model: common.model } : {}),
     },
   };
 }
@@ -134,6 +140,7 @@ function normalizeStop(payload) {
       last_user_message: common.prompt,
       stop_hook_active: payload.continuationActive === true,
       is_interrupt: terminationReason === 'USER_CANCELED',
+      ...(common.model ? { model: common.model } : {}),
     },
   };
 }

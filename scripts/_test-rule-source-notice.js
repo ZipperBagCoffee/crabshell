@@ -168,6 +168,12 @@ check('real path: post-tool-use.js gives the notice for a rule file write once p
   return !contextOf(mem).includes('is read by later sessions as rules') || `mem: ${mem.stdout}`;
 });
 
+// D229 (E1): subagents do not trigger rule-source notices.
+check('D229 subagent payload (agent_id) is skipped silently', () => {
+  const sub = { ...patched(path.join(project, 'CLAUDE.md'), ['+- prefer short names'], nextPrompt()), agent_id: 'worker-1' };
+  return ruleSourceNotice(sub, project, { env }) === null || 'subagent was noticed';
+});
+
 // Fails open --------------------------------------------------------------------------------
 check('fail-open: a payload of the wrong shape gives no notice', () => {
   const results = [null, {}, { tool_input: 'text' }, { tool_name: 'Write', tool_input: { file_path: 7, content: 'x' } }].map(payload => ruleSourceNotice(payload, project, { env }));

@@ -121,6 +121,30 @@ same('mkdir -p dist', []);
   const on = h.runHook(root, 'adapters/claude/pre-tool-use.js', [], payload('Remove-Item -Path src\\a.js -ErrorAction SilentlyContinue'), dir);
   report.check('AC4 PreToolUse: Remove-Item of a project file is still blocked, on that file',
     /PowerShell on src\/a\.js blocked/.test(reasonOf(on)), reasonOf(on) || on.stdout + on.stderr);
+
+  // D229: PowerShell here-string with JS arrow functions (=>) is not misread as bash file redirection, even via generic shell tool name.
+  const psHere = "$script = @'\nconst s = arr.reduce((a, x) => a + x.bytes, 0);\nconsole.log(s);\n'@\n$script | & 'C:/Program Files/nodejs/node.exe' -";
+  report.check('D229 PowerShell here-string with JS => returns no written paths',
+    JSON.stringify(writtenShellPaths(psHere)) === '[]', JSON.stringify(writtenShellPaths(psHere)));
+  const psHereTight = "$script=@'\nconst f = x => x + 1;\n'@\n$script | & 'node' - > src/out.txt";
+  report.check('D229 PowerShell tight-bound here-string still catches real outer redirect',
+    JSON.stringify(writtenShellPaths(psHereTight)) === '["src/out.txt"]', JSON.stringify(writtenShellPaths(psHereTight)));
+  // D229-B4: Bash "$@" controls must not trigger PowerShell dialect, and expandable @"..."@ here-strings must catch $(...) writes.
+  const bashArgsHeredoc = 'echo "$@"\ncat <<\'EOF\'\njust > text\nEOF';
+  report.check('D229-B4 Bash echo "$@" followed by heredoc does not misclassify as PowerShell',
+    JSON.stringify(writtenShellPaths(bashArgsHeredoc)) === '[]', JSON.stringify(writtenShellPaths(bashArgsHeredoc)));
+  const bashArgsComma = 'echo "$@"\necho hi > src/a,b.txt';
+  report.check('D229-B4 Bash echo "$@" preserves comma in redirect target filename',
+    JSON.stringify(writtenShellPaths(bashArgsComma)) === '["src/a,b.txt"]', JSON.stringify(writtenShellPaths(bashArgsComma)));
+  const psExpandExec = '$x = @"\n$(Set-Content src/a.js hi)\n"@';
+  report.check('D229-B4 PowerShell expandable @"..."@ here-string catches executable $() write',
+    JSON.stringify(writtenShellPaths(psExpandExec)) === '["src/a.js"]', JSON.stringify(writtenShellPaths(psExpandExec)));
+  const psExpandEscaped = '$x = @"\n`$(Set-Content src/a.js hi)\n"@';
+  report.check('D229-B4 PowerShell expandable @"..."@ here-string respects backtick-escaped `$()',
+    JSON.stringify(writtenShellPaths(psExpandEscaped)) === '[]', JSON.stringify(writtenShellPaths(psExpandEscaped)));
+  const psVerbatimNoExec = "$x = @'\n$(Set-Content src/a.js hi)\n'@";
+  report.check('D229-B4 PowerShell verbatim @\'...\'@ here-string does not execute $()',
+    JSON.stringify(writtenShellPaths(psVerbatimNoExec)) === '[]', JSON.stringify(writtenShellPaths(psVerbatimNoExec)));
 }
 
 report.finish();

@@ -1,6 +1,6 @@
 ---
 name: setup-project
-description: "Writes .crabshell/project.md: the project concept (2-3 sentences from the manifest, README.md and git remote, loaded at every session start and given to each worker) and the user-confirmed project goal (## Goal). Goal paths: establish, crystallize, redefine, add a derived goal; also marks a condition met, moves Now, records a refusal, and links open documents to the goal. Use when project.md is missing or out of date, when no goal is confirmed, or when the goal changes. Invoke with /setup-project. Korean requests: 프로젝트 설정, project.md 만들기, 프로젝트 목표 정하기, 목표 구체화, 목표 바꾸기, 파생 목표 추가."
+description: "Write .crabshell/project.md concept and user-confirmed ## Goal (establish, crystallize, redefine, add derived, mark met, move Now, link docs). Use when missing, stale, or goal changes (/setup-project). Korean: 프로젝트 설정, 목표 정하기, 목표 바꾸기."
 ---
 
 ## Paths

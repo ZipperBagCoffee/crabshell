@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.225.1)
+# Crabshell Architecture (v21.226.0)
 
 ## Overview
 
@@ -18,7 +18,7 @@ Verification is using what you built the way its user would (`skills/verifying/S
 - Report what you tried and what you saw (screenshots, output, and what only a person can judge).
 
 ### Single-Source Rules & Turn-State Injection (v21.203.0, v21.205.0)
-- **One home for behavioral rules (`scripts/core/rules-text.js`, 8,121 chars)**: synced to the managed `CLAUDE.md` block on Claude SessionStart and execution prompts when it differs (`syncClaudeMdRules()`). Codex and agy judge their own instruction files (`AGENTS.md`; `AGENTS.md`/`GEMINI.md` on agy), sync the managed block on first start preserving user text, and append `RULES` via `options.extraContext` outside the 9,500-char `SessionStart` memory budget for that session only (`hooks/codex-hooks.json` sets `additionalContextLimit: 5000` so Codex's default 2,500-token spill cap does not truncate it). `claude-md-rules.js` matches only exact Crabshell legacy headings and requires `MARKER_END` after `MARKER_START`.
+- **One home for behavioral rules (`scripts/core/rules-text.js`, 7,744 chars, compressed -43.8% in v21.226.0)**: synced to the managed `CLAUDE.md` block on Claude SessionStart and execution prompts when it differs (`syncClaudeMdRules()`). Codex and agy judge their own instruction files (`AGENTS.md`; `AGENTS.md`/`GEMINI.md` on agy), sync the managed block on first start preserving user text, and append `RULES` via `options.extraContext` outside the 9,500-char `SessionStart` memory budget for that session only (`hooks/codex-hooks.json` sets `additionalContextLimit: 5000` so Codex's default 2,500-token spill cap does not truncate it). `claude-md-rules.js` matches only exact Crabshell legacy headings and requires `MARKER_END` after `MARKER_START`.
 - **Per-prompt `additionalContext` (turn state only)**: runtime anchors (`Node.js Path`, `Project Root Anchor`, `Timezone` via `core/first-turn-context.js`, ~253–401 chars on a normal turn) plus changing turn state (active workflow, ticket status, pending memory notices, prompt-aware memory snippets deduplicated once per session in `session-state/<key>/injected-snippets.json`). No per-turn copy of `COMPRESSED_CHECKLIST`, `NON_USER_CHECKLIST`, or `CODEX_DELEGATION` (moved to `skills/codex-delegation/SKILL.md`).
 - **Error fallback**: logs the error to `stderr` and still emits any already computed pending memory notice when the normal path throws an exception.
 
@@ -33,16 +33,16 @@ Verification is using what you built the way its user would (`skills/verifying/S
 |  | SessionStart  |  | UserPromptSubmit  |  | PreToolUse                   ||
 |  | load-memory   |  | inject-rules      |  | (not Read|Grep|Glob)         ||
 |  | (compact:     |  |                   |  | adapters/claude/pre-tool-use ||
-|  |  post-compact |  +-------------------+  | path·web·regressing·docs·    ||
-|  |  effects)     |                         | log·watchdog                 ||
+|  |  post-compact |  +-------------------+  | path·web·docs·log·           ||
+|  |  effects)     |                         | work-gate·watchdog           ||
 |  +---------------+  +-------------------+  +------------------------------+|
 |  | Stop          |  | PostToolUse(.*) + |                                  |
 |  | completion-   |  | PostToolUseFailure|  +------------+  +--------------+|
 |  | controller    |  | adapters/claude/  |  | SessionEnd |  | PostToolBatch||
-|  | (doc-watchdog |  | post-tool-use     |  | counter    |  | skill-check  ||
-|  |  + best-answer|  | counter·interrupt·|  |  final     |  |              ||
+|  | (doc-watchdog |  | post-tool-use     |  | counter    |  | special-case ||
+|  |  + best-answer|  | counter·interrupt·|  |  final     |  |  + worktree  ||
 |  |  in-process)  |  | watchdog·notices· |  +-----+------+  +--------+-----+|
-|  |               |  | skill             |        |                  |      |
+|  |               |  | skills-loaded     |        |                  |      |
 |  +-------+-------+  +--------+----------+        |                  |      |
 +----------+-+------------------------+----------------+--------------+-----+
              |                        |                |              |
@@ -250,18 +250,14 @@ Locks carry an owner token and are taken over only from a dead or stale owner, o
    │   ├─> Block Edit on memory/logbook.md — append-only enforcement directing to scripts/append-memory.js (v20.3.0, v21.203.0)
    │   └─> Block Write shrink on logbook.md — line count decrease detection directing to scripts/append-memory.js (v20.6.0, v21.203.0)
    ├─> web-guard (WebFetch|WebSearch) — WebFetch raw-fetch redirect; WebSearch enforces ordered searchOrder (exa → tavily → gemini via agy --print → gpt via codex --search exec → WebSearch, v21.203.0), grouping matching MCP servers (exa + plugin:exa:exa = one step) and skipping unavailable steps
-   ├─> regressing-guard (file writes) — v19.23.0+
-   │   ├─> regressing active + phase=planning + target is .crabshell/plan/ → deny: use /discussing (discussion-based cycles, v21.203.0) or /planning with ID
-   │   ├─> regressing active + phase=ticketing + target is .crabshell/ticket/ → deny: use /ticketing with active discussion/plan ID
-   │   └─> ticket doc while the parent plan has empty agent sections (v21.41.0) → deny
+   ├─> regressing-guard — unwired from PreToolUse in v21.226.0 (D229, 0 live fires; standalone script retained for tests/audits)
    ├─> docs-guard (file writes) — content-only checks (skill-first write gate removed v21.203.0): a new discussion ticket needs the Plan and its Implementation Details (v21.135.0), combining missing Reader Structure and design/Skills lines into one block reason (v21.202.0); investigations require ## Constraints evaluated on incoming Write/Edit content (v21.205.0); regressing discussions allow append-only ## Discussion Log updates and block body edits on both Edit and Write (v21.203.0); a discussion moved to concluded/abandoned needs a complete ## Closing Check (core/discussion-close.js) and new D tickets numbered criteria (v21.214.0); nor while a git worktree its tickets record is still on disk and active, kept without a dated user decision, or marked removed (v21.215.0)
    ├─> log-guard (file writes) — v21.4.0+, narrowed v21.131.0; combined pending sections + planned skill-use block reason (v21.202.0); numbered tickets need a pass/left record per criterion before verified (v21.214.0)
    │   ├─> Deny a ticket → done while Execution Results is still template text or a planned skill lacks a Result line
    │   └─> Deny a ticket → verified while any result section is still template text or a planned skill lacks a Result/matching Check
-   ├─> work-gate (shell calls & file writes) — core/work-gate.js (v21.212.0): in a project with a discussion/ticket/hotfix INDEX, deny a project-file write; stage 3c (v21.214.0): a file the active ticket or hotfix does not name is denied
+   ├─> work-gate (shell calls & file writes) — core/work-gate.js (v21.212.0): in a project with a discussion/ticket/hotfix INDEX, deny a project-file write; stage 3c (v21.214.0): a file the active ticket or hotfix does not name is denied (v21.226.0: single-file mentions no longer open immediate sibling files; explicit `dir/` entries remain supported)
    │   (outside .git/ and .crabshell/; shell targets from core/shell-writes.js writtenShellPaths) unless this session wrote an open ticket or hotfix
-   │   (doc-watchdog docsWritten), and until the skills on its Skills line are in skills-loaded (a subagent's edit: the main agent's plus its own
-   │   skills-loaded-agent-<id>, v21.213.2); skills not installed on the host are named, not required
+   │   (doc-watchdog docsWritten), and until the skills on its Skills line are in skills-loaded (v21.226.0: subagents with `agent_id` stay inside planned file scope while skipping skill-reopen blocks); skills not installed on the host are named, not required
    └─> doc-watchdog gate (file writes) — soft notice once per un-reset stretch (warnedAt in session state, v21.202.0) when in-project code edits (any file outside .git/ and .crabshell/) >= 5 without a D/P/T doc update (regressing only; skips subagent `agent_id` payloads since v21.201.0)
    (pressure-guard unwired from PreToolUse in v21.113.0 — I083 R4/R5; deleted v21.130.0; sycophancy-guard restored for file writes v21.166.0, removed v21.180.0; check-watching guards and commit reminder removed v21.193.0)
    Read|Grep|Glob have no PreToolUse hook since v21.125.0; the other-project notice comes from PostToolUse.
@@ -270,7 +266,7 @@ Locks carry an owner token and are taken over only from a dead or stale owner, o
    └─> completion-controller.js
        ├─> Preserve active D/P/T workflow continuation on execution-authorized turns (read-only worklog/ W excluded v21.203.0; parent check-evidence gate removed v21.193.0)
        └─> Claude Stop checks in the same process: doc-watchdog stopReason (sycophancy-guard restored v21.166.0, removed v21.180.0; scope retired v21.113.0)
-       └─> then best-answer stopStep: the best-answer question once per prompt when nothing blocked, pointing to the CLAUDE.md "Before every answer" rule (v21.178.0; user-started turns only since v21.192.0; v21.203.0)
+       └─> then best-answer stopStep: the best-answer question once per prompt when nothing blocked, pointing to the CLAUDE.md "Before every answer" rule (v21.178.0; user-started turns only since v21.192.0; default `bestAnswer.mode: "tools-only"` since v21.226.0 skips zero-tool pure-chat turns via `promptId`-grouped `scanBackward`)
        └─> after the output: core/guard-fires records what was sent — each blocking check by name, the question as a best-answer notice (v21.179.0)
 
    Guard fire record (v21.179.0): core/dispatch.js runChecks keeps collected.fired ({guard: check.name, channel, text}) and writes nothing;
@@ -288,11 +284,11 @@ Locks carry an owner token and are taken over only from a dead or stale owner, o
    ├─> completion-controller (interrupted calls) — suspend active work on interruption
    ├─> doc-watchdog record (file writes) — in-project code edits (any file outside .git/ and .crabshell/) and D/P/T doc edits in this session's session-state record (v21.154.0); other files write nothing (v21.191.0); skips subagent `agent_id` payloads (v21.201.0)
    ├─> rule-source-notice (file writes) — v21.189.0: lines added to a rule file or a document's [Project] line
-   │   not in the project's sources → additionalContext once per file and prompt; never blocks (Claude auto-memory branch removed v21.203.0)
+   │   not in the project's sources → additionalContext once per file and prompt; never blocks (Claude auto-memory branch removed v21.203.0; subagents skipped v21.226.0)
    ├─> special-case-record (file writes) — queue one-case edit candidates in session state (core/special-case-notice, v21.213.0)
    ├─> worktree-record (shell calls, Agent/Task, ticket INDEX writes) — queue a new linked git worktree, or the cleanup question when the last ticket of a discussion ends (core/worktree-notice, v21.215.0)
    ├─> skills-loaded-record (Skill, a subagent's Read of a SKILL.md) — record loaded skills in session state via core/skill-flag.noteSkillLoaded, a subagent's in skills-loaded-agent-<id> (skill-tracker.js deleted v21.203.0; renamed v21.213.0; subagents and SKILL.md reads v21.213.2)
-   ├─> skill-check record (Skill) — the skill opened in this prompt, read by the batch check (v21.184.0)
+   ├─> (skill-check-record unwired v21.226.0, D229)
    ├─> path notice (non-write, non-shell calls) — reading another project's .crabshell: additionalContext once per session and target project (v21.202.0) says it is not this project's
    └─> home-path-notice (shell calls) — after a successful git commit, name added lines holding the home folder path (v21.186.0)
 
@@ -300,10 +296,7 @@ Locks carry an owner token and are taken over only from a dead or stale owner, o
    └─> completion-controller (interrupted calls)
        └─> Suspend active work on interruption
 
-4.6. PostToolBatch (Claude) — one process: adapters/claude/post-tool-batch.js (v21.184.0)
-   ├─> skill-check — the prompt's first batch, main agent only: no skill opened in the prompt (Skill call recorded at PostToolUse,
-   │   a typed /skill recorded at UserPromptExpansion by adapters/claude/prompt-expansion.js, or a Skill call in the batch)
-   │   → additionalContext reminder once; state in session-state/<sid8>/skill-check.json
+4.6. PostToolBatch (Claude) — one process: adapters/claude/post-tool-batch.js (v21.184.0; skill-check unwired v21.226.0)
    ├─> special-case-notice — the queued one-case edits → one additionalContext line per prompt (v21.213.0); Codex shows it at
    │   PreToolUse (not on a denied call), agy at PreInvocation (agy turn counted at invocationNum 0)
    └─> worktree-notice — the queued worktree notices (record it on the ticket; ask the user about cleanup) → additionalContext
@@ -398,10 +391,10 @@ Regressing retains document-cycle continuation but has no parallel-worker count 
 | `inject-rules.js` | UserPromptSubmit | Sync `CLAUDE.md` managed block, inject runtime anchors, turn state and selected task evidence or fallback snippets (no per-turn rules checklist copy; Codex delegation moved to `skills/codex-delegation/SKILL.md` in v21.203.0), emergency stop, delta/rotation/regressing detection |
 | `counter.js` | PostToolUse, SessionEnd | Main engine: counter, L1 creation, rotation, regressing phase detection; starts `memory-worker.js` when memory work is pending (Claude, v21.220.0) |
 | `memory-worker.js` | Started detached by `counter.js` (PostToolUse save, SessionEnd) and `load-memory.js` (SessionStart) | Saves pending memory without the model (v21.220.0): lock (`memory-worker.lock`, pid and heartbeat), `prepareDelta`, one `claude -p --safe-mode --tools "" --model haiku --no-session-persistence` call per part with the delta-summarizer prompt, `finalizeDelta`; then pending archive summaries with memory-summarizer; failures recorded in `memory-worker.json`, which `core/memory-notice.js` reads to tell the model only when the worker failed or stalled |
-| `regressing-guard.js` | PreToolUse (Write\|Edit) | Block direct plan/ticket writes during active regressing; force Skill tool with active discussion/plan ID (`discussing` for discussion cycles, v21.203.0); validate P doc agent sections before ticketing (v21.41.0) |
-| `docs-guard.js` | PreToolUse (Write\|Edit) | Content-only document guard (skill-first write gate removed v21.203.0): block a new `D###_T###` ticket whose discussion lacks a Plan, Reader Structure, design/Skills lines, or ticket Implementation Details (`core/plan-entry.js`); require `## Constraints` on incoming `Write`/`Edit` content of investigations (v21.205.0); keep regressing discussions append-only in `## Discussion Log` for both `Edit` and `Write`; deny closing a discussion without a complete `## Closing Check` (`core/discussion-close.js`, Claude/Codex/agy) and a new D ticket without numbered criteria (v21.214.0), or while a recorded git worktree is still on disk without removal or a dated keep decision (`worktreeProblems`, v21.215.0) |
-| `rule-source-notice.js` | PostToolUse (Write\|Edit), POST_CHECKS `rule-source-notice` (v21.189.0) | After a write adds lines to a rule file (CLAUDE.md, CLAUDE.local.md, AGENTS.md, GEMINI.md, SKILL.md, .claude/rules\|agents\|commands, .crabshell/project.md) or a document's [Project] line not copied word for word from the project's sources (whitespace and `*`/backticks aside, a trailing note naming the source file allowed — v21.190.0): one notice per file and prompt (session state `rule-source-notice`); reads another project's description without writing (`readableProjectMemoryPath`). Claude auto-memory branch removed v21.203.0 |
-| `core/work-gate.js` | PreToolUse `work-gate` on Claude, Codex and agy (v21.212.0) | Deny a project-file write without this session's open ticket or hotfix, or before the skills its Skills line lists are opened; Codex/agy PostToolUse and Claude `prompt-expansion.js` feed the documents and skills it reads; a Claude subagent opens skills for its own edits with the Skill tool or by reading SKILL.md (v21.213.2); deny a file the active ticket's Implementation Details or hotfix's Fix does not name (v21.214.0) |
+| `regressing-guard.js` | unwired (v21.226.0; standalone script retained for tests/audits) | Formerly blocked direct plan/ticket writes during active regressing; unwired in D229 after 0 live fires (`docs-guard` + `work-gate` cover invariants) |
+| `docs-guard.js` | PreToolUse (Write\|Edit) | Content-only document guard (skill-first write gate removed v21.203.0): block a new `D###_T###` ticket whose discussion lacks a Plan, Reader Structure, design/Skills lines, or ticket Implementation Details (`core/plan-entry.js`, unified last-match parser v21.226.0); require `## Constraints` on incoming `Write`/`Edit` content of investigations (v21.205.0); keep regressing discussions append-only in `## Discussion Log` for both `Edit` and `Write`; deny closing a discussion without a complete `## Closing Check` (`core/discussion-close.js`, Claude/Codex/agy) and a new D ticket without numbered criteria (v21.214.0), or while a recorded git worktree is still on disk without removal or a dated keep decision (`worktreeProblems`, v21.215.0) |
+| `rule-source-notice.js` | PostToolUse (Write\|Edit), POST_CHECKS `rule-source-notice` (v21.189.0) | After a write adds lines to a rule file (CLAUDE.md, CLAUDE.local.md, AGENTS.md, GEMINI.md, SKILL.md, .claude/rules\|agents\|commands, .crabshell/project.md) or a document's [Project] line not copied word for word from the project's sources (whitespace and `*`/backticks aside, a trailing note naming the source file allowed — v21.190.0): one notice per file and prompt (session state `rule-source-notice`); reads another project's description without writing (`readableProjectMemoryPath`). Claude auto-memory branch removed v21.203.0; subagents skipped v21.226.0 |
+| `core/work-gate.js` | PreToolUse `work-gate` on Claude, Codex and agy (v21.212.0) | Deny a project-file write without this session's open ticket or hotfix, or before the skills its Skills line lists are opened; Codex/agy PostToolUse and Claude `prompt-expansion.js` feed the documents and skills it reads; deny a file the active ticket's Implementation Details or hotfix's Fix does not name (v21.214.0; v21.226.0 tightens `namesExactly` so single-file mentions do not open unplanned immediate siblings, and exempts subagents with `agent_id` from skill-reopen loops while keeping planned file scope) |
 | `log-guard.js` | PreToolUse (Write\|Edit) | Block a ticket marked done (Execution Results) or verified (every result section, Intent Fidelity included since v21.135.0) in INDEX.md while those sections still hold template text; rows read with `core/index-rows.js`; a numbered ticket needs a pass/left record per criterion before verified, on Claude, Codex and agy (v21.214.0) |
 | `verify-guard.js` | deleted (v21.171.0; unwired v21.153.0) | Formerly blocked Final Verification writes until the declared checks ran; unwired because it re-ran the check the work had just run |
 | `path-guard.js` | PreToolUse via `adapters/claude/pre-tool-use.js` (Bash\|Write\|Edit); Read\|Grep\|Glob notice via `post-tool-use.js` | Block Bash and Write/Edit writes into another project's .crabshell (v21.125.0, v21.203.0: reads get a notice once per session and target project; prose, patterns, heredoc text, temp folders and unknown variables are not blocked); block Edit on logbook.md and Write shrink on logbook.md (v20.6.0), directing to `scripts/append-memory.js` (v21.203.0). Runs alone too |
@@ -428,10 +421,10 @@ Regressing retains document-cycle continuation but has no parallel-worker count 
 | `codex-memory.js` | Codex skills | Explicit load/save/search/status against the active project's shared `.crabshell/` store |
 | `run-orchestration-corpus.js` | regression CLI | Run baseline/current Codex conversation fixtures, reference perturbation, false-done rejection, and workspace side-effect checks |
 | `_test-cross-platform-native-hosts.js` | release smoke | Isolated Windows/Linux Claude Code CLI and Codex CLI install/activation matrix; app reported separately |
-| `best-answer.js` | Stop (in completion-controller) | v21.178.0 (D177): answers sent without the review the user kept asking for by hand. Once per prompt, interactive Claude only; user-started turns only since v21.192.0 (`core/prompt-origin.js` + `userAuthoredText` fallback); references the `"Before every answer"` rule in `CLAUDE.md` (v21.203.0); deferred while another Stop check blocks; the other checks run once more after it. |
+| `best-answer.js` | Stop (in completion-controller) | v21.178.0 (D177): once per prompt, interactive Claude only; user-started turns only since v21.192.0 (`core/prompt-origin.js` + `userAuthoredText` fallback); default `bestAnswer.mode: "tools-only"` since v21.226.0 (D229: skips zero-tool pure-chat turns via `promptId`-grouped `scanBackward`, fail-open on missing/stale/malformed/truncated transcripts; `"always"` / `"off"` / legacy `ask: false`); references the `"Before every answer"` rule in `CLAUDE.md` (v21.203.0). |
 | `sycophancy-guard.js` | — | Removed v21.180.0 (D179): its keyword blocks were mostly false alarms; `best-answer.js` points to the `"Before every answer"` rule in `CLAUDE.md` instead. |
 | (deleted v21.130.0) | — | `pressure-guard.js`, `scope-guard.js` (unwired v21.113.0, I083 R4/R5) and `regressing-loop-guard.js` (unwired v21.107.0) were removed with their tests; git history keeps them. Regressing continuation is goal-driven (v21.110.0) with `completion-controller.js` bounded continuation. |
-| `skill-check.js` | PostToolBatch via `adapters/claude/post-tool-batch.js`; records from PostToolUse (Skill) and UserPromptExpansion (v21.184.0) | After the first batch of a prompt with no skill opened, one reminder to the main agent to open the skill that covers the task |
+| `skill-check.js` | unwired (v21.226.0; standalone module retained for tests) | Formerly reminded main agent after first batch with no skill opened (v21.184.0); unwired in D229 (4/46 conversion) while `skills-loaded` tracking remains active for `work-gate` |
 | `skill-tracker.js` | deleted (v21.203.0) | Formerly set the document-skill write flag for `docs-guard`; removed with the skill-first write gate (`adapters/claude/post-tool-use.js` calls `core/skill-flag.noteSkillLoaded` directly for loaded-skill tracking) |
 | `regressing-state.js` | (library) | Phase tracker: getState, buildReminder, detectSkillCall, advancePhase |
 | `extract-delta.js` | (library) | L1 delta extraction, timestamp watermarks, temp file management |
@@ -585,6 +578,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.226.0 | D229 compresses `RULES` (-43.8%, 7,744c), fixed `SubagentStart` worker context (-52.4%, 2,582c; 4 core rules), and exposed skill `description` metadata (-33.2%); integrates I121 anti-misuse design/planning principles into `RULE_CODE`, `core/plan-entry.js`, and `discussing`; unifies `plan-entry.js` last-match parsing; fixes PowerShell here-string/JS `=>` and `$()` parsing in `shell-writes.js`; tightens `work-gate.js` sibling-file scope checks while exempting subagents from skill-reopen loops; defaults `best-answer.js` to `mode: "tools-only"`; skips subagents in `rule-source-notice.js`; unwires `skill-check` and `regressing-guard`; adds `agy` model attribution (`transcript-utils.js`, `agy/hook-contract.js`) and queued `PreInvocation` advisory delivery. |
 | 21.225.1 | D228 hardens cross-host sync (`--marketplace` scoped Codex listing, `agy` auto-rollback, cross-manifest consistency, lock-recheck, `noticeResults`, `local-marketplace` bridge pre-refresh), manual installers (`install-codex.js`, `install-agy.js`), and goal snapshot/notice budget edges (`turn-state.js`, `project-memory.js`, `memory-context.js`). |
 | 21.225.0 | D227 adds opt-in automatic cross-host plugin sync on `SessionStart` (`core/host-sync.js`, `scripts/sync-hosts.js`, `/crabshell:sync-hosts`, `codex-skills/sync-hosts/scripts/sync-hosts.js`, `install-codex.js` native refresh, `install-agy.js` pre-uninstall checks) and fixes all 6 D226 goal edge cases across `project-memory.js`, `memory-context.js`, `compaction-context.js`, `turn-state.js`, and `inject-rules.js`. |
 | 21.224.0 | D226 introduces user-confirmed project goals in `.crabshell/project.md` (`core/project-memory.js`), shared across Claude/Codex/agy SessionStart, compaction (with `boundContext` `half <= 0` fix), subagent context (worker-scoped goal + saturation protection), change-only prompt diffs (`turn-state.js` `goal-sent`), `progress.js` board/resume, `codex-docs.js --goal`, and D/T/H/I + 4-path `setup-project` skills (including new `codex-skills/setup-project`), with no mechanical goal length caps outside real host limits. |

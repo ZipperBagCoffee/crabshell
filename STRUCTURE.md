@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.225.1)
+# Crabshell Plugin Structure (v21.226.0)
 
-**Version**: 21.225.1 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.226.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -539,6 +539,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.226.0 | D229 compresses `core/rules-text.js` `RULES` (-43.8%, 7,744c) and `WORKER_RULE_LINES` (10→4 core rules), `shared-context.js` fixed worker context (-52.4%, 2,582c), and skill `description` metadata (-33.2%); integrates I121 anti-misuse design principles into `RULE_CODE`, `core/plan-entry.js`, and `discussing` skills; unifies `core/plan-entry.js` last-match field/skill parsing; adds lexical PowerShell here-string & `$()` analysis in `core/shell-writes.js`; tightens `core/work-gate.js` sibling-file matching while exempting subagents from skill-reopen loops; defaults `best-answer.js` to `mode: "tools-only"` with `promptId`-grouped `scanBackward`; skips subagents in `rule-source-notice.js`; unwires `skill-check` and `regressing-guard` in Claude adapters; adds `agy` `source === "MODEL"` transcript attribution (`transcript-utils.js`), `Stop` model propagation (`adapters/agy/hook-contract.js`), and queued `PreInvocation` advisory delivery (`adapters/agy/{pre-tool-use,pre-invocation}.js`). |
 | 21.225.1 | D228 hardens `core/host-sync.js` (scoped `--marketplace` Codex listing avoiding 45s timeouts, `agy` backup/rollback, cross-manifest consistency, lock-recheck, `noticeResults`, `local-marketplace` pre-refresh, strict dangling link checks), `sync-hosts.js` (`partial` exit 1), `install-codex.js` (lock-first, native-first, downgrade/third-party protection), `install-agy.js` (`--force`, downgrade/version check, rollback), `core/turn-state.js` (6-field snapshot upgrade), `core/project-memory.js` (partial rendered lines + omitted-`Now` target recovery), and `core/memory-context.js` (oversized `notices` cap). |
 | 21.225.0 | D227 adds cross-host automatic plugin sync (`core/host-sync.js`, `scripts/sync-hosts.js`, `HOST_SYNC_STALE_MS` in `core/limits.js`, `SessionStart` wiring across Claude/Codex/agy, `skills/sync-hosts/` 26th Claude/agy skill, `codex-skills/sync-hosts/scripts/sync-hosts.js` 19th Codex skill, native Codex refresh in `install-codex.js`, pre-uninstall JSON/self-install checks in `install-agy.js`, `_test-host-sync.js`, and `codex-skills` command validation in `_test-doc-commands.js`) and fixes all 6 D226 goal edge cases (`core/project-memory.js`, `core/memory-context.js`, `core/compaction-context.js`, `core/turn-state.js`, `inject-rules.js`). |
 | 21.224.0 | D226 adds single-source `## Goal` parsing/rendering and document `Goal:` inheritance in `core/project-memory.js`, connects confirmed goals across Claude/Codex/agy `SessionStart`/compaction/`SubagentStart`/`UserPromptSubmit` diffs, `codex-memory.js`, and `progress.js`/`core/progress-view.js`, removes mechanical goal char caps beyond host limits, adds `--goal` to `codex-docs.js`, updates D/T/H/I + `setup-project` skills (plus new `codex-skills/setup-project`, 18 Codex skills total), and adds `_test-project-goal.js` and `_test-goal-hooks.js`. |

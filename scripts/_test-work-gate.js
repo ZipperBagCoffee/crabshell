@@ -139,6 +139,8 @@ const hotfix = (skills) => `---\ntype: hotfix\nid: H001\nstatus: in-progress\n--
   report.check('D220-3 a worktree-prefixed folder entry covers its subfolders (the reported tmp/a.png)', !denied(pre(dir, write(dir, '.claude/worktrees/w-x/reports/R1/t018/tmp/a.png'))));
   const deep = pre(dir, write(dir, 'scripts/core/x/deep.js'));
   report.check('D220-4 a named file does not open the folder tree around it', denied(deep), deep.stdout);
+  const sameDirSibling = pre(dir, write(dir, 'scripts/core/path-policy.js'));
+  report.check('D229-B2 a named file does not open an unplanned immediate sibling file in the same folder', denied(sameDirSibling), sameDirSibling.stdout);
   const sibling = pre(dir, write(dir, '.claude/worktrees/w-y/game/src/a.gd'));
   report.check('D220-5 one worktree\'s entry does not open a sibling worktree, nor a mention passing through a folder', denied(sibling), sibling.stdout);
   report.check('D220-6 an output git ignores in its own worktree passes without being named', !denied(pre(dir, write(dir, '.claude/worktrees/w-y/reports/run1/log.txt'))));
@@ -177,9 +179,9 @@ const hotfix = (skills) => `---\ntype: hotfix\nid: H001\nstatus: in-progress\n--
   h.runHook(root, 'adapters/claude/prompt-expansion.js', [], { session_id: SESSION, hook_event_name: 'UserPromptExpansion', expansion_type: 'slash_command', command_name: 'crabshell:structuring', prompt: '/crabshell:structuring' }, dir);
   report.check('W4 a skill the user typed counts as open; the edit passes', !denied(pre(dir, write(dir, 'src/a.js'))));
 }
-// D214_T005: the main agent's skills are cleared at its compaction; a subagent working on
-// then has to open them itself, with the Skill tool or by reading SKILL.md, and that counts
-// for that subagent only.
+// D229 (E2): subagents still stay inside planned file scope (Stage 3c), but skip the
+// skill-reopen block after parent compaction because the parent already planned/briefed skills;
+// the main agent still must reopen listed skills after compaction.
 {
   const dir = project();
   indexRow(dir, 'hotfix', '| [[H001-x|H001]] | t | in-progress | 2026-12-07 |');
@@ -189,21 +191,17 @@ const hotfix = (skills) => `---\ntype: hotfix\nid: H001\nstatus: in-progress\n--
   const skillFile = path.join(__dirname, '..', 'skills', 'verifying', 'SKILL.md');
   const readSkill = agent => post({ tool_name: 'Read', tool_input: { file_path: skillFile }, tool_response: { type: 'text' }, ...(agent ? { agent_id: agent } : {}) });
   const compact = () => h.runHook(root, 'load-memory.js', [], { session_id: SESSION, hook_event_name: 'SessionStart', source: 'compact', cwd: dir }, dir);
-  const as = agent => write(dir, 'src/a.js', SESSION, agent ? { agent_id: agent } : {});
+  const as = (agent, file = 'src/a.js') => write(dir, file, SESSION, agent ? { agent_id: agent } : {});
   skillCall(null);
   const before = [pre(dir, as(null)), pre(dir, as('agent-1'))];
   report.check('W9 the main agent opened the skill: its edits and a subagent\'s pass', before.every(result => !denied(result)));
   compact();
-  const cleared = pre(dir, as('agent-1'));
-  report.check('W9 after the main agent\'s compaction a subagent edit is denied', denied(cleared) && denied(pre(dir, as(null))), reasonOf(cleared));
-  report.check('W9 the subagent\'s block names the Skill tool and the SKILL.md to read', /Open them with the Skill tool or by reading [^,]*skills\/verifying\/SKILL\.md, then edit\./.test(reasonOf(cleared)), reasonOf(cleared));
+  report.check('W9 (D229 E2) after main-agent compaction, a subagent editing a planned file passes without skill-reopen loop while main agent is denied',
+    !denied(pre(dir, as('agent-1'))) && denied(pre(dir, as(null))));
+  report.check('W9 (D229 E2) subagents are still denied when editing an unplanned file or unplanned sibling in the same nested folder',
+    denied(pre(dir, as('agent-1', 'src/unplanned.js'))) && denied(pre(dir, as('agent-1', 'scripts/core/sibling.js'))));
   skillCall('agent-1');
-  report.check('W9 the subagent opens the skill with the Skill tool: its own edit passes', !denied(pre(dir, as('agent-1'))));
-  report.check('W9 that does not open it for another subagent or the main agent', denied(pre(dir, as('agent-2'))) && denied(pre(dir, as(null))));
   readSkill('agent-2');
-  report.check('W9 a subagent without a Skill tool opens it by reading SKILL.md', !denied(pre(dir, as('agent-2'))));
-  compact();
-  report.check('W9 the main agent\'s next compaction leaves the subagents\' skills open', !denied(pre(dir, as('agent-1'))) && !denied(pre(dir, as('agent-2'))) && denied(pre(dir, as(null))));
   readSkill(null);
   report.check('W9 the main agent reading SKILL.md does not count (it has the Skill tool)', denied(pre(dir, as(null))));
   skillCall(null);

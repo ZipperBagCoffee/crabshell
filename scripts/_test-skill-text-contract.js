@@ -46,5 +46,37 @@ test('ticketing and regressing texts say a new ticket needs the design lines', (
   assert.deepStrictEqual(missing, []);
 });
 
+test('both discussing texts keep independent same-or-higher-tier Design review and user-requested interview override (D229)', () => {
+  for (const file of ['skills/discussing/SKILL.md', 'codex-skills/discussing/SKILL.md']) {
+    const text = read(file);
+    assert.ok(/same or (?:a )?higher model tier/i.test(text), `${file}: missing model-tier requirement`);
+    assert.ok(/did not write the plan/i.test(text), `${file}: missing reviewer independence`);
+    assert.ok(/none: reversible internal structure/i.test(text), `${file}: missing reversible exception`);
+    assert.ok(/unless the user explicitly asks/i.test(text), `${file}: missing explicit interview override`);
+  }
+});
+
+test('all skills and codex-skills SKILL.md frontmatter descriptions avoid unquoted YAML hazards', () => {
+  const problems = [];
+  for (const dir of ['skills', 'codex-skills']) {
+    for (const entry of fs.readdirSync(path.join(REPO, dir), { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const file = path.join(REPO, dir, entry.name, 'SKILL.md');
+      if (!fs.existsSync(file)) continue;
+      const text = fs.readFileSync(file, 'utf8');
+      const fm = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+      if (!fm) { problems.push(`${rel(file)}: missing frontmatter`); continue; }
+      const dm = fm[1].match(/^description:\s*(.+)$/m);
+      if (!dm) { problems.push(`${rel(file)}: missing description`); continue; }
+      const raw = dm[1].trim();
+      if (!raw.startsWith('"') && !raw.startsWith("'") && !raw.startsWith('>') && !raw.startsWith('|')) {
+        if (/:\s/.test(raw)) problems.push(`${rel(file)}: unquoted ": " in description`);
+        if (/\s#/.test(raw)) problems.push(`${rel(file)}: unquoted " #" comment in description`);
+      }
+    }
+  }
+  assert.deepStrictEqual(problems, []);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

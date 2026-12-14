@@ -1,13 +1,13 @@
 ---
 name: hotfix
-description: "Writes a hotfix (H) document for a small change — a few lines in one or two files, no hook, guard or gate code — right before the edit: problem, fix, the skills it uses, and how it is checked; then the fix goes ahead at once. Larger one-pass work goes through a discussion with one ticket. Invoke with /hotfix \"what\" to create, or /hotfix H001 to append a log entry. Korean requests: 핫픽스, 작은 수정, 간단히 고쳐."
+description: "Write a hotfix (H) document for a small change (a few lines in 1-2 files, no hook/guard/gate code) right before editing (/hotfix \"what\" or /hotfix H001). Korean: 핫픽스, 작은 수정, 간단히 고쳐."
 ---
 
 # Hotfix Skill (a small change → one H document)
 
 ## Purpose
 
-A small change (a few lines in one or two files that touches no hook, guard or gate code) gets one hotfix document written right before the edit. It says what is wrong, what changes, which skills the fix uses, and how it is checked. The fixes of one Verify list share one hotfix. Issues the Verify flow finds after its review are recorded as work still to do, not taken into a hotfix in the same run. So does unplanned work that comes up during a ticket: the work gate blocks an edit to a file the active ticket's `## Implementation Details` does not name; when the file is part of the ticket's work, add it to the discussion's Plan and the ticket instead. The work starts as soon as the hotfix is written; the user does not confirm it first. Crabshell's work gate allows a project file edit only while this session has an active ticket or hotfix that names the file (its path, its file name, or a folder entry ending in "/" at least two levels deep, which covers every file under it; a file in a worktree inside the project by its path inside that worktree; files git ignores are not checked) under Implementation Details or `## Fix`, and only after the skills it lists are open.
+A small change (a few lines in 1–2 files, no hook/guard/gate code) or unplanned work gets one hotfix document right before editing — stating problem, fix, skills, and check — and starts immediately without waiting for confirmation. Fixes from one Verify list share one hotfix; issues found *after* Verify review are recorded as work still to do, not hotfixed in the same run. Work-gate file-path matching follows `skills/discussing/references/pipeline.md` (stage 3c); if a file belongs to an active ticket, add it to that discussion's Plan and ticket instead.
 
 Larger one-pass work, or any change to hook, guard or gate code, goes through `/discussing` with one ticket instead.
 

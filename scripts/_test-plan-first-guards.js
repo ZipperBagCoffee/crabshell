@@ -196,6 +196,24 @@ const { checkTicketPlan } = require('./docs-guard');
   const bothCodex = run(['ticket', 'Too early both', '--parent=D002', '--details=a.js → f()', '--ac=- [ ] AC1: works']);
   report.check('D9 (D206) Codex refuses with both Reader Structure and Skills in one stderr message',
     bothCodex.status === 1 && bothCodex.stderr.includes('**Reader Structure:**') && bothCodex.stderr.includes('**Skills:**'), bothCodex.stderr.slice(0, 240));
+
+  // D229 (Parse Don't Validate): last-match single parser ensures later placeholder revisions cannot be masked and blank-line lists survive.
+  const { planFieldFilled, planSkills } = require('./core/plan-entry');
+  const revisedToTbd = `${FULL}\n---\n### [2026-12-13 10:00] Plan revision\n**Skills:** TBD\n`;
+  report.check('D10 (D229) later Plan revision setting Skills to TBD makes planFieldFilled false and planSkills empty',
+    planFieldFilled(revisedToTbd, 'Skills') === false && JSON.stringify(planSkills(revisedToTbd)) === '[]',
+    `filled=${planFieldFilled(revisedToTbd, 'Skills')} skills=${JSON.stringify(planSkills(revisedToTbd))}`);
+  const bulletTbd = `${FULL}\n---\n### [2026-12-13 10:01] Plan revision\n**Skills:**\n- TBD\n`;
+  const bulletTemplate = `${FULL}\n---\n### [2026-12-13 10:02] Plan revision\n**Skills:**\n- {skill}: {how}\n`;
+  report.check('D10b (D229) placeholder bullets (- TBD, - {skill}: {how}) fail planFieldFilled and planProblem',
+    planFieldFilled(bulletTbd, 'Skills') === false && planFieldFilled(bulletTemplate, 'Skills') === false
+    && Boolean(check(bulletTbd)) && Boolean(check(bulletTemplate))
+    && JSON.stringify(planSkills(bulletTbd)) === '[]' && JSON.stringify(planSkills(bulletTemplate)) === '[]');
+  const blankLineSkills = `${FULL}\n---\n### [2026-12-13 10:03] Plan revision\n**Skills:**\n- verifying: run it\n\n- structuring: check layout\n`;
+  report.check('D10c (D229) blank-line-separated skill bullets keep every skill',
+    planFieldFilled(blankLineSkills, 'Skills') === true
+    && JSON.stringify(planSkills(blankLineSkills)) === '["verifying","structuring"]',
+    JSON.stringify(planSkills(blankLineSkills)));
 }
 
 // D133: the structuring skill reaches both hosts and stays general.

@@ -347,16 +347,17 @@ test('Long concept and task scope: worker contract and rules stay whole under th
     }
     const { buildSubagentContext } = require('./core/subagent-context');
     const { SUBAGENT_CHECKLIST, WORKER_PROMPT_CONTRACT } = require('./shared-context');
+    const testCap = 6500; // D229 shrank fixed worker rules from 5,429c to ~2,455c, so test trimming at a tight cap.
     const uncapped = buildSubagentContext(tmpDir, { maxChars: Number.MAX_SAFE_INTEGER });
-    assert(uncapped.length > MAX_CONTEXT_CHARS, `fixture must exceed the cap (got ${uncapped.length})`);
-    const context = buildSubagentContext(tmpDir);
+    assert(uncapped.length > testCap, `fixture must exceed testCap (got ${uncapped.length})`);
+    const context = buildSubagentContext(tmpDir, { maxChars: testCap });
     const lastLine = SUBAGENT_CHECKLIST.trim().split('\n').pop();
     const firstContractLine = WORKER_PROMPT_CONTRACT.trim().split('\n')[0];
     assert(context.endsWith(lastLine), `rules end cut off at ${context.length} characters`);
     assert(context.includes(firstContractLine), 'worker contract start missing');
     assert(context.includes('## Active Worker Task Scope'), 'task scope dropped although only the concept needed shortening');
     assert(context.includes('...\n\n'), 'shortened part should be marked with ...');
-    assert(context.length <= MAX_CONTEXT_CHARS, `context ${context.length} over cap ${MAX_CONTEXT_CHARS}`);
+    assert(context.length <= testCap, `context ${context.length} over cap ${testCap}`);
   } finally {
     cleanupDir(tmpDir);
   }

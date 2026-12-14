@@ -16,11 +16,14 @@ const root = h.makeWorkRoot('rules-and-injection');
 const report = h.createReporter('rules-and-injection');
 const MARKER = 'Fixture concept: widget pipeline for rules-and-injection';
 
-// D221: the advisor decides how to fix each Verify list and is asked before a hard-to-reverse choice, never in workers.
-const ADVISOR = /Advisor: decides how to fix each Verify list, and is asked before a hard-to-reverse choice; never in workers\./;
+// D221 / D229: advisor decides Verify fix lists; consulted before hard-to-reverse choices (user authorizes); never called by workers.
+const ADVISOR = /Advisor: decides Verify fix lists; consult before hard-to-reverse choices \(user still authorizes\); never called by workers\./;
 const WORDING = {
-  'summarize or keep short, but never drop a required fact': /(short|summari[sz]e)[^.\n]*but never drop a required fact/i,
+  'concise without intros/recaps and without dropping items': /no intros, recaps, repeats, or closings/i,
   'at most 4 bullets, tables only on request': /max 4 per group[^.\n]*tables only (when the user asks|on request)/i,
+  'explicit approval before voluntarily reducing scope': /explicit user approval before voluntarily reducing scope/i,
+  'never present own standard as user/project requirement': /present your own limit, standard, or exclusion as the user's or project's requirement/i,
+  'explicit approval before adding a proposed corrective rule/hook': /ask for explicit approval before adding it/i,
 };
 const count = (text, re) => (text.match(new RegExp(re.source, 'g')) || []).length;
 function wordingGaps(text) {

@@ -32,37 +32,104 @@ function ticketHasDetails(content) {
   return isFilled(sectionBody(content, 'Implementation Details'));
 }
 
-// True when a "**<label>:**" line in the Plan or a Plan revision is filled: it, or the
-// lines under it, hold something other than a template placeholder, TBD, pending or a
-// bare "none"; "none: <reason>" counts. This only sees that the line is filled in; the
-// user judges its content when they confirm the plan.
-function planFieldFilled(content, label) {
+const PLACEHOLDER_TOKEN = /^(?:\{[^}]*\}(?:\s*:\s*\{[^}]*\})?|(?:TBD|pending)\.?|\((?:pending|placeholder)\b.*)$/i;
+const PLACEHOLDER_VALUE = /^(?:\{[^}]*\}(?:\s*:\s*\{[^}]*\})?|(?:TBD|pending)\.?|\((?:pending|placeholder)\b.*|none\s*:?)$/i;
+const stripBullet = line => String(line || '').replace(/^\s*[-*]\s+/, '').trim();
+
+// Single-source field extractor (D229): returns the lines of the LAST matching
+// "**<label>:**" block (so a later Plan revision wins consistently for both
+// planFieldFilled and planSkills), or null when the label is absent.
+// Preserves blank-line-separated bullet items while stopping at headings/fields/rules.
+function lastFieldLines(content, label) {
   const pattern = new RegExp(`^\\s*\\*\\*${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:\\*\\*\\s*(.*)$`);
   const lines = String(content || '').split(/\r?\n/);
+  let start = -1;
+  let inline = '';
   for (let i = 0; i < lines.length; i++) {
     const match = lines[i].match(pattern);
-    if (!match) continue;
-    const value = [match[1]];
-    for (let j = i + 1; j < lines.length && lines[j].trim() && !/^\s*(?:\*\*|#|---)/.test(lines[j]); j++) value.push(lines[j]);
-    const filled = value.map(line => line.trim()).filter(Boolean).some(line =>
-      !/^\{.*\}$/.test(line) && !/^(?:TBD|pending)\.?$/i.test(line) && !/^\((?:pending|placeholder)\b/i.test(line) && !/^none\s*:?$/i.test(line));
-    if (filled) return true;
+    if (match) { start = i; inline = match[1]; }
+  }
+  if (start === -1) return null;
+  const value = [inline];
+  let sawBullet = false;
+  for (let j = start + 1; j < lines.length; j++) {
+    const line = lines[j];
+    if (/^\s*(?:\*\*|#|---)/.test(line)) break;
+    if (!line.trim()) {
+      let next = j + 1;
+      while (next < lines.length && !lines[next].trim()) next++;
+      const nextIsBullet = next < lines.length && /^\s*[-*]\s+/.test(lines[next]);
+      if (nextIsBullet && (sawBullet || (!inline.trim() && value.length === 1))) continue;
+      break;
+    }
+    if (/^\s*[-*]\s+/.test(line)) sawBullet = true;
+    value.push(line);
+  }
+  return value;
+}
+
+// Normalized non-empty entries of a "**<label>:**" block (inline split on ";" for Skills,
+// plus bullet/body lines with leading bullet markers stripped once).
+function fieldEntries(content, label, { skills = false } = {}) {
+  const value = lastFieldLines(content, label);
+  if (!value) return null;
+  const entries = [];
+  const inline = value[0].trim();
+  if (inline) {
+    if (skills && !isNoneEntry(inline)) entries.push(...inline.split(';').map(s => s.trim()).filter(Boolean));
+    else entries.push(inline);
+  }
+  let sawBullet = false;
+  for (let i = 1; i < value.length; i++) {
+    const line = value[i];
+    if (skills) {
+      const item = line.match(/^\s*[-*]\s+(.+)$/);
+      if (item) { sawBullet = true; entries.push(item[1].trim()); }
+      else if (line.trim()) {
+        if (!sawBullet && !entries.length) entries.push(line.trim());
+        break;
+      }
+    } else {
+      const cleaned = stripBullet(line);
+      if (cleaned) entries.push(cleaned);
+    }
+  }
+  return entries;
+}
+
+function isPlaceholderEntry(entry) {
+  const trimmed = String(entry || '').trim();
+  if (!trimmed || PLACEHOLDER_VALUE.test(trimmed)) return true;
+  const colon = trimmed.search(/:\s/);
+  if (colon !== -1) {
+    const head = trimmed.slice(0, colon).trim();
+    const tail = trimmed.slice(colon + 1).trim();
+    if (/^\{[^}]*\}$/.test(head) || (/^none$/i.test(head) && PLACEHOLDER_TOKEN.test(tail))) return true;
   }
   return false;
+}
+
+// True when the effective (last) "**<label>:**" line in the Plan or a Plan revision is
+// filled with something other than a template placeholder, TBD, pending or a bare "none";
+// "none: <reason>" counts.
+function planFieldFilled(content, label) {
+  const entries = fieldEntries(content, label, { skills: label === 'Skills' });
+  if (!entries || !entries.length) return false;
+  return entries.some(entry => !isPlaceholderEntry(entry));
 }
 
 // D133: how the result is structured for the person who gets it.
 const discussionHasReaderStructure = content => planFieldFilled(content, 'Reader Structure');
 
-// D145: the design is checked before building, once per discussion. Each line's
+// D145 / D229: the design is checked before building, once per discussion. Each line's
 // meaning goes into the block message so the writer knows what belongs there.
 const DESIGN_FIELD_MEANING = {
   Values: 'every name, list and number the work puts into code, tests or thresholds, and where each comes from (what the project declares, or a parameter with a default)',
-  Structure: 'which modules and functions change, and why no special case or second copy of code is added',
+  Structure: 'which modules and functions change, why shared business knowledge/contracts stay in one place while incidental duplicate shape waits for a third real case (Rule of Three / AHA), and why no ad hoc special case is added',
   'Start state': 'what existing data, callers or users see right after the change, and how they keep working',
   'User burden': 'what the user has to do',
   Skills: 'each installed skill the work will use and how, one "- <skill>: <how it will be used>" line each (not discussing or ticketing, which run the documents themselves); the ticket later records what each produced and the check of that result against the skill',
-  'Design review': 'a reviewer of the same or a higher model tier who did not write the plan reads only the plan and its files; on heavy paths (external processes, large I/O, GPU, hot loops) they also look for check-only steps on the normal path, a new process per item, repeated work or discarded results, full recomputation when nothing changed, and fixed sleeps; write "findings → fixes"',
+  'Design review': 'a reviewer of the same or a higher model tier who did not write the plan reads only the plan and its files ("findings → fixes"); focus on one-way doors (persisted schemas, hook/API contracts, destructive changes) and heavy paths (external processes, large I/O, GPU, hot loops: check-only steps, per-item process spawns, repeated work, fixed sleeps); "none: reversible internal structure" counts for low-risk two-way doors',
 };
 const DESIGN_FIELDS = Object.keys(DESIGN_FIELD_MEANING);
 
@@ -75,28 +142,17 @@ function skillKey(name) {
   return String(name || '').trim().replace(/^[`*/]+|[`*]+$/g, '').replace(/^.*:/, '').trim().toLowerCase();
 }
 
-// D204: the skills the plan says the work uses — the last **Skills:** line (a Plan
-// revision wins), its inline value ("a: how; b: how", as the Codex --skills argument
-// writes it) or the "- <skill>: <how>" lines under it. [] for "none: <reason>" or no line.
+// D204 / D229: the skills the effective (last) **Skills:** block names — inline ("a: how; b: how")
+// or "- <skill>: <how>" lines under it. [] for "none: <reason>", placeholder/TBD, or no line.
 function planSkills(content) {
-  const lines = String(content || '').split(/\r?\n/);
-  let start = -1;
-  for (let i = 0; i < lines.length; i++) if (/^\s*\*\*Skills:\*\*/.test(lines[i])) start = i;
-  if (start === -1) return [];
-  const inline = lines[start].replace(/^\s*\*\*Skills:\*\*\s*/, '');
-  if (isNoneEntry(inline)) return [];
-  const entries = inline.trim() ? inline.split(';') : [];
-  for (let j = start + 1; j < lines.length && !/^\s*(?:\*\*|#|---)/.test(lines[j]); j++) {
-    const item = lines[j].match(/^\s*[-*]\s+(.+)$/);
-    if (item) entries.push(item[1]);
-    else if (lines[j].trim()) break;
-  }
+  const entries = fieldEntries(content, 'Skills', { skills: true });
+  if (!entries || !entries.length) return [];
   const names = [];
   for (const entry of entries) {
-    if (isNoneEntry(entry)) continue;
+    if (!entry || isNoneEntry(entry) || isPlaceholderEntry(entry)) continue;
     const colon = entry.search(/:\s/);
     const key = skillKey(colon === -1 ? entry : entry.slice(0, colon));
-    if (key && !DOCUMENT_SKILLS.has(key) && !names.includes(key)) names.push(key);
+    if (key && !DOCUMENT_SKILLS.has(key) && !isPlaceholderEntry(key) && !names.includes(key)) names.push(key);
   }
   return names;
 }

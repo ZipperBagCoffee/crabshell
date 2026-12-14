@@ -79,6 +79,19 @@ async function main() {
   }
 
   process.stdout.write(JSON.stringify(preToolAskOutput()) + '\n');
+  // agy PreToolUse stdout only supports {"decision":"ask"|"deny"}; queue context
+  // advisories so PreInvocation delivers them to the model and records the fire then.
+  const contextItems = (collected.fired || []).filter(item => item.channel === 'context' && item.guard && item.text);
+  if (contextItems.length && normalized.hookData.session_id) {
+    try {
+      require('../../core/notice-queue').push(
+        normalized.projectDir,
+        normalized.hookData.session_id,
+        'agy-pretool-advisory',
+        contextItems.map(item => ({ guard: item.guard, text: item.text })),
+      );
+    } catch {}
+  }
 }
 
 if (require.main === module) {

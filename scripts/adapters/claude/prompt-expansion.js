@@ -1,7 +1,7 @@
 'use strict';
 
-// Claude UserPromptExpansion (D186): a /command the user typed, before it reaches the model. Recorded so the
-// skill check after the first batch counts the typed skill as opened; prints nothing.
+// Claude UserPromptExpansion (D186, D229): a /command the user typed, before it reaches the model.
+// Records the typed skill in skills-loaded so the work gate counts it as open; prints nothing.
 if (process.env.CRABSHELL_BACKGROUND === '1') process.exit(0);
 
 const { readStdin } = require('../../transcript-utils');
@@ -9,13 +9,6 @@ const { emit } = require('./dispatch');
 const { runChecks } = require('../../core/dispatch');
 
 const CHECKS = [
-  {
-    name: 'skill-check-expansion',
-    run: (payload, projectDir) => {
-      require('../../skill-check').noteExpansion(payload, projectDir);
-      return null;
-    },
-  },
   {
     // D214: a skill the user typed is open for the work gate too.
     name: 'skills-loaded-expansion',

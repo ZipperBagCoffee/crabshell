@@ -24,8 +24,8 @@ async function main() {
     process.stdout.write(JSON.stringify(emptyOutput()) + '\n');
     return;
   }
-  // D215: before every model call, the special-case edits queued since the last one.
-  const special = [specialCaseLine(normalized), worktreeLine(normalized)].filter(Boolean).join('\n') || null;
+  // D215 / D229: before every model call, deliver queued notices (special-case, worktree, PreToolUse advisories).
+  const special = [specialCaseLine(normalized), worktreeLine(normalized), preToolAdvisoryLine(normalized)].filter(Boolean).join('\n') || null;
   if (normalized.invocationNum > 0) {
     process.stdout.write(JSON.stringify(special ? injectSystemMessageOutput(special) : emptyOutput()) + '\n');
     return;
@@ -85,6 +85,28 @@ function worktreeLine(normalized) {
         { host: 'agy', event: 'PreInvocation', fired: [{ guard: 'worktree-notice', channel: 'context', text }], payload: hookData });
     }
     return text;
+  } catch {
+    return null;
+  }
+}
+
+// D229: PreToolUse context advisories queued because agy PreToolUse stdout has no
+// context channel; delivered here and recorded only when sent to stdout.
+function preToolAdvisoryLine(normalized) {
+  try {
+    const { projectDir, hookData } = normalized;
+    const session = hookData.session_id;
+    if (!session) return null;
+    const items = require('../../core/notice-queue').take(projectDir, session, 'agy-pretool-advisory')
+      .filter(item => item && typeof item.guard === 'string' && typeof item.text === 'string' && item.text.trim());
+    if (!items.length) return null;
+    require('../../core/guard-fires').recordFires(projectDir, {
+      host: 'agy',
+      event: 'PreInvocation',
+      fired: items.map(item => ({ guard: item.guard, channel: 'context', text: item.text })),
+      payload: hookData,
+    });
+    return items.map(item => item.text).join('\n');
   } catch {
     return null;
   }

@@ -134,7 +134,8 @@ test('Claude PreToolUse routes PowerShell to the shell checks and NotebookEdit t
   assert.ok(shellChecks.includes('path-guard'), `path-guard in ${shellChecks}`);
   assert.ok(!shellChecks.includes('docs-guard'), shellChecks.join(','));
   const writeChecks = routed(CHECKS, call(transcript['notebook-edit'], { hook_event_name: 'PreToolUse' }));
-  for (const name of ['path-guard', 'regressing-guard', 'docs-guard', 'log-guard', 'doc-watchdog']) assert.ok(writeChecks.includes(name), `${name} in ${writeChecks}`);
+  for (const name of ['path-guard', 'docs-guard', 'log-guard', 'doc-watchdog', 'work-gate']) assert.ok(writeChecks.includes(name), `${name} in ${writeChecks}`);
+  assert.ok(!writeChecks.includes('regressing-guard'), `regressing-guard retired from ${writeChecks}`);
   assert.deepStrictEqual(routed(CHECKS, { tool_name: 'Read', tool_input: { file_path: 'a.js' } }), []);
   assert.deepStrictEqual(routed(CHECKS, { tool_name: 'WebFetch', tool_input: { url: 'https://example.com', prompt: 'x' } }), ['web-guard']);
 });

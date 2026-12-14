@@ -15,6 +15,9 @@ const control = require('./core/completion-control');
 const SCRIPTS = __dirname;
 const CLAUDE_PRE = path.join(SCRIPTS, 'adapters', 'claude', 'pre-tool-use.js');
 const CODEX_PRE = path.join(SCRIPTS, 'adapters', 'codex', 'pre-tool-use.js');
+const AGY_PRE = path.join(SCRIPTS, 'adapters', 'agy', 'pre-tool-use.js');
+const AGY_PRE_INV = path.join(SCRIPTS, 'adapters', 'agy', 'pre-invocation.js');
+const AGY_STOP = path.join(SCRIPTS, 'adapters', 'agy', 'stop.js');
 const CONTROLLER = path.join(SCRIPTS, 'completion-controller.js');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell-guard-fires-'));
 const home = path.join(root, '_home');
@@ -75,8 +78,9 @@ const said = (text, model) => ({ type: 'assistant', message: { ...(model ? { mod
 
 const EXECUTE = 'Implement the active ticket.';
 function stopPayload(answer, extra = {}, prompt = '그거 틀렸잖아') {
+  const toolUse = { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu1', name: 'Read', input: { file_path: 'a.js' } }] } };
   return { hook_event_name: 'Stop', session_id: 'sess-1', stop_hook_active: false,
-    transcript_path: transcript([human(prompt), said(answer)]), last_assistant_message: answer, ...extra };
+    transcript_path: transcript([human(prompt), toolUse, said(answer)]), last_assistant_message: answer, ...extra };
 }
 // A real Stop block from completion-controller: an authorized request while a regressing
 // workflow is still active (fixture as in _test-cross-runtime-parent-completion.js).
@@ -196,13 +200,97 @@ try {
     assert.equal(fs.existsSync(firesFile(dir)), false);
   });
 
-  check('AC7: the model comes from the payload, else the transcript tail, else null', () => {
+  check('AC7: the model comes from the payload, else the transcript tail (Claude or agy), else null', () => {
     const dir = project();
     const file = transcript([human('x'), said('first', 'claude-old-model'), said('second', 'claude-tail-model'), { type: 'assistant', message: { model: '<synthetic>', content: [] } }]);
+    const agyFile = transcript([{ step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT' }, { step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', model: 'gemini-4-neon-xhigh' }]);
     run(CLAUDE_PRE, denyPayload(dir, { transcript_path: file }), dir);
     run(CLAUDE_PRE, denyPayload(dir, { transcript_path: file, model: 'claude-given-model' }), dir);
+    run(CLAUDE_PRE, denyPayload(dir, { transcript_path: agyFile }), dir);
     run(CLAUDE_PRE, denyPayload(dir, { transcript_path: path.join(root, 'missing.jsonl') }), dir);
-    assert.deepEqual(fires(dir).map(line => line.model), ['claude-tail-model', 'claude-given-model', null]);
+    assert.deepEqual(fires(dir).map(line => line.model), ['claude-tail-model', 'claude-given-model', 'gemini-4-neon-xhigh', null]);
+  });
+
+  check('D229-B5/M1/M2: real agy adapters deliver queued PreToolUse advisories at PreInvocation, honor payload model precedence, and attribute Stop blocks', () => {
+    const dir = project();
+    // Outside os.tmpdir() so path-policy does not treat it as temporary scratch.
+    const otherFile = path.join(os.homedir(), 'crabshell-agy-other-project', '.crabshell', 'memory', 'logbook.md');
+    const agyFile = transcript([
+      { step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT' },
+      { step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', model: 'gemini-4-neon-xhigh' },
+    ]);
+    // 1. Cross-project read in agy PreToolUse: emits {"decision":"ask"} and logs ZERO fires before delivery.
+    const preRead = run(AGY_PRE, {
+      hookEventName: 'PreToolUse',
+      conversationId: 'agy-conv-1',
+      workspacePaths: [dir],
+      transcriptPath: agyFile,
+      toolCall: { id: 'tc-1', name: 'read_file', args: { Path: otherFile } },
+    }, dir, { isolateHome: false });
+    assert.deepEqual(JSON.parse(preRead.stdout.trim()), { decision: 'ask' });
+    assert.equal(fires(dir).length, 0, 'PreToolUse must not record undelivered context notices');
+
+    // 2. Next PreInvocation delivers the queued path-guard advisory to stdout AND records the fire with transcript model.
+    const inv = run(AGY_PRE_INV, {
+      hookEventName: 'PreInvocation',
+      conversationId: 'agy-conv-1',
+      workspacePaths: [dir],
+      transcriptPath: agyFile,
+      invocationNum: 1,
+    }, dir, { isolateHome: false });
+    const invOut = JSON.parse(inv.stdout.trim());
+    const delivered = invOut.injectSteps?.[0]?.systemMessage?.systemMessage || '';
+    assert.ok(/CRABSHELL|another project/i.test(delivered), `advisory delivered: ${delivered}`);
+    const afterInv = fires(dir);
+    assert.equal(afterInv.length, 1);
+    assert.deepEqual([afterInv[0].host, afterInv[0].event, afterInv[0].guard, afterInv[0].kind, afterInv[0].model],
+      ['agy', 'PreInvocation', 'path-guard', 'notice', 'gemini-4-neon-xhigh']);
+
+    // 3. Payload model takes precedence over transcript model on agy PreToolUse deny.
+    const preDeny = run(AGY_PRE, {
+      hookEventName: 'PreToolUse',
+      conversationId: 'agy-conv-1',
+      workspacePaths: [dir],
+      transcriptPath: agyFile,
+      model: 'gemini-4-override',
+      toolCall: { id: 'tc-2', name: 'write_file', args: { Path: otherFile, Content: 'x' } },
+    }, dir, { isolateHome: false });
+    assert.equal(JSON.parse(preDeny.stdout.trim()).decision, 'deny');
+    const afterDeny = fires(dir);
+    assert.equal(afterDeny[1].model, 'gemini-4-override');
+    assert.equal(afterDeny[1].kind, 'block');
+    assert.equal(fs.existsSync(otherFile), false);
+
+    // 4. agy Stop propagates payload.model into Stop guard-fires record.
+    fs.mkdirSync(path.join(dir, '.crabshell', 'discussion'), { recursive: true });
+    fs.mkdirSync(path.join(dir, '.crabshell', 'ticket'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.crabshell', 'discussion', 'D001-x.md'), '---\nid: D001\nstatus: open\n---\n# D001\n');
+    fs.writeFileSync(path.join(dir, '.crabshell', 'ticket', 'D001_T001-x.md'), '---\nid: D001_T001\nstatus: in-progress\n---\n# D001_T001\n');
+    fs.writeFileSync(path.join(dir, '.crabshell', 'memory', 'regressing-state.json'), JSON.stringify({
+      active: true, phase: 'execution', discussion: 'D001', ticketIds: ['D001_T001'], sessionId: 'agy-conv-1', lastUpdatedAt: new Date().toISOString(),
+    }));
+    run(AGY_PRE_INV, {
+      hookEventName: 'PreInvocation',
+      conversationId: 'agy-conv-1',
+      workspacePaths: [dir],
+      invocationNum: 0,
+      lastUserInput: 'Implement D001_T001 now.',
+    }, dir, { isolateHome: false });
+    const stopRes = run(AGY_STOP, {
+      hookEventName: 'Stop',
+      conversationId: 'agy-conv-1',
+      workspacePaths: [dir],
+      transcriptPath: agyFile,
+      model: 'gemini-4-stop-model',
+      lastUserInput: 'Implement D001_T001 now.',
+      terminationReason: 'NO_TOOL_CALL',
+      continuationActive: false,
+    }, dir, { isolateHome: false });
+    assert.equal(JSON.parse(stopRes.stdout.trim()).decision, 'continue');
+    const afterStop = fires(dir);
+    assert.equal(afterStop.length, 3);
+    assert.deepEqual([afterStop[2].host, afterStop[2].event, afterStop[2].kind, afterStop[2].model],
+      ['agy', 'Stop', 'block', 'gemini-4-stop-model']);
   });
 
   check('each fired item is judged alone: an invalid one is skipped, the valid one kept', () => {

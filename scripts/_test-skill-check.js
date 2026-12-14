@@ -151,12 +151,12 @@ const TYPED_TURN = [['scheduled', EARLIER], ['typed', PROMPT], ASSISTANT, ['tool
   report.check('S4 hooks.json wires PostToolBatch and UserPromptExpansion to scripts that exist',
     Boolean(batchScript && expansionScript) && [batchScript, expansionScript].every(s => fs.existsSync(path.join(__dirname, s))), `${batchScript} ${expansionScript}`);
   if (batchScript && expansionScript) {
+    // D229 (E1): skill-check was retired from PostToolBatch (4/46 conversion); PostToolBatch stays wired for
+    // special-case-notice and worktree-notice, while prompt-expansion still feeds skills-loaded for work-gate.
     const dir = project();
     const first = h.runHook(root, batchScript, [], MAIN_BATCH, dir);
-    let parsed = null; try { parsed = JSON.parse(first.stdout); } catch {}
-    report.check('S4 post-tool-batch prints one JSON object carrying the reminder',
-      first.status === 0 && first.stdout.trim().split('\n').length === 1 && parsed?.hookSpecificOutput?.hookEventName === 'PostToolBatch'
-      && parsed.hookSpecificOutput.additionalContext === skillCheck.REMINDER, `status=${first.status} out=${first.stdout.slice(0, 200)} err=${first.stderr.slice(0, 200)}`);
+    report.check('S4 (D229) post-tool-batch prints nothing when no special-case/worktree notice is queued (skill-check retired)',
+      first.status === 0 && first.stdout.trim() === '', `status=${first.status} out=${first.stdout.slice(0, 200)} err=${first.stderr.slice(0, 200)}`);
     const second = h.runHook(root, batchScript, [], MAIN_BATCH, dir);
     report.check('S4 the second batch process prints nothing', second.status === 0 && second.stdout.trim() === '', second.stdout.slice(0, 200));
     const broken = require('child_process').spawnSync(process.execPath, [path.join(__dirname, batchScript)], { cwd: dir, env: h.hookEnv(dir, root), input: 'not json', encoding: 'utf8', windowsHide: true });
@@ -164,14 +164,17 @@ const TYPED_TURN = [['scheduled', EARLIER], ['typed', PROMPT], ASSISTANT, ['tool
 
     const typed = project();
     const expansion = h.runHook(root, expansionScript, [], EXPANSION, typed);
+    const { loadedSkills } = require('./core/skill-flag');
+    const { skillKey } = require('./core/plan-entry');
     const afterTyped = h.runHook(root, batchScript, [], withPrompt(MAIN_BATCH, EXPANSION.prompt_id), typed);
-    report.check('S4 prompt-expansion process records the typed skill; the batch then prints nothing',
-      expansion.status === 0 && expansion.stdout.trim() === '' && afterTyped.status === 0 && afterTyped.stdout.trim() === '', `exp=${expansion.stdout.slice(0, 120)} batch=${afterTyped.stdout.slice(0, 120)}`);
+    report.check('S4 prompt-expansion process records the typed skill in skills-loaded; the batch prints nothing',
+      expansion.status === 0 && expansion.stdout.trim() === '' && loadedSkills(typed, EXPANSION.session_id).includes(skillKey(EXPANSION.command_name))
+      && afterTyped.status === 0 && afterTyped.stdout.trim() === '', `exp=${expansion.stdout.slice(0, 120)} loaded=${JSON.stringify(loadedSkills(typed, EXPANSION.session_id))}`);
 
     const used = project();
     const post = h.runHook(root, 'adapters/claude/post-tool-use.js', [], skillUse(MAIN_BATCH), used);
     const afterUse = h.runHook(root, batchScript, [], MAIN_BATCH, used);
-    report.check('S4 post-tool-use process records the Skill call; the batch then prints nothing',
+    report.check('S4 post-tool-use process records the Skill call; the batch prints nothing',
       post.status === 0 && afterUse.status === 0 && afterUse.stdout.trim() === '', `post=${post.stderr.slice(0, 160)} batch=${afterUse.stdout.slice(0, 160)}`);
 
     const quiet = h.runHook(root, batchScript, [], batchIn(transcriptOf(HEARTBEAT)), project());
@@ -182,8 +185,7 @@ const TYPED_TURN = [['scheduled', EARLIER], ['typed', PROMPT], ASSISTANT, ['tool
     const started = Date.now();
     const large = h.runHook(root, batchScript, [], big, project());
     const ms = Date.now() - started;
-    let bigParsed = null; try { bigParsed = JSON.parse(large.stdout); } catch {}
-    report.check('S4 a 5 MB batch is read whole and still answered', large.status === 0 && bigParsed?.hookSpecificOutput?.additionalContext === skillCheck.REMINDER, `status=${large.status} out=${large.stdout.slice(0, 120)}`);
+    report.check('S4 (D229) a 5 MB batch is read whole and exits 0 cleanly', large.status === 0 && large.stdout.trim() === '', `status=${large.status} out=${large.stdout.slice(0, 120)}`);
     console.log(`INFO: 5 MB batch hook process took ${ms} ms`);
   }
 }

@@ -712,11 +712,30 @@ function parsePowerShell(command, { cmd = false } = {}) {
     }
     if (!cmd && !started && c === '<' && src[i + 1] === '#') { const end = src.indexOf('#>', i + 2); i = end < 0 ? src.length : end + 1; continue; }
     if (!cmd && !started && c === '#') { while (i + 1 < src.length && src[i + 1] !== '\n') i++; continue; }
-    const here = !cmd && !started ? hereStringEnd(src, i) : -1;
+    const here = !cmd && (!started || word.endsWith('=')) ? hereStringEnd(src, i) : -1;
     if (here >= 0) {
-      const body = src.slice(i + 2, Math.max(i + 2, here - 2)).replace(/^[ \t]*\r?\n/, '').replace(/\r?\n$/, '');
+      if (started) endWord();
+      const hasCloser = src[here] === '@' && src[here - 1] === src[i + 1];
+      const bodyEnd = hasCloser ? Math.max(i + 2, here - 2) : src.length;
+      const rawBody = src.slice(i + 2, bodyEnd).replace(/^[ \t]*\r?\n/, '').replace(/\r?\n?$/, '');
+      let body = rawBody;
+      if (src[i + 1] === '"') {
+        let text = '';
+        for (let k = 0; k < rawBody.length; k++) {
+          const d = rawBody[k];
+          if (d === BACKTICK) { text += rawBody[++k] || ''; continue; }
+          if (d === '$' && rawBody[k + 1] === '(') {
+            const inner = psClose(rawBody, k + 1);
+            segment.substitutions.push(rawBody.slice(k + 2, inner));
+            text += rawBody.slice(k, inner + 1); dynamic = true; k = inner;
+            continue;
+          }
+          if (d === '$' && /[\w{:?^$]/.test(rawBody[k + 1] || '')) dynamic = true;
+          text += d;
+        }
+        body = text;
+      }
       add(body); quoted = true;
-      if (src[i + 1] === '"' && /\$/.test(body)) dynamic = true;
       i = here;
       continue;
     }
@@ -795,10 +814,51 @@ function parsePowerShell(command, { cmd = false } = {}) {
   return pipelines;
 }
 
-// The dialect a command is written in: 'powershell' when a command word is a cmdlet
-// (Verb-Noun), or one of PowerShell's aliases of a cmdlet given a parameter by that
-// cmdlet's full declared name ("rm a.txt -ErrorAction SilentlyContinue"); else 'bash'.
+// True when command contains an unquoted PowerShell here-string (@'...\n'@ / @"...\n"@)
+// at a lexical boundary or an unquoted PowerShell call operator (& '...' / & "...") at
+// statement start. Skips single/double quoted strings and # comments so Bash expressions
+// like `echo "$@"\n` are never misclassified as PowerShell.
+function hasPowerShellSyntax(command) {
+  const src = String(command || '');
+  let atStatementStart = true;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === ' ' || c === '\t' || c === '\r') continue;
+    if (c === '\n' || c === ';') { atStatementStart = true; continue; }
+    if (c === '#' && (i === 0 || /[\s;(]/.test(src[i - 1]))) {
+      while (i + 1 < src.length && src[i + 1] !== '\n') i++;
+      continue;
+    }
+    if (c === "'") {
+      atStatementStart = false;
+      const end = src.indexOf("'", i + 1);
+      i = end < 0 ? src.length : end;
+      continue;
+    }
+    if (c === '"') {
+      atStatementStart = false;
+      for (i = i + 1; i < src.length; i++) {
+        if (src[i] === '\\') { i++; continue; }
+        if (src[i] === '"') break;
+      }
+      continue;
+    }
+    if (c === '@' && (i === 0 || /[\s=(,;|{]/.test(src[i - 1])) && hereStringEnd(src, i) >= 0) {
+      return true;
+    }
+    if (atStatementStart && c === '&' && src[i + 1] !== '&' && /^[ \t]+['"]/.test(src.slice(i + 1, i + 32))) {
+      return true;
+    }
+    atStatementStart = false;
+  }
+  return false;
+}
+
+// The dialect a command is written in: 'powershell' when it uses PowerShell here-strings
+// (@'...'@ / @"..."@), PowerShell call operator (& '...'), a cmdlet (Verb-Noun), or a
+// PowerShell alias with a full declared parameter; else 'bash'.
 function detectDialect(command) {
+  if (hasPowerShellSyntax(command)) return 'powershell';
   for (const pipeline of parsePowerShell(command)) {
     for (const segment of pipeline) {
       const info = describe(segment);

@@ -31,18 +31,12 @@ const CHECKS = [
       return result && { reason: result.block, context: result.warn };
     },
   },
-  { name: 'regressing-guard', accepts: isFileWrite, run: (payload, projectDir) => require('../../regressing-guard').evaluateRegressingGuard(payload, projectDir) },
   { name: 'docs-guard', accepts: isFileWrite, run: (payload, projectDir) => require('../../docs-guard').evaluateDocsGuard(payload, projectDir) },
   { name: 'log-guard', accepts: isFileWrite, run: (payload, projectDir) => require('../../log-guard').evaluateLogGuard(payload, projectDir) },
   { name: 'doc-watchdog', accepts: isFileWrite, run: (payload, projectDir) => require('../../doc-watchdog').gateEdit(payload, projectDir) },
-  // D214: a project file edit needs an active ticket or hotfix and its skills open.
-  // A subagent may have no Skill tool, so its block also names the SKILL.md files to read
-  // (a read counts as opening, see skills-loaded-record) (D214_T005).
-  { name: 'work-gate', accepts: shellOrWrite, run: (payload, projectDir) => {
-    const gate = require('../../core/work-gate');
-    const options = payload.agent_id ? { skillTool: true, skillFile: gate.skillFileIn(gate.claudeSkillDirs(projectDir)) } : {};
-    return gate.evaluateWorkGate(payload, projectDir, options);
-  } },
+  // D214 / D229: a project file edit needs an active ticket or hotfix and its skills open
+  // (subagents stay inside planned file scope without repeating skill-reopen loops).
+  { name: 'work-gate', accepts: shellOrWrite, run: (payload, projectDir) => require('../../core/work-gate').evaluateWorkGate(payload, projectDir) },
 ];
 
 async function main() {

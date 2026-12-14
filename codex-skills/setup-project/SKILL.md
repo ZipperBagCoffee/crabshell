@@ -1,6 +1,6 @@
 ---
 name: setup-project
-description: Write the Crabshell project description (.crabshell/project.md) from Codex - the 2-3 sentence concept every session and worker receives, and the user-confirmed project goal (## Goal) - establish, crystallize, redefine, add a derived goal, mark a condition met, move Now, record a refusal, and link open documents to the goal. Use when project.md is missing or out of date, when no goal is confirmed, or when the goal changes.
+description: "Write .crabshell/project.md concept and user-confirmed ## Goal from Codex (establish, crystallize, redefine, add derived, mark met, move Now, link docs). Use when missing, stale, or goal changes."
 ---
 
 # Setup Project

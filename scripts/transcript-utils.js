@@ -55,8 +55,8 @@ function readStdin(timeoutMs = 500, options = {}) {
 }
 
 /**
- * The model of the last assistant message in a Claude transcript (JSONL), reading only the
- * last maxBytes of the file. Returns null when the file or a model is missing (D178).
+ * The model of the last assistant/model message in a Claude or agy transcript (JSONL),
+ * reading only the last maxBytes of the file. Returns null when missing (D178/D229).
  */
 function lastAssistantModel(file, maxBytes = 65536) {
   if (!file || typeof file !== 'string') return null;
@@ -70,10 +70,12 @@ function lastAssistantModel(file, maxBytes = 65536) {
     fs.readSync(fd, buffer, 0, length, size - length);
     const lines = buffer.toString('utf8').split('\n');
     for (let i = lines.length - 1; i >= 0; i--) {
-      if (!lines[i].includes('"assistant"')) continue;
+      if (!lines[i].includes('"assistant"') && !lines[i].includes('"model"')) continue;
       let entry;
       try { entry = JSON.parse(lines[i]); } catch { continue; } // the first line may be cut
-      const model = entry && entry.type === 'assistant' && entry.message && entry.message.model;
+      const model = (entry && entry.type === 'assistant' && entry.message && entry.message.model)
+        || (entry && entry.source === 'MODEL' && entry.model)
+        || null;
       if (typeof model === 'string' && model && model !== '<synthetic>') return model;
     }
     return null;

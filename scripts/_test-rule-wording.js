@@ -50,12 +50,16 @@ const consecutive = (text, labels) => {
   }
 }
 
-report.check('W2 the principles run Be Logical, Common Sense, Depth on consecutive lines',
-  consecutive(RULES, ['- **Be Logical**:', '- **Common Sense**:', '- **Depth**:']));
-report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only lines',
+report.check('W2 the core principles open with Simple Communication, User\'s words, Own it plainly, Anti-Deception and stay compact (<= 8800c)',
+  consecutive(RULES, ['- **Simple Communication**:', "- **User's words**:", '- **Own it plainly**:', '- **Anti-Deception**:']) && RULES.length <= 8800,
+  `len=${RULES.length}`);
+report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only lines and stays compact (<= 2200c)',
   SUBAGENT_CHECKLIST.includes('## Worker Rules') &&
+  SUBAGENT_CHECKLIST.length <= 2200 &&
   !SUBAGENT_CHECKLIST.includes('Simple Communication') &&
-  !SUBAGENT_CHECKLIST.includes('Before every answer'));
+  !SUBAGENT_CHECKLIST.includes('Before every answer') &&
+  !SUBAGENT_CHECKLIST.includes('Common Sense') &&
+  !SUBAGENT_CHECKLIST.includes('Own it plainly'));
 
 {
   const retired = [
@@ -71,7 +75,11 @@ report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only li
     ['rules', RULES, /3 failed fixes/],
     ['rules', RULES, /fix it first/],
     ['rules', RULES, /or say "unverified"/],
-    ['Common Sense', lineStarting(RULES, '- **Common Sense**:'), /\b(fix|review|handover)\b/i],
+    ['rules', RULES, /- \*\*Common Sense\*\*:/],
+    ['rules', RULES, /- \*\*Depth\*\*:/],
+    ['rules', RULES, /- \*\*Be Logical\*\*:/],
+    ['rules', RULES, /Rows and columns/],
+    ['rules', RULES, /비유 금지/],
     ['verifying skill', verifyingSkill, /three fixes|nothing looks wrong/],
   ];
   const back = retired.filter(([, text, pattern]) => pattern.test(text)).map(([where, , pattern]) => `${where}: ${pattern}`);

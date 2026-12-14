@@ -36,12 +36,17 @@ function project(config) {
   return dir;
 }
 let transcripts = 0;
-function transcript(answer, prompt = '이거 어떻게 돼?') {
+function transcript(answer, prompt = '이거 어떻게 돼?', { withTool = true, promptId = null } = {}) {
   const file = path.join(base, `t${++transcripts}.jsonl`);
+  const userBase = promptId ? { promptId, promptSource: 'typed', turnOrigin: 'human' } : { origin: { kind: 'human' } };
   const lines = [
-    { type: 'user', origin: { kind: 'human' }, message: { role: 'user', content: prompt } },
-    { type: 'assistant', message: { content: [{ type: 'text', text: answer }] } },
+    { type: 'user', ...userBase, message: { role: 'user', content: prompt } },
   ];
+  if (withTool) {
+    lines.push({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu1', name: 'Read', input: { file_path: 'a.js' } }] } });
+    lines.push({ type: 'user', ...(promptId ? { promptId } : {}), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'ok' }] } });
+  }
+  lines.push({ type: 'assistant', message: { content: [{ type: 'text', text: answer }] } });
   fs.writeFileSync(file, lines.map(line => JSON.stringify(line)).join('\n') + '\n');
   return file;
 }
@@ -239,6 +244,7 @@ try {
   function originTranscript(rows, answer = PLAIN) {
     const file = path.join(base, `t${++transcripts}.jsonl`);
     const lines = rows.map(([kind, promptId]) => ({ ...originEntries[kind], promptId }));
+    lines.push({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu1', name: 'Read', input: { file_path: 'a.js' } }] } });
     lines.push({ type: 'assistant', message: { content: [{ type: 'text', text: answer }] } });
     fs.writeFileSync(file, lines.map(line => JSON.stringify(line)).join('\n') + '\n');
     return file;
@@ -290,6 +296,86 @@ try {
 
     const emptyDir = project();
     assert.equal(handlePayload(realStop, { host: 'claude', projectDir: emptyDir }).result.question, QUESTION, 'no stored state with unknown origin falls back to asking');
+  });
+
+  check('D229 E1: default mode tools-only skips zero-tool pure-chat turns, asks on tool turns, and honors mode=always/off', () => {
+    const dirDefault = project();
+    const chatFile = transcript('그냥 대화 답입니다.', '안녕?', { withTool: false, promptId: 'chat-1' });
+    assert.equal(stop(dirDefault, { prompt_id: 'chat-1', transcript_path: chatFile }).question, undefined, 'tools-only skips zero-tool chat');
+    const workFile = transcript('파일 확인했습니다.', '확인해줘', { withTool: true, promptId: 'work-1' });
+    assert.equal(stop(dirDefault, { prompt_id: 'work-1', transcript_path: workFile }).question, QUESTION, 'tools-only asks on tool-using turn');
+
+    const dirAlways = project(JSON.stringify({ bestAnswer: { mode: 'always' } }));
+    const chatFile2 = transcript('그냥 대화 답입니다.', '안녕?', { withTool: false, promptId: 'chat-2' });
+    assert.equal(stop(dirAlways, { prompt_id: 'chat-2', transcript_path: chatFile2 }).question, QUESTION, 'mode=always asks even on zero-tool chat');
+
+    const dirOff = project(JSON.stringify({ bestAnswer: { mode: 'off' } }));
+    assert.equal(stop(dirOff, { prompt_id: 'work-2', transcript_path: workFile }).question, undefined, 'mode=off disables asking');
+  });
+
+  check('D229-B3: same-prompt queued/notification messages after tool use still ask; malformed, stale, and truncated transcripts fail-open', () => {
+    const writeLines = rows => {
+      const file = path.join(base, `t${++transcripts}.jsonl`);
+      fs.writeFileSync(file, rows.map(r => (typeof r === 'string' ? r : JSON.stringify(r))).join('\n') + '\n');
+      return file;
+    };
+    const { turnHadToolUse } = require('./best-answer');
+
+    // Tool call followed by queued user message under the SAME promptId must still detect tool use.
+    const mixedQueued = writeLines([
+      { ...originEntries.typed, promptId: 'p-mixed-q' },
+      { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu1', name: 'Read', input: { file_path: 'a.js' } }] } },
+      { ...originEntries.queued, promptId: 'p-mixed-q' },
+      { type: 'assistant', message: { content: [{ type: 'text', text: PLAIN }] } },
+    ]);
+    assert.equal(turnHadToolUse(mixedQueued, 'p-mixed-q'), true, 'queued message under same promptId keeps tool_use');
+    assert.equal(stop(project(), { prompt_id: 'p-mixed-q', transcript_path: mixedQueued }).question, QUESTION, 'mixed queued turn asks');
+
+    // Tool call followed by same-prompt task notification must still detect tool use.
+    const mixedNotify = writeLines([
+      { ...originEntries.typed, promptId: 'p-mixed-n' },
+      { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu2', name: 'Bash', input: { command: 'ls' } }] } },
+      { ...originEntries.taskNotification, promptId: 'p-mixed-n' },
+      { type: 'assistant', message: { content: [{ type: 'text', text: PLAIN }] } },
+    ]);
+    assert.equal(turnHadToolUse(mixedNotify, 'p-mixed-n'), true, 'taskNotification under same promptId keeps tool_use');
+    assert.equal(stop(project(), { prompt_id: 'p-mixed-n', transcript_path: mixedNotify }).question, QUESTION, 'mixed notify turn asks');
+
+    // Malformed line inside current prompt must return null (unknown -> fail-open to asking).
+    const malformed = writeLines([
+      { ...originEntries.typed, promptId: 'p-malformed' },
+      '{corrupt json line',
+      { type: 'assistant', message: { content: [{ type: 'text', text: PLAIN }] } },
+    ]);
+    assert.equal(turnHadToolUse(malformed, 'p-malformed'), null, 'malformed record returns unknown');
+    assert.equal(stop(project(), { prompt_id: 'p-malformed', transcript_path: malformed }).question, QUESTION, 'malformed transcript fails open');
+
+    // Stale transcript containing only an earlier promptId must return null (fail-open to asking).
+    const stale = writeLines([
+      { ...originEntries.typed, promptId: 'p-older' },
+      { type: 'assistant', message: { content: [{ type: 'text', text: PLAIN }] } },
+    ]);
+    assert.equal(turnHadToolUse(stale, 'p-current-missing'), null, 'stale transcript returns unknown');
+    assert.equal(stop(project(), { prompt_id: 'p-current-missing', transcript_path: stale }).question, QUESTION, 'stale transcript fails open');
+
+    // Truncated read hitting maxBytes limit before prompt boundary must return null.
+    const padded = writeLines([
+      { ...originEntries.typed, promptId: 'p-trunc' },
+      { type: 'assistant', message: { content: [{ type: 'text', text: 'x'.repeat(2000) }] } },
+    ]);
+    assert.equal(turnHadToolUse(padded, 'p-trunc', { maxBytes: 512, chunkBytes: 256 }), null, 'truncated transcript returns unknown');
+
+    // Pure zero-tool turn after an earlier tool-using prompt must cleanly return false (skip).
+    const cleanAfterTool = writeLines([
+      { ...originEntries.typed, promptId: 'p-prev' },
+      { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu3', name: 'Read', input: { file_path: 'b.js' } }] } },
+      { ...originEntries.toolResult, promptId: 'p-prev' },
+      { type: 'assistant', message: { content: [{ type: 'text', text: 'prev done' }] } },
+      { ...originEntries.typed, promptId: 'p-clean' },
+      { type: 'assistant', message: { content: [{ type: 'text', text: PLAIN }] } },
+    ]);
+    assert.equal(turnHadToolUse(cleanAfterTool, 'p-clean'), false, 'zero-tool turn after earlier tool turn skips');
+    assert.equal(stop(project(), { prompt_id: 'p-clean', transcript_path: cleanAfterTool }).question, undefined, 'clean chat after prior tool turn skips');
   });
 } finally {
   if (savedEntry === undefined) delete process.env.CLAUDE_CODE_ENTRYPOINT; else process.env.CLAUDE_CODE_ENTRYPOINT = savedEntry;

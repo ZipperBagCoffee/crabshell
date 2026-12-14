@@ -833,8 +833,14 @@
           "version": "I047",
           "change": "audit baseline: narrow scope, merger candidate",
           "ref": "I047 AG2"
+        },
+        {
+          "version": "v21.226.0",
+          "change": "unwired from Claude PreToolUse: 0 live blocks across projects, legacy P### + stale skill-first wording",
+          "ref": "D229_T002"
         }
-      ]
+      ],
+      "unwired": "v21.226.0"
     },
     {
       "guard": "docs-guard",
@@ -1561,8 +1567,8 @@
       ],
       "predicts": [
         {
-          "case": "The first Stop of a prompt with no other check blocking carries the question.",
-          "source": "_test-best-answer.js: \"AC1: the first Stop of a prompt, no other check blocking, carries the question\""
+          "case": "In default mode ('tools-only', v21.226.0), the first Stop of a user-started prompt with at least one tool call (or unknown/missing transcript, fail-open) and no other check blocking carries the question; pure zero-tool chat turns skip Stop questioning unless bestAnswer.mode is 'always'.",
+          "source": "_test-best-answer.js: AC1, D229 tools-only / always / off modes"
         },
         {
           "case": "When another check blocks, the question waits for the next Stop, then nothing more.",
@@ -1577,8 +1583,8 @@
           "source": "_test-best-answer.js: \"a claude -p / Agent SDK run (entrypoint sdk-*) gets no question; skipEntrypoints [] asks there too\""
         },
         {
-          "case": "The Stop question asks \"Best answer? Check it against the \\\"Before every answer\\\" rule; if one fails, rewrite the whole answer; if none does, reply only ✓.\" — pointing to the rule block in CLAUDE.md without repeating its items.",
-          "source": "_test-best-answer.js (v21.198.0 / v21.203.0)"
+          "case": "The Stop question asks \"Best answer? Check it against the \\\"Before every answer\\\" rule. If one fails, write only the corrections, at most 3 short bullets. Either way, end with exactly one sentence the user grasps at once: what is now true after this turn, plus anything the user must decide or do; not the steps or item statuses.\" — pointing to the rule block in CLAUDE.md without repeating its items.",
+          "source": "_test-best-answer.js (v21.217.0 / v21.226.0)"
         },
         {
           "case": "With bestAnswer.language set (user-wide or project, project wins), the question asks \"Best answer (in <language>)?\"; unset or blank keeps \"Best answer?\".",
@@ -1655,6 +1661,18 @@
           "version": "v21.198.0",
           "change": "changed: shortened to one-line question pointing to the \"Before every answer\" rule in CLAUDE.md, with optional (in <language>)",
           "ref": "D203"
+        },
+        {
+          "version": "v21.226.0",
+          "change": "mode default tools-only (skip zero-tool pure-chat turns when transcript confirms no tool_use); always/off configurable",
+          "ref": "D229_T002"
+        }
+      ],
+      "observed": [
+        {
+          "date": "2026-12-13",
+          "text": "371 unique Stop turns sampled across 30 recent Claude transcripts: tool-using turns 98/262 corrected (37.4%); zero-tool pure-chat turns 18/109 corrected (83.5% pass-only overhead). Default mode set to tools-only (preserves 84.5% of catches while cutting ~30% of Stop round-trips); configurable via bestAnswer.mode (tools-only | always | off).",
+          "source": "D229_T002 E1"
         }
       ]
     },
@@ -2258,8 +2276,14 @@
           "version": "v21.188.0",
           "change": "changed",
           "ref": "D189_T001"
+        },
+        {
+          "version": "v21.226.0",
+          "change": "unwired from Claude hooks: 8.7% conversion (4/46 recent prompts, 1,621 notices) while work-gate deterministically enforces planned skills on edits",
+          "ref": "D229_T002"
         }
-      ]
+      ],
+      "unwired": "v21.226.0"
     },
     {
       "guard": "skill-check-record",
@@ -2283,8 +2307,14 @@
           "version": "v21.184.0",
           "change": "added",
           "ref": "D186"
+        },
+        {
+          "version": "v21.226.0",
+          "change": "unwired from Claude hooks: 8.7% conversion (4/46 recent prompts, 1,621 notices) while work-gate deterministically enforces planned skills on edits",
+          "ref": "D229_T002"
         }
-      ]
+      ],
+      "unwired": "v21.226.0"
     },
     {
       "guard": "skill-check-expansion",
@@ -2308,8 +2338,14 @@
           "version": "v21.184.0",
           "change": "added",
           "ref": "D186"
+        },
+        {
+          "version": "v21.226.0",
+          "change": "unwired from Claude hooks: 8.7% conversion (4/46 recent prompts, 1,621 notices) while work-gate deterministically enforces planned skills on edits",
+          "ref": "D229_T002"
         }
-      ]
+      ],
+      "unwired": "v21.226.0"
     },
     {
       "guard": "home-path-notice",
@@ -2619,6 +2655,11 @@
           "change": "changed",
           "ref": "D207",
           "note": "Claude auto-memory branch removed"
+        },
+        {
+          "version": "v21.226.0",
+          "change": "skip subagent payloads (payload.agent_id)",
+          "ref": "D229_T002"
         }
       ]
     },
@@ -2698,9 +2739,9 @@
           "observed": "D214_T002: _test-work-gate.js W3."
         },
         {
-          "case": "After the main agent's compaction clears its open skills, a subagent's edit is denied until that subagent opens the skill itself (Skill tool, or on Claude a Read of its SKILL.md); it opens it for that subagent only, and the main agent's next compaction leaves it open.",
-          "source": "D214_T005 (user report: a subagent could not reopen, the main agent had to take over)",
-          "observed": "D214_T005 (2026-12-07): before the fix, real hook processes kept a subagent denied after its own Skill call until the main agent opened the skill. After: _test-work-gate.js W9 (8 checks); live claude -p sessions: a general-purpose subagent opened verifying with the Skill tool, a custom Read/Edit/Write subagent read skills/verifying/SKILL.md; one block each, then the edit passed."
+          "case": "D229 (v21.226.0): subagent edits (payload.agent_id) remain subject to Stage 3c planned file-scope enforcement (including rejecting unplanned sibling files in the same folder when only a specific file is named), but skip the skill-reopen block after parent compaction because the parent already opened/briefed planned skills; the main agent still must reopen listed skills after compaction.",
+          "source": "D229_T002 AC3, _test-work-gate.js W9 (supersedes D214_T005 subagent skill-reopen block)",
+          "observed": "D229_T002 (2026-12-13): _test-work-gate.js W9 verifies subagent passes on planned file after compaction while blocked on unplanned sibling file, and main agent is still denied until reopening skills."
         },
         {
           "case": "While a skill listed by the active document is not open in this session, edits are denied naming the missing skills; a Skill call or a typed /skill opens it.",
@@ -2790,6 +2831,11 @@
           "version": "v21.214.0",
           "change": "stage 3c: a file the active ticket or hotfix does not name is blocked",
           "ref": "D216"
+        },
+        {
+          "version": "v21.226.0",
+          "change": "exempt subagents from skill-reopen block while keeping planned file-scope check; fix PowerShell here-string JS => false positive in shell-writes",
+          "ref": "D229_T002"
         }
       ],
       "setupBlocking": true,
@@ -3019,6 +3065,36 @@
           "version": "v21.215.0",
           "change": "added",
           "ref": "D217"
+        }
+      ]
+    },
+    {
+      "guard": "progress-observed",
+      "kind": "recorder",
+      "why": [
+        {
+          "version": "v21.222.0",
+          "ref": "D222",
+          "text": "Records observed tool runs and document/file evidence for the Codex progress board on PostToolUse."
+        }
+      ],
+      "predicts": [
+        {
+          "case": "Codex PostToolUse appends observed work evidence into progress store without blocking or printing stdout.",
+          "source": "adapters/codex/post-tool-use.js"
+        }
+      ],
+      "misses": [],
+      "history": [
+        {
+          "version": "v21.222.0",
+          "change": "added",
+          "ref": "D222"
+        },
+        {
+          "version": "v21.226.0",
+          "change": "registered in guard-record.json to restore --check exit 0",
+          "ref": "D229_T002"
         }
       ]
     }

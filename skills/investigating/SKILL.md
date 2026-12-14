@@ -1,6 +1,6 @@
 ---
 name: investigating
-description: "Conducts structured investigations using internet, local, and user-specified sources with risk-based cross-review and I-document output. Use when thorough investigation of a topic is needed with evidence from multiple sources. Invoke with /investigating \"topic\" to create, or /investigating I001 to update. Not for quick questions — use normal conversation instead. Korean requests: 조사, 자료 조사, 원인 조사."
+description: "Run multi-source evidence investigations with risk-based cross-review and I-document output (/investigating \"topic\" or /investigating I001). Not for quick questions. Korean: 조사, 자료 조사, 원인 조사."
 ---
 
 # Investigation Document Skill

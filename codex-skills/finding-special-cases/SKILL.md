@@ -1,6 +1,6 @@
 ---
 name: finding-special-cases
-description: "List edits that fix only the one case that showed a problem - a literal appended to a condition, a branch that bypasses one name, an item added to an exception list, a two- or three-name path pattern - and judge each: name the assumption that broke and fix every place it holds, or keep it as an intended branch. Use when asked to find patches, special cases, hardcoded exceptions or one-off fixes, after a bug fix, before a release, or when someone says 땜질, 하드코딩, 한 사례만 고침, 특정 케이스만, 예외 처리 찾아."
+description: "Find one-off patches, hardcoded exceptions, or narrow special-case branches and fix the broken assumption everywhere or justify keeping them. Korean: 땜질, 하드코딩, 한 사례만 고침, 특정 케이스만, 예외 처리 찾아."
 ---
 
 # Finding special cases
