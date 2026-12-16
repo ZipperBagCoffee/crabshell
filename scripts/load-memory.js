@@ -21,6 +21,7 @@ async function main(options = {}) {
     // After compaction, loaded-skill records are cleared so memory notices ask
     // to reopen memory-delta/memory-rotate if needed.
     if (hookData.session_id) {
+      require('./core/turn-state').forgetPromptDedup(projectDir, hookData.session_id);
       try { require('./core/skill-flag').clearLoadedSkills(projectDir, hookData.session_id); } catch {}
     }
     // Claude has no PostCompact wiring (its output reaches no model); its effects

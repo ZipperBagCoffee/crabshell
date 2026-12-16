@@ -19,6 +19,7 @@ const {
 const { buildWorkflowContext, buildTaskContext } = require('./workflow-context');
 const { readIndexRows } = require('./index-rows');
 const { sessionKey, legacySessionKey } = require('./session-state');
+const turnState = require('./turn-state');
 
 const DEFAULT_TAIL_LINES = 50;
 // SessionStart sources (the host's hook input) that start without the earlier
@@ -119,6 +120,7 @@ function logbookTail(memoryContent, tailLines) {
 }
 
 function collectMemorySections(projectDir, options = {}) {
+  const resume = options.source === 'resume';
   const storageRoot = getStorageRoot(projectDir);
   const memoryDir = path.join(storageRoot, MEMORY_DIR);
   const parts = {};
@@ -130,13 +132,15 @@ function collectMemorySections(projectDir, options = {}) {
   const rawProject = readFileOrDefault(getProjectMemoryPath(projectDir), '');
   const projectGoal = parseProjectGoal(rawProject);
   const goal = projectGoal && projectGoal.confirmed ? projectGoal : null;
-  const projectText = stripGoalSection(rawProject).trim();
-  if (projectText) parts.project = `## Project Overview\n${projectText}`;
+  if (!resume) {
+    const projectText = stripGoalSection(rawProject).trim();
+    if (projectText) parts.project = `## Project Overview\n${projectText}`;
+  }
   if (!options.skipGoal) {
     if (goal) parts.goal = renderProjectGoal(goal, { purpose: SUMMARIZED_SOURCES.has(options.source) ? 'compact' : 'session' });
     else if (options.source === 'startup' && needsGoalOnboarding(projectDir)) parts.goal = GOAL_ONBOARDING;
   }
-  if (options.taskLoaded) return { sections: [parts.goal, parts.project].filter(Boolean), parts, pendingSummaries, goal };
+  if (options.taskLoaded && !resume) return { sections: [parts.goal, parts.project].filter(Boolean), parts, pendingSummaries, goal };
 
   const index = readJsonOrDefault(path.join(memoryDir, INDEX_FILE), null);
   const rotatedFiles = index && Array.isArray(index.rotatedFiles) ? index.rotatedFiles : [];
@@ -144,23 +148,24 @@ function collectMemorySections(projectDir, options = {}) {
     if (entry && entry.file) pendingSummaries.push(entry.file);
   }
   if (pendingSummaries.length > 0) parts.pending = `## Pending Memory Summaries\n${pendingSummaries.map(file => `- ${file}`).join('\n')}`;
+  const sessionsDir = path.join(storageRoot, SESSIONS_DIR);
+  const newest = fs.existsSync(sessionsDir)
+    ? fs.readdirSync(sessionsDir).filter(file => file.endsWith('.l1.jsonl')).sort().pop() : null;
+  const checkLog = newest && includeUnreflected(newest, options);
+  // A resume needs the logbook only to exclude already reflected replies (D188).
+  const memoryContent = !resume || checkLog ? readFileOrDefault(path.join(memoryDir, MEMORY_FILE), '') : '';
+  if (checkLog) {
+    const unreflected = getUnreflectedL1Content(path.join(sessionsDir, newest), memoryContent);
+    if (unreflected) parts.unreflected = `## Unreflected from Last Session\n${unreflected.join('\n')}`;
+  }
+  if (resume) return { sections: [parts.goal, parts.unreflected].filter(Boolean), parts, pendingSummaries, goal };
+
   const generated = rotatedFiles.filter(entry => entry && entry.summaryGenerated && entry.summary);
   if (generated.length > 0) {
     const latest = generated[generated.length - 1];
     const summary = readJsonOrDefault(path.join(memoryDir, latest.summary), null);
     if (summary && summary.overallSummary) {
       parts.previous = `## Previous Memory Summary\n${summary.overallSummary}`;
-    }
-  }
-
-  const memoryPath = path.join(memoryDir, MEMORY_FILE);
-  const memoryContent = readFileOrDefault(memoryPath, '');
-  const sessionsDir = path.join(storageRoot, SESSIONS_DIR);
-  if (fs.existsSync(sessionsDir)) {
-    const l1Files = fs.readdirSync(sessionsDir).filter(file => file.endsWith('.l1.jsonl')).sort().reverse();
-    if (l1Files.length > 0 && includeUnreflected(l1Files[0], options)) {
-      const unreflected = getUnreflectedL1Content(path.join(sessionsDir, l1Files[0]), memoryContent);
-      if (unreflected) parts.unreflected = `## Unreflected from Last Session\n${unreflected.join('\n')}`;
     }
   }
 
@@ -210,7 +215,6 @@ function sessionTask(projectDir, options, source) {
 function noteTaskSent(projectDir, options, task, sent, recentChars) {
   if (!options.sessionId) return;
   try {
-    const turnState = require('./turn-state');
     if (task && sent) turnState.noteEvidence(projectDir, options.sessionId, { id: task.id, fingerprint: task.fingerprint, recentChars });
     else turnState.forgetEvidence(projectDir, options.sessionId);
   } catch {}
@@ -221,7 +225,6 @@ function noteTaskSent(projectDir, options, task, sent, recentChars) {
 function noteGoalDelivered(projectDir, options, goal, delivered, renderedGoal) {
   if (!options.sessionId || !goal) return;
   try {
-    const turnState = require('./turn-state');
     if (delivered) turnState.noteGoalSent(projectDir, options.sessionId, goalSnapshot(goal, renderedGoal));
     else turnState.forgetGoalSent(projectDir, options.sessionId);
   } catch {}
@@ -231,19 +234,23 @@ function noteGoalDelivered(projectDir, options, goal, delivered, renderedGoal) {
 // (each cut to its cap and to what is left), then rendered in reading order.
 function buildMemoryContext(projectDir, options = {}) {
   const source = options.source || 'unknown';
+  const resume = source === 'resume';
   const projectName = path.basename(projectDir);
   const budget = options.maxChars || SESSION_START_MAX_CHARS;
   const task = sessionTask(projectDir, options, source);
   const { parts, goal } = collectMemorySections(projectDir, { ...options, taskLoaded: Boolean(options.taskLoaded || task) });
+  const priorTask = resume && task && turnState.readEvidence(projectDir, options.sessionId);
+  const repeatTask = priorTask && priorTask.id === task.id && priorTask.fingerprint === task.fingerprint;
+  const priorGoal = resume && goal && turnState.readGoalSent(projectDir, options.sessionId);
   const workflowContext = buildWorkflowContext(projectDir, { purpose: 'session', now: options.now }) || '';
   const recovery = options.includeCheckpoint !== false
     ? require('./recovery-context').buildRecoveryContext(projectDir, options.sessionId).trim() : '';
   const hasMemory = Boolean(task || options.taskLoaded || goal || parts.project || parts.previous || parts.unreflected || parts.recent || parts.digest);
 
-  const header = hasMemory ? `=== Crabshell: ${projectName} ===` : `--- Crabshell: No memory for ${projectName} ---`;
+  const header = resume || hasMemory ? `=== Crabshell: ${projectName} ===` : `--- Crabshell: No memory for ${projectName} ---`;
   const warning = source === 'compact' && options.includeRecovery !== false
     ? getPostCompactWarning(projectDir).trim() : '';
-  const footer = [MEMORY_NOTES.trim(), hasMemory ? '=== End of Memory ===' : ''].filter(Boolean);
+  const footer = resume ? [] : [MEMORY_NOTES.trim(), hasMemory ? '=== End of Memory ===' : ''].filter(Boolean);
   // Lines a session start hook adds after the memory (the runner copy notice), inside the budget.
   const notices = (Array.isArray(options.notices) ? options.notices : []).filter(Boolean);
   const baseFilteredLen = [header, warning, ...footer, ...notices].filter(Boolean).join('\n\n').length;
@@ -255,7 +262,7 @@ function buildMemoryContext(projectDir, options = {}) {
     goal: parts.goal,
     project: parts.project,
     workflow: workflowContext.trim(),
-    task: task ? task.text : '',
+    task: task && !repeatTask ? task.text : '',
     recovery,
     recent: parts.recent,
     previous: parts.previous,
@@ -276,6 +283,7 @@ function buildMemoryContext(projectDir, options = {}) {
       ? renderProjectGoal(goal, { purpose: goalPurpose, maxChars: limit })
       : keepTail ? tailWithin(text, limit) : headWithin(text, limit);
     if (!fitted || fitted.length > limit) { leftOut.push(name); return; }
+    if (name === 'goal' && priorGoal && turnState.sameGoalSnapshot(priorGoal, goalSnapshot(goal, fitted))) return;
     admitted[name] = fitted;
     remaining -= admitted[name].length + 7;
   }
@@ -378,9 +386,15 @@ function buildMemoryContext(projectDir, options = {}) {
       output = render();
     }
   }
-  noteTaskSent(projectDir, options, task, Boolean(admitted.task),
-    admitted.recent ? admitted.recent.length - recentHeading.length : 0);
-  noteGoalDelivered(projectDir, options, goal, Boolean(goal && admitted.goal && output.includes(admitted.goal)), admitted.goal);
+  // A resume still has the original conversation. Skipping a repeat must not
+  // erase its delivery record or the next prompt would send the same text.
+  if (!resume || admitted.task) {
+    noteTaskSent(projectDir, options, task, Boolean(admitted.task),
+      admitted.recent ? admitted.recent.length - recentHeading.length : 0);
+  }
+  if (!resume || admitted.goal) {
+    noteGoalDelivered(projectDir, options, goal, Boolean(goal && admitted.goal && output.includes(admitted.goal)), admitted.goal);
+  }
   // Out-of-budget context (e.g. one-time SessionStart RULES fallback on hosts
   // whose instruction file was missing or stale) is appended after the memory
   // portion so memory sections keep their full budget.

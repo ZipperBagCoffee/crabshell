@@ -119,6 +119,13 @@ function compactionGoal(projectDir, sessionId, room) {
 }
 
 function buildCompactionContext(projectDir, options = {}) {
+  // Both Codex PreCompact and PostCompact enter here. An earlier restore must
+  // not suppress fallback if this compaction never reaches PostCompact.
+  if (options.sessionId) {
+    const turnState = require('./turn-state');
+    turnState.forgetPromptDedup(projectDir, options.sessionId);
+    turnState.forgetCompactionRestored(projectDir, options.sessionId);
+  }
   const regressing = getRegressingSnapshot(projectDir, options.now || Date.now());
   const rules = '## Crabshell Compaction Recovery Context\n\n' + getPostCompactWarning(projectDir).trim() + '\n\n';
   const recovery = require('./recovery-context').buildRecoveryContext(projectDir, options.sessionId);

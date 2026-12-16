@@ -43,11 +43,17 @@ async function main() {
     process.stdout.write(JSON.stringify(emptyOutput()) + '\n');
     return;
   }
+  // The agy normalizer defaults every SessionStart to startup, even when
+  // the host explicitly identifies a restored conversation.
+  const source = payload.source === 'compact' || payload.source === 'resume' ? payload.source : normalized.source;
+  if (source === 'compact') {
+    require('../../core/turn-state').forgetPromptDedup(normalized.projectDir, normalized.hookData.session_id);
+  }
   const notices = [];
   const extraContext = [];
   try { notices.push(require('../../core/guards-off').guardsOffNotice()); } catch {}
   // D217: git worktrees on disk, once at startup (not after compaction or resume); the ended state baseline.
-  if (normalized.source === 'startup') {
+  if (source === 'startup') {
     try { require('../../core/worktree-notice').baseline(normalized.projectDir); } catch {}
     try { notices.push(require('../../core/worktree-check').sessionStartText(normalized.projectDir)); } catch {}
     // D227: surface one-time cross-host sync result and launch background upgrade once per new version.
@@ -74,7 +80,7 @@ async function main() {
     }
   } catch {}
   const context = buildMemoryContext(normalized.projectDir, {
-    source: normalized.source,
+    source,
     sessionId: normalized.hookData.session_id,
     notices,
     extraContext,

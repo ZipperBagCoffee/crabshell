@@ -1,5 +1,23 @@
 # Changelog
 
+## [21.227.0] - 2026-12-15
+
+### Prompt cache efficiency improvements across subagents, turns, compaction, and resume (D230, I124)
+
+- **Static-first subagent context ordering (`scripts/core/subagent-context.js`)**:
+  - Reordered `buildSubagentContext()` / `fitContext()` assembly so shared static blocks (`Project Root Anchor`, `WORKER_PROMPT_CONTRACT`, `SUBAGENT_CHECKLIST`, `Project Concept`, `Project Goal`) precede dynamic per-worker blocks (`Regressing State`, `Active Worker Task Scope`, `parentTask`), enabling prefix cache sharing across parallel and sequential subagents (2,966 shared prefix chars in E2E verification) while preserving D219's uncut fixed-rule invariant and D226's `trimOrder` (1→5) priority.
+- **Session-scoped prompt deduplication with compaction reset (`scripts/core/turn-state.js`, `scripts/inject-rules.js`, `scripts/load-memory.js`, `scripts/core/compaction-context.js`, `scripts/adapters/agy/session-start.js`)**:
+  - Added fail-open session-scoped helpers (`PROMPT_DEDUP_STATE`, `filterAnchor`, `filterSessionSections`, `forgetPromptDedup`) in `scripts/core/turn-state.js`.
+  - `scripts/inject-rules.js` now emits `buildFirstTurnContext` (`Node.js Path`, `Project Root Anchor`, `Timezone`) once per session (and again only when anchor text changes or after compaction), and suppresses unchanged `workflow` (`## Active Crabshell Workflow`) and `tickets` (`## ⚠ Tickets Need Status Update`) sections across turns via SHA-1 hashing (`1,085c → 0c` on unchanged turn 2, re-emitted `1,085c` after compaction). Stateless calls without `session_id` keep existing fallback behavior.
+  - Compaction entry points on Claude (`load-memory.js`), Codex (`compaction-context.js`, `post-compact.js`, `session-start.js`), and agy (`session-start.js`, propagating `compact`/`resume` source) reset `prompt-dedup` so the first turn after compaction re-delivers anchors and active workflow state.
+- **Codex duplicate compaction suppression & `SessionStart(resume)` slimming (`scripts/adapters/codex/{post-compact,session-start}.js`, `scripts/core/memory-context.js`)**:
+  - Added `COMPACT_RESTORED_STATE` (`COMPACT_RESTORE_WINDOW_MS = 60000`) with `noteCompactionRestored`, `wasCompactionRecentlyRestored`, and `forgetCompactionRestored` in `turn-state.js`. When Codex `PostCompact` restores context, an immediate follow-up `SessionStart(source="compact")` within 60s omits duplicate `buildMemoryContext` output (empty stdout, exit 0) unless `extraContext` rules sync is required; `PreCompact` clears stale markers so fallback stays safe if `PostCompact` never fires.
+  - Slimmed `buildMemoryContext(..., { source: 'resume' })` to skip static/bulk sections already present at conversation start (`project`, `previous`, `recent`, `knowledge`, `digest`) and unchanged task/goal snapshots, while preserving another session's unreflected log (`D188_T001` U3/U4), pending notices, changed goals/tasks, workflow, recovery, and notices (`startup 2,162c → resume 533c`).
+- **Tests & knowledge**:
+  - Added `scripts/_test-prompt-cache-dedup.js` (9 regression tests) and aligned 6 legacy contract tests (`_test-subagent-context.js`, `_test-turn-state.js`, `_test-codex-compaction.js`, `_test-goal-hooks.js`, `_test-progress-context.js`, `_test-rules-and-injection.js`). Updated `.crabshell/knowledge/K006-inject-rules-claudemd-auto-overwrite.md` to current sync behavior.
+- **Checked**:
+  - 13 test suites passed (267/267 tests, 0 failures) plus live E2E hook verification and `claude -p --plugin-dir .` smoke check; `claude plugin validate .`, `claude plugin validate .claude-plugin/plugin.json`, and `agy plugin validate .` pass with expected warnings.
+
 ## [21.226.0] - 2026-12-13
 
 ### Rules & worker compression, anti-misuse design principles, and hook/parser streamlining (D229, I121, I122)

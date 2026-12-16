@@ -5,11 +5,16 @@
 // session or turn number has no turn state: callers fall back to their old behavior.
 // The memory notices (core/memory-notice) go on the turn's first prompt only (D149).
 
-const { readSessionState, writeSessionState } = require('./session-state');
+const { readSessionState, writeSessionState, removeSessionState } = require('./session-state');
 const { turnId, sessionId } = require('./turn-id');
 const crypto = require('crypto');
 
 const STATE_NAME = 'turn';
+const PROMPT_DEDUP_STATE = 'prompt-dedup';
+const COMPACT_RESTORED_STATE = 'compact-restored';
+const COMPACT_RESTORE_WINDOW_MS = 60000; // D230: PostCompact followed by SessionStart(compact).
+const sessionOf = from => (typeof from === 'string' ? from : sessionId(from || {}));
+const sha1 = text => crypto.createHash('sha1').update(text).digest('hex');
 
 // Records one prompt of the current turn. `injecting`: this prompt is the one that may add
 // the block (the injection frequency did not skip it). `userAuthored`: the prompt holds
@@ -75,14 +80,26 @@ function promptUserTyped(projectDir, payload = {}) {
   }
 }
 
-// Leaves out of a later prompt's context every section whose text the turn already
-// received (D194_T002): the queued messages of one turn (same prompt_id) re-ran the
-// workflow, ticket-status and memory-snippet builders and added the same text again.
-// `sections` is { name: text | null }; the result has the same names with a repeated text
-// replaced by ''. Only a text different from the one last added in this turn passes, so a
-// section that changed (another snippet matched, a ticket changed status) is still added.
-// The hash of each added text is kept in the turn state, which a new turn starts empty.
-// Without a session or turn number, or on any error, every section passes unchanged.
+// A missing section (e.g. no workflow on a question) leaves the last delivery intact.
+function filterSections(projectDir, session, stateName, stored, sections, suppress) {
+  const hashes = { ...stored.sectionHashes };
+  const result = { ...sections };
+  let changed = false;
+  for (const [name, text] of Object.entries(sections)) {
+    if (!text) continue;
+    const hash = sha1(text);
+    if (hashes[name] === hash) {
+      if (suppress) result[name] = '';
+    } else {
+      hashes[name] = hash;
+      changed = true;
+    }
+  }
+  if (changed) writeSessionState(projectDir, session, stateName, { ...stored, sectionHashes: hashes });
+  return result;
+}
+
+// D194_T002: queued messages of one turn share progress and snippets.
 function filterRepeatedSections(projectDir, payload = {}, sections = {}, { sameTurn = false } = {}) {
   try {
     const session = sessionId(payload);
@@ -90,20 +107,67 @@ function filterRepeatedSections(projectDir, payload = {}, sections = {}, { sameT
     if (!session || !turn) return sections;
     const stored = readSessionState(projectDir, session, STATE_NAME, null);
     if (!stored || stored.turnId !== turn) return sections;
-    const hashes = { ...(stored.sectionHashes || {}) };
-    const result = {};
-    let changed = false;
-    for (const [name, text] of Object.entries(sections)) {
-      if (!text) { result[name] = text; continue; }
-      const hash = crypto.createHash('sha1').update(text).digest('hex');
-      if (sameTurn && hashes[name] === hash) { result[name] = ''; continue; }
-      result[name] = text;
-      if (hashes[name] !== hash) { hashes[name] = hash; changed = true; }
-    }
-    if (changed) writeSessionState(projectDir, session, STATE_NAME, { ...stored, sectionHashes: hashes });
-    return result;
+    return filterSections(projectDir, session, STATE_NAME, stored, sections, sameTurn);
   } catch (_) {
     return sections;
+  }
+}
+
+// D230: anchors and workflow warnings survive turn changes, until compaction.
+function filterAnchor(projectDir, from, anchorText) {
+  try {
+    const session = sessionOf(from);
+    if (!session || !anchorText) return anchorText;
+    const stored = readSessionState(projectDir, session, PROMPT_DEDUP_STATE, {});
+    const anchorHash = sha1(anchorText);
+    if (stored && stored.anchorHash === anchorHash) return '';
+    writeSessionState(projectDir, session, PROMPT_DEDUP_STATE, { ...stored, anchorHash });
+  } catch {}
+  return anchorText;
+}
+
+function filterSessionSections(projectDir, from, sections = {}) {
+  try {
+    const session = sessionOf(from);
+    if (!session) return sections;
+    const stored = readSessionState(projectDir, session, PROMPT_DEDUP_STATE, {}) || {};
+    return filterSections(projectDir, session, PROMPT_DEDUP_STATE, stored, sections, true);
+  } catch {
+    return sections;
+  }
+}
+
+function forgetSessionRecord(projectDir, from, name) {
+  try {
+    const session = sessionOf(from);
+    return !!session && removeSessionState(projectDir, session, name);
+  } catch {
+    return false;
+  }
+}
+
+const forgetPromptDedup = (projectDir, from) => forgetSessionRecord(projectDir, from, PROMPT_DEDUP_STATE);
+const forgetCompactionRestored = (projectDir, from) => forgetSessionRecord(projectDir, from, COMPACT_RESTORED_STATE);
+
+function noteCompactionRestored(projectDir, from, { now = Date.now() } = {}) {
+  try {
+    const session = sessionOf(from);
+    return !!session && writeSessionState(projectDir, session, COMPACT_RESTORED_STATE, { restoredAt: now });
+  } catch {
+    return false;
+  }
+}
+
+function wasCompactionRecentlyRestored(projectDir, from, { now = Date.now(), windowMs = COMPACT_RESTORE_WINDOW_MS } = {}) {
+  try {
+    const session = sessionOf(from);
+    if (!session) return false;
+    const stored = readSessionState(projectDir, session, COMPACT_RESTORED_STATE);
+    if (!stored || !Number.isFinite(stored.restoredAt)) return false;
+    const age = now - stored.restoredAt;
+    return age >= 0 && age <= windowMs;
+  } catch {
+    return false;
   }
 }
 
@@ -114,8 +178,6 @@ function filterRepeatedSections(projectDir, payload = {}, sections = {}, { sameT
 // start and compaction context record what they carried, or forget it when they carried
 // none, so a conversation shortened by compaction gets the task again.
 const EVIDENCE_STATE = 'progress-sent';
-
-const sessionOf = from => (typeof from === 'string' ? from : sessionId(from || {}));
 
 function readEvidence(projectDir, from) {
   try {
@@ -150,7 +212,6 @@ function forgetEvidence(projectDir, from) {
   try {
     const session = sessionOf(from);
     if (!session) return false;
-    const { removeSessionState } = require('./session-state');
     return removeSessionState(projectDir, session, EVIDENCE_STATE);
   } catch (_) {
     return false;
@@ -207,7 +268,6 @@ function forgetGoalSent(projectDir, from) {
   try {
     const session = sessionOf(from);
     if (!session) return false;
-    const { removeSessionState } = require('./session-state');
     return removeSessionState(projectDir, session, GOAL_STATE);
   } catch (_) {
     return false;
@@ -216,6 +276,8 @@ function forgetGoalSent(projectDir, from) {
 
 module.exports = {
   notePrompt, latestUserIntent, promptUserTyped, filterRepeatedSections, STATE_NAME,
+  PROMPT_DEDUP_STATE, filterAnchor, filterSessionSections, forgetPromptDedup,
+  COMPACT_RESTORED_STATE, COMPACT_RESTORE_WINDOW_MS, noteCompactionRestored, wasCompactionRecentlyRestored, forgetCompactionRestored,
   EVIDENCE_STATE, readEvidence, noteEvidence, forgetEvidence,
-  GOAL_STATE, readGoalSent, noteGoalSent, forgetGoalSent,
+  GOAL_STATE, readGoalSent, sameGoalSnapshot, noteGoalSent, forgetGoalSent,
 };

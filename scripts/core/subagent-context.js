@@ -182,62 +182,58 @@ function goalPart(projectDir, state, payload) {
 // options.payload: the SubagentStart payload. One of this plugin's own agents gets no context.
 function buildSubagentContext(projectDir, options = {}) {
   if (options.payload && isPluginAgent(options.payload, options.pluginRoot)) return '';
-  // Parts before the worker contract and rules; trimOrder marks what may be shortened, first to
-  // last (D226): the concept, the parent's task resume, the goal (within the room given), the regressing
-  // state, and the task scope last, so the scope and the rules survive a full context.
-  const head = [];
+  // D230: share the stable prefix across workers. Display order is independent of
+  // D226's trim priority (concept, parent task, goal, regressing state, scope).
   const nodePath = process.execPath.replace(/\\/g, '/');
-  head.push({ text:
-    `## Project Root Anchor\nProject root: \`${projectDir}\`\n` +
-    `Node.js path: \`${nodePath}\``
-  });
+  const parts = [
+    { text: `## Project Root Anchor\nProject root: \`${projectDir}\`\nNode.js path: \`${nodePath}\`` },
+    { text: WORKER_PROMPT_CONTRACT.trim() },
+    { text: SUBAGENT_CHECKLIST.trim() },
+  ];
 
   const concept = readProjectConcept(projectDir);
-  if (concept) head.push({ text: `## Project Concept\n${concept}`, trimOrder: 1 });
+  if (concept) parts.push({ text: `## Project Concept\n${concept}`, trimOrder: 1 });
 
   const storageRoot = getStorageRoot(projectDir);
   const state = readJsonOrDefault(path.join(storageRoot, 'memory', REGRESSING_STATE_FILE), null);
+  const goal = goalPart(projectDir, state, options.payload);
+  if (goal) parts.push({ ...goal, trimOrder: 3 });
   if (state && state.active === true) {
     let text = `## Regressing State\nPhase: ${state.phase}, Cycle: ${state.cycle}/${state.totalCycles}`;
     if (state.discussion) text += `\nDiscussion: ${state.discussion}`;
     if (state.planId) text += `\nPlan: ${state.planId}`;
     const tickets = Array.isArray(state.ticketIds) ? state.ticketIds : state.ticketId ? [state.ticketId] : [];
     if (tickets.length > 0) text += `\nTickets: ${tickets.join(', ')}`;
-    head.push({ text, trimOrder: 4 });
+    parts.push({ text, trimOrder: 4 });
   }
 
-  const goal = goalPart(projectDir, state, options.payload);
-  if (goal) head.push({ ...goal, trimOrder: 3 });
   const scope = activeTaskScope(projectDir);
-  if (scope) head.push({ text: scope, trimOrder: 5 });
+  if (scope) parts.push({ text: scope, trimOrder: 5 });
   // D222_T004: the parent session's selected task (its current decision, next step and
   // sources), framed so it does not widen the worker's brief.
   const task = parentTask(projectDir, options.payload);
-  if (task) head.push({ text: task, trimOrder: 2 });
-  const tail = [WORKER_PROMPT_CONTRACT.trim(), SUBAGENT_CHECKLIST.trim()];
+  if (task) parts.push({ text: task, trimOrder: 2 });
 
-  return fitContext(head, tail, options.maxChars || MAX_CONTEXT_CHARS);
+  return fitContext(parts, options.maxChars || MAX_CONTEXT_CHARS);
 }
 
-// Fits the worker context under the cap (D219). The worker contract and rules at the end are
-// never shortened; the head parts that carry a trimOrder are shortened in that order, each
-// marked with '...' (a part with its own shrink(limit) shortens itself), until the whole fits. Only when the fixed parts alone are over the cap
-// is the end cut, as before.
-function fitContext(head, tail, maxChars) {
-  const texts = head.map(part => part.text);
-  const assemble = () => [...texts.filter(Boolean), ...tail].join('\n\n');
+// D219: only numbered parts may shrink. Even an undersized caller-supplied
+// budget cannot cut the root anchor, contract or checklist.
+function fitContext(parts, maxChars) {
+  const texts = parts.map(part => part.text);
+  const assemble = () => texts.filter(Boolean).join('\n\n');
   let context = assemble();
-  const order = head.map((part, index) => index)
-    .filter(index => head[index].trimOrder)
-    .sort((a, b) => head[a].trimOrder - head[b].trimOrder);
+  const order = parts.map((part, index) => index)
+    .filter(index => parts[index].trimOrder)
+    .sort((a, b) => parts[a].trimOrder - parts[b].trimOrder);
   for (const index of order) {
     if (context.length <= maxChars) break;
     const keep = texts[index].length - (context.length - maxChars) - 3;
-    if (typeof head[index].shrink === 'function') texts[index] = head[index].shrink(Math.max(0, keep + 3));
+    if (typeof parts[index].shrink === 'function') texts[index] = parts[index].shrink(Math.max(0, keep + 3));
     else texts[index] = keep > 0 ? texts[index].slice(0, keep) + '...' : '';
     context = assemble();
   }
-  return context.length <= maxChars ? context : context.slice(0, maxChars - 3) + '...';
+  return context;
 }
 
 function createSubagentOutput(context) {

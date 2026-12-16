@@ -227,14 +227,16 @@ test('SessionStart ready: the session task comes back, the logbook tail gives up
   useFakes();
   const sid = session();
   await prompt(dir, sid, `how is ${names.a} going now?`);
-  const old = buildMemoryContext(dir, { source: 'resume', sessionId: sid, includeTask: false });
-  const ctx = buildMemoryContext(dir, { source: 'resume', sessionId: sid });
+  const old = buildMemoryContext(dir, { source: 'startup', sessionId: sid, includeTask: false });
+  const ctx = buildMemoryContext(dir, { source: 'startup', sessionId: sid });
   assert.ok(ctx.includes('## Current Task (Crabshell progress)') && ctx.includes('RESUME D001'));
   assert.ok(ctx.includes('not user authority to resume'), 'authority boundary');
   const { loadedMemoryHeadings } = require('./core/memory-context');
   assert.ok(loadedMemoryHeadings(ctx).length <= loadedMemoryHeadings(old).length, 'the logbook tail is not longer than before');
   assert.strictEqual(readEvidence(dir, sid).recentChars, 0, 'the ready task has no logbook tail');
   assert.ok(!ctx.includes(names.other) && old.includes(names.other), 'only the fallback includes unrelated recent work');
+  const resumedSame = buildMemoryContext(dir, { source: 'resume', sessionId: sid });
+  assert.ok(!resumedSame.includes('Current Task') && !resumedSame.includes(names.other), 'resume omits unchanged task and logbook tail (D230)');
   const next = await prompt(dir, sid, 'what is left there?');
   assert.ok(!next.includes('Current Task'), 'not repeated after the start carried it');
 

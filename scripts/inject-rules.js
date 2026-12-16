@@ -29,7 +29,10 @@ const {
 } = require('./core/first-turn-context');
 const { classifyUserIntent, isStopRequest, userAuthoredText } = require('./core/turn-intent');
 const { OTHER, TYPED, promptOrigin } = require('./core/prompt-origin');
-const { notePrompt, latestUserIntent, filterRepeatedSections, readEvidence, noteEvidence, forgetEvidence, readGoalSent, noteGoalSent } = require('./core/turn-state');
+const {
+  notePrompt, latestUserIntent, filterAnchor, filterSessionSections, filterRepeatedSections,
+  readEvidence, noteEvidence, forgetEvidence, readGoalSent, noteGoalSent,
+} = require('./core/turn-state');
 const { goalSnapshot, readProjectGoal, renderProjectGoal } = require('./core/project-memory');
 const { readSessionState, writeSessionState, sessionKey, readSelection, writeSelection } = require('./core/session-state');
 const { memoryNotices, checkDeltaPending, checkRotationPending } = require('./core/memory-notice');
@@ -442,7 +445,7 @@ async function main(options = {}) {
       index,
     });
     memoryContext = memory.context;
-    let context = sameTurn ? '' : buildFirstTurnContext(projectDir);
+    let context = sameTurn ? '' : filterAnchor(projectDir, hookData, buildFirstTurnContext(projectDir));
     context += memory.context;
 
     const session = hookData && hookData.session_id ? hookData.session_id : null;
@@ -456,17 +459,19 @@ async function main(options = {}) {
 
     const workflowReminder = intent === 'execution' ? buildWorkflowContext(projectDir, { purpose: 'execution' }) : null;
     const goalUpdate = projectGoalUpdate(projectDir, hookData);
-    const added = filterRepeatedSections(projectDir, hookData, {
+    const { workflow, tickets } = filterSessionSections(projectDir, hookData, {
       workflow: workflowReminder ? `\n${workflowReminder}\n` : null,
       tickets: checkTicketStatuses(projectDir),
+    });
+    const added = filterRepeatedSections(projectDir, hookData, {
       progress: taskProgress && taskProgress.text ? taskProgress.text : null,
       snippets: selectedSnippets ? selectedSnippets.text : null,
     }, { sameTurn });
     // Goal updates are already one-shot per unique goalHash, so bypass same-turn string
     // deduplication to allow distinct consecutive goal changes within the same prompt_id.
     if (goalUpdate && goalUpdate.text) context += goalUpdate.text;
-    if (added.workflow) context += added.workflow;
-    if (added.tickets) context += added.tickets;
+    if (workflow) context += workflow;
+    if (tickets) context += tickets;
     if (added.progress) context += added.progress;
     if (added.snippets) {
       context += added.snippets;
@@ -481,7 +486,7 @@ async function main(options = {}) {
     if (workflowReminder) {
       console.error('[REGRESSING ACTIVE]');
     }
-    if (!sameTurn && memory.stderr.length === 0) {
+    if (context.trim() && !sameTurn && memory.stderr.length === 0) {
       console.error('[context injected]');
     }
   } catch (e) {

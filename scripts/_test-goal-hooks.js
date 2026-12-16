@@ -181,7 +181,8 @@ function seedDocs(dir) {
   for (const [host, api] of [['Claude', claude], ['Codex', codex]]) {
     const out = api.worker(dir, sid()).context;
     report.check(`H11 ${host} SubagentStart: the goal part, the worker contract and the whole rules`,
-      out.includes('## Project Goal') && out.includes(`Outcome: ${OUTCOME}`) && out.includes(FIRST_CONTRACT) && out.endsWith(LAST_RULE)
+      out.includes('## Project Goal') && out.includes(`Outcome: ${OUTCOME}`) && out.includes(FIRST_CONTRACT) && out.includes(LAST_RULE)
+      && out.indexOf(LAST_RULE) < out.indexOf('## Project Goal')
       && !out.includes('Done when:'), out.slice(0, 300));
   }
 
@@ -268,11 +269,13 @@ function seedDocs(dir) {
     fullScope.length > 1500 && out.includes(fullScope) && out.length <= MAX_CONTEXT_CHARS
     && out.includes('## Project Goal') && out.includes(GOAL_AUTHORITY_COMPACT) && out.includes(`Outcome: ${OUTCOME}`)
     && /\nNow: G2 — /.test(out) && /This task: G3 — workers get the goal/.test(out)
-    && out.includes(FIRST_CONTRACT) && out.endsWith(LAST_RULE), `len=${out.length} scope=${fullScope.length}\n${out.slice(0, 1200)}`);
+    && out.includes(FIRST_CONTRACT) && out.includes(LAST_RULE)
+    && out.indexOf(LAST_RULE) < out.indexOf('## Active Worker Task Scope'), `len=${out.length} scope=${fullScope.length}\n${out.slice(0, 1200)}`);
   const sub = codex.worker(dir, sid()).context;
   report.check('H18 Codex SubagentStart on the same project (no selected task): whole scope, goal with Now and "This task: G3", rules',
     sub.length <= MAX_CONTEXT_CHARS && sub.includes(fullScope) && sub.includes(`Outcome: ${OUTCOME}`)
-    && /\nNow: G2 — /.test(sub) && /This task: G3 — workers get the goal/.test(sub) && sub.endsWith(LAST_RULE), `len=${sub.length}`);
+    && /\nNow: G2 — /.test(sub) && /This task: G3 — workers get the goal/.test(sub) && sub.includes(LAST_RULE)
+    && sub.indexOf(LAST_RULE) < sub.indexOf('## Active Worker Task Scope'), `len=${sub.length}`);
 
   // (b) Extreme scope (all 6 compact fields maxed to ~4,067 chars so Anchor + Scope + Tail > 9,500
   // even without a goal): tested in the EXACT SAME directory path so goalPart.shrink(limit) must
@@ -290,12 +293,14 @@ function seedDocs(dir) {
   const outWithout = buildSubagentContext(extremeDir);
   const scopeLen = ctx => {
     const start = ctx.indexOf('## Active Worker Task Scope');
-    const end = ctx.indexOf(FIRST_CONTRACT);
-    return start >= 0 && end > start ? ctx.slice(start, end).trim().length : 0;
+    if (start < 0) return 0;
+    const rest = ctx.slice(start);
+    const nextHeading = rest.indexOf('\n\n## ', 1);
+    return (nextHeading > 0 ? rest.slice(0, nextHeading) : rest).trim().length;
   };
   report.check('H17b extreme maxed-out scope (~4,067 chars, Anchor+Scope+Tail > 9,500): same-path goalPart.shrink steals zero bytes from Active Worker Task Scope',
-    outWith.length <= MAX_CONTEXT_CHARS && outWith.endsWith(LAST_RULE)
-    && scopeLen(outWith) === scopeLen(outWithout),
+    outWith.length <= MAX_CONTEXT_CHARS && outWith.includes(LAST_RULE)
+    && scopeLen(outWith) > 0 && scopeLen(outWith) === scopeLen(outWithout),
     `with=${scopeLen(outWith)} without=${scopeLen(outWithout)} len=${outWith.length}`);
 }
 

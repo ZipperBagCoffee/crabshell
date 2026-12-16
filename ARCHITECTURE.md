@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.226.0)
+# Crabshell Architecture (v21.227.0)
 
 ## Overview
 
@@ -578,6 +578,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.227.0 | D230 improves prompt-cache efficiency: `core/subagent-context.js` places shared static blocks (`Anchor`, `WORKER_PROMPT_CONTRACT`, `SUBAGENT_CHECKLIST`, `Concept`, `Goal`) before dynamic per-worker blocks while preserving D219 uncut fixed rules; `core/turn-state.js` adds session-scoped `prompt-dedup` (`filterAnchor`, `filterSessionSections`, `forgetPromptDedup`) and 60s `compact-restored` markers (`noteCompactionRestored`, `wasCompactionRecentlyRestored`, `forgetCompactionRestored`); `inject-rules.js` suppresses repeated anchors/workflow/ticket warnings across turns until changed or compacted; `adapters/codex/session-start.js` skips duplicate `compact` output when `PostCompact` restored within 60s; `core/memory-context.js` slims `source === "resume"` by omitting already-loaded bulk sections (`project`, `previous`, `recent`, `knowledge`, `digest`); `adapters/agy/session-start.js` propagates `compact`/`resume` source; `_test-prompt-cache-dedup.js` added. |
 | 21.226.0 | D229 compresses `RULES` (-43.8%, 7,744c), fixed `SubagentStart` worker context (-52.4%, 2,582c; 4 core rules), and exposed skill `description` metadata (-33.2%); integrates I121 anti-misuse design/planning principles into `RULE_CODE`, `core/plan-entry.js`, and `discussing`; unifies `plan-entry.js` last-match parsing; fixes PowerShell here-string/JS `=>` and `$()` parsing in `shell-writes.js`; tightens `work-gate.js` sibling-file scope checks while exempting subagents from skill-reopen loops; defaults `best-answer.js` to `mode: "tools-only"`; skips subagents in `rule-source-notice.js`; unwires `skill-check` and `regressing-guard`; adds `agy` model attribution (`transcript-utils.js`, `agy/hook-contract.js`) and queued `PreInvocation` advisory delivery. |
 | 21.225.1 | D228 hardens cross-host sync (`--marketplace` scoped Codex listing, `agy` auto-rollback, cross-manifest consistency, lock-recheck, `noticeResults`, `local-marketplace` bridge pre-refresh), manual installers (`install-codex.js`, `install-agy.js`), and goal snapshot/notice budget edges (`turn-state.js`, `project-memory.js`, `memory-context.js`). |
 | 21.225.0 | D227 adds opt-in automatic cross-host plugin sync on `SessionStart` (`core/host-sync.js`, `scripts/sync-hosts.js`, `/crabshell:sync-hosts`, `codex-skills/sync-hosts/scripts/sync-hosts.js`, `install-codex.js` native refresh, `install-agy.js` pre-uninstall checks) and fixes all 6 D226 goal edge cases across `project-memory.js`, `memory-context.js`, `compaction-context.js`, `turn-state.js`, and `inject-rules.js`. |

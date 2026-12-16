@@ -12,8 +12,11 @@ async function main() {
   for (const diagnostic of result.diagnostics) {
     process.stderr.write(`[CRABSHELL] PostCompact: ${diagnostic}\n`);
   }
-  const context = buildCompactionContext(normalized.projectDir, { sessionId: normalized.hookData && normalized.hookData.session_id });
+  const sessionId = normalized.hookData.session_id;
+  // buildCompactionContext resets prompt dedup for this session before restoring it.
+  const context = buildCompactionContext(normalized.projectDir, { sessionId });
   process.stdout.write(JSON.stringify(createCompactionOutput('PostCompact', context)) + '\n');
+  require('../../core/turn-state').noteCompactionRestored(normalized.projectDir, sessionId);
 }
 
 if (require.main === module) {

@@ -353,10 +353,11 @@ test('Long concept and task scope: worker contract and rules stay whole under th
     const context = buildSubagentContext(tmpDir, { maxChars: testCap });
     const lastLine = SUBAGENT_CHECKLIST.trim().split('\n').pop();
     const firstContractLine = WORKER_PROMPT_CONTRACT.trim().split('\n')[0];
-    assert(context.endsWith(lastLine), `rules end cut off at ${context.length} characters`);
+    assert(context.includes(lastLine), `rules end cut off at ${context.length} characters`);
     assert(context.includes(firstContractLine), 'worker contract start missing');
+    assert(context.indexOf(lastLine) < context.indexOf('## Active Worker Task Scope'), 'static rules should precede dynamic task scope');
     assert(context.includes('## Active Worker Task Scope'), 'task scope dropped although only the concept needed shortening');
-    assert(context.includes('...\n\n'), 'shortened part should be marked with ...');
+    assert(context.includes('...\n\n') || context.endsWith('...'), 'shortened part should be marked with ...');
     assert(context.length <= testCap, `context ${context.length} over cap ${testCap}`);
   } finally {
     cleanupDir(tmpDir);

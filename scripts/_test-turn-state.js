@@ -1,7 +1,6 @@
 'use strict';
-// D147_T002: the fixed rule block is added once per host turn (Claude prompt_id, Codex
-// turn_id); a later prompt in the same turn gets only the changing notices (memory notices
-// go on the turn's first prompt only, D149). The turn
+// D230: the anchor is shared across turns, while memory notices go on the
+// turn's first prompt only (D149). The turn
 // state also keeps the latest intent of text the user wrote (used by the Stop hooks).
 // Payload shapes are real captures from Claude Code 2.1.319 (fixtures/hook-payloads).
 
@@ -13,10 +12,10 @@ const { spawnSync } = require('child_process');
 
 const turnStart = require('./fixtures/hook-payloads/native/claude-UserPromptSubmit-turn-start.json');
 const queued = require('./fixtures/hook-payloads/native/claude-UserPromptSubmit-queued.json');
-// The fixed per-turn anchor block is recognized by its heading (D207: rules live once in CLAUDE.md).
+// Recognize the environment anchor by its heading.
 const { buildFirstTurnContext } = require('./core/first-turn-context');
 const CONTRACT = buildFirstTurnContext(process.cwd()).split('\n').find(line => line.startsWith('## '));
-assert.ok(CONTRACT, 'the fixed per-turn block has a "## " heading to recognize it by');
+assert.ok(CONTRACT, 'the anchor has a "## " heading to recognize it by');
 const claudeEntry = path.join(__dirname, 'inject-rules.js');
 const codexEntry = path.join(__dirname, 'adapters', 'codex', 'user-prompt-submit.js');
 
@@ -55,18 +54,20 @@ test('a second prompt in the same Claude turn gets no fixed rule block', () => {
   assert.ok(!run(claudeEntry, root, queued).includes(CONTRACT), 'queued prompt in the same turn has no block');
 });
 
-test('a new turn gets the block again', () => {
+test('a new turn skips the anchor until compaction resets the session', () => {
   const root = project();
-  run(claudeEntry, root, turnStart);
-  assert.ok(run(claudeEntry, root, { ...queued, prompt_id: 'next-turn' }).includes(CONTRACT));
+  assert.ok(run(claudeEntry, root, turnStart).includes(CONTRACT));
+  assert.ok(!run(claudeEntry, root, { ...queued, prompt_id: 'next-turn' }).includes(CONTRACT));
+  run(path.join(__dirname, 'load-memory.js'), root, { hook_event_name: 'SessionStart', source: 'compact', session_id: turnStart.session_id });
+  assert.ok(run(claudeEntry, root, { ...turnStart, prompt_id: 'after-compact' }).includes(CONTRACT));
 });
 
-test('without a turn number every prompt gets the block (unchanged behavior)', () => {
+test('a session without a turn number still shares its anchor', () => {
   const root = project();
   const { prompt_id: _a, ...first } = turnStart;
   const { prompt_id: _b, ...second } = queued;
   assert.ok(run(claudeEntry, root, first).includes(CONTRACT));
-  assert.ok(run(claudeEntry, root, second).includes(CONTRACT));
+  assert.ok(!run(claudeEntry, root, second).includes(CONTRACT));
 });
 
 test('without a session every prompt gets the block (unchanged behavior)', () => {

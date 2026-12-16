@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.226.0)
+# Crabshell Plugin Structure (v21.227.0)
 
-**Version**: 21.226.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.227.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -22,7 +22,7 @@ crabshell/
 │   │   ├── delta-jobs/               # Fixed delta inputs and attempt-specific summaries
 │   │   ├── completion-control.json   # Execution authorization, active-workflow Stop state, and bounded recovery information, one entry per session (v21.124.0)
 │   │   ├── counter.json              # Legacy PostToolUse counter for payloads without a session id
-│   │   ├── session-state/<key>/      # Per-session counter, L1 cursor, loaded skills, turn record, goal-sent snapshot (v21.224.0), injected snippets, doc-watchdog edits, path-advisory (12-char SHA-256 hex key; legacy 8-char fallback, v21.205.0)
+│   │   ├── session-state/<key>/      # Per-session counter, L1 cursor, loaded skills, turn record, prompt-dedup & compact-restored markers (v21.227.0), goal-sent snapshot (v21.224.0), injected snippets, doc-watchdog edits, path-advisory (12-char SHA-256 hex key; legacy 8-char fallback, v21.205.0)
 │   │   ├── project.md                # Preserved legacy description; copied to ../project.md only when absent
 │   │   ├── logs/                     # Refine logs
 │   │   └── sessions/                 # Per-session archive
@@ -119,14 +119,14 @@ crabshell/
 │   ├── core/codex-app-server.js             # Codex JSON-RPC/CLI capability client (v21.104.0)
 │   ├── core/first-turn-context.js           # Runtime anchors (Node.js Path, Project Root Anchor, Timezone) and post-compaction warning (per-turn rules copy removed v21.203.0)
 │   ├── core/turn-id.js                      # The host's session and turn numbers (prompt_id / turn_id) (v21.154.0)
-│   ├── core/turn-state.js                   # Per-session turn record: rule block added, latest user intent (v21.154.0); turn's first prompt (v21.156.0)
+│   ├── core/turn-state.js                   # Per-session turn record, latest user intent (v21.154.0), session-scoped prompt-dedup & Codex compact-restored markers (v21.227.0), goal-sent/progress-sent snapshots
 │   ├── core/memory-notice.js                # Memory notices once per turn: answer-first on questions, a skipped save comes back first (v21.156.0)
-│   ├── core/memory-context.js               # Shared SessionStart selection with preserving legacy-description copy
+│   ├── core/memory-context.js               # Shared SessionStart selection with preserving legacy-description copy and slimmed resume mode (v21.227.0)
 │   ├── core/execution-lifecycle.js          # Shared execution-authorized cleanup/reset with host data isolation (Claude MEMORY.md warning write removed v21.203.0)
 │   ├── core/claude-md-rules.js              # Managed rules block sync for CLAUDE.md/AGENTS.md/GEMINI.md (syncRulesToFile), exact legacy heading cleanup, ordered marker parsing, own-source-checkout guard (v21.155.0, v21.205.0)
 │   ├── core/workflow-context.js             # Restart-safe active D/P/T recovery (reads ticket status from ticket/INDEX.md first; read-only worklog/ W excluded from Stop block, v21.203.0)
 │   ├── core/compaction-context.js           # Shared compact/restart recovery context
-│   ├── core/subagent-context.js             # Shared task-specific child context (reads ## Constraints / ## Scope; Model Routing injection removed v21.203.0)
+│   ├── core/subagent-context.js             # Shared task-specific child context (static-first prefix ordering for cache sharing v21.227.0; reads ## Constraints / ## Scope)
 │   ├── core/completion-control.js           # Execution authorization, active-workflow Stop continuation, and interruption handling (v21.193.0: parent check-evidence gate and subagent start/stop tracking removed)
 │   ├── core/tool-shape.js                   # Shell calls and file writes known by payload shape, plus isGitCommit and isToolFailure (v21.153.0, v21.193.0)
 │   ├── core/dispatch.js                     # One check runner for Claude and Codex hooks: lazy load and try per check (v21.153.0)
@@ -219,7 +219,8 @@ crabshell/
 │   ├── _test-discussion-close.js            # Closing Check, numbered criteria and regressing allowances through real Claude, Codex and agy hook processes; partial-row INDEX edits (v21.214.0)
 │   ├── _test-tool-shape.js                  # Shell calls and file writes known by shape; hook routing (v21.153.0)
 │   ├── _test-skill-text-contract.js         # Skill texts match the plugin (v21.153.0)
-│   ├── _test-turn-state.js                  # One rule block per host turn; latest user intent (real captured payloads) (v21.154.0)
+│   ├── _test-turn-state.js                  # Turn-state & session-scoped anchor dedup + compaction reset tests (v21.154.0, updated v21.227.0)
+│   ├── _test-prompt-cache-dedup.js          # Static-first subagent prefix, session prompt dedup, Codex compaction dedup, and slim resume regression tests (v21.227.0)
 │   ├── _test-stop-latest-user.js            # A question or reprimand after a request ends the turn without "continue" (v21.154.0)
 │   ├── _test-memory-notice.js               # Memory notice decisions: turn's first prompt, wording by intent, skipped save comes back first (v21.156.0)
 │   ├── _test-memory-notice-timing.js        # The prompt hook with real captures: once per turn, answer first, injection frequency, error fallback (v21.156.0)
@@ -539,6 +540,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.227.0 | D230 improves prompt-cache efficiency across Claude, Codex, and agy: reorders `core/subagent-context.js` to static-first (`Anchor`/`WORKER_PROMPT_CONTRACT`/`SUBAGENT_CHECKLIST`/`Concept`/`Goal` before dynamic regressing/scope/task) preserving D219 uncut rules and D226 `trimOrder`; adds session-scoped `prompt-dedup` (`filterAnchor`, `filterSessionSections`, `forgetPromptDedup`) and Codex `compact-restored` 60s window (`noteCompactionRestored`, `wasCompactionRecentlyRestored`, `forgetCompactionRestored`) in `core/turn-state.js`; wires session dedup in `inject-rules.js` and compaction reset across `load-memory.js`, `core/compaction-context.js`, `adapters/codex/{post-compact,session-start}.js`, and `adapters/agy/session-start.js`; slims `core/memory-context.js` `source === "resume"` to omit already-loaded bulk sections while keeping other-session unreflected logs and changed goals/tasks; adds `_test-prompt-cache-dedup.js` and updates 6 contract tests. |
 | 21.226.0 | D229 compresses `core/rules-text.js` `RULES` (-43.8%, 7,744c) and `WORKER_RULE_LINES` (10→4 core rules), `shared-context.js` fixed worker context (-52.4%, 2,582c), and skill `description` metadata (-33.2%); integrates I121 anti-misuse design principles into `RULE_CODE`, `core/plan-entry.js`, and `discussing` skills; unifies `core/plan-entry.js` last-match field/skill parsing; adds lexical PowerShell here-string & `$()` analysis in `core/shell-writes.js`; tightens `core/work-gate.js` sibling-file matching while exempting subagents from skill-reopen loops; defaults `best-answer.js` to `mode: "tools-only"` with `promptId`-grouped `scanBackward`; skips subagents in `rule-source-notice.js`; unwires `skill-check` and `regressing-guard` in Claude adapters; adds `agy` `source === "MODEL"` transcript attribution (`transcript-utils.js`), `Stop` model propagation (`adapters/agy/hook-contract.js`), and queued `PreInvocation` advisory delivery (`adapters/agy/{pre-tool-use,pre-invocation}.js`). |
 | 21.225.1 | D228 hardens `core/host-sync.js` (scoped `--marketplace` Codex listing avoiding 45s timeouts, `agy` backup/rollback, cross-manifest consistency, lock-recheck, `noticeResults`, `local-marketplace` pre-refresh, strict dangling link checks), `sync-hosts.js` (`partial` exit 1), `install-codex.js` (lock-first, native-first, downgrade/third-party protection), `install-agy.js` (`--force`, downgrade/version check, rollback), `core/turn-state.js` (6-field snapshot upgrade), `core/project-memory.js` (partial rendered lines + omitted-`Now` target recovery), and `core/memory-context.js` (oversized `notices` cap). |
 | 21.225.0 | D227 adds cross-host automatic plugin sync (`core/host-sync.js`, `scripts/sync-hosts.js`, `HOST_SYNC_STALE_MS` in `core/limits.js`, `SessionStart` wiring across Claude/Codex/agy, `skills/sync-hosts/` 26th Claude/agy skill, `codex-skills/sync-hosts/scripts/sync-hosts.js` 19th Codex skill, native Codex refresh in `install-codex.js`, pre-uninstall JSON/self-install checks in `install-agy.js`, `_test-host-sync.js`, and `codex-skills` command validation in `_test-doc-commands.js`) and fixes all 6 D226 goal edge cases (`core/project-memory.js`, `core/memory-context.js`, `core/compaction-context.js`, `core/turn-state.js`, `inject-rules.js`). |

@@ -133,8 +133,10 @@ try {
       path.join('.crabshell', 'memory', 'lock-contention.json'),
       path.join('.crabshell', 'memory', 'logs'),
       path.join('.crabshell', 'memory', 'logs', 'compaction.log'),
+      path.join('.crabshell', 'memory', 'session-state'),
     ]);
-    assert.deepStrictEqual(changedPaths(before, snapshot(projectRoot)).filter(item => !allowed.has(item)), []);
+    const isSessionMarker = item => item.startsWith(path.join('.crabshell', 'memory', 'session-state') + path.sep);
+    assert.deepStrictEqual(changedPaths(before, snapshot(projectRoot)).filter(item => !allowed.has(item) && !isSessionMarker(item)), []);
   });
 
   test('stale workflow state is labeled instead of silently resumed', () => {

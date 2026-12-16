@@ -50,8 +50,9 @@ report.check('R4 the AGENTS.md conversion keeps the advisor line and the unified
 const project = h.makeProject(root, 'injection');
 fs.writeFileSync(path.join(project, '.crabshell', 'project.md'), `# Widget\n${MARKER}\n\n## Constraints\n- keep fixtures small\n`);
 const prompt = { hook_event_name: 'UserPromptSubmit', session_id: A, cwd: project, prompt: 'Fix the failing test in src/app.js and commit' };
-for (const script of ['inject-rules.js', 'adapters/codex/user-prompt-submit.js']) {
-  const out = h.runHook(root, script, [], prompt, project, { CRABSHELL_BACKGROUND: '0' });
+for (const [idx, script] of ['inject-rules.js', 'adapters/codex/user-prompt-submit.js'].entries()) {
+  const hostPrompt = { ...prompt, session_id: `${A}-r${idx}` };
+  const out = h.runHook(root, script, [], hostPrompt, project, { CRABSHELL_BACKGROUND: '0' });
   report.check(`R5 ${script} per-prompt context omits the project description and behavioral rule copies`,
     out.status === 0 && !/## Project Concept/.test(out.stdout) && !out.stdout.includes(MARKER) && !/## Crabshell Turn Contract/.test(out.stdout) && !/## Rules Quick-Check/.test(out.stdout),
     `status=${out.status} concept=${/## Project Concept/.test(out.stdout)} marker=${out.stdout.includes(MARKER)}`);

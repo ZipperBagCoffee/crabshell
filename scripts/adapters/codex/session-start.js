@@ -41,9 +41,15 @@ async function main() {
       extraContext.push(rulesNotice);
     }
   } catch {}
+  const sessionId = normalized.hookData.session_id;
+  if (normalized.source === 'compact') {
+    const turnState = require('../../core/turn-state');
+    turnState.forgetPromptDedup(normalized.projectDir, sessionId);
+    if (!extraContext.length && turnState.wasCompactionRecentlyRestored(normalized.projectDir, sessionId)) return;
+  }
   const context = buildMemoryContext(normalized.projectDir, {
     source: normalized.source,
-    sessionId: normalized.hookData.session_id,
+    sessionId,
     notices,
     extraContext,
   });
