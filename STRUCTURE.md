@@ -1,4 +1,4 @@
-# Crabshell Plugin Structure (v21.229.1)
+# Crabshell Plugin Structure (v21.230.0)
 
 **Version**: 21.229.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
@@ -526,6 +526,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.230.0 | H037: `core/rules-text.js` Simple Communication puts items with 2+ attributes in a table, one row per item, without being asked; other lists of 3+ items stay bullets (was: tables only on request); `_test-rules-and-injection.js` R3/R4 wording. |
 | 21.229.1 | D232 updates guard predictions and citations. `claude-md-rules.js` selects an existing AGENTS.md when CLAUDE.md is absent. `skill-flag.js` retains session history for `work-gate.js`, which checks parent paths. `log-guard.js` checks the final verdict. |
 | 21.229.0 | D232 removes the improvement loop skills, guard, phase and state modules. Use discussions and tickets for follow-ups. `best-answer.js` defaults to `always`. `rules-text.js` restores shared and worker rules. `guard-record.js` checks `userDecisions`. Progress and memory modules separate task selection from snippet search, share a prompt budget and condition resume notes on memory. `shell-writes.js` and `work-gate.js` handle grep pipelines and worktree cleanup. |
 | 21.228.0 | D231: `codex-docs.js` becomes the document tool for Claude and agy skills too (ticket body from `skills/ticketing/references/ticket-template.md`, discussion/hotfix bodies matching the skill templates), adds `tickets --parent=D###` (`core/plan-entry.js` `planTickets`, preflight of every entry, in-batch duplicate refusal, discussion INDEX Related cell), NFC slugs, `--skills` dash stripping, newline-safe INDEX appends and a next-skills hint; `core/doc-types.js` `documentCommand`/`documentPathsIn` feed `adapters/{claude,codex,agy}/post-tool-use.js` doc-watchdog records (agy snapshot fallback in `adapters/agy/hook-contract.js`); `lint-obsidian.js` escaped table links; `skills/{discussing,ticketing,hotfix}` and `codex-skills/{discussing,ticketing}` updated; new `_test-lint-obsidian.js`. |

@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.229.1)
+# Crabshell Architecture (v21.230.0)
 
 ## Overview
 
@@ -578,6 +578,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.230.0 | H037: `core/rules-text.js` Simple Communication puts items with 2+ attributes in a table, one row per item, without being asked; other lists of 3+ items stay bullets (was: tables only on request); `_test-rules-and-injection.js` R3/R4 wording. |
 | 21.229.1 | D232 separates skills opened in the session from skills loaded since compaction. Claude preserves AGENTS-only projects. The work gate excludes parent folders from file entries and the log guard requires a final verdict. Guard predictions and decision citations updated. |
 | 21.229.0 | D232 removes phase tracking, automatic continuation and document watchdog warnings. Discussion plans and tickets handle further improvements. Interactive Claude reviews every user-started answer by default. Restored rules and guard decision audits, independent task and snippet selection within shared limits, conditional resume reminders and more precise work gate path checks. |
 | 21.228.0 | D231 moves document chores into `codex-docs.js` for Claude and agy as well as Codex: one call creates a D/T/H with the skill templates and its INDEX row; `tickets --parent=D###` reads the Plan `**Tickets:**` block (`core/plan-entry.js` `planTickets`), checks every entry before writing, refuses in-batch duplicate titles and fills the discussion Related cell; `core/doc-types.js` `documentCommand` recognises the call (also behind `cd`/`VAR=` prefixes) and `documentPathsIn` reads the paths printed on their own lines, which the Claude, Codex and agy PostToolUse adapters record in doc-watchdog for the work gate (agy falls back to a folder snapshot when output is missing); NFC slugs, `--skills` dash stripping, newline-safe INDEX appends; `lint-obsidian.js` escaped links. |

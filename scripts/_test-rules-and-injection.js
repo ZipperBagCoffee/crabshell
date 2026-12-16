@@ -20,7 +20,7 @@ const MARKER = 'Fixture concept: widget pipeline for rules-and-injection';
 const ADVISOR = /Advisor: decides Verify fix lists; consult before hard-to-reverse choices \(user still authorizes\); never called by workers\./;
 const WORDING = {
   'concise without intros/recaps and without dropping items': /no intros, recaps, repeats, or closings/i,
-  'at most 4 bullets, tables only on request': /max 4 per group[^.\n]*tables only (when the user asks|on request)/i,
+  'table for items with 2+ attributes, at most 4 bullets': /each carry 2\+ attributes[^\n]*go in a table[^\n]*use bullets \(max 4 per group\)/i,
   'explicit approval before voluntarily reducing scope': /explicit user approval before voluntarily reducing scope/i,
   'never present own standard as user/project requirement': /Never record your own standard as the user's or project's\./i, // D232: pre-D229 Scope sentence (2695f5e^)
   'explicit approval before adding a proposed corrective rule/hook': /ask for explicit approval before adding it/i,

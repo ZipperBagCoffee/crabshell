@@ -1,5 +1,11 @@
 # Changelog
 
+## [21.230.0] - 2026-12-16
+
+### Tables for items with several attributes (H037)
+
+- Simple Communication now puts items that each carry two or more attributes (such as name, status and place) in a table, one row per item, without being asked. Other lists of three or more parallel items stay bullets (max 4 per group). Before, tables were used only on request.
+
 ## [21.229.1] - 2026-12-16
 
 ### Project instructions, planned edits and verification (D232)
