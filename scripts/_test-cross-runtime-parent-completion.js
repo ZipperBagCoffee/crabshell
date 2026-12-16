@@ -30,14 +30,6 @@ function setup(root) {
   fs.writeFileSync(path.join(storage, 'discussion', 'D777-fixture.md'), '---\nid: D777\nstatus: open\n---\n# D777\n');
   fs.writeFileSync(path.join(storage, 'plan', 'P777-fixture.md'), '---\nid: P777\nstatus: in-progress\n---\n## Acceptance Criteria\n- Parent evidence decides completion.\n');
   fs.writeFileSync(path.join(storage, 'ticket', 'P777_T001-fixture.md'), '---\nid: P777_T001\nstatus: in-progress\n---\n## Acceptance Criteria\n- Parent evidence decides completion.\n\n## Log\n- fixture active\n');
-  fs.writeFileSync(path.join(storage, 'memory', 'regressing-state.json'), JSON.stringify({
-    active: true,
-    phase: 'execution',
-    discussion: 'D777',
-    planId: 'P777',
-    ticketIds: ['P777_T001'],
-    lastUpdatedAt: new Date().toISOString(),
-  }, null, 2));
 }
 
 function run(script, cwd, payload, env = {}) {
@@ -92,9 +84,6 @@ try {
     });
     assert.strictEqual(result.status, 0, result.stderr);
     assert.doesNotMatch(String(result.stdout || ''), /"decision":"block"/);
-    const controllerSource = fs.readFileSync(claudeController, 'utf8');
-    // P178_T003: the Stop check runs in-process (require) instead of a child process.
-    assert.ok(/require\('\.\/doc-watchdog(?:\.js)?'\)\.stopReason/.test(controllerSource), 'ritual validator retained');
   });
 
   test('owner and authority mutations are rejected', () => {

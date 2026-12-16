@@ -13,6 +13,7 @@ const {
   backupAgyDir,
   restoreAgyInstall,
   cleanupAgyBackup,
+  retireSkillLinks,
 } = require('./core/host-sync');
 
 const PLUGIN_NAME = 'crabshell';
@@ -35,7 +36,8 @@ function usage() {
 
 Installs this Crabshell copy into Antigravity CLI (agy): removes an installed crabshell
 (for example one brought in by "agy plugin import claude"), runs "agy plugin install <plugin root>",
-then checks that agy lists crabshell with the matching version and agy hook file of this copy.`);
+then checks that agy lists crabshell with the matching version and agy hook file of this copy.
+When automatic host sync is off, run this installer after each update to refresh skills and remove retired links.`);
 }
 
 function findAgy(explicit) {
@@ -153,6 +155,7 @@ function main() {
     if (!same) {
       failWithRollback(`Installed crabshell at ${after.path} does not carry this copy's agy hooks.json${hooksReadErr}.`, true);
     }
+    retireSkillLinks(pluginRoot, path.join(after.path, 'skills'), 'skills');
     const skills = Array.isArray(after.skills) ? after.skills.length : 0;
     console.log(`installed: crabshell ${after.version} in agy (${skills} skills, agy hooks) at ${after.path}`);
     console.log('Start a new agy session to use it. Run this again after each Crabshell update.');

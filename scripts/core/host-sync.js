@@ -728,6 +728,7 @@ function syncAgy(options = {}) {
       const rbNote = rollbackNote(true);
       return { status: 'error', reason: oneLine(`installed agy hooks.json differs from source${rbNote}`, 300) };
     }
+    retireSkillLinks(pluginRoot, path.join(after.path, 'skills'), 'skills');
     return { status: 'updated', from: current ? current.version : null, to: after.version };
   } finally {
     cleanupAgyBackup(backup);
@@ -933,7 +934,24 @@ function isCrabshellPluginRootPath(candidateRoot) {
   return false;
 }
 
-function isCrabshellSkillLink(linkPath) {
+// Keep a name here only while upgrades from a version that installed it are supported.
+const RETIRED_SKILLS = ['regressing'];
+
+// Only unlink the exact old skill in a verified plugin. A plausible folder name
+// alone is insufficient for deletion, even for a broken link or a forced update.
+function retireSkillLinks(pluginRoot, destination, folder, dryRun = false) {
+  const removed = [];
+  for (const name of RETIRED_SKILLS) {
+    if (fs.existsSync(path.join(pluginRoot, folder, name))) continue;
+    const link = path.join(destination, name);
+    if (!isCrabshellSkillLink(link, { requireManifest: true, folder })) continue;
+    if (!dryRun) fs.unlinkSync(link);
+    removed.push(name);
+  }
+  return removed;
+}
+
+function isCrabshellSkillLink(linkPath, { requireManifest = false, folder } = {}) {
   let rawTarget;
   try {
     rawTarget = fs.readlinkSync(linkPath);
@@ -941,6 +959,7 @@ function isCrabshellSkillLink(linkPath) {
     return false;
   }
   const resolved = path.resolve(path.dirname(linkPath), rawTarget);
+  if (folder && (path.basename(path.dirname(resolved)) !== folder || path.basename(resolved) !== path.basename(linkPath))) return false;
   const candidateRoot = path.resolve(resolved, '..', '..');
   let sawManifest = false;
   for (const relPath of PLUGIN_MANIFEST_REL_PATHS) {
@@ -952,7 +971,7 @@ function isCrabshellSkillLink(linkPath) {
       return false;
     }
   }
-  if (sawManifest) return true;
+  if (sawManifest || requireManifest) return sawManifest;
   if (!/^codex-skills$/i.test(path.basename(path.dirname(resolved)))) return false;
   return isCrabshellPluginRootPath(candidateRoot);
 }
@@ -1058,7 +1077,10 @@ function refreshExistingCodexLinks(pluginRoot, home, dryRun, options = {}) {
         if (safeReplaceJunction(path.join(skillsSource, item.name), destLink, dryRun)) {
           updated.push(`skill:${item.name}`);
         }
+      for (const name of retireSkillLinks(pluginRoot, skillsDest, 'codex-skills', dryRun)) {
+        updated.push(`removed-skill:${name}`);
       }
+    }
     }
   }
   return updated;
@@ -1533,6 +1555,8 @@ module.exports = {
   listInstalledCodexPlugins,
   parseInstalledCodexPlugin,
   isCrabshellSkillLink,
+  retireSkillLinks,
+  RETIRED_SKILLS,
   readLinkTargetVersion,
   safeReplaceJunction,
   refreshExistingCodexLinks,

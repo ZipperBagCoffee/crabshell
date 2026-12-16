@@ -101,6 +101,12 @@ else if (args[0] === 'plugin' && args[1] === 'list') {
   } else {
     fs.copyFileSync(path.join(src, 'hooks.json'), path.join(dest, 'hooks.json'));
   }
+  if (state.skillLinks) {
+    fs.mkdirSync(path.join(dest, 'skills'), { recursive: true });
+    for (const [name, target] of Object.entries(state.skillLinks)) {
+      fs.symlinkSync(target, path.join(dest, 'skills', name), process.platform === 'win32' ? 'junction' : 'dir');
+    }
+  }
   state.installed = { name: 'crabshell', version: installedVersion, path: dest, skills: ['setup-project', 'sync-hosts'] };
 }
 fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
@@ -173,6 +179,59 @@ if (args[0] === 'plugin' && args[1] === 'marketplace' && args[2] === 'list') {
 }
 `);
   return bin;
+}
+
+// Upgrade an existing skill installation without touching the real host profiles.
+{
+  const old = makeFakePlugin('retired', '21.228.0');
+  const plugin = makeFakePlugin('current', '21.229.0');
+  const [name] = hs.RETIRED_SKILLS;
+  const type = process.platform === 'win32' ? 'junction' : 'dir';
+  const target = path.join(old, 'codex-skills', name);
+  write(path.join(target, 'SKILL.md'), '# old');
+  for (const mode of ['manual', 'sync']) {
+    const home = path.join(root, 'retired-' + mode);
+    const skills = path.join(home, '.codex', 'skills');
+    const link = path.join(skills, name);
+    fs.mkdirSync(skills, { recursive: true });
+    fs.symlinkSync(target, link, type);
+    hs.refreshExistingCodexLinks(plugin, home, true);
+    const preserved = fs.lstatSync(link).isSymbolicLink();
+    if (mode === 'manual') {
+      const result = spawnSync(process.execPath, [INSTALL_CODEX_SCRIPT, '--bridge-only', '--home=' + home, '--plugin-root=' + plugin], { encoding: 'utf8' });
+      report.check('Codex manual upgrade', result.status === 0, result.stderr);
+    } else hs.refreshExistingCodexLinks(plugin, home, false);
+    report.check('Codex ' + mode + ' removes retired link only after dry run and retains source and current skills',
+      preserved && !fs.lstatSync(link, { throwIfNoEntry: false }) && fs.existsSync(path.join(target, 'SKILL.md')) && fs.existsSync(path.join(skills, 'setup-project')));
+    const agyState = path.join(home, 'agy.json');
+    const stale = path.join(old, 'skills', name);
+    const keep = path.join(plugin, 'skills', 'setup-project');
+    write(path.join(stale, 'SKILL.md'), '# old');
+    write(path.join(keep, 'SKILL.md'), '# current');
+    const oldInstall = path.join(home, 'previous');
+    write(path.join(oldInstall, 'hooks.json'), '{}');
+    write(agyState, JSON.stringify({ installed: { name: 'crabshell', path: oldInstall, version: '21.228.0' },
+      skillLinks: { [name]: stale, 'setup-project': keep }, calls: [] }));
+    const agyBin = makeMockAgy('retired-' + mode, agyState);
+    const success = mode === 'manual'
+      ? spawnSync(process.execPath, [INSTALL_AGY_SCRIPT, '--agy=' + agyBin, '--plugin-root=' + plugin]).status === 0
+      : hs.syncAgy({ pluginRoot: plugin, agyBin }).status === 'updated';
+    const installed = path.join(JSON.parse(fs.readFileSync(agyState, 'utf8')).installed.path, 'skills');
+    report.check('agy ' + mode + ' removes only the retired link', success && !fs.lstatSync(path.join(installed, name), { throwIfNoEntry: false })
+      && fs.existsSync(stale) && fs.existsSync(path.join(installed, 'setup-project')));
+  }
+  const foreign = path.join(root, 'vendor', 'codex-skills', name);
+  write(path.join(foreign, 'SKILL.md'), '# foreign');
+  write(path.join(root, 'vendor', '.codex-plugin', 'plugin.json'), '{"name":"other"}');
+  for (const [kind, source] of [['user', null], ['foreign', foreign], ['other-skill', path.join(old, 'codex-skills', 'setup-project')]]) {
+    const dest = path.join(root, 'retired-' + kind);
+    const link = path.join(dest, name);
+    fs.mkdirSync(dest, { recursive: true });
+    if (source) fs.symlinkSync(source, link, type);
+    else write(path.join(link, 'SKILL.md'), '# user');
+    hs.retireSkillLinks(plugin, dest, 'codex-skills');
+    report.check('kept ' + kind, fs.existsSync(path.join(link, 'SKILL.md')));
+  }
 }
 
 // S1: default disabled -> shouldAutoSync false, no writes

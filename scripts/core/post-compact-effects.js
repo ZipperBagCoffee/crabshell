@@ -2,34 +2,16 @@
 
 const fs = require('fs');
 const path = require('path');
-const {
-  getStorageRoot,
-  readJsonOrDefault,
-} = require('../utils');
-const { REGRESSING_STATE_FILE } = require('../constants');
+const { getStorageRoot } = require('../utils');
 
 function runPostCompactEffects(projectDir, options = {}) {
   const storageRoot = getStorageRoot(projectDir);
   const memoryDir = path.join(storageRoot, 'memory');
   const diagnostics = [];
   const result = {
-    activeRegressingState: false,
     compactionLogged: false,
     diagnostics,
   };
-
-  try {
-    const statePath = path.join(memoryDir, REGRESSING_STATE_FILE);
-    const state = readJsonOrDefault(statePath, null);
-    if (state && state.active === true) {
-      result.activeRegressingState = true;
-      diagnostics.push(`regressing state preserved — phase=${state.phase}, cycle=${state.cycle}/${state.totalCycles}`);
-    } else {
-      diagnostics.push('no active regressing state');
-    }
-  } catch (error) {
-    diagnostics.push(`could not read regressing state: ${error.message}`);
-  }
 
   try {
     const logsDir = path.join(memoryDir, 'logs');

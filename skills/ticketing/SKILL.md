@@ -16,13 +16,13 @@ description: "Create or update execution tickets under a discussion or plan (/ti
 
 ## Create Mode
 
-During regressing, use `ticket` once per ticket from the current cycle plan. Skip the `tickets` batch command. Outside regressing, use `/ticketing D001` for the confirmed Plan’s **Tickets:** block. A parent ID with a title requests one ticket.
+Use `/ticketing D001` for the confirmed Plan’s **Tickets:** block. A parent ID with a title requests one ticket.
 
 ### Step 1: Validate the parent
 
-- **Discussion parent (`D{NNN}`):** find its row in `.crabshell/discussion/INDEX.md`. No row → error: "Discussion {ID} does not exist." Status `concluded` or `abandoned` → warn before creating. Then read the current body: `## Intent Anchor`, `## Out of Scope` and the `## Plan` section (in regressing also the latest `Cycle {n} plan` log entry; in a discussion written before v21.214.0, also its `Plan revision` log entries). The ticket follows the discussing skill's Pipeline table, stages 3 to 5. If any of these holds, stop and tell the user the Plan comes first:
+- **Discussion parent (`D{NNN}`):** find its row in `.crabshell/discussion/INDEX.md`. No row → error: "Discussion {ID} does not exist." Status `concluded` or `abandoned` → warn before creating. Then read the current body: `## Intent Anchor`, `## Out of Scope` and the `## Plan` section (in a discussion written before v21.214.0, also its `Plan revision` log entries). The ticket follows the discussing skill's Pipeline table, stages 3 to 5. If any of these holds, stop and tell the user the Plan comes first:
   - The plan is missing or still `(placeholder`.
-  - Outside regressing, **User confirmation** is missing or "pending".
+  - **User confirmation** is missing or "pending".
   - One of the design lines is empty: **Values:**, **Structure:**, **Start state:**, **User burden:**, **Skills:**, **Design review:**. `none: <reason>` counts as filled.
 
   Then write the plan with `/discussing D{NNN}`, show it to the user, record their confirmation, and create the ticket. The docs guard also blocks a new ticket when the plan, the Reader Structure line or one of the design lines is missing.
@@ -46,7 +46,7 @@ Before writing a line number (such as `<file>:<line>`) in Scope or Acceptance Cr
 
 Choose one command below. Substitute the actual values and absolute paths, including `--project-dir`. Run it as shown once, with all arguments on one line and no leading `cd`. Keep backticks and `$` out of quoted arguments. Use Edit after creation to insert them.
 
-Outside regressing, for a confirmed **Tickets:** block use the actual parent ID. Put long Details and multiple criteria in that block with Edit, one criterion per line. The command reads them from the discussion file.
+For a confirmed **Tickets:** block use the actual parent ID. Put long Details and multiple criteria in that block with Edit, one criterion per line. The command reads them from the discussion file.
 
 ```bash
 "{NODE_PATH}" "{SCRIPTS_PATH}/codex-docs.js" tickets --parent=D001 --project-dir="{PROJECT_DIR}"
@@ -70,7 +70,7 @@ The tool handles folders, IDs, ticket files, ticket INDEX rows and the discussio
 
   and add the ticket ID to the plan's Tickets column in `.crabshell/plan/INDEX.md`.
 
-New tickets start at `todo`. For a regressing cycle follow Rule 10.
+New tickets start at `todo`.
 
 ---
 
@@ -107,11 +107,11 @@ Update ticket INDEX.md status column.
 
 When a ticket becomes `verified`:
 
-- **Discussion parent:** no cascade. A discussion parent is never concluded by this cascade; it concludes only with its Final Report (regressing Step 5) or an explicit `/discussing` status change, each after its `## Closing Check`.
+- **Discussion parent:** no cascade. A discussion parent is never concluded by this cascade; it concludes only with an explicit `/discussing` status change after its `## Closing Check`.
 - **Plan parent (existing plans):**
   1. **Check parent plan:** in `.crabshell/ticket/INDEX.md`, if any ticket of the same plan is not `verified`, stop.
   2. **Close parent plan:** set the plan's status to `done` in `.crabshell/plan/INDEX.md`. Append a log entry to the plan: `Status Change: in-progress → done (all tickets verified)`
-  3. **Cascade to D/I:** take each D/I ID from the plan's `Related` column in `.crabshell/plan/INDEX.md`; it is a wikilink `[[D{NNN}-{slug}|D{NNN}]]` or a bare ID. Skip a discussion that is the active regressing discussion (`regressing-state.json` `discussion`) or has its own `D{NNN}_T{NNN}` rows in the ticket INDEX.
+  3. **Cascade to D/I:** take each D/I ID from the plan's `Related` column in `.crabshell/plan/INDEX.md`; it is a wikilink `[[D{NNN}-{slug}|D{NNN}]]` or a bare ID. Skip a discussion that has its own `D{NNN}_T{NNN}` rows in the ticket INDEX.
      - **Cross-check:** read that D/I's Related column in its INDEX.md. Every plan listed there must be `done` before it concludes.
      - All done → for a D, write its `## Closing Check` first (discussing, Pipeline stage 6); then set the D/I status to `concluded` and append a log entry to it: `Status Change: open → concluded (all related plans completed)`
      - Any still open → do not conclude. Append a log entry to it: `P{NNN} completed, conclusion deferred due to other related plans still incomplete`
@@ -136,8 +136,7 @@ When a ticket becomes `verified`:
 6. **Status updates:** Update the ticket's status in `.crabshell/ticket/INDEX.md` (the authoritative status record).
 7. **1 Ticket = 1 record:** Each ticket keeps its own criteria and evidence. Group changes that share a cause or must land together. Where delegation helps, give each worker an independent result, the relevant method and clear write ownership; run shared checks once on the combined result. For workers in a git worktree (which lacks git-ignored `.crabshell/` files), include `## Implementation Details` and numbered criteria in the brief, and follow the worktree recording and cleanup rules in `skills/discussing/references/pipeline.md` (stages 3b and 3e).
 8. **Mandatory append of results:** The parent appends execution, direct verification and final evaluation to their T sections. When workers or reviewers were used, record their evidence and the parent's disposition. Verification not recorded in the document counts as not performed. Before completion, confirm that no result section from Rule 1 still contains `placeholder` or an empty sub-heading; the log guard (Claude, Codex and agy) blocks transitions to `verified` on `INDEX.md` otherwise. Optional review notes are not a completion gate. Issues reported and not fixed go under Improvement Opportunities as work still to do.
-9. **Verification record:** Record each criterion in `## Verification Results` as the template's Step B says: one line per numbered criterion ending in `pass`, or in `left` with who takes it — an existing ticket ID, `user: <decision>, <YYYY-MM-DD>`, or in regressing `next cycle`. Use direct evidence; if only indirect evidence exists, say why; an unchecked criterion is `left`, never `pass`.
-10. **Regressing state update:** When `.crabshell/memory/regressing-state.json` exists and is active, and the ticket's parent is the state's `discussion` or `planId`, after creating all tickets of the cycle, push their IDs in one command: `"{NODE_PATH}" -e "const f='{PROJECT_DIR}/.crabshell/memory/regressing-state.json';const s=JSON.parse(require('fs').readFileSync(f,'utf8'));s.ticketIds.push('{T-ID-1}','{T-ID-2}');s.lastUpdatedAt=new Date().toISOString();require('fs').writeFileSync(f,JSON.stringify(s,null,2))"`. Tickets of other work are not added to the cycle. The PostToolUse hook handles the phase transition.
-11. **No autonomous code writes:** Every Write/Edit to a code file traces to an explicit Acceptance Criterion of this ticket. When no AC covers a code write, stop: add an AC if it is in scope, or raise an Open Question.
-12. **Skill use:** each skill on the discussion's **Skills:** line gets a `### <skill>` block in `## Skill Use`: a `Result:` line (what it produced and where) after the work, and a `Check:` line from the checker who opened that result and compared it with the skill (`→ match`, or `→ mismatch: <where>`). On Claude, the log guard blocks direct Write/Edit transitions on `INDEX.md` to `done` without the Result and to `verified` until the last Check is `match`.
-13. **Order of work:** inspect once, edit once, verify once for all of a discussion's work (Pipeline stage 3d). A file the ticket's Implementation Details does not name is blocked by the work gate (stage 3c): add it to the discussion's Plan and the ticket when it is part of this work, or write a hotfix naming it when it is unplanned work that came up.
+9. **Verification record:** Record each criterion in `## Verification Results` as the template's Step B says: one line per numbered criterion ending in `pass`, or in `left` with who takes it — an existing ticket ID or `user: <decision>, <YYYY-MM-DD>`. Use direct evidence; if only indirect evidence exists, say why; an unchecked criterion is `left`, never `pass`.
+10. **No autonomous code writes:** Every Write/Edit to a code file traces to an explicit Acceptance Criterion of this ticket. When no AC covers a code write, stop: add an AC if it is in scope, or raise an Open Question.
+11. **Skill use:** each skill on the discussion's **Skills:** line gets a `### <skill>` block in `## Skill Use`: a `Result:` line (what it produced and where) after the work, and a `Check:` line from the checker who opened that result and compared it with the skill (`→ match`, or `→ mismatch: <where>`). On Claude, the log guard blocks direct Write/Edit transitions on `INDEX.md` to `done` without the Result and to `verified` until the last Check is `match`.
+12. **Order of work:** inspect once, edit once, verify once for all of a discussion's work (Pipeline stage 3d). A file the ticket's Implementation Details does not name is blocked by the work gate (stage 3c): add it to the discussion's Plan and the ticket when it is part of this work, or write a hotfix naming it when it is unplanned work that came up.

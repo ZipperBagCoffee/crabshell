@@ -9,7 +9,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { handlePayload } = require('./completion-controller');
-const { QUESTION, questionFor, statePath } = require('./best-answer');
+const { DEFAULT_MODE, QUESTION, modeOf, questionFor, statePath } = require('./best-answer');
 const control = require('./core/completion-control');
 const { notePrompt } = require('./core/turn-state');
 
@@ -52,18 +52,6 @@ function transcript(answer, prompt = '이거 어떻게 돼?', { withTool = true,
 }
 const PLAIN = '이건 설정 파일이에요.';
 const EXECUTE = 'Implement the active ticket.';
-// A real Stop block from completion-controller: an authorized request while a regressing
-// workflow is still active (fixture as in _test-cross-runtime-parent-completion.js).
-function activeWorkflow(dir, promptId) {
-  const storage = path.join(dir, '.crabshell');
-  for (const sub of ['discussion', 'plan', 'ticket', 'memory']) fs.mkdirSync(path.join(storage, sub), { recursive: true });
-  fs.writeFileSync(path.join(storage, 'discussion', 'D777-fixture.md'), '---\nid: D777\nstatus: open\n---\n# D777\n');
-  fs.writeFileSync(path.join(storage, 'plan', 'P777-fixture.md'), '---\nid: P777\nstatus: in-progress\n---\n## Acceptance Criteria\n- fixture\n');
-  fs.writeFileSync(path.join(storage, 'ticket', 'P777_T001-fixture.md'), '---\nid: P777_T001\nstatus: in-progress\n---\n## Acceptance Criteria\n- fixture\n\n## Log\n- fixture active\n');
-  fs.writeFileSync(path.join(storage, 'memory', 'regressing-state.json'), JSON.stringify({ active: true, phase: 'execution',
-    discussion: 'D777', planId: 'P777', ticketIds: ['P777_T001'], lastUpdatedAt: new Date().toISOString() }));
-  control.noteExecutionAuthorization(dir, { session_id: 's1', prompt_id: promptId, prompt: EXECUTE });
-}
 function stop(dir, extra = {}, answer = PLAIN, host = 'claude', prompt) {
   const payload = { hook_event_name: 'Stop', session_id: 's1', stop_hook_active: false,
     transcript_path: transcript(answer, prompt), last_assistant_message: answer, ...extra };
@@ -94,12 +82,12 @@ try {
   check('AC2: after the question, the next Stop asks nothing and the other checks run once more', () => {
     const dir = project();
     assert.equal(stop(dir, { prompt_id: 'p1' }, PLAIN, 'claude', EXECUTE).question, QUESTION);
-    activeWorkflow(dir, 'p1');
+    control.noteExecutionAuthorization(dir, { session_id: 's1', prompt_id: 'p1', prompt: EXECUTE });
     const second = stop(dir, { prompt_id: 'p1', stop_hook_active: true }, PLAIN, 'claude', EXECUTE);
-    assert.equal(second.action, 'block', 'the other Stop checks should judge the revised answer');
+    assert.equal(second.reason, 'execution-authorized');
     assert.equal(second.question, undefined);
     const third = stop(dir, { prompt_id: 'p1', stop_hook_active: true }, PLAIN, 'claude', EXECUTE);
-    assert.notEqual(third.action, 'block');
+    assert.equal(third.action, 'allow');
     assert.equal(third.question, undefined);
   });
 
@@ -113,10 +101,9 @@ try {
 
   check('AC3: when another check blocks, the question waits for the next Stop, then nothing more', () => {
     const dir = project();
-    activeWorkflow(dir, 'p2');
-    const first = stop(dir, { prompt_id: 'p2' }, PLAIN, 'claude', EXECUTE);
-    assert.equal(first.action, 'block');
-    assert(!String(first.reason).includes(QUESTION), 'question must not join another block');
+    const payload = { hook_event_name: 'Stop', session_id: 's1', prompt_id: 'p2',
+      transcript_path: transcript(PLAIN, EXECUTE), last_assistant_message: PLAIN };
+    assert.equal(require('./best-answer').stopStep(payload, dir, true), null);
     const second = stop(dir, { prompt_id: 'p2', stop_hook_active: true }, PLAIN, 'claude', EXECUTE);
     assert.equal(second.question, QUESTION);
     const third = stop(dir, { prompt_id: 'p2', stop_hook_active: true }, PLAIN, 'claude', EXECUTE);
@@ -298,22 +285,56 @@ try {
     assert.equal(handlePayload(realStop, { host: 'claude', projectDir: emptyDir }).result.question, QUESTION, 'no stored state with unknown origin falls back to asking');
   });
 
-  check('D229 E1: default mode tools-only skips zero-tool pure-chat turns, asks on tool turns, and honors mode=always/off', () => {
+  check('D232_T003 AC1-AC2: default mode is always (asks on zero-tool and tool turns); tools-only skips zero-tool turns; off disables', () => {
+    assert.equal(DEFAULT_MODE, 'always', 'DEFAULT_MODE must be always');
+    assert.equal(modeOf({}), 'always', 'unset config resolves to always');
     const dirDefault = project();
     const chatFile = transcript('그냥 대화 답입니다.', '안녕?', { withTool: false, promptId: 'chat-1' });
-    assert.equal(stop(dirDefault, { prompt_id: 'chat-1', transcript_path: chatFile }).question, undefined, 'tools-only skips zero-tool chat');
+    assert.equal(stop(dirDefault, { prompt_id: 'chat-1', transcript_path: chatFile }).question, QUESTION, 'default always asks even on zero-tool chat');
     const workFile = transcript('파일 확인했습니다.', '확인해줘', { withTool: true, promptId: 'work-1' });
-    assert.equal(stop(dirDefault, { prompt_id: 'work-1', transcript_path: workFile }).question, QUESTION, 'tools-only asks on tool-using turn');
+    assert.equal(stop(dirDefault, { prompt_id: 'work-1', transcript_path: workFile }).question, QUESTION, 'default always asks on tool-using turn');
+
+    const dirToolsOnly = project(JSON.stringify({ bestAnswer: { mode: 'tools-only' } }));
+    const chatFile2 = transcript('그냥 대화 답입니다.', '안녕?', { withTool: false, promptId: 'chat-2' });
+    assert.equal(stop(dirToolsOnly, { prompt_id: 'chat-2', transcript_path: chatFile2 }).question, undefined, 'mode=tools-only skips zero-tool chat');
+    const workFile2 = transcript('파일 확인했습니다.', '확인해줘', { withTool: true, promptId: 'work-2' });
+    assert.equal(stop(dirToolsOnly, { prompt_id: 'work-2', transcript_path: workFile2 }).question, QUESTION, 'mode=tools-only asks on tool-using turn');
 
     const dirAlways = project(JSON.stringify({ bestAnswer: { mode: 'always' } }));
-    const chatFile2 = transcript('그냥 대화 답입니다.', '안녕?', { withTool: false, promptId: 'chat-2' });
-    assert.equal(stop(dirAlways, { prompt_id: 'chat-2', transcript_path: chatFile2 }).question, QUESTION, 'mode=always asks even on zero-tool chat');
+    const chatFile3 = transcript('그냥 대화 답입니다.', '안녕?', { withTool: false, promptId: 'chat-3' });
+    assert.equal(stop(dirAlways, { prompt_id: 'chat-3', transcript_path: chatFile3 }).question, QUESTION, 'mode=always asks on zero-tool chat');
 
     const dirOff = project(JSON.stringify({ bestAnswer: { mode: 'off' } }));
-    assert.equal(stop(dirOff, { prompt_id: 'work-2', transcript_path: workFile }).question, undefined, 'mode=off disables asking');
+    assert.equal(stop(dirOff, { prompt_id: 'work-3', transcript_path: workFile }).question, undefined, 'mode=off disables asking');
   });
 
-  check('D229-B3: same-prompt queued/notification messages after tool use still ask; malformed, stale, and truncated transcripts fail-open', () => {
+  check('D232_T003 AC4: three Stops with the same prompt_id ask once for normal, newer-version, and unwritable state files', () => {
+    const runThree = dir => [
+      stop(dir, { prompt_id: 'p-repeat', stop_hook_active: false }).question,
+      stop(dir, { prompt_id: 'p-repeat', stop_hook_active: true }).question,
+      stop(dir, { prompt_id: 'p-repeat', stop_hook_active: true }).question,
+    ];
+    assert.deepEqual(runThree(project()), [QUESTION, undefined, undefined], 'normal state asks once');
+
+    const newerDir = project();
+    const newerContent = '{"schemaVersion":99,"sessions":{}}';
+    fs.writeFileSync(statePath(newerDir), newerContent);
+    assert.deepEqual(runThree(newerDir), [QUESTION, undefined, undefined], 'newer-version state asks once');
+    assert.equal(fs.readFileSync(statePath(newerDir), 'utf8'), newerContent, 'newer-version state file is not overwritten');
+
+    const newerUnshapedDir = project();
+    const newerUnshaped = '{"schemaVersion":99}';
+    fs.writeFileSync(statePath(newerUnshapedDir), newerUnshaped);
+    assert.deepEqual(runThree(newerUnshapedDir), [QUESTION, undefined, undefined], 'newer-version unshaped state asks once');
+    assert.equal(fs.readFileSync(statePath(newerUnshapedDir), 'utf8'), newerUnshaped, 'newer-version unshaped file is not overwritten');
+
+    const unwritableDir = project();
+    fs.mkdirSync(statePath(unwritableDir));
+    assert.deepEqual(runThree(unwritableDir), [QUESTION, undefined, undefined], 'unwritable state asks once');
+  });
+
+  check('D229-B3: same-prompt queued/notification messages after tool use still ask; malformed, stale, and truncated transcripts fail-open under tools-only', () => {
+    const toolsOnlyProject = () => project(JSON.stringify({ bestAnswer: { mode: 'tools-only' } }));
     const writeLines = rows => {
       const file = path.join(base, `t${++transcripts}.jsonl`);
       fs.writeFileSync(file, rows.map(r => (typeof r === 'string' ? r : JSON.stringify(r))).join('\n') + '\n');
@@ -329,7 +350,7 @@ try {
       { type: 'assistant', message: { content: [{ type: 'text', text: PLAIN }] } },
     ]);
     assert.equal(turnHadToolUse(mixedQueued, 'p-mixed-q'), true, 'queued message under same promptId keeps tool_use');
-    assert.equal(stop(project(), { prompt_id: 'p-mixed-q', transcript_path: mixedQueued }).question, QUESTION, 'mixed queued turn asks');
+    assert.equal(stop(toolsOnlyProject(), { prompt_id: 'p-mixed-q', transcript_path: mixedQueued }).question, QUESTION, 'mixed queued turn asks');
 
     // Tool call followed by same-prompt task notification must still detect tool use.
     const mixedNotify = writeLines([
@@ -339,7 +360,7 @@ try {
       { type: 'assistant', message: { content: [{ type: 'text', text: PLAIN }] } },
     ]);
     assert.equal(turnHadToolUse(mixedNotify, 'p-mixed-n'), true, 'taskNotification under same promptId keeps tool_use');
-    assert.equal(stop(project(), { prompt_id: 'p-mixed-n', transcript_path: mixedNotify }).question, QUESTION, 'mixed notify turn asks');
+    assert.equal(stop(toolsOnlyProject(), { prompt_id: 'p-mixed-n', transcript_path: mixedNotify }).question, QUESTION, 'mixed notify turn asks');
 
     // Malformed line inside current prompt must return null (unknown -> fail-open to asking).
     const malformed = writeLines([
@@ -348,7 +369,7 @@ try {
       { type: 'assistant', message: { content: [{ type: 'text', text: PLAIN }] } },
     ]);
     assert.equal(turnHadToolUse(malformed, 'p-malformed'), null, 'malformed record returns unknown');
-    assert.equal(stop(project(), { prompt_id: 'p-malformed', transcript_path: malformed }).question, QUESTION, 'malformed transcript fails open');
+    assert.equal(stop(toolsOnlyProject(), { prompt_id: 'p-malformed', transcript_path: malformed }).question, QUESTION, 'malformed transcript fails open');
 
     // Stale transcript containing only an earlier promptId must return null (fail-open to asking).
     const stale = writeLines([
@@ -356,7 +377,7 @@ try {
       { type: 'assistant', message: { content: [{ type: 'text', text: PLAIN }] } },
     ]);
     assert.equal(turnHadToolUse(stale, 'p-current-missing'), null, 'stale transcript returns unknown');
-    assert.equal(stop(project(), { prompt_id: 'p-current-missing', transcript_path: stale }).question, QUESTION, 'stale transcript fails open');
+    assert.equal(stop(toolsOnlyProject(), { prompt_id: 'p-current-missing', transcript_path: stale }).question, QUESTION, 'stale transcript fails open');
 
     // Truncated read hitting maxBytes limit before prompt boundary must return null.
     const padded = writeLines([
@@ -365,7 +386,7 @@ try {
     ]);
     assert.equal(turnHadToolUse(padded, 'p-trunc', { maxBytes: 512, chunkBytes: 256 }), null, 'truncated transcript returns unknown');
 
-    // Pure zero-tool turn after an earlier tool-using prompt must cleanly return false (skip).
+    // Pure zero-tool turn after an earlier tool-using prompt must cleanly return false (skip in tools-only, ask in default always).
     const cleanAfterTool = writeLines([
       { ...originEntries.typed, promptId: 'p-prev' },
       { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu3', name: 'Read', input: { file_path: 'b.js' } }] } },
@@ -375,7 +396,8 @@ try {
       { type: 'assistant', message: { content: [{ type: 'text', text: PLAIN }] } },
     ]);
     assert.equal(turnHadToolUse(cleanAfterTool, 'p-clean'), false, 'zero-tool turn after earlier tool turn skips');
-    assert.equal(stop(project(), { prompt_id: 'p-clean', transcript_path: cleanAfterTool }).question, undefined, 'clean chat after prior tool turn skips');
+    assert.equal(stop(toolsOnlyProject(), { prompt_id: 'p-clean', transcript_path: cleanAfterTool }).question, undefined, 'tools-only skips clean chat after prior tool turn');
+    assert.equal(stop(project(), { prompt_id: 'p-clean', transcript_path: cleanAfterTool }).question, QUESTION, 'default always asks on clean chat after prior tool turn');
   });
 } finally {
   if (savedEntry === undefined) delete process.env.CLAUDE_CODE_ENTRYPOINT; else process.env.CLAUDE_CODE_ENTRYPOINT = savedEntry;

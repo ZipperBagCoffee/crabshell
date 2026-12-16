@@ -27,6 +27,7 @@ Before creating the document, read `## Constraints` from `.crabshell/project.md`
    - Internet or external documentation, when current or public facts matter.
    - Local files, code, tests, configs or logs, when project behavior matters.
    - User-provided URLs or files, when supplied.
+   - Hooks, guards or rules: first cite each item's `why` and `userDecisions` from `.crabshell/guard-record.json` (quote approved document decision text, generalize user utterances) and add one line stating whether each recommendation preserves them before weighing counts, rates or token costs.
 3. Fill `## Investigation Log` with separate findings sections by source or focus area. Record evidence: commands, file paths, URLs, dates or direct observations.
 4. Fill `## Cross-Review` before synthesis (record the review level used — independent reviewer or parent source check — and why).
 5. Fill `## Synthesis` and `## Conclusions` in the document before summarizing in chat.

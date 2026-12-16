@@ -21,10 +21,10 @@ function isFilled(body) {
 }
 
 // True when the discussion says how the work will be built: a filled "## Plan"
-// section, or a plan log entry ("Plan", "Plan revision", "Cycle N plan").
+// section, or a plan log entry ("Plan", "Plan revision").
 function discussionHasPlan(content) {
   if (isFilled(sectionBody(content, 'Plan'))) return true;
-  return /^### \[[^\]]+\] (?:Plan(?: revision)?|Cycle \d+ plan)\b/im.test(String(content || ''));
+  return /^### \[[^\]]+\] Plan(?: revision)?\b/im.test(String(content || ''));
 }
 
 // True when a ticket's "## Implementation Details" holds real specifics.

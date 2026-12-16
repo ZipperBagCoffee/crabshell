@@ -268,6 +268,33 @@ test('A2.1 a named ID is selected exactly even among similar titles', () => {
   assert.strictEqual(r.selected.id, 'D101_T001');
   assert.strictEqual(getProgress(dir, { query: 'D101 그리고 D102' }).selected, null);
 });
+test('Finished titles and aliases stay candidates without becoming the current task', () => {
+  const doc = { kind: 'document', id: 'D101', title: 'Harbor lantern', aliases: ['Beacon'], files: ['src/light.js'] };
+  for (const status of ['done', 'verified', 'concluded', 'abandoned', 'closed']) {
+    const finished = { ...doc, status };
+    const lookup = query => assembleProgress({ records: [finished] }, { query, activeId: doc.id });
+    for (const query of ['How bright is the lantern?', 'What powers the beacon?']) {
+      const result = lookup(query);
+      assert.strictEqual(result.selected, null, status);
+      assert.deepStrictEqual(result.candidates.map(c => c.id), [doc.id]);
+    }
+    for (const query of ['D101 details', 'continue', 'src/light.js']) {
+      assert.strictEqual(lookup(query).selected.id, doc.id);
+    }
+    const open = { ...doc, id: 'D102', status: 'open' };
+    const tied = assembleProgress({ records: [finished, open] }, { query: 'Beacon', activeId: doc.id });
+    assert.strictEqual(tied.selected.id, open.id);
+  }
+});
+test('progress show can still retrieve a finished ticket by title', () => {
+  const dir = project(fixture(VOCABS[0]));
+  let out = '';
+  const code = require('./progress').main(['show', 'layout', '--project-dir=' + dir], {
+    stdout: { write: chunk => { out += chunk; } },
+  });
+  assert.strictEqual(code, 0);
+  assert.ok(out.includes('D101_T003') && out.includes('verified'), out);
+});
 test('A2.2 a newer logbook claim that disagrees with the document is a conflict with both sources', () => {
   const r = getProgress(project(fixture(VOCABS[0])));
   const t = find(r, 'D101_T001');

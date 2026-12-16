@@ -83,16 +83,6 @@ try {
   fs.writeFileSync(path.join(memoryDir, 'memory-index.json'), JSON.stringify({
     rotatedFiles: [],
   }, null, 2));
-  fs.writeFileSync(path.join(memoryDir, 'regressing-state.json'), JSON.stringify({
-    active: true,
-    phase: 'execution',
-    cycle: 4,
-    totalCycles: 8,
-    discussion: 'D111',
-    planId: 'P161',
-    ticketIds: ['P161_T001'],
-    lastUpdatedAt: new Date().toISOString(),
-  }, null, 2));
   for (const [dir, id, title] of [
     ['discussion', 'D111', 'COMPACTION_DISCUSSION_MARKER'],
     ['plan', 'P161', 'COMPACTION_PLAN_MARKER'],
@@ -137,15 +127,6 @@ try {
     ]);
     const isSessionMarker = item => item.startsWith(path.join('.crabshell', 'memory', 'session-state') + path.sep);
     assert.deepStrictEqual(changedPaths(before, snapshot(projectRoot)).filter(item => !allowed.has(item) && !isSessionMarker(item)), []);
-  });
-
-  test('stale workflow state is labeled instead of silently resumed', () => {
-    const statePath = path.join(memoryDir, 'regressing-state.json');
-    const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
-    state.lastUpdatedAt = '2000-01-01T00:00:00.000Z';
-    fs.writeFileSync(statePath, JSON.stringify(state, null, 2));
-    const context = contextFrom(run(preAdapter, 'PreCompact', 'auto'), 'PreCompact');
-    assert.match(context, /STALE \(last updated/);
   });
 
   test('wrong events fail open without producing a native contract', () => {

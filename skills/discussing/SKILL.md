@@ -14,7 +14,7 @@ description: "Create or update discussion documents for decisions and plans (/di
 
 ## Pipeline
 
-Read `references/pipeline.md` (next to this file) once per session, and again after compaction: one table of what each stage — writing the discussion, a decision, a ticket, an unplanned file, a ticket done and verified, closing — needs before the next. The ticketing, hotfix and regressing skills follow it, and the guards check the same things.
+Read `references/pipeline.md` (next to this file) once per session, and again after compaction: one table of what each stage — writing the discussion, a decision, a ticket, an unplanned file, a ticket done and verified, closing — needs before the next. The ticketing and hotfix skills follow it, and the guards check the same things.
 
 ---
 
@@ -27,12 +27,12 @@ Use when the argument is a title, not a D-prefixed ID.
 **Before the questions below, present constraints unprompted:**
 
 1. Read `## Constraints` from `.crabshell/project.md`; if the file or section is missing, read the project's own rules in the host's project instruction file (`CLAUDE.md` or `AGENTS.md`), outside Crabshell's managed rules block; if neither has any, record `none declared`.
-2. Infer task-specific constraints from context, such as the topic, related D/P/I documents and the regressing cycle.
+2. Infer task-specific constraints from context, such as the topic and related D/P/I documents.
 3. Show the user:
 ```
 Constraint Check:
 - [Project] {one rule per line, copied word for word from project.md or the project instruction file: a whole sentence or a clause of it, optionally followed by its source in parentheses such as "(CLAUDE.md Releases)"; or "none declared". A reworded, summarized or translated rule is your reading and goes on an [Inferred] line}
-- [Inferred] {constraints from task context, e.g., "Per D{NNN}'s cycle plan, scope limited to X"}
+- [Inferred] {constraints from task context, e.g., "Per D{NNN}'s plan, scope limited to X"}
 - [Goal] {G#/S# this serves, independent, or unset; pipeline.md "Goal line"}
 Additional constraints? Silence = proceed.
 ```
@@ -48,9 +48,7 @@ Infer these from the user's request when clear; ask only for what is missing:
 - Ask one concrete question per round about an open slot (state your reading in one line; frame trade-offs as two balanced options with costs, neither marked recommended; unpack buzzwords like "clean/scalable" into two concrete cases). At round 8 ask whether to continue or summarize; stop after 3 rounds with no decision.
 - Once all five slots are concrete, show a 6-line summary (Outcome / User / Why now / Success / Constraint / Out of scope) plus one untested trade-off; only an explicit yes (not silence or vague consent) confirms it before writing the D document.
 
-**Convergence Criteria (auto-detect):** First check whether `.crabshell/memory/regressing-state.json` exists with `active === true`.
-- **Regressing active:** do not ask the user. Write one measurable criterion per IA item that says how it is verified: recorded evidence in a cycle ticket, a command exit code, or a numeric threshold with its source. Add "Final Report written and D status: concluded". Each item must be checkable by reading documents or running a command; subjective wording such as "no new issues found" is invalid. Tell the user: "Convergence criteria auto-applied (regressing context detected)."
-- **Not regressing:** use the criteria the request already states; otherwise ask: "Convergence Criteria: What observable conditions would indicate the goal is fully achieved? (For non-regressing, write 'Not applicable.')"
+**Convergence Criteria:** Use the observable conditions in the request. If they are missing, ask the user how to tell when the goal is met.
 
 ### Step 2: Create the discussion once
 
@@ -137,7 +135,7 @@ Mapping Type: `direct` (user explicitly stated) or `inferred` (derived from cont
 **User burden:** {what the user has to do}
 **Skills:** {each installed skill the work will use, one "- <skill>: <method and what it will show>" line each; not discussing or ticketing. "none: <reason>" when no skill applies. Each ticket records what every listed skill produced and the check of that result against the skill}
 **Design review:** {a reviewer of the same or a higher model tier who did not write the plan reads only the plan and its files ("findings → fixes"); focus on one-way doors and heavy paths; "none: reversible internal structure" counts for low-risk two-way doors}
-**Analysis:** {the evidence inspected — files, functions, measurements; for existing branches/constraints being altered or removed, inspect why they exist (`git blame`/`git log`) first (Chesterton's Fence)}
+**Analysis:** {the evidence inspected — files, functions, measurements; for existing branches/constraints being altered or removed, inspect why they exist (`git blame`/`git log`) first (Chesterton's Fence). When changing a hook, guard or rule, first cite its `why` and `userDecisions` from `.crabshell/guard-record.json` (quote approved document decision text, generalize user utterances) and add one line stating whether the planned change preserves them before weighing metrics or costs}
 **Intent Check:** {every IA item maps to a change; at least one risk; approve or reject}
 **Tickets:**
 - T1: Export rows
@@ -161,9 +159,7 @@ Mapping Type: `direct` (user explicitly stated) or `inferred` (derived from cont
 
 ### Step 4: Confirm before tickets
 
-During regressing, use `ticket` once per ticket from the current cycle plan. Skip the `tickets` batch command.
-
-Outside regressing, report the new discussion ID. Show the Plan and record the user's decision and date under **User confirmation:** with Edit. Keep it pending until confirmed. Then invoke `/ticketing D001` with this discussion’s ID. Its `tickets --parent=D001` command creates all missing tickets and fills Related. A long discussion can hand the confirmed Plan to a new session.
+Report the new discussion ID. Show the Plan and record the user's decision and date under **User confirmation:** with Edit. Keep it pending until confirmed. Then invoke `/ticketing D001` with this discussion’s ID. Its `tickets --parent=D001` command creates all missing tickets and fills Related. A long discussion can hand the confirmed Plan to a new session.
 
 ---
 
@@ -209,10 +205,10 @@ On a status change, update this ID's status column in `.crabshell/discussion/IND
 
 ## Rules
 
-1. **The body is the current state, the log is its history.** Intent and Context stay as written. Intent Anchor, Out of Scope, Constraints, Convergence Criteria, IA Source Mapping, Plan and Closing Check are changed whenever a decision changes them, before or after tickets exist; a replaced value stays as ~~strike-through~~ with the reason and date, and the log entry says what changed. A plan change after tickets exist also changes the tickets it affects. During regressing, existing body lines stay; new IA, Out of Scope and IA Source Mapping lines, the Closing Check and the status line may still be written.
+1. **The body is the current state, the log is its history.** Intent and Context stay as written. Intent Anchor, Out of Scope, Constraints, Convergence Criteria, IA Source Mapping, Plan and Closing Check are changed whenever a decision changes them, before or after tickets exist; a replaced value stays as ~~strike-through~~ with the reason and date, and the log entry says what changed. A plan change after tickets exist also changes the tickets it affects.
 2. **Timestamps** use local time: `[YYYY-MM-DD HH:MM]`
-3. **The discussion carries the plan.** The user confirms the `## Plan` before any ticket. The docs guard blocks a new ticket while a design line is empty. Each ticket's `## Implementation Details` carries the plan's specifics for its part, and its `## Intent Fidelity` compares the result with this discussion. In regressing, each `Cycle {n} plan` log entry uses the fields regressing Step 4a lists, and its Intent Check approves it; the design lines stay in the `## Plan`. Tickets name this discussion as parent (`D{NNN}_T{NNN}`, created with `/ticketing D{NNN} "title"`) and are listed in INDEX.md's Related column. A discussion linked to an existing plan keeps its "→ See [[P{NNN}-{slug}|P{NNN}]]" entries.
-4. **Closing needs the Closing Check:** a D becomes `concluded` or `abandoned` only after its `## Closing Check` (Pipeline, stage 6) accounts for every IA item, log entry and ticket; a ticket that is not `verified` is listed as `left` with the user's decision, or with `cap: <cycles>` when a regressing run stopped at its cap. A related existing plan must be `done`.
-5. **Concluding:** A discussion that is its tickets' parent is never concluded by the ticketing cascade; it concludes with its regressing Final Report or an explicit status change entry. Only a discussion linked to an existing plan auto-concludes when that plan becomes `done`.
+3. **The discussion carries the plan.** The user confirms the `## Plan` before any ticket. The docs guard blocks a new ticket while a design line is empty. Each ticket's `## Implementation Details` carries the plan's specifics for its part, and its `## Intent Fidelity` compares the result with this discussion. Tickets name this discussion as parent (`D{NNN}_T{NNN}`, created with `/ticketing D{NNN} "title"`) and are listed in INDEX.md's Related column. A discussion linked to an existing plan keeps its "→ See [[P{NNN}-{slug}|P{NNN}]]" entries.
+4. **Closing needs the Closing Check:** a D becomes `concluded` or `abandoned` only after its `## Closing Check` (Pipeline, stage 6) accounts for every IA item, log entry and ticket; a ticket that is not `verified` is listed as `left` with the user's decision. A related existing plan must be `done`.
+5. **Concluding:** A discussion that is its tickets' parent is never concluded by the ticketing cascade; it concludes with an explicit status change entry. Only a discussion linked to an existing plan auto-concludes when that plan becomes `done`.
 6. **Intent Anchor reference:** The parent works from the current Intent Anchor and Plan when writing tickets and while executing them. IA items change only by the user's request or answer: a new request becomes a new IA item at once (stage 2); an item is dropped or moved out of scope only with the user's answer, never on the parent's or a worker's own judgment.
 7. **Items that conflict:** when two items of the discussion conflict during the work, first look for a way that keeps both; only when none works, weigh which matters more. Dropping or shrinking an item still needs the user's answer (Rule 6).

@@ -2,115 +2,22 @@
 
 const path = require('path');
 const fs = require('fs');
-const { STORAGE_ROOT, MEMORY_DIR, REGRESSING_STATE_FILE } = require('./constants');
+const { STORAGE_ROOT } = require('./constants');
 const { readStdin, normalizePath } = require('./transcript-utils');
 
 // Skip processing during background memory summarization
 // F1 mitigation: keep inline env check for fail-open invariant — D106 IA-10 RA2
 if (process.env.CRABSHELL_BACKGROUND === '1') { process.exit(0); }
 
-const { getProjectDir, readJsonOrDefault } = require('./utils');
+const { getProjectDir } = require('./utils');
 const { docDirsPattern } = require('./core/doc-types');
 const { planFieldFilled, planProblem, ticketHasDetails, acceptanceCriteria, CRITERIA_FORMAT } = require('./core/plan-entry');
 const { fileWrites } = require('./core/tool-shape');
-const { closingCheckProblems, closingMessage, CLOSED_STATUSES, CLOSING_SECTION, worktreeMessage, worktreeProblems } = require('./core/discussion-close');
+const { closingCheckProblems, closingMessage, CLOSED_STATUSES, worktreeMessage, worktreeProblems } = require('./core/discussion-close');
 const { indexStatusChanges } = require('./core/index-rows');
 
 // Workflow document folders checked for content invariants (D/P/T/I/H).
 const WORKFLOW_DOCS_PATTERN = new RegExp(`${docDirsPattern(type => type.workflow)}/`);
-
-const LOG_HEADING = /^## Discussion Log\b.*$/m;
-
-// Text before the discussion's log section (including the heading), normalized to LF.
-function discussionBodyBeforeLog(content) {
-  const normalized = String(content || '').replace(/\r\n/g, '\n');
-  const match = LOG_HEADING.exec(normalized);
-  if (!match) return null;
-  return normalized.slice(0, match.index + match[0].length);
-}
-
-/**
- * Check if a Discussion document write modifies body sections during an active
- * regressing session (E7: checks both Edit and full Write; appending to
- * ## Discussion Log is allowed, altering body sections before it is blocked).
- * Returns null if allowed, error string if blocked.
- */
-function checkDiscussionRegressingBlock(filePath, write, projectDir) {
-  if (!filePath.includes('discussion/') && !filePath.includes('discussion\\')) return null;
-
-  const data = readJsonOrDefault(path.join(projectDir, STORAGE_ROOT, MEMORY_DIR, REGRESSING_STATE_FILE), null);
-  if (!data || data.active !== true) return null;
-
-  const nativePath = filePath.replace(/\//g, path.sep);
-  let existing;
-  try {
-    if (!fs.existsSync(nativePath)) return null; // new discussion creation → allow
-    existing = fs.readFileSync(nativePath, 'utf8');
-  } catch {
-    return null; // fail-open
-  }
-
-  const existingBody = discussionBodyBeforeLog(existing);
-  let nextContent = null;
-  if (write && typeof write === 'object') {
-    if (write.kind === 'whole' && typeof write.content === 'string') {
-      nextContent = write.content;
-    } else if (write.kind === 'edit' && typeof write.oldString === 'string' && typeof write.newString === 'string') {
-      const idx = existing.indexOf(write.oldString);
-      if (idx === -1) return null; // unmatched edit fails in the tool itself
-      nextContent = existing.slice(0, idx) + write.newString + existing.slice(idx + write.oldString.length);
-    }
-  } else {
-    // Legacy signature: checkDiscussionRegressingBlock(filePath, kind, ..., projectDir)
-    return null;
-  }
-
-  if (nextContent === null) return null;
-  const nextBody = discussionBodyBeforeLog(nextContent);
-  if (existingBody !== null && nextBody === existingBody) {
-    return null; // body before ## Discussion Log is unchanged (log-only update)
-  }
-  if (existingBody !== null && nextBody !== null && regressingChangeAllowed(existingBody, nextBody)) return null;
-
-  return `A regressing session is active, so existing lines of the discussion body cannot change. Append entries to ## Discussion Log; you may add lines to ${[...APPEND_ONLY_SECTIONS].map(name => '## ' + name).join(', ')}, fill ## ${CLOSING_SECTION} and change the status line. End the regressing session before changing other body lines.`;
-}
-
-// D216: during regressing a decision may still add Intent Anchor, Out of Scope and IA
-// Source Mapping lines (existing lines stay, in order), the Closing Check may be written and
-// the frontmatter status may change; every other body line stays as it is.
-const APPEND_ONLY_SECTIONS = new Set(['Intent Anchor', 'Out of Scope', 'IA Source Mapping']);
-function bodySections(body) {
-  const sections = new Map();
-  const parts = body.split(/^(?=## )/m);
-  sections.set('', parts[0].startsWith('## ') ? '' : parts.shift());
-  for (const part of parts) sections.set(part.match(/^## (.*)$/m)[1].trim(), part);
-  return sections;
-}
-function keepsLines(oldText, newText) {
-  const next = newText.split('\n');
-  let at = 0;
-  for (const line of oldText.split('\n')) {
-    while (at < next.length && next[at] !== line) at++;
-    if (at === next.length) return false;
-    at++;
-  }
-  return true;
-}
-function regressingChangeAllowed(oldBody, newBody) {
-  const before = bodySections(oldBody);
-  const after = bodySections(newBody);
-  const withoutStatus = text => String(text || '').replace(/^status:.*$/m, '');
-  for (const name of new Set([...before.keys(), ...after.keys()])) {
-    const oldText = before.get(name);
-    const newText = after.get(name);
-    if (oldText === newText || name === CLOSING_SECTION) continue;
-    if (oldText === undefined || newText === undefined) return false;
-    if (name === '' && withoutStatus(oldText) === withoutStatus(newText)) continue;
-    if (APPEND_ONLY_SECTIONS.has(name) && keepsLines(oldText, newText)) continue;
-    return false;
-  }
-  return true;
-}
 
 // --- D216: closing a discussion needs its Closing Check ---
 
@@ -317,11 +224,6 @@ function evaluateWrite(hookData, write, projectDir) {
   }
   if (path.basename(filePath) === 'INDEX.md') return null;
 
-  const discussionRegressingError = checkDiscussionRegressingBlock(filePath, write, projectDir);
-  if (discussionRegressingError) {
-    return { reason: discussionRegressingError, log: `[DOCS_GUARD] Blocked ${toolName} to ${filePath} — discussion body edit during regressing` };
-  }
-
   const constraintError = checkInvestigationConstraints(filePath, write);
   if (constraintError) {
     return { reason: constraintError, log: `[DOCS_GUARD] Blocked ${toolName} to ${filePath} — ${constraintError}` };
@@ -356,4 +258,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { evaluateDocsGuard, checkHotfixSkills, checkInvestigationConstraints, checkDiscussionRegressingBlock, checkDiscussionClose, checkTicketPlan, regressingChangeAllowed };
+module.exports = { evaluateDocsGuard, checkHotfixSkills, checkInvestigationConstraints, checkDiscussionClose, checkTicketPlan };

@@ -66,13 +66,6 @@ try {
     version: 1,
     current: 'logbook.md',
   }, null, 2));
-  fs.writeFileSync(path.join(projectRoot, '.crabshell', 'memory', 'regressing-state.json'), JSON.stringify({
-    active: true,
-    phase: 'execution',
-    cycle: 9,
-    totalCycles: 9,
-    discussion: 'OLD_TASK_MUST_NOT_RESUME',
-  }, null, 2));
 
   const prompt = 'What does “apply this change” mean?';
   const payload = {
@@ -114,8 +107,6 @@ try {
 
   test('question context omits prior-work continuation', () => {
     const context = claudeOutput.hookSpecificOutput.additionalContext;
-    assert.ok(!context.includes('OLD_TASK_MUST_NOT_RESUME'));
-    assert.ok(!context.includes('Regressing active'));
   });
 
   test('Claude question hook makes no fixture file change', () => {
@@ -132,11 +123,14 @@ try {
     assert.throws(() => validateContextOutput(mutated), /project root anchor/);
   });
 
-  test('execution turn injects active workflow state without behavioral rule copy or Codex Delegation', () => {
+  test('execution turn injects anchors without behavioral rule copy or Codex Delegation', () => {
     const executionPayload = { ...payload, prompt: '이 변경 적용해서 수정해줘 apply and fix it now', session_id: 'exec-fixture' };
     const claudeExec = run(claudeEntry, executionPayload, { CLAUDE_PROJECT_DIR: projectRoot });
     const codexExec = run(codexEntry, { ...executionPayload, session_id: 'codexrun-exec-fixture' });
-    assert.ok(claudeExec.hookSpecificOutput.additionalContext.includes('## Active Crabshell Workflow'));
+    for (const result of [claudeExec, codexExec]) {
+      assert.match(result.hookSpecificOutput.additionalContext, /Project Root Anchor/);
+      assert.doesNotMatch(result.hookSpecificOutput.additionalContext, /Active Crabshell Workflow|Tickets Need Status Update/);
+    }
     assert.ok(!claudeExec.hookSpecificOutput.additionalContext.includes('## Codex Delegation'));
     assert.ok(!claudeExec.hookSpecificOutput.additionalContext.includes('## Rules Quick-Check'));
     assert.ok(!codexExec.hookSpecificOutput.additionalContext.includes('## Codex Delegation'));

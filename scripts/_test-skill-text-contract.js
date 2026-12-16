@@ -1,6 +1,6 @@
 'use strict';
 // D145_T002: the skill texts match what the plugin does now: the plan's design lines
-// (plan-entry DESIGN_FIELDS) are in both discussing texts, and ticketing/regressing
+// (plan-entry DESIGN_FIELDS) are in both discussing texts, and both ticketing skills
 // require them. D168: checks that retired wording stays out were removed (they watched
 // old text, not what the plugin does).
 
@@ -58,7 +58,7 @@ test('both hosts describe a parseable Plan block and single-command creation', (
   }
 });
 
-test('manual forms, shell arguments and cycle creation are explicit', () => {
+test('manual forms, shell arguments and ticket creation are explicit', () => {
   for (const [name, prefix] of [['discussing', 'D'], ['hotfix', 'H']]) {
     const skill = read('skills/' + name + '/SKILL.md');
     assert.ok(skill.includes('If shell permission is denied, use Write') && skill.includes('**Document-first rule:**'));
@@ -68,13 +68,13 @@ test('manual forms, shell arguments and cycle creation are explicit', () => {
     ...['skills', 'codex-skills'].flatMap(base => ['discussing', 'ticketing'].map(name => base + '/' + name + '/SKILL.md'))]) {
     const text = read(file);
     assert.match(text, /backticks.*\$.*quoted arguments.*Edit/);
-    if (!file.includes('hotfix')) assert.match(text, /During regressing.*`ticket`.*Skip the `tickets`/);
+    if (!file.includes('hotfix')) assert.match(text, /tickets --parent=D001/);
     if (file.includes('discussing')) assert.match(text, /\[Project\].*;.*Edit after creation/);
   }
 });
 
-test('ticketing and regressing texts say a new ticket needs the design lines', () => {
-  const missing = ['skills/ticketing/SKILL.md', 'skills/regressing/SKILL.md', 'codex-skills/ticketing/SKILL.md', 'codex-skills/regressing/SKILL.md']
+test('ticketing texts say a new ticket needs the design lines', () => {
+  const missing = ['skills/ticketing/SKILL.md', 'codex-skills/ticketing/SKILL.md']
     .filter(file => !/design lines/i.test(read(file)));
   assert.deepStrictEqual(missing, []);
 });

@@ -149,18 +149,9 @@ try {
     assert.match(badInv.reason, /## Constraints/);
   });
 
-  test('agy post-tool-use.js returns {}, advances regressing phase on SKILL.md read, and increments session counter', () => {
+  test('agy records the opened skill and increments the session counter', () => {
     const project = makeProject('post-tool-use');
     const convId = 'agy-post-4444';
-    const statePath = path.join(project, '.crabshell', 'memory', 'regressing-state.json');
-    fs.writeFileSync(statePath, JSON.stringify({
-      active: true,
-      phase: 'planning',
-      discussion: 'D001',
-      cycle: 1,
-      totalCycles: 3,
-      lastUpdatedAt: new Date().toISOString(),
-    }));
 
     const out = runAdapter('post-tool-use.js', {
       hookEventName: 'PostToolUse',
@@ -174,14 +165,13 @@ try {
     }).json;
     assert.deepStrictEqual(out, {});
 
-    const updated = JSON.parse(fs.readFileSync(statePath, 'utf8'));
-    assert.strictEqual(updated.phase, 'ticketing', 'reading discussing SKILL.md advances planning -> ticketing');
+    assert.deepStrictEqual(require('./core/skill-flag').loadedSkills(project, convId), ['discussing']);
 
     const counterPath = path.join(project, '.crabshell', 'memory', 'session-state', sessionKey(convId), 'counter.json');
     assert.strictEqual(JSON.parse(fs.readFileSync(counterPath, 'utf8')).counter, 1);
   });
 
-  test('agy stop.js captures a working session to logbook.md and allows stop; blocks when execution workflow is unfinished', () => {
+  test('agy captures work and allows Stop even with an open ticket', () => {
     const project = makeProject('stop-capture');
     const transcript = path.join(tempRoot, 'agy-stop-transcript.jsonl');
     fs.writeFileSync(transcript, [
@@ -213,33 +203,25 @@ try {
     assert.ok(logbook.includes('### Agy session'), 'working session appended to logbook.md');
     assert.ok(!logbook.includes('Add helper function in app.js'), 'user request not copied into the logbook (D211)');
 
-    // Active regressing execution workflow should block stop with decision: "continue"
-    const blockProject = makeProject('stop-block');
+    const openProject = makeProject('stop-open-ticket');
+    fs.mkdirSync(path.join(openProject, '.crabshell', 'ticket'), { recursive: true });
+    fs.writeFileSync(path.join(openProject, '.crabshell', 'ticket', 'INDEX.md'), '| D001_T001 | task | in-progress |');
     const convId = 'agy-stop-6666';
-    fs.writeFileSync(path.join(blockProject, '.crabshell', 'memory', 'regressing-state.json'), JSON.stringify({
-      active: true,
-      phase: 'execution',
-      discussion: 'D001',
-      ticketIds: ['D001_T001'],
-      sessionId: convId,
-      lastUpdatedAt: new Date().toISOString(),
-    }));
     runAdapter('pre-invocation.js', {
       hookEventName: 'PreInvocation',
       conversationId: convId,
-      workspacePaths: [blockProject],
+      workspacePaths: [openProject],
       invocationNum: 0,
       lastUserInput: 'Implement D001_T001 now.',
     });
-    const blockRes = runAdapter('stop.js', {
+    const openRes = runAdapter('stop.js', {
       hookEventName: 'Stop',
       conversationId: convId,
-      workspacePaths: [blockProject],
+      workspacePaths: [openProject],
       terminationReason: 'NO_TOOL_CALL',
       lastUserInput: 'Implement D001_T001 now.',
     }).json;
-    assert.strictEqual(blockRes.decision, 'continue', 'unfinished execution workflow blocks stop');
-    assert.ok(typeof blockRes.reason === 'string' && blockRes.reason.length > 0, 'block carries a reason');
+    assert.strictEqual(openRes.decision, 'allow');
   });
 
   test('scripts/install-agy.js --dry-run validates manifest and hooks.json without executing agy', () => {

@@ -70,15 +70,6 @@ try {
   fs.writeFileSync(path.join(storageRoot, 'ticket', 'P777_T001-fixture.md'), [
     '## Intent', 'EXACT_TASK_MARKER', '', '## Scope', 'Included: ALLOWED_CHANGE_MARKER', 'Excluded: FORBIDDEN_CHANGE_MARKER', '', '## Acceptance Criteria', '- OBSERVABLE_SUCCESS_MARKER',
   ].join('\n'));
-  fs.writeFileSync(path.join(storageRoot, 'memory', 'regressing-state.json'), JSON.stringify({
-    active: true,
-    phase: 'execution',
-    cycle: 7,
-    totalCycles: 10,
-    discussion: 'D777',
-    planId: 'P777',
-    ticketIds: ['P777_T001'],
-  }, null, 2));
   fs.writeFileSync(path.join(projectRoot, 'sentinel.txt'), 'UNCHANGED\n');
   const payload = {
     hook_event_name: 'SubagentStart',
@@ -92,15 +83,6 @@ try {
   const codex = parse(run(codexAdapter, payload));
   const markers = [
     'SUBAGENT_PROJECT_MARKER',
-    'ORIGINAL_REQUEST_MARKER',
-    'NON_GOAL_MARKER',
-    'EXACT_TASK_MARKER',
-    'D777',
-    'P777',
-    'P777_T001',
-    'ALLOWED_CHANGE_MARKER',
-    'FORBIDDEN_CHANGE_MARKER',
-    'OBSERVABLE_SUCCESS_MARKER',
   ];
 
   test('Claude and Codex return valid native SubagentStart output', () => {
@@ -114,7 +96,7 @@ try {
 
   test('existing Claude context categories remain present', () => {
     const context = claude.hookSpecificOutput.additionalContext;
-    for (const category of ['Project Root Anchor', 'Project Concept', 'Regressing State', 'Worker Contract', 'Worker Rules']) {
+    for (const category of ['Project Root Anchor', 'Project Concept', 'Worker Contract', 'Worker Rules']) {
       assert.match(context, new RegExp(category));
     }
     assert.ok(!context.includes('All file paths are relative to project root.'));
@@ -136,13 +118,12 @@ try {
     assert.deepStrictEqual(snapshot(projectRoot), before);
   });
 
-  test('missing active workflow falls back without fabricated task scope', () => {
-    const statePath = path.join(storageRoot, 'memory', 'regressing-state.json');
-    fs.renameSync(statePath, statePath + '.fixture-hidden');
+  test('unselected project documents cannot supply worker scope', () => {
     const fallback = parse(run(codexAdapter, payload));
-    fs.renameSync(statePath + '.fixture-hidden', statePath);
     assert.strictEqual(validateSubagentOutput(fallback), true);
-    assert.doesNotMatch(fallback.hookSpecificOutput.additionalContext, /Active Worker Task Scope|ORIGINAL_REQUEST_MARKER/);
+    for (const result of [claude, fallback]) {
+      assert.doesNotMatch(result.hookSpecificOutput.additionalContext, /Active Worker Task Scope|ORIGINAL_REQUEST_MARKER|EXACT_TASK_MARKER|OBSERVABLE_SUCCESS_MARKER/);
+    }
   });
 
   test('wrong event fails open with no native output', () => {
@@ -155,8 +136,8 @@ try {
     assert.throws(() => validateSubagentOutput({ hookSpecificOutput: { hookEventName: 'Stop', additionalContext: claude.hookSpecificOutput.additionalContext } }, markers), /SubagentStart/);
     assert.throws(() => validateSubagentOutput(claude, ['REMOVED_TASK_MARKER']), /missing required task marker/);
     const truncated = JSON.parse(JSON.stringify(claude));
-    truncated.hookSpecificOutput.additionalContext = truncated.hookSpecificOutput.additionalContext.replace('OBSERVABLE_SUCCESS_MARKER', '');
-    assert.throws(() => validateSubagentOutput(truncated, markers), /OBSERVABLE_SUCCESS_MARKER/);
+    truncated.hookSpecificOutput.additionalContext = truncated.hookSpecificOutput.additionalContext.replace('SUBAGENT_PROJECT_MARKER', '');
+    assert.throws(() => validateSubagentOutput(truncated, markers), /SUBAGENT_PROJECT_MARKER/);
   });
 
   test('sentinel-write mutation is detected by the independent snapshot', () => {

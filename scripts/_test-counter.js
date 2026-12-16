@@ -1,7 +1,7 @@
 // _test-counter.js — Comprehensive tests for counter.js
 // Covers: exports, getCounter, setCounter, getConfig, parseArg,
 //         cleanupDuplicateL1, dedupeL1, compress, subprocess (check/reset/final),
-//         phase advancement, edge cases, locking
+//         edge cases, locking
 'use strict';
 
 const path = require('path');
@@ -641,106 +641,14 @@ test('SUBPROCESS check: TaskCreate counts like any tool and leaves the index alo
 });
 
 // ============================================================
-// 11. Subprocess: check — Skill phase advancement
+// 11. Subprocess: check — Skill calls
 // ============================================================
-// D119 cycle 8: a document skill call advances the workflow only when its
-// arguments name the workflow's discussion or plan (tool_input.args).
-test('SUBPROCESS check: Skill planning naming the workflow plan advances to ticketing', function() {
-  const { tmpDir, memDir } = setupProject();
-  try {
-    fs.writeFileSync(path.join(memDir, 'regressing-state.json'), JSON.stringify({
-      active: true, phase: 'planning', cycle: 1, totalCycles: 3,
-      discussion: 'D001', planId: 'P001', lastUpdatedAt: new Date().toISOString()
-    }));
-    runCheck(tmpDir, { tool_name: 'Skill', tool_input: { skill: 'planning', args: 'P001' }, session_id: 'testreg1' });
-    const state = JSON.parse(fs.readFileSync(path.join(memDir, 'regressing-state.json'), 'utf8'));
-    assertEqual(state.phase, 'ticketing', 'phase');
-  } finally {
-    cleanupDir(tmpDir);
-  }
-});
-
-test('SUBPROCESS check: Skill discussing advances to planning', function() {
-  const { tmpDir, memDir } = setupProject();
-  try {
-    fs.writeFileSync(path.join(memDir, 'regressing-state.json'), JSON.stringify({
-      active: true, phase: 'discussing', cycle: 1, totalCycles: 3,
-      discussion: 'D001', lastUpdatedAt: new Date().toISOString()
-    }));
-    runCheck(tmpDir, { tool_name: 'Skill', tool_input: { skill: 'crabshell:discussing' }, session_id: 'testreg2' });
-    const state = JSON.parse(fs.readFileSync(path.join(memDir, 'regressing-state.json'), 'utf8'));
-    assertEqual(state.phase, 'planning', 'phase');
-  } finally {
-    cleanupDir(tmpDir);
-  }
-});
-
-test('SUBPROCESS check: Skill ticketing advances to execution', function() {
-  const { tmpDir, memDir } = setupProject();
-  try {
-    fs.writeFileSync(path.join(memDir, 'regressing-state.json'), JSON.stringify({
-      active: true, phase: 'ticketing', cycle: 1, totalCycles: 3,
-      discussion: 'D001', planId: 'P001', lastUpdatedAt: new Date().toISOString()
-    }));
-    runCheck(tmpDir, { tool_name: 'Skill', tool_input: { skill: 'ticketing', args: 'D001 "T1 — work"' }, session_id: 'testreg3' });
-    const state = JSON.parse(fs.readFileSync(path.join(memDir, 'regressing-state.json'), 'utf8'));
-    assertEqual(state.phase, 'execution', 'phase');
-  } finally {
-    cleanupDir(tmpDir);
-  }
-});
-
-test('SUBPROCESS check: non-matching Skill does not advance', function() {
-  const { tmpDir, memDir } = setupProject();
-  try {
-    fs.writeFileSync(path.join(memDir, 'regressing-state.json'), JSON.stringify({
-      active: true, phase: 'planning', cycle: 1, totalCycles: 3,
-      discussion: 'D001', lastUpdatedAt: new Date().toISOString()
-    }));
-    runCheck(tmpDir, { tool_name: 'Skill', tool_input: { skill: 'ticketing' }, session_id: 'testreg4' });
-    const state = JSON.parse(fs.readFileSync(path.join(memDir, 'regressing-state.json'), 'utf8'));
-    assertEqual(state.phase, 'planning', 'phase not changed');
-  } finally {
-    cleanupDir(tmpDir);
-  }
-});
-
-test('SUBPROCESS check: Skill without regressing-state no crash', function() {
+test('SUBPROCESS check: Skill increments the counter', function() {
   const { tmpDir, memDir } = setupProject();
   try {
     runCheck(tmpDir, { tool_name: 'Skill', tool_input: { skill: 'planning' }, session_id: 'testreg5' });
     const data = { counter: readSessionCounter(memDir, 'testreg5') };
     assertEqual(data.counter, 1, 'counter increments');
-  } finally {
-    cleanupDir(tmpDir);
-  }
-});
-
-test('SUBPROCESS check: non-Skill tool ignored for phase', function() {
-  const { tmpDir, memDir } = setupProject();
-  try {
-    fs.writeFileSync(path.join(memDir, 'regressing-state.json'), JSON.stringify({
-      active: true, phase: 'planning', cycle: 1, totalCycles: 3,
-      discussion: 'D001', lastUpdatedAt: new Date().toISOString()
-    }));
-    runCheck(tmpDir, { tool_name: 'Read', session_id: 'testreg6' });
-    const state = JSON.parse(fs.readFileSync(path.join(memDir, 'regressing-state.json'), 'utf8'));
-    assertEqual(state.phase, 'planning', 'phase unchanged');
-  } finally {
-    cleanupDir(tmpDir);
-  }
-});
-
-test('SUBPROCESS check: inactive regressing not advanced', function() {
-  const { tmpDir, memDir } = setupProject();
-  try {
-    fs.writeFileSync(path.join(memDir, 'regressing-state.json'), JSON.stringify({
-      active: false, phase: 'planning', cycle: 1, totalCycles: 3,
-      discussion: 'D001', lastUpdatedAt: new Date().toISOString()
-    }));
-    runCheck(tmpDir, { tool_name: 'Skill', tool_input: { skill: 'planning' }, session_id: 'testreg7' });
-    const state = JSON.parse(fs.readFileSync(path.join(memDir, 'regressing-state.json'), 'utf8'));
-    assertEqual(state.phase, 'planning', 'inactive not advanced');
   } finally {
     cleanupDir(tmpDir);
   }

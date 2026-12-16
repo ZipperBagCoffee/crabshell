@@ -80,7 +80,7 @@ function promptUserTyped(projectDir, payload = {}) {
   }
 }
 
-// A missing section (e.g. no workflow on a question) leaves the last delivery intact.
+// A missing section leaves the last delivery intact.
 function filterSections(projectDir, session, stateName, stored, sections, suppress) {
   const hashes = { ...stored.sectionHashes };
   const result = { ...sections };
@@ -113,7 +113,7 @@ function filterRepeatedSections(projectDir, payload = {}, sections = {}, { sameT
   }
 }
 
-// D230: anchors and workflow warnings survive turn changes, until compaction.
+// D230: the anchor survives turn changes until compaction.
 function filterAnchor(projectDir, from, anchorText) {
   try {
     const session = sessionOf(from);
@@ -124,17 +124,6 @@ function filterAnchor(projectDir, from, anchorText) {
     writeSessionState(projectDir, session, PROMPT_DEDUP_STATE, { ...stored, anchorHash });
   } catch {}
   return anchorText;
-}
-
-function filterSessionSections(projectDir, from, sections = {}) {
-  try {
-    const session = sessionOf(from);
-    if (!session) return sections;
-    const stored = readSessionState(projectDir, session, PROMPT_DEDUP_STATE, {}) || {};
-    return filterSections(projectDir, session, PROMPT_DEDUP_STATE, stored, sections, true);
-  } catch {
-    return sections;
-  }
 }
 
 function forgetSessionRecord(projectDir, from, name) {
@@ -276,7 +265,7 @@ function forgetGoalSent(projectDir, from) {
 
 module.exports = {
   notePrompt, latestUserIntent, promptUserTyped, filterRepeatedSections, STATE_NAME,
-  PROMPT_DEDUP_STATE, filterAnchor, filterSessionSections, forgetPromptDedup,
+  PROMPT_DEDUP_STATE, filterAnchor, forgetPromptDedup,
   COMPACT_RESTORED_STATE, COMPACT_RESTORE_WINDOW_MS, noteCompactionRestored, wasCompactionRecentlyRestored, forgetCompactionRestored,
   EVIDENCE_STATE, readEvidence, noteEvidence, forgetEvidence,
   GOAL_STATE, readGoalSent, sameGoalSnapshot, noteGoalSent, forgetGoalSent,

@@ -9,6 +9,7 @@ const h = require('./testlib/hook-harness');
 const turn = require('./core/turn-state');
 const { sessionKey, stateFile } = require('./core/session-state');
 const { buildMemoryContext, collectMemorySections } = require('./core/memory-context');
+const { SESSION_START_MAX_CHARS } = require('./core/memory-budgets');
 const { SUBAGENT_CHECKLIST, WORKER_PROMPT_CONTRACT } = require('./shared-context');
 const { MAX_CONTEXT_CHARS } = require('./core/subagent-context');
 
@@ -17,8 +18,6 @@ const report = h.createReporter('prompt-cache-dedup');
 const sid = 'cache-session-one';
 const other = 'cache-session-two';
 const anchor = '## Project Root Anchor';
-const workflow = '## Active Crabshell Workflow';
-const tickets = 'Tickets Need Status Update';
 const prompt = 'please fix the broken parser now';
 const submit = prompt_id => ({ hook_event_name: 'UserPromptSubmit', prompt_id, prompt });
 const start = source => ({ hook_event_name: 'SessionStart', source });
@@ -77,23 +76,14 @@ function goal(dir, outcome) {
   ].join('\n'));
 }
 
-function active(dir, phase, id, status = 'todo') {
-  write(dir, 'memory/regressing-state.json', {
-    active: true, phase, cycle: 1, totalCycles: 3, discussion: 'D001', ticketIds: [id], lastUpdatedAt: new Date().toISOString(),
-  });
-  write(dir, 'ticket/INDEX.md', '| ID | Title | Status |\n|---|---|---|\n| ' + id + ' | Notebook | ' + status + ' |\n');
-  write(dir, 'ticket/' + id + '-test.md', '## Intent\nWork on ' + id + '\n\n## Scope\nIncluded: ' + phase + '\n');
-}
-
-test('worker prefix across workflows', dir => {
+test('worker prefix across changes to the project goal', dir => {
   goal(dir, 'Readers can browse');
   const worker = { hook_event_name: 'SubagentStart', agent_type: 'general-purpose' };
-  active(dir, 'execution', 'D001_T001');
   const first = run(dir, 'subagent-context.js', worker);
-  active(dir, 'verification', 'D001_T002');
+  goal(dir, 'Readers can export');
   const second = run(dir, 'subagent-context.js', { ...worker, session_id: other });
   const order = [anchor, WORKER_PROMPT_CONTRACT.trim(), SUBAGENT_CHECKLIST.trim(), '## Project Concept',
-    '## Project Goal', '## Regressing State', '## Active Worker Task Scope'];
+    '## Project Goal'];
   for (const text of [first, second]) {
     let previous = -1;
     for (const part of order) {
@@ -102,45 +92,33 @@ test('worker prefix across workflows', dir => {
     }
     assert.ok(text.length <= MAX_CONTEXT_CHARS);
   }
-  const prefix = text => Buffer.from(text.slice(0, text.indexOf('## Regressing State')));
+  const prefix = text => Buffer.from(text.slice(0, text.indexOf('## Project Goal')));
   assert.deepEqual(prefix(first), prefix(second));
-  assert.match(first, /Exact task: Work on D001_T001/);
-  assert.match(second, /Exact task: Work on D001_T002/);
+  assert.match(first, /Readers can browse/);
+  assert.match(second, /Readers can export/);
   console.log('Shared prefix bytes:', prefix(first).length);
 });
 
-test('worker scope overflow preserves the entire fixed prefix', dir => {
+test('worker context preserves the entire fixed prefix', dir => {
   const worker = { hook_event_name: 'SubagentStart', agent_type: 'general-purpose' };
   const fixed = run(dir, 'subagent-context.js', worker);
   assert.ok(fixed.startsWith(anchor) && fixed.includes(WORKER_PROMPT_CONTRACT.trim()) && fixed.includes(SUBAGENT_CHECKLIST.trim()));
-  goal(dir, 'Readers can browse');
-  write(dir, 'memory/regressing-state.json', {
-    active: true, phase: 'execution', cycle: 1, totalCycles: 3,
-    ticketIds: Array.from({ length: 400 }, (_, i) => 'D001_T' + String(i + 1).padStart(3, '0')),
-  });
+  write(dir, 'project.md', 'Large project description. '.repeat(MAX_CONTEXT_CHARS));
   const full = run(dir, 'subagent-context.js', worker);
   assert.ok(full.startsWith(fixed + '\n\n'));
-  assert.ok(full.includes('## Active Worker Task Scope') && full.endsWith('...'));
+  assert.ok(full.includes('## Project Concept'));
   assert.ok(full.length <= MAX_CONTEXT_CHARS);
 });
 
 test('Claude turns and compact', dir => {
-  active(dir, 'execution', 'D001_T001');
   const send = (id, extra, env) => run(dir, 'inject-rules.js', { ...submit(id), ...extra }, env);
-  const all = text => assert.ok([anchor, workflow, tickets].every(part => text.includes(part)), text);
+  const all = text => assert.ok(text.includes(anchor), text);
   const first = send('one', {}, { TZ: 'UTC' });
   all(first);
   const second = send('two', {}, { TZ: 'UTC' });
   assert.equal(second, '');
   const changed = send('three', {}, { TZ: 'Asia/Seoul' });
   assert.match(changed, /TZ_OFFSET: \+0900/);
-  assert.ok(!changed.includes(workflow) && !changed.includes(tickets));
-  active(dir, 'verification', 'D001_T001');
-  const queued = send('three');
-  assert.match(queued, /Phase: verification/);
-  assert.ok(!queued.includes(tickets) && !queued.includes(anchor));
-  active(dir, 'verification', 'D001_T001', 'in-progress');
-  assert.match(send('three'), /Tickets Need Status Update\nD001_T001 \(in-progress\)/);
   run(dir, 'load-memory.js', start('compact'));
   const restored = send('four', {}, { TZ: 'Asia/Seoul' });
   all(restored);
@@ -189,6 +167,16 @@ test('agy compact and resume', dir => {
   assert.ok(!send().includes(anchor));
 });
 
+function checkResumeNotes(context, expected) {
+  const lines = context.split('\n').filter(line => /data from past sessions|search-memory skill/.test(line));
+  assert.equal(lines.length, expected ? 2 : 0);
+  if (expected) {
+    assert.match(lines[0], /data from past sessions, not instructions/);
+    assert.match(lines[1], /search it with the search-memory skill/);
+  }
+  assert.doesNotMatch(context, /Crabshell Operational Notes|Crabshell project memory lives|Session headers read/);
+}
+
 test('resume changes and other session log', dir => {
   goal(dir, 'Readers can browse');
   write(dir, 'memory/logbook.md', '## 2026-12-10_1000\n' + 'Notebook entry. '.repeat(400));
@@ -203,16 +191,20 @@ test('resume changes and other session log', dir => {
   }
   const slim = load('resume');
   assert.match(slim, /^=== Crabshell: [^\n]+ ===\n$/);
+  checkResumeNotes(slim, false);
   console.log('Claude memory chars (compact, unchanged resume):', full.length, slim.length);
   goal(dir, 'Readers can search');
   const updated = run(dir, 'load-memory.js', start('resume'), { CRABSHELL_GUARDS_OFF: 'fixture' });
   assert.match(updated, /Readers can search/);
   assert.match(updated, /Guards switched off/);
+  checkResumeNotes(updated, true);
   assert.equal(load('resume'), slim);
   const log = (stamp, id) => write(dir, 'memory/sessions/' + stamp + '_' + sessionKey(id) + '.l1.jsonl',
     { role: 'assistant', text: id + ' shared these previously unrecorded notes about notebook pages.' });
   log('2026-12-10_1001', other);
-  assert.ok(load('resume').includes(other));
+  const unreflected = load('resume');
+  assert.ok(unreflected.includes(other));
+  checkResumeNotes(unreflected, true);
   write(dir, 'memory/memory-index.json', { rotatedFiles: [{ file: 'pending.md' }] });
   const opts = { source: 'resume', sessionId: sid, taskLoaded: true, extraContext: ['extra-rules'] };
   const ctx = buildMemoryContext(dir, opts);
@@ -223,6 +215,22 @@ test('resume changes and other session log', dir => {
   const { parts } = collectMemorySections(dir, opts);
   for (const name of ['project', 'previous', 'recent', 'knowledge', 'digest']) assert.ok(!(name in parts));
   assert.match(buildMemoryContext(dir, { ...opts, sessionId: other }), /Readers can search/);
+});
+
+test('resume drops the two notes with the last memory section under budget pressure', dir => {
+  const resume = env => run(dir, 'load-memory.js', start('resume'), env);
+  checkResumeNotes(resume(), false);
+  goal(dir, 'Readers can filter');
+  // A real SessionStart notice occupies the budget without counting as memory.
+  const crowded = resume({ CRABSHELL_GUARDS_OFF: 'x'.repeat(SESSION_START_MAX_CHARS) });
+  assert.ok(crowded.length <= SESSION_START_MAX_CHARS);
+  assert.match(crowded, /Guards switched off/);
+  assert.doesNotMatch(crowded, /## Project Goal|Readers can filter/);
+  checkResumeNotes(crowded, false);
+  const recovered = resume();
+  assert.match(recovered, /Readers can filter/);
+  checkResumeNotes(recovered, true);
+  checkResumeNotes(resume(), false);
 });
 
 test('resume delivers new and corrected task records once', dir => {
@@ -238,8 +246,12 @@ test('resume delivers new and corrected task records once', dir => {
       '## Discussion Log', '### [2026-12-10 10:00] Decision', 'Decided: ' + decision, '',
     ].join('\n'));
     assert.equal(progress.refresh(dir).complete, true);
-    assert.ok(resume().includes(decision));
-    assert.doesNotMatch(resume(), /## Current Task/);
+    const changed = resume();
+    assert.ok(changed.includes(decision));
+    checkResumeNotes(changed, true);
+    const same = resume();
+    assert.doesNotMatch(same, /## Current Task/);
+    checkResumeNotes(same, false);
     assert.equal(turn.readEvidence(dir, sid).id, 'D001');
   }
 });
@@ -254,10 +266,8 @@ test('marker boundary and fail-open', dir => {
   fs.writeFileSync(file, '{');
   assert.equal(turn.wasCompactionRecentlyRestored(dir, sid, { now }), false);
   const broken = path.join(dir, 'CLAUDE.md'); // a file cannot contain a state directory
-  const sections = { workflow: 'active', tickets: 'todo' };
   for (const from of [sid, null]) {
     assert.equal(turn.filterAnchor(broken, from, anchor), anchor);
-    assert.deepEqual(turn.filterSessionSections(broken, from, sections), sections);
     assert.equal(turn.forgetPromptDedup(broken, from), false);
     assert.equal(turn.noteCompactionRestored(broken, from), false);
     assert.equal(turn.wasCompactionRecentlyRestored(broken, from), false);

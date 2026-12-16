@@ -234,15 +234,11 @@ function seedDocs(dir) {
   }
 }
 
-// ---------- a full worker context: task scope, goal and rules together ----------
+// ---------- a full worker context: selected task, goal and rules ----------
 {
-  // (a) Saturated context (1,000-char concept + 3,500-char selected task + active workflow +
-  // goal > 9,500) where the task scope (~2,400 chars) fits beside the goal and rules once
-  // concept and task resume yield: the whole task scope, goal and rules survive intact.
   const dir = h.makeProject(root, 'saturated');
   const concept = Array.from({ length: 400 }, (_, i) => `Concept line ${i} describing the project at length.`).join('\n');
   write(dir, `${CRAB}/project.md`, `${concept.split('\n').slice(0, 5).join('\n')}\n\n${goalSection()}\n\n${concept}`);
-  write(dir, `${CRAB}/memory/regressing-state.json`, JSON.stringify({ active: true, discussion: 'D901', cycle: 2, totalCycles: 10, phase: 'execution', ticketIds: ['D901_T001', 'D901_T002'], lastUpdatedAt: new Date().toISOString() }));
   const medium = (label, n) => Array.from({ length: n }, (_, i) => `${label} item ${i} with enough words to test saturation.`).join(' ');
   write(dir, `${CRAB}/discussion/D901-long.md`, `---\ngoal: G3 — workers get the goal\n---\n# D901\n\n## Intent\n${medium('intent', 6)}\n\n## Constraints\n${medium('constraint', 6)}\n`);
   for (const id of ['D901_T001', 'D901_T002']) {
@@ -258,57 +254,33 @@ function seedDocs(dir) {
     getProgress: () => ({ items: [selected], selected, candidates: [], complete: true, warnings: [] }),
     renderResume: (p, { maxChars } = {}) => `RESUME ${'r'.repeat(5000)}`.slice(0, maxChars || 3500),
   });
-  const { activeTaskScope, buildSubagentContext, MAX_CONTEXT_CHARS } = require('./core/subagent-context');
+  const { buildSubagentContext, MAX_CONTEXT_CHARS } = require('./core/subagent-context');
   const full = buildSubagentContext(dir, { payload: { session_id: session }, maxChars: Number.MAX_SAFE_INTEGER });
-  const out = buildSubagentContext(dir, { payload: { session_id: session } });
+  // Force the concept to yield while keeping the selected task and goal intact.
+  const cap = full.length - (full.indexOf('## Project Goal') - full.indexOf('## Project Concept'));
+  const out = buildSubagentContext(dir, { payload: { session_id: session }, maxChars: cap });
   progressContext.setModules(null);
-  const fullScope = activeTaskScope(dir);
-  report.check('H16 setup: the uncapped worker context (3,500-character task, active workflow, long concept) is over the cap',
-    full.length > MAX_CONTEXT_CHARS && full.includes('RESUME r'), `uncapped=${full.length}`);
-  report.check(`H17 the full worker context keeps the whole task scope (${fullScope.length} characters), the goal, the contract and the rules, under the cap`,
-    fullScope.length > 1500 && out.includes(fullScope) && out.length <= MAX_CONTEXT_CHARS
+  report.check('H16 the selected task and concept exceed the reduced budget', cap > 0 && full.length > cap && full.includes('RESUME r'));
+  report.check('H17 a crowded worker context keeps the selected task, goal and rules',
+    out.includes('RESUME r') && out.length <= cap
     && out.includes('## Project Goal') && out.includes(GOAL_AUTHORITY_COMPACT) && out.includes(`Outcome: ${OUTCOME}`)
     && /\nNow: G2 — /.test(out) && /This task: G3 — workers get the goal/.test(out)
     && out.includes(FIRST_CONTRACT) && out.includes(LAST_RULE)
-    && out.indexOf(LAST_RULE) < out.indexOf('## Active Worker Task Scope'), `len=${out.length} scope=${fullScope.length}\n${out.slice(0, 1200)}`);
+    && out.indexOf(LAST_RULE) < out.indexOf('## Current Task'), `len=${out.length}`);
   const sub = codex.worker(dir, sid()).context;
-  report.check('H18 Codex SubagentStart on the same project (no selected task): whole scope, goal with Now and "This task: G3", rules',
-    sub.length <= MAX_CONTEXT_CHARS && sub.includes(fullScope) && sub.includes(`Outcome: ${OUTCOME}`)
-    && /\nNow: G2 — /.test(sub) && /This task: G3 — workers get the goal/.test(sub) && sub.includes(LAST_RULE)
-    && sub.indexOf(LAST_RULE) < sub.indexOf('## Active Worker Task Scope'), `len=${sub.length}`);
+  report.check('H18 Codex without a selected task keeps the goal and rules without borrowing the parent task',
+    sub.length <= MAX_CONTEXT_CHARS && sub.includes(`Outcome: ${OUTCOME}`) && sub.includes(LAST_RULE)
+    && !sub.includes('This task:') && !sub.includes('RESUME r'), `len=${sub.length}`);
+  const fixed = sub.slice(0, sub.indexOf('## Project Concept')).trim();
+  const tight = buildSubagentContext(dir, { maxChars: fixed.length });
+  report.check('H17b the goal yields to the complete fixed prefix at a tight budget', tight === fixed);
 
-  // (b) Extreme scope (all 6 compact fields maxed to ~4,067 chars so Anchor + Scope + Tail > 9,500
-  // even without a goal): tested in the EXACT SAME directory path so goalPart.shrink(limit) must
-  // preserve identical scope length (zero bytes stolen).
-  const extremeDir = h.makeProject(root, 'extreme-scope');
-  write(extremeDir, `${CRAB}/memory/regressing-state.json`, JSON.stringify({ active: true, discussion: 'D902', cycle: 2, totalCycles: 10, phase: 'execution', ticketIds: ['D902_T001', 'D902_T002'], lastUpdatedAt: new Date().toISOString() }));
-  const long = label => Array.from({ length: 60 }, (_, i) => `${label} sentence ${i} with enough words to fill the field.`).join(' ');
-  write(extremeDir, `${CRAB}/discussion/D902-max.md`, `---\ngoal: G3 — workers get the goal\n---\n# D902\n\n## Intent\n${long('intent')}\n\n## Constraints\n${long('constraint')}\n`);
-  for (const id of ['D902_T001', 'D902_T002']) {
-    write(extremeDir, `${CRAB}/ticket/${id}-max.md`, `# ${id}\n\n## Intent\n${long('task')}\n\n## Scope\nIncluded: ${long('included')}\nExcluded: ${long('excluded')}\n\n## Acceptance Criteria\n${long('criterion')}\n`);
-  }
-  write(extremeDir, `${CRAB}/project.md`, `${concept.split('\n').slice(0, 5).join('\n')}\n\n${goalSection()}\n\n${concept}`);
-  const outWith = buildSubagentContext(extremeDir);
-  write(extremeDir, `${CRAB}/project.md`, concept);
-  const outWithout = buildSubagentContext(extremeDir);
-  const scopeLen = ctx => {
-    const start = ctx.indexOf('## Active Worker Task Scope');
-    if (start < 0) return 0;
-    const rest = ctx.slice(start);
-    const nextHeading = rest.indexOf('\n\n## ', 1);
-    return (nextHeading > 0 ? rest.slice(0, nextHeading) : rest).trim().length;
-  };
-  report.check('H17b extreme maxed-out scope (~4,067 chars, Anchor+Scope+Tail > 9,500): same-path goalPart.shrink steals zero bytes from Active Worker Task Scope',
-    outWith.length <= MAX_CONTEXT_CHARS && outWith.includes(LAST_RULE)
-    && scopeLen(outWith) > 0 && scopeLen(outWith) === scopeLen(outWithout),
-    `with=${scopeLen(outWith)} without=${scopeLen(outWithout)} len=${outWith.length}`);
 }
 
 // ---------- several active tickets: the worker names the one the session selected ----------
 {
   const dir = h.makeProject(root, 'multi-ticket');
   write(dir, `${CRAB}/project.md`, `# Fixture project\nA shared notebook.\n\n${goalSection()}\n`);
-  write(dir, `${CRAB}/memory/regressing-state.json`, JSON.stringify({ active: true, discussion: 'D901', cycle: 1, totalCycles: 3, phase: 'execution', ticketIds: ['D901_T001', 'D901_T002'], lastUpdatedAt: new Date().toISOString() }));
   write(dir, `${CRAB}/discussion/D901-multi.md`, '---\ngoal: G3 — workers get the goal\n---\n# D901\n\n## Intent\nTwo tickets.\n');
   write(dir, `${CRAB}/ticket/D901_T001-first.md`, '# D901_T001\n\n## Intent\nGoal: G1 — the start shows it\n');
   write(dir, `${CRAB}/ticket/D901_T002-second.md`, '# D901_T002\n\n## Intent\nGoal: S1 — board wording\n');
@@ -316,9 +288,9 @@ function seedDocs(dir) {
   require('./core/session-state').writeSelection(dir, session, 'D901_T002');
   const selectedOut = claude.worker(dir, session).context;
   const defaultOut = claude.worker(dir, sid()).context;
-  report.check('H19 SubagentStart with D901_T001 and D901_T002 active and D901_T002 selected: "This task: S1", not G1; without a selection the first ticket',
-    /\nThis task: S1 — board wording\n/.test(selectedOut) && !selectedOut.includes('This task: G1')
-    && /\nThis task: G1 — the start shows it\n/.test(defaultOut), `${selectedOut.slice(0, 600)}\n---\n${defaultOut.slice(0, 600)}`);
+  report.check('H19 only the selected ticket contributes a task goal',
+    /^This task: S1 — board wording$/m.test(selectedOut) && !selectedOut.includes('This task: G1')
+    && !defaultOut.includes('This task:'), selectedOut + '\n---\n' + defaultOut);
 }
 
 // ---------- an unconfirmed goal under an indented heading or after a BOM is never shown ----------

@@ -37,47 +37,30 @@ function transcript(name, prompt) {
 const prompt = (project, sid, text, file) => h.runHook(root, 'inject-rules.js', [], { hook_event_name: 'UserPromptSubmit', session_id: sid, prompt: text, transcript_path: file, cwd: project }, project);
 const stop = (project, sid, file) => h.runHook(root, 'completion-controller.js', [], { hook_event_name: 'Stop', session_id: sid, transcript_path: file, stop_hook_active: false }, project);
 {
-  const project = h.makeProject(root, 's10-owned-regressing');
-  fs.writeFileSync(h.memoryPath(project, 'regressing-state.json'), JSON.stringify({ active: true, phase: 'execution', cycle: 1, totalCycles: 1, discussion: 'D900', sessionId: A, lastUpdatedAt: new Date().toISOString() }));
+    const project = h.makeProject(root, 's10-other-session');
+    prompt(project, A, 'Implement the A fixture change.', transcript('s10-A', 'Implement the A fixture change.'));
   const tB = transcript('s10-B', 'Implement the unrelated B fixture change.');
   prompt(project, B, 'Implement the unrelated B fixture change.', tB);
   const result = stop(project, B, tB);
-  report.check('S10 a regressing workflow owned by A does not force B to continue', result.status === 0, `exit=${result.status} ${result.stdout.slice(0, 160)}`);
-}
-{
-  const project = h.makeProject(root, 's17-unowned-regressing');
-  fs.writeFileSync(h.memoryPath(project, 'regressing-state.json'), JSON.stringify({ active: true, phase: 'execution', cycle: 1, totalCycles: 1, discussion: 'D900', lastUpdatedAt: new Date().toISOString() }));
-  const tB = transcript('s17-B', 'Implement the B fixture change.');
-  prompt(project, B, 'Implement the B fixture change.', tB);
-  const result = stop(project, B, tB);
-  report.check('S17 control: a workflow without an owner still asks the executing session to continue (legacy)', result.status === 2, `exit=${result.status}`);
+    const { loadState } = require('./core/completion-control');
+    report.check('S10 B can stop without overwriting A', result.status === 0 && loadState(project, A).authorizedSessionId === A && !loadState(project, A).lastStop);
 }
 {
   const project = h.makeProject(root, 's20-readonly-worklog');
-  fs.writeFileSync(h.memoryPath(project, 'regressing-state.json'), JSON.stringify({ active: true, phase: 'execution', cycle: 1, totalCycles: 1, discussion: 'D900', sessionId: A, lastUpdatedAt: new Date().toISOString() }));
   fs.mkdirSync(path.join(project, '.crabshell', 'worklog'), { recursive: true });
   fs.writeFileSync(path.join(project, '.crabshell', 'worklog', 'W900-fixture.md'), '---\nid: W900\nstatus: in-progress\n---\n# W900\n\n## Outcomes\n- [ ] finish the fixture\n');
   const tB = transcript('s20-B', 'Implement the B fixture change.');
   prompt(project, B, 'Implement the B fixture change.', tB);
   const result = stop(project, B, tB);
-  report.check('S20 (E6) read-only legacy worklog does not block Stop while another session owns regressing', result.status === 0, `exit=${result.status}`);
-}
-{
-  const project = h.makeProject(root, 's21-ownership-moves');
-  fs.writeFileSync(h.memoryPath(project, 'regressing-state.json'), JSON.stringify({ active: true, phase: 'planning', cycle: 1, totalCycles: 1, discussion: 'D900', sessionId: A, lastUpdatedAt: new Date().toISOString() }));
-  // The planning phase ends with the cycle plan written into the discussion
-  // (/discussing naming it); calls that do not name the workflow do not count.
-  h.runHook(root, 'counter.js', ['check'], { hook_event_name: 'PostToolUse', session_id: C, tool_name: 'Skill', tool_input: { skill: 'crabshell:discussing', args: 'D900' } }, project);
-  const owner = (h.readJson(h.memoryPath(project, 'regressing-state.json')) || {}).sessionId;
-  report.check('S21 the session that runs the workflow\'s next skill becomes its owner (after /clear or relaunch)', owner === C, `owner=${owner}`);
+  report.check('S20 (E6) read-only legacy worklog does not block Stop', result.status === 0, `exit=${result.status}`);
 }
 {
   const project = h.makeProject(root, 's23-no-session-payload');
-  fs.writeFileSync(h.memoryPath(project, 'regressing-state.json'), JSON.stringify({ active: true, phase: 'execution', cycle: 1, totalCycles: 1, discussion: 'D900', lastUpdatedAt: new Date().toISOString() }));
   const tA = transcript('s23-A', 'Implement the A fixture change.');
   prompt(project, A, 'Implement the A fixture change.', tA);
   h.runHook(root, 'inject-rules.js', [], { hook_event_name: 'UserPromptSubmit', prompt: 'Implement something without a session.', cwd: project }, project);
-  report.check('S23 a payload without a session id does not overwrite a real session\'s record', stop(project, A, tA).status === 2);
+    report.check('S23 a payload without a session id preserves the authorized session', stop(project, A, tA).status === 0 &&
+      require('./core/completion-control').loadState(project, A).lastStop?.reason === 'execution-authorized');
 }
 {
   const project = h.makeProject(root, 's11-notification');

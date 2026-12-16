@@ -2,10 +2,8 @@
 
 const fs = require('fs');
 const path = require('path');
-const { getStorageRoot, readJsonOrDefault } = require('../utils');
-const { REGRESSING_STATE_FILE } = require('../constants');
+const { getStorageRoot } = require('../utils');
 const { DOC_TYPES, TERMINAL_STATUSES } = require('./doc-types');
-const { isRegressingStale } = require('../regressing-state');
 const { buildMemoryContext } = require('./memory-context');
 const { getPostCompactWarning } = require('./first-turn-context');
 const { readIndexRows } = require('./index-rows');
@@ -29,24 +27,6 @@ function getActiveDocs(projectDir) {
     }
   }
   return active;
-}
-
-function getRegressingSnapshot(projectDir, now = Date.now()) {
-  const statePath = path.join(getStorageRoot(projectDir), 'memory', REGRESSING_STATE_FILE);
-  const state = readJsonOrDefault(statePath, null);
-  if (!state || state.active !== true) return null;
-  const updatedAt = state.lastUpdatedAt || null;
-  return {
-    phase: state.phase || null,
-    cycle: state.cycle ?? null,
-    totalCycles: state.totalCycles ?? null,
-    discussion: state.discussion || null,
-    planId: state.planId || null,
-    ticketIds: Array.isArray(state.ticketIds) ? state.ticketIds : state.ticketId ? [state.ticketId] : [],
-    lastUpdatedAt: updatedAt,
-    stale: isRegressingStale(updatedAt, { now, unknown: true }),
-    statePath,
-  };
 }
 
 function boundContext(context, maxChars = MAX_CONTEXT_CHARS) {
@@ -126,7 +106,6 @@ function buildCompactionContext(projectDir, options = {}) {
     turnState.forgetPromptDedup(projectDir, options.sessionId);
     turnState.forgetCompactionRestored(projectDir, options.sessionId);
   }
-  const regressing = getRegressingSnapshot(projectDir, options.now || Date.now());
   const rules = '## Crabshell Compaction Recovery Context\n\n' + getPostCompactWarning(projectDir).trim() + '\n\n';
   const recovery = require('./recovery-context').buildRecoveryContext(projectDir, options.sessionId);
   const maxChars = options.maxChars || MAX_CONTEXT_CHARS;
@@ -140,19 +119,6 @@ function buildCompactionContext(projectDir, options = {}) {
     ? allDocs.filter(doc => belongsToTask(doc.id, task.id))
     : allDocs;
   const parts = [];
-
-  if (regressing) {
-    parts.push('### Active Regressing State');
-    parts.push(`Freshness: ${regressing.stale ? `STALE (last updated ${regressing.lastUpdatedAt || 'unknown'}): read the discussion's latest log before continuing` : 'current'}`);
-    parts.push(`Phase: ${regressing.phase || '<unknown>'}`);
-    parts.push(`Cycle: ${regressing.cycle ?? '<unknown>'}/${regressing.totalCycles ?? '<unknown>'}`);
-    if (regressing.discussion) parts.push(`Discussion: ${regressing.discussion}`);
-    if (regressing.planId) parts.push(`Plan: ${regressing.planId}`);
-    if (regressing.ticketIds.length > 0) parts.push(`Tickets: ${regressing.ticketIds.join(', ')}`);
-    parts.push(`State source: ${regressing.statePath}`);
-  } else {
-    parts.push('### Active Regressing State\nNone observed.');
-  }
 
   if (activeDocs.length > 0) {
     parts.push('### Active Documents');
@@ -192,6 +158,5 @@ module.exports = {
   buildCompactionContext,
   createCompactionOutput,
   getActiveDocs,
-  getRegressingSnapshot,
   validateCompactionOutput,
 };

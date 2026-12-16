@@ -22,7 +22,7 @@ const WORDING = {
   'concise without intros/recaps and without dropping items': /no intros, recaps, repeats, or closings/i,
   'at most 4 bullets, tables only on request': /max 4 per group[^.\n]*tables only (when the user asks|on request)/i,
   'explicit approval before voluntarily reducing scope': /explicit user approval before voluntarily reducing scope/i,
-  'never present own standard as user/project requirement': /present your own limit, standard, or exclusion as the user's or project's requirement/i,
+  'never present own standard as user/project requirement': /Never record your own standard as the user's or project's\./i, // D232: pre-D229 Scope sentence (2695f5e^)
   'explicit approval before adding a proposed corrective rule/hook': /ask for explicit approval before adding it/i,
 };
 const count = (text, re) => (text.match(new RegExp(re.source, 'g')) || []).length;

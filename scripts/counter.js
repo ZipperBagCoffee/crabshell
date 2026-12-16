@@ -15,7 +15,6 @@ const { refineRawSync } = require('./refine-raw');
 const { checkAndRotate } = require('./memory-rotation');
 const { extractDelta } = require('./extract-delta');
 const { STORAGE_ROOT, MEMORY_DIR, MEMORY_FILE, SESSIONS_DIR, COUNTER_FILE, INDEX_FILE } = require('./constants');
-const { detectRegressingSkillCall, advancePhase } = require('./core/regressing-phase');
 const { readStdin } = require('./transcript-utils');
 const { findTranscriptPath } = require('./core/transcript');
 const { inspectSessionTranscript, resolveClaudeTranscript } = require('./core/session-intent');
@@ -171,20 +170,6 @@ async function check(payload = null, { host = 'claude' } = {}) {
 
   const memoryDir = path.join(getStorageRoot(), MEMORY_DIR);
   ensureDir(memoryDir);
-
-  // Regressing: auto-advance phase on skill invocation (own state file).
-  try {
-    const detectedSkill = detectRegressingSkillCall(hookData);
-    if (detectedSkill) {
-      const newPhase = advancePhase(detectedSkill, getProjectDir(), sessionId, hookData.tool_input && hookData.tool_input.args);
-      if (newPhase) {
-        console.error(`[REGRESSING PHASE] ${detectedSkill} -> ${newPhase}`);
-      }
-    }
-  } catch (e) {
-    // Non-fatal: must not break counter/delta pipeline
-    console.error(`[REGRESSING PHASE ERROR] ${e.message}`);
-  }
 
   const config = getConfig();
   const toolName = hookData && typeof hookData.tool_name === 'string' ? hookData.tool_name : '';

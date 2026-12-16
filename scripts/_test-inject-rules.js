@@ -45,7 +45,7 @@ const mod = require(injectRulesPath);
 test('EXPORT: all functions present', function() {
   const fns = [
     'checkEmergencyStop', 'checkRotationPending',
-    'checkTicketStatuses', 'syncRulesToClaudeMd', 'removeLegacySection',
+    'syncRulesToClaudeMd', 'removeLegacySection',
     'parseMemorySections', 'extractKeywords', 'getRelevantMemorySnippets',
   ];
   for (const fn of fns) {
@@ -715,7 +715,20 @@ test('SNIPPETS: max 3 sections returned', function() {
   }
 });
 
-test('SNIPPETS: respects 2000 char cap', function() {
+test('SNIPPETS: a heading without room for its entry is not a snippet', function() {
+  const tmpDir = makeTempDir('snippets-heading');
+  try {
+    const { SNIPPET_CAP_CHARS } = require('./core/memory-budgets');
+    const memDir = path.join(tmpDir, '.crabshell', 'memory');
+    ensureDir(memDir);
+    fs.writeFileSync(path.join(memDir, 'logbook.md'), '## ' + 'w'.repeat(SNIPPET_CAP_CHARS) + '\nwidget details\n');
+    assertEqual(mod.getRelevantMemorySnippets(tmpDir, 'widget details'), null);
+  } finally {
+    cleanupDir(tmpDir);
+  }
+});
+
+test('SNIPPETS: respects the character cap including headings and cut markers', function() {
   const tmpDir = makeTempDir('snippets-charcap');
   try {
     const memDir = path.join(tmpDir, '.crabshell', 'memory');
@@ -727,7 +740,7 @@ test('SNIPPETS: respects 2000 char cap', function() {
     fs.writeFileSync(path.join(memDir, 'logbook.md'), content);
     const result = mod.getRelevantMemorySnippets(tmpDir, 'widget content information details');
     assert(result !== null, 'has result');
-    assert(result.length <= 2100, 'char cap respected, got ' + result.length);
+    assert(result.length <= require('./core/memory-budgets').SNIPPET_CAP_CHARS, 'char cap respected, got ' + result.length);
   } finally {
     cleanupDir(tmpDir);
   }
@@ -814,100 +827,6 @@ test('CONSTANTS: EMERGENCY_STOP_CONTEXT contains DIAGNOSTIC RESET', function() {
 
 test('CONSTANTS: RULES contains CRITICAL RULES header', function() {
   assert(mod.RULES.includes('## CRITICAL RULES'));
-});
-
-// ============================================================
-// 22. checkTicketStatuses
-// ============================================================
-test('TICKET_STATUS: active regressing with todo tickets -> warning', function() {
-  const tmpDir = makeTempDir('ticket-todo');
-  try {
-    const memDir = path.join(tmpDir, '.crabshell', 'memory');
-    const ticketDir = path.join(tmpDir, '.crabshell', 'ticket');
-    ensureDir(memDir);
-    ensureDir(ticketDir);
-    fs.writeFileSync(path.join(memDir, 'regressing-state.json'), JSON.stringify({
-      active: true, phase: 'execution', cycle: 1, totalCycles: 3,
-      discussion: 'D001', planId: 'P079',
-      ticketIds: ['P079_T001', 'P080_T001'],
-      lastUpdatedAt: new Date().toISOString()
-    }));
-    fs.writeFileSync(path.join(ticketDir, 'INDEX.md'),
-      '# Ticket Index\n\n' +
-      '| ID | Title | Status | Created | Plan |\n' +
-      '|----|-------|--------|---------|------|\n' +
-      '| P079_T001 | Fix something | todo | 2026-03-29 | P079 |\n' +
-      '| P080_T001 | Another task | in-progress | 2026-03-29 | P080 |\n'
-    );
-    const result = mod.checkTicketStatuses(tmpDir);
-    assert(result !== null, 'should return warning');
-    assert(result.includes('P079_T001'), 'mentions first ticket');
-    assert(result.includes('todo'), 'mentions todo status');
-    assert(result.includes('P080_T001'), 'mentions second ticket');
-    assert(result.includes('in-progress'), 'mentions in-progress status');
-    assert(result.includes('Tickets Need Status Update'), 'has warning header');
-  } finally {
-    cleanupDir(tmpDir);
-  }
-});
-
-test('TICKET_STATUS: active regressing with all done tickets -> null', function() {
-  const tmpDir = makeTempDir('ticket-done');
-  try {
-    const memDir = path.join(tmpDir, '.crabshell', 'memory');
-    const ticketDir = path.join(tmpDir, '.crabshell', 'ticket');
-    ensureDir(memDir);
-    ensureDir(ticketDir);
-    fs.writeFileSync(path.join(memDir, 'regressing-state.json'), JSON.stringify({
-      active: true, phase: 'execution', cycle: 1, totalCycles: 3,
-      discussion: 'D001', planId: 'P079',
-      ticketIds: ['P079_T001', 'P080_T001'],
-      lastUpdatedAt: new Date().toISOString()
-    }));
-    fs.writeFileSync(path.join(ticketDir, 'INDEX.md'),
-      '# Ticket Index\n\n' +
-      '| ID | Title | Status | Created | Plan |\n' +
-      '|----|-------|--------|---------|------|\n' +
-      '| P079_T001 | Fix something | done | 2026-03-29 | P079 |\n' +
-      '| P080_T001 | Another task | verified | 2026-03-29 | P080 |\n'
-    );
-    const result = mod.checkTicketStatuses(tmpDir);
-    assertEqual(result, null, 'all done/verified = null');
-  } finally {
-    cleanupDir(tmpDir);
-  }
-});
-
-test('TICKET_STATUS: no active regressing -> null', function() {
-  const tmpDir = makeTempDir('ticket-noregress');
-  try {
-    const memDir = path.join(tmpDir, '.crabshell', 'memory');
-    ensureDir(memDir);
-    // No regressing-state.json at all
-    const result = mod.checkTicketStatuses(tmpDir);
-    assertEqual(result, null, 'no state = null');
-  } finally {
-    cleanupDir(tmpDir);
-  }
-});
-
-test('TICKET_STATUS: missing INDEX.md -> null (fail-open)', function() {
-  const tmpDir = makeTempDir('ticket-noindex');
-  try {
-    const memDir = path.join(tmpDir, '.crabshell', 'memory');
-    ensureDir(memDir);
-    // Active regressing with tickets, but no INDEX.md
-    fs.writeFileSync(path.join(memDir, 'regressing-state.json'), JSON.stringify({
-      active: true, phase: 'execution', cycle: 1, totalCycles: 3,
-      discussion: 'D001', planId: 'P079',
-      ticketIds: ['P079_T001'],
-      lastUpdatedAt: new Date().toISOString()
-    }));
-    const result = mod.checkTicketStatuses(tmpDir);
-    assertEqual(result, null, 'missing INDEX.md = null');
-  } finally {
-    cleanupDir(tmpDir);
-  }
 });
 
 // ============================================================

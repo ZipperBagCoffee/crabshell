@@ -41,10 +41,6 @@ function setupProject(tmpDir, opts = {}) {
   if (opts.projectConcept) {
     fs.writeFileSync(path.join(crabshellDir, 'project.md'), opts.projectConcept);
   }
-
-  if (opts.regressingState) {
-    fs.writeFileSync(path.join(memoryDir, 'regressing-state.json'), JSON.stringify(opts.regressingState, null, 2));
-  }
 }
 
 function runScript(projectDir, hookData = {}) {
@@ -187,32 +183,6 @@ test('additionalContext contains project concept', function() {
 });
 
 // ============================================================
-// Test 8: Contains active regressing state
-// ============================================================
-test('additionalContext contains active regressing state', function() {
-  const tmpDir = makeTempDir('subagent-test');
-  try {
-    setupProject(tmpDir, {
-      regressingState: {
-        active: true,
-        phase: 'execution',
-        cycle: 1,
-        totalCycles: 3,
-        planId: 'P099',
-        ticketIds: ['P099_T001']
-      }
-    });
-    const { stdout } = runScript(tmpDir);
-    const parsed = JSON.parse(stdout.trim());
-    const ctx = parsed.hookSpecificOutput.additionalContext;
-    assert(ctx.includes('Regressing State') || ctx.includes('execution'),
-      'should include regressing state, ctx: ' + ctx.substring(0, 400));
-  } finally {
-    cleanupDir(tmpDir);
-  }
-});
-
-// ============================================================
 // Test 9: Logs to stderr with [CRABSHELL] SubagentStart prefix
 // ============================================================
 test('Logs SubagentStart to stderr', function() {
@@ -261,15 +231,6 @@ test('model routing stays within the native hook budget', function() {
     const routingSection = '\n\n## Model Routing\n| Tier | Model | When |\n|------|-------|------|\n| T1 | Opus | Analysis, planning, judgment, cross-review |\n| T2 | Sonnet | Implementation, verification, mechanical tasks |\n| T3 | Haiku | Summarization (memory pipeline only) |';
     setupProject(tmpDir, {
       projectConcept: 'Full project with all sections.' + routingSection,
-      regressingState: {
-        active: true,
-        phase: 'execution',
-        cycle: 2,
-        totalCycles: 3,
-        discussion: 'D082',
-        planId: 'P109',
-        ticketIds: ['P109_T001']
-      }
     });
     const { stdout } = runScript(tmpDir);
     const parsed = JSON.parse(stdout.trim());
@@ -302,13 +263,11 @@ test('missing model routing section handled gracefully', function() {
 });
 
 // ============================================================
-// D137: an active regressing task scope with long documents must not push the end of
-// the checklist off the context (the old 6,000-character cap did).
 // ============================================================
-test('Active regressing scope keeps the whole checklist under the cap', function() {
+test('Unselected documents do not supply scope or displace the checklist', function() {
   const tmpDir = makeTempDir('subagent-test');
   try {
-    setupProject(tmpDir, { regressingState: { active: true, discussion: 'D900', cycle: 2, totalCycles: 10, phase: 'execution', ticketIds: ['D900_T001', 'D900_T002'] } });
+    setupProject(tmpDir);
     const long = label => Array.from({ length: 60 }, (_, i) => `${label} sentence ${i} with enough words to fill the field.`).join(' ');
     const crab = path.join(tmpDir, '.crabshell');
     fs.mkdirSync(path.join(crab, 'discussion'), { recursive: true });
@@ -321,7 +280,7 @@ test('Active regressing scope keeps the whole checklist under the cap', function
     const { SUBAGENT_CHECKLIST } = require('./shared-context');
     const context = buildSubagentContext(tmpDir);
     const lastLine = SUBAGENT_CHECKLIST.trim().split('\n').pop();
-    assert(context.includes('## Active Worker Task Scope'), 'task scope missing');
+    assert(!context.includes('## Active Worker Task Scope') && !context.includes('criterion sentence'));
     assert(context.includes(lastLine), `checklist end cut off at ${context.length} characters`);
     assert(context.length <= MAX_CONTEXT_CHARS && MAX_CONTEXT_CHARS < 10000, `context ${context.length} over cap ${MAX_CONTEXT_CHARS}`);
   } finally {
@@ -332,22 +291,16 @@ test('Active regressing scope keeps the whole checklist under the cap', function
 // ============================================================
 // D219: a project concept longer than the cap is shortened; the worker contract and rules stay whole.
 // ============================================================
-test('Long concept and task scope: worker contract and rules stay whole under the cap', function() {
+test('Long concept: worker contract and rules stay whole under the cap', function() {
   const tmpDir = makeTempDir('subagent-test');
   try {
     const concept = Array.from({ length: 400 }, (_, i) => `Concept line ${i} describing the project at length.`).join('\n');
-    setupProject(tmpDir, { projectConcept: concept, regressingState: { active: true, discussion: 'D901', cycle: 2, totalCycles: 10, phase: 'execution', ticketIds: ['D901_T001', 'D901_T002'] } });
-    const long = label => Array.from({ length: 60 }, (_, i) => `${label} sentence ${i} with enough words to fill the field.`).join(' ');
-    const crab = path.join(tmpDir, '.crabshell');
-    fs.mkdirSync(path.join(crab, 'discussion'), { recursive: true });
-    fs.mkdirSync(path.join(crab, 'ticket'), { recursive: true });
-    fs.writeFileSync(path.join(crab, 'discussion', 'D901-long.md'), `# D901\n\n## Intent\n${long('intent')}\n\n## Non-Goals\n${long('non-goal')}\n`);
-    for (const id of ['D901_T001', 'D901_T002']) {
-      fs.writeFileSync(path.join(crab, 'ticket', `${id}-long.md`), `# ${id}\n\n## Intent\n${long('task')}\n\n## Scope\nIncluded: ${long('included')}\nExcluded: ${long('excluded')}\n\n## Acceptance Criteria\n${long('criterion')}\n`);
-    }
+    setupProject(tmpDir, { projectConcept: concept });
     const { buildSubagentContext } = require('./core/subagent-context');
     const { SUBAGENT_CHECKLIST, WORKER_PROMPT_CONTRACT } = require('./shared-context');
-    const testCap = 6500; // D229 shrank fixed worker rules from 5,429c to ~2,455c, so test trimming at a tight cap.
+    // Leave room for only half of the actual concept to exercise trimming.
+    const raw = buildSubagentContext(tmpDir, { maxChars: Number.MAX_SAFE_INTEGER });
+    const testCap = Math.floor((raw.length + raw.indexOf('## Project Concept')) / 2);
     const uncapped = buildSubagentContext(tmpDir, { maxChars: Number.MAX_SAFE_INTEGER });
     assert(uncapped.length > testCap, `fixture must exceed testCap (got ${uncapped.length})`);
     const context = buildSubagentContext(tmpDir, { maxChars: testCap });
@@ -355,10 +308,67 @@ test('Long concept and task scope: worker contract and rules stay whole under th
     const firstContractLine = WORKER_PROMPT_CONTRACT.trim().split('\n')[0];
     assert(context.includes(lastLine), `rules end cut off at ${context.length} characters`);
     assert(context.includes(firstContractLine), 'worker contract start missing');
-    assert(context.indexOf(lastLine) < context.indexOf('## Active Worker Task Scope'), 'static rules should precede dynamic task scope');
-    assert(context.includes('## Active Worker Task Scope'), 'task scope dropped although only the concept needed shortening');
+    assert(context.indexOf(lastLine) < context.indexOf('## Project Concept'));
     assert(context.includes('...\n\n') || context.endsWith('...'), 'shortened part should be marked with ...');
     assert(context.length <= testCap, `context ${context.length} over cap ${testCap}`);
+  } finally {
+    cleanupDir(tmpDir);
+  }
+});
+
+// ============================================================
+// D232_T006 AC2: long confirmed project goal + long parent task still keep the full User's words line uncut.
+// ============================================================
+test("Long goal and parent task keep the full User's words rule uncut in worker context", function() {
+  const tmpDir = makeTempDir('subagent-test');
+  try {
+    const longOutcome = Array.from({ length: 40 }, (_, i) => `Outcome detail ${i} explaining the enduring project objective.`).join(' ');
+    const longCriteria = Array.from({ length: 12 }, (_, i) => `- G${i + 1}: milestone ${i + 1} with detailed observable exit criterion for verification`).join('\n');
+    const projectMd = [
+      '# Project',
+      Array.from({ length: 25 }, (_, i) => `Concept line ${i} describing architecture and runtime guarantees.`).join('\n'),
+      '',
+      '## Goal',
+      `Outcome: ${longOutcome}`,
+      'Done when:',
+      longCriteria,
+      'Now: G2 — exit: full verification across all hosts (since 2026-12-10)',
+      'Not now: out-of-scope legacy migrations',
+      'Confirmed: user, 2026-12-16 (rev 1)',
+    ].join('\n');
+    setupProject(tmpDir, { projectConcept: projectMd });
+
+    const crab = path.join(tmpDir, '.crabshell');
+    fs.mkdirSync(path.join(crab, 'discussion'), { recursive: true });
+    fs.writeFileSync(path.join(crab, 'discussion', 'INDEX.md'),
+      '| ID | Title | Status | Created | Related |\n|---|---|---|---|---|\n| [[D902-long-parent|D902]] | Long parent task for worker context | open | 2026-12-16 | - |\n');
+    const longDecision = Array.from({ length: 40 }, (_, i) => `Decision clause ${i} specifying constraints and next actions.`).join(' ');
+    fs.writeFileSync(path.join(crab, 'discussion', 'D902-long-parent.md'),
+      `---\ntype: discussion\nid: D902\ntitle: "Long parent task for worker context"\nstatus: open\ncreated: 2026-12-16\n---\n\n# D902 - Long parent task\n\n## Intent\n${longDecision}\n\n**Goal:** G2 — milestone 2\n\n## Discussion Log\n\n---\n### [2026-12-16 09:00] Decision\n${longDecision}\n`);
+
+    const sessionId = 'parent-session-d232-t006';
+    require('./core/progress-context').refresh(tmpDir);
+    require('./core/session-state').writeSelection(tmpDir, sessionId, 'D902');
+
+    const { buildSubagentContext } = require('./core/subagent-context');
+    const { TASK_HEADING } = require('./core/workflow-context');
+    const { WORKER_RULE_LINES } = require('./core/rules-text');
+    const userWordsLine = WORKER_RULE_LINES.find(line => line.startsWith("- **User's words**:"));
+    assert(userWordsLine && userWordsLine.endsWith('where nobody can answer (a worker), write it marked as a guess.'), 'User\'s words line present in WORKER_RULE_LINES');
+
+    const fullContext = buildSubagentContext(tmpDir, { payload: { session_id: sessionId } });
+    assert(fullContext.includes('## Project Goal'), 'long project goal included');
+    assert(fullContext.includes(TASK_HEADING) && fullContext.includes('D902'), 'parent task included');
+    assert(fullContext.includes(userWordsLine), 'full User\'s words line present with long goal and parent task');
+    assert(fullContext.length <= MAX_CONTEXT_CHARS, `context ${fullContext.length} over cap ${MAX_CONTEXT_CHARS}`);
+
+    // Tight cap forces trimming of concept, parent task, and goal; fixed rules including User's words remain uncut.
+    // D232: previous 3600 + 792 chars of the restored No sabotage line in the fixed worker rules.
+    const tightCap = 4392;
+    assert(fullContext.length > tightCap, `fixture must exceed tightCap (got ${fullContext.length})`);
+    const tightContext = buildSubagentContext(tmpDir, { payload: { session_id: sessionId }, maxChars: tightCap });
+    assert(tightContext.includes(userWordsLine), 'full User\'s words line stays uncut even under tight cap');
+    assert(tightContext.length <= tightCap, `tight context ${tightContext.length} over tightCap ${tightCap}`);
   } finally {
     cleanupDir(tmpDir);
   }

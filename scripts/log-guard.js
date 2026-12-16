@@ -208,22 +208,11 @@ function skillUseProblem(content, skills, docId, toStatus) {
 // D216: a ticket whose acceptance criteria are numbered ("AC1: …") is verified only with a
 // record per criterion and every gap handed on. Older tickets (no numbers) are not checked.
 const RESULT_SECTIONS = ['Execution Results', 'Verification Results', 'Reader Check', 'Intent Fidelity', 'Final Verification'];
-// Final Verification sub-headings that only a regressing cycle fills (ticket-template Step C).
-const REGRESSING_ONLY_HEADINGS = /^(next direction|problems found|root cause hypothesis|recommended focus)$/i;
 const HANDOFF_USER = /\buser:\s*\S[^|]*\d{4}-\d{2}-\d{2}/i;
 
-function regressingActive(projectDir) {
-  try {
-    const { MEMORY_DIR, REGRESSING_STATE_FILE } = require('./constants');
-    return JSON.parse(fs.readFileSync(path.join(projectDir, STORAGE_ROOT, MEMORY_DIR, REGRESSING_STATE_FILE), 'utf8')).active === true;
-  } catch { return false; }
-}
-
-// A gap is handed on when its line names an existing ticket, a user decision with its date,
-// or, in regressing, the next cycle.
+// A gap needs an existing ticket or a dated user decision.
 function handedOn(text, projectDir) {
   if (HANDOFF_USER.test(text)) return true;
-  if (/\bnext cycle\b/i.test(text) && regressingActive(projectDir)) return true;
   return (String(text).match(/\b[DP]\d{3}_T\d{3}\b/g) || []).some(id => findDocumentFile(projectDir, 'ticket', id, null));
 }
 
@@ -250,7 +239,7 @@ function numberedTicketProblems(content, docId, projectDir) {
     else if (!left.some(line => handedOn(line, projectDir))) notHanded.push(number);
   }
   if (noRecord.length) problems.push(`## Verification Results has no "pass" or "left" line for ${noRecord.join(', ')}`);
-  if (notHanded.length) problems.push(`${notHanded.join(', ')} ${notHanded.length > 1 ? 'are' : 'is'} left without saying who takes it (an existing ticket ID, "user: <decision>, <YYYY-MM-DD>", or in regressing "next cycle")`);
+  if (notHanded.length) problems.push(`${notHanded.join(', ')} ${notHanded.length > 1 ? 'are' : 'is'} left without saying who takes it (an existing ticket ID or "user: <decision>, <YYYY-MM-DD>")`);
 
   const fidelity = tableRows(sectionBody(content, 'Intent Fidelity'));
   if (!fidelity.length) problems.push('## Intent Fidelity is not a table with a row per Intent Anchor item and Plan decision it touches');
@@ -262,7 +251,7 @@ function numberedTicketProblems(content, docId, projectDir) {
   const parts = finalBody.split(/^(?=###+\s)/m);
   for (const part of parts) {
     const heading = part.match(/^###+\s+(.+)$/m);
-    if (!heading || REGRESSING_ONLY_HEADINGS.test(heading[1].trim())) continue;
+    if (!heading) continue;
     if (!part.split(/\r?\n/).slice(1).some(line => line.trim())) emptyHeadings.push(heading[1].trim());
   }
   if (emptyHeadings.length) problems.push(`## Final Verification has empty ${emptyHeadings.map(name => '### ' + name).join(', ')}`);

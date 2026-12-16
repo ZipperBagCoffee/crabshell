@@ -487,7 +487,7 @@ const TOPIC_RULES = [
   { pattern: /verif|검증/i,                         topic: 'Verification & Enforcement' },
   { pattern: /pressure|sycophancy|oscillation/i,   topic: 'Behavioral Correction' },
   { pattern: /obsidian|wiki|moc|lint/i,             topic: 'Obsidian Integration' },
-  { pattern: /regressing|planning|ticketing|workflow|skill/i, topic: 'Workflow & Skills' },
+  { pattern: /planning|ticketing|workflow|skill/i, topic: 'Workflow & Skills' },
   { pattern: /audit|investigation|research/i,      topic: 'Research & Audit' },
 ];
 const TOPIC_OTHER = 'Other';

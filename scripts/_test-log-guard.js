@@ -619,15 +619,9 @@ Created plan for Write trigger testing purposes.
   }
 });
 
-test('ADV-11: Unit — writing a ticket document during a later regressing cycle is not a trigger', () => {
-  const statePath = path.join(projectDir, '.crabshell', 'memory', 'regressing-state.json');
-  fs.writeFileSync(statePath, JSON.stringify({ active: true, cycle: 3, totalCycles: 10, phase: 'ticketing', prevPlanId: 'P001', ticketIds: [] }));
-  try {
+test('ADV-11: writing a ticket body does not trigger the INDEX guard', () => {
     const ticket = path.join(projectDir, '.crabshell', 'ticket', 'D001_T002-next.md').replace(/\\/g, '/');
     assertEqual(evaluateLogGuard({ tool_name: 'Write', tool_input: { file_path: ticket, content: '# next\n' } }, projectDir), null, 'result');
-  } finally {
-    fs.rmSync(statePath, { force: true });
-  }
 });
 
 test('ADV-14: Integration — Write to INDEX.md with no status changes → allow', () => {

@@ -21,10 +21,8 @@ const OLD_PRE = [
   { matcher: /^Bash$/, script: 'completion-controller.js', args: [] },
   { matcher: /^(Read|Grep|Glob|Bash|Write|Edit)$/, script: 'path-guard.js', args: [] },
   { matcher: /^(WebFetch|WebSearch)$/, script: 'web-guard.js', args: [] },
-  { matcher: /^(Write|Edit)$/, script: 'regressing-guard.js', args: [] },
   { matcher: /^(Write|Edit)$/, script: 'docs-guard.js', args: [] },
   { matcher: /^(Write|Edit)$/, script: 'log-guard.js', args: [] },
-  { matcher: /^(Write|Edit)$/, script: 'doc-watchdog.js', args: ['gate'] },
 ];
 const NEW_PRE = 'adapters/claude/pre-tool-use.js';
 
@@ -59,8 +57,7 @@ const cases = [
   ['ticket document written without a skill', d => pre('Write', { file_path: fwd(path.join(d, '.crabshell', 'ticket', 'P900_T001-x.md')), content: '# x\n' })],
   ['logbook edited in place', d => pre('Edit', { file_path: fwd(h.memoryPath(d, 'logbook.md')), old_string: 'line 1', new_string: 'x' })],
   ['logbook shrunk by Write', d => pre('Write', { file_path: fwd(h.memoryPath(d, 'logbook.md')), content: 'only\n' })],
-  ['plan document written during regressing without a skill', d => {
-    fs.writeFileSync(h.memoryPath(d, 'regressing-state.json'), JSON.stringify({ active: true, phase: 'execution', cycle: 1, totalCycles: 1, discussion: 'D900', lastUpdatedAt: new Date().toISOString() }));
+  ['plan document written without a skill', d => {
     return pre('Write', { file_path: fwd(path.join(d, '.crabshell', 'plan', 'P900-x.md')), content: '# x\n' });
   }],
   ['commit with nothing edited', () => pre('Bash', { command: 'git commit -m "x"' })],

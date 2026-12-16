@@ -69,7 +69,6 @@ const context = result => { try { return JSON.parse(result.stdout.trim().split('
 // --- doc-watchdog: only edits inside the project count ---
 function watchdogProject(name) {
   const project = h.makeProject(root, name);
-  fs.writeFileSync(h.memoryPath(project, 'regressing-state.json'), JSON.stringify({ active: true, phase: 'execution', cycle: 1, totalCycles: 1, discussion: 'D900', ticketIds: ['P900_T001'], lastUpdatedAt: new Date().toISOString() }));
   fs.mkdirSync(path.join(project, '.crabshell', 'ticket'), { recursive: true });
   fs.writeFileSync(path.join(project, '.crabshell', 'ticket', 'P900_T001-fixture.md'), '# P900_T001\n\n## Log\n\n---\n### [2026-09-24 00:00] Created\nfixture\n');
   return project;
@@ -83,28 +82,17 @@ const stopHook = project => h.runHook(root, 'completion-controller.js', [], { ho
   fs.writeFileSync(scratch, '// scratch\n');
   record(project, scratch);
   const result = stopHook(project);
-  report.check('DW1 an edit outside the project does not make Stop demand a ticket log', !/Document update pending/.test(result.stdout + result.stderr), `exit=${result.status} ${result.stdout.slice(0, 160)}`);
+  report.check('DW1 an outside edit is not recorded', result.status === 0 && !require('./core/session-state').readSessionState(project, A, 'doc-watchdog', null));
 }
 {
   const project = watchdogProject('dw-inside');
   fs.mkdirSync(path.join(project, 'src'), { recursive: true });
   fs.writeFileSync(path.join(project, 'src', 'x.js'), 'module.exports = 1;\n');
   record(project, path.join(project, 'src', 'x.js'));
-  // D147_T004: the reminder belongs to this session's execution turn — the user asked for work.
   require('./core/completion-control').noteExecutionAuthorization(project, { session_id: A, prompt_id: 'dw-turn', prompt: 'Implement the fixture change.' });
   const result = h.runHook(root, 'completion-controller.js', [], { hook_event_name: 'Stop', session_id: A, prompt_id: 'dw-turn', stop_hook_active: false }, project);
-  report.check('DWc1 control: an in-project source edit with no ticket work log still makes Stop ask', result.status === 2 && /Document update pending/.test(result.stdout + result.stderr), `exit=${result.status}`);
-}
-{
-  const project = watchdogProject('dw-warning');
-  fs.mkdirSync(path.join(project, 'src'), { recursive: true });
-  for (let i = 0; i < 5; i++) {
-    const file = path.join(project, 'src', `f${i}.js`);
-    fs.writeFileSync(file, `module.exports = ${i};\n`);
-    record(project, file);
-  }
-  const gate = h.runHook(root, 'doc-watchdog.js', ['gate'], { hook_event_name: 'PreToolUse', session_id: A, tool_name: 'Edit', tool_input: { file_path: fwd(path.join(project, 'src', 'f0.js')), old_string: 'a', new_string: 'b' } }, project);
-  report.check('DW2 the five-edit warning reaches the model (hookSpecificOutput.additionalContext)', /DOC-WATCHDOG/.test(context(gate)), gate.stdout.slice(0, 160));
+  report.check('DWc1 an in-project edit is recorded without forcing continuation', result.status === 0 &&
+    require('./core/session-state').readSessionState(project, A, 'doc-watchdog', {}).editsSinceDocUpdate === 1);
 }
 
 // --- web-guard: only this project's search servers count ---

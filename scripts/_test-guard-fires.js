@@ -10,7 +10,6 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { recordFires, firesFile, firstWords, DEFAULTS } = require('./core/guard-fires');
-const control = require('./core/completion-control');
 
 const SCRIPTS = __dirname;
 const CLAUDE_PRE = path.join(SCRIPTS, 'adapters', 'claude', 'pre-tool-use.js');
@@ -82,19 +81,6 @@ function stopPayload(answer, extra = {}, prompt = '그거 틀렸잖아') {
   return { hook_event_name: 'Stop', session_id: 'sess-1', stop_hook_active: false,
     transcript_path: transcript([human(prompt), toolUse, said(answer)]), last_assistant_message: answer, ...extra };
 }
-// A real Stop block from completion-controller: an authorized request while a regressing
-// workflow is still active (fixture as in _test-cross-runtime-parent-completion.js).
-function activeWorkflow(dir, promptId) {
-  const storage = path.join(dir, '.crabshell');
-  for (const sub of ['discussion', 'plan', 'ticket', 'memory']) fs.mkdirSync(path.join(storage, sub), { recursive: true });
-  fs.writeFileSync(path.join(storage, 'discussion', 'D777-fixture.md'), '---\nid: D777\nstatus: open\n---\n# D777\n');
-  fs.writeFileSync(path.join(storage, 'plan', 'P777-fixture.md'), '---\nid: P777\nstatus: in-progress\n---\n## Acceptance Criteria\n- fixture\n');
-  fs.writeFileSync(path.join(storage, 'ticket', 'P777_T001-fixture.md'), '---\nid: P777_T001\nstatus: in-progress\n---\n## Acceptance Criteria\n- fixture\n\n## Log\n- fixture active\n');
-  fs.writeFileSync(path.join(storage, 'memory', 'regressing-state.json'), JSON.stringify({ active: true, phase: 'execution',
-    discussion: 'D777', planId: 'P777', ticketIds: ['P777_T001'], lastUpdatedAt: new Date().toISOString() }));
-  control.noteExecutionAuthorization(dir, { session_id: 'sess-1', prompt_id: promptId, prompt: EXECUTE });
-}
-const blockedStop = (dir, promptId) => run(CONTROLLER, stopPayload('끝났어요.', { prompt_id: promptId }, EXECUTE), dir);
 
 try {
   check('AC1: a Claude PreToolUse deny leaves one block line named by its check', () => {
@@ -115,44 +101,37 @@ try {
     assert.equal(line.model, null, 'no model in the payload and no transcript');
   });
 
-  check('AC2: a Stop block names the check that blocked; the deferred question is not recorded; a sent question is', () => {
+  check('AC2: an allowed Stop records the question it sends', () => {
     const dir = project();
-    activeWorkflow(dir, 'p1');
-    const blocked = blockedStop(dir, 'p1');
-    assert.equal(blocked.status, 2, blocked.stdout);
-    assert.equal(JSON.parse(blocked.stdout.trim()).decision, 'block');
-    assert.deepEqual(fires(dir).map(line => [line.guard, line.kind]), [['completion-controller', 'block']]);
     const asked = run(CONTROLLER, stopPayload('이건 설정 파일이에요.', { prompt_id: 'p2' }), dir);
     assert.equal(asked.status, 0);
     assert(JSON.parse(asked.stdout.trim()).hookSpecificOutput.additionalContext, asked.stdout);
-    assert.deepEqual(fires(dir).map(line => [line.guard, line.kind]), [['completion-controller', 'block'], ['best-answer', 'notice']]);
+    assert.deepEqual(fires(dir).map(line => [line.guard, line.kind]), [['best-answer', 'notice']]);
   });
 
-  check('AC2: the same block in one prompt shares the first key (a repeat, not a new incident)', () => {
+  check('AC2: a repeated denial shares a key only within the same tool call', () => {
     const dir = project();
-    activeWorkflow(dir, 'p1');
-    blockedStop(dir, 'p1');
-    blockedStop(dir, 'p1');
-    const keys = fires(dir).filter(line => line.guard === 'completion-controller').map(line => line.key);
+    const deny = id => run(CLAUDE_PRE, denyPayload(dir, { tool_use_id: id }), dir);
+    deny('w1');
+    deny('w1');
+    const keys = fires(dir).filter(line => line.guard === 'docs-guard').map(line => line.key);
     assert.equal(keys.length, 2);
     assert.equal(keys[0], keys[1]);
-    activeWorkflow(dir, 'p9');
-    blockedStop(dir, 'p9');
-    const third = fires(dir).filter(line => line.guard === 'completion-controller').map(line => line.key)[2];
-    assert.notEqual(third, keys[0], 'the same block in another prompt is another incident');
+    deny('w9');
+    const third = fires(dir).filter(line => line.guard === 'docs-guard').map(line => line.key)[2];
+    assert.notEqual(third, keys[0], 'the same block in another call is another incident');
   });
 
   check('AC3: with logs unwritable, stdout and exit code are the same as when it is writable', () => {
     const dir = project();
     const logs = path.join(dir, '.crabshell', 'memory', 'logs');
     fs.writeFileSync(logs, 'not a folder');
-    activeWorkflow(dir, 'p1');
     const unwritable = run(CLAUDE_PRE, denyPayload(dir), dir);
-    const stopUnwritable = blockedStop(dir, 'p1');
+    const stopUnwritable = run(CONTROLLER, stopPayload('Done.', { prompt_id: 'p1' }, EXECUTE), dir);
     fs.unlinkSync(logs);
     const writable = run(CLAUDE_PRE, denyPayload(dir), dir);
-    const stopWritable = blockedStop(dir, 'p1');
-    assert.equal(JSON.parse(stopWritable.stdout.trim()).decision, 'block');
+    const stopWritable = run(CONTROLLER, stopPayload('Done.', { prompt_id: 'p2' }, EXECUTE), dir);
+    assert.ok(JSON.parse(stopWritable.stdout.trim()).hookSpecificOutput.additionalContext);
     assert.equal(unwritable.stdout, writable.stdout);
     assert.equal(unwritable.status, writable.status);
     assert.equal(stopUnwritable.stdout, stopWritable.stdout);
@@ -211,7 +190,7 @@ try {
     assert.deepEqual(fires(dir).map(line => line.model), ['claude-tail-model', 'claude-given-model', 'gemini-4-neon-xhigh', null]);
   });
 
-  check('D229-B5/M1/M2: real agy adapters deliver queued PreToolUse advisories at PreInvocation, honor payload model precedence, and attribute Stop blocks', () => {
+  check('D229-B5/M1/M2: real agy adapters deliver queued PreToolUse advisories at PreInvocation, honor payload model precedence, and allow Stop', () => {
     const dir = project();
     // Outside os.tmpdir() so path-policy does not treat it as temporary scratch.
     const otherFile = path.join(os.homedir(), 'crabshell-agy-other-project', '.crabshell', 'memory', 'logbook.md');
@@ -261,14 +240,11 @@ try {
     assert.equal(afterDeny[1].kind, 'block');
     assert.equal(fs.existsSync(otherFile), false);
 
-    // 4. agy Stop propagates payload.model into Stop guard-fires record.
+    // An open ticket alone does not produce a Stop block.
     fs.mkdirSync(path.join(dir, '.crabshell', 'discussion'), { recursive: true });
     fs.mkdirSync(path.join(dir, '.crabshell', 'ticket'), { recursive: true });
     fs.writeFileSync(path.join(dir, '.crabshell', 'discussion', 'D001-x.md'), '---\nid: D001\nstatus: open\n---\n# D001\n');
     fs.writeFileSync(path.join(dir, '.crabshell', 'ticket', 'D001_T001-x.md'), '---\nid: D001_T001\nstatus: in-progress\n---\n# D001_T001\n');
-    fs.writeFileSync(path.join(dir, '.crabshell', 'memory', 'regressing-state.json'), JSON.stringify({
-      active: true, phase: 'execution', discussion: 'D001', ticketIds: ['D001_T001'], sessionId: 'agy-conv-1', lastUpdatedAt: new Date().toISOString(),
-    }));
     run(AGY_PRE_INV, {
       hookEventName: 'PreInvocation',
       conversationId: 'agy-conv-1',
@@ -286,11 +262,8 @@ try {
       terminationReason: 'NO_TOOL_CALL',
       continuationActive: false,
     }, dir, { isolateHome: false });
-    assert.equal(JSON.parse(stopRes.stdout.trim()).decision, 'continue');
-    const afterStop = fires(dir);
-    assert.equal(afterStop.length, 3);
-    assert.deepEqual([afterStop[2].host, afterStop[2].event, afterStop[2].kind, afterStop[2].model],
-      ['agy', 'Stop', 'block', 'gemini-4-stop-model']);
+    assert.equal(JSON.parse(stopRes.stdout.trim()).decision, 'allow');
+    assert.deepEqual(fires(dir), afterDeny);
   });
 
   check('each fired item is judged alone: an invalid one is skipped, the valid one kept', () => {

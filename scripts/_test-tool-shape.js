@@ -134,8 +134,8 @@ test('Claude PreToolUse routes PowerShell to the shell checks and NotebookEdit t
   assert.ok(shellChecks.includes('path-guard'), `path-guard in ${shellChecks}`);
   assert.ok(!shellChecks.includes('docs-guard'), shellChecks.join(','));
   const writeChecks = routed(CHECKS, call(transcript['notebook-edit'], { hook_event_name: 'PreToolUse' }));
-  for (const name of ['path-guard', 'docs-guard', 'log-guard', 'doc-watchdog', 'work-gate']) assert.ok(writeChecks.includes(name), `${name} in ${writeChecks}`);
-  assert.ok(!writeChecks.includes('regressing-guard'), `regressing-guard retired from ${writeChecks}`);
+  for (const name of ['path-guard', 'docs-guard', 'log-guard', 'work-gate']) assert.ok(writeChecks.includes(name), `${name} in ${writeChecks}`);
+    assert.ok(!writeChecks.includes('doc-watchdog'));
   assert.deepStrictEqual(routed(CHECKS, { tool_name: 'Read', tool_input: { file_path: 'a.js' } }), []);
   assert.deepStrictEqual(routed(CHECKS, { tool_name: 'WebFetch', tool_input: { url: 'https://example.com', prompt: 'x' } }), ['web-guard']);
 });
@@ -159,7 +159,7 @@ test('a payload that is neither a shell call nor a write loads no guard module',
   const result = spawnSync(process.execPath, ['-e', probe], { encoding: 'utf8', windowsHide: true, timeout: 20000 });
   assert.strictEqual(result.status, 0, result.stderr);
   const loaded = JSON.parse(result.stdout.trim().split(/\r?\n/).pop());
-  for (const guard of ['path-policy.js', 'docs-guard.js', 'log-guard.js', 'regressing-guard.js', 'doc-watchdog.js', 'completion-controller.js']) {
+  for (const guard of ['path-policy.js', 'docs-guard.js', 'log-guard.js', 'doc-watchdog.js', 'completion-controller.js']) {
     assert.ok(!loaded.includes(guard), `${guard} was loaded for a Read payload`);
   }
 });

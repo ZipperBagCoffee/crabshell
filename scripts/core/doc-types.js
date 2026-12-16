@@ -1,6 +1,6 @@
 'use strict';
 
-const { STORAGE_ROOT, TICKET_DIR } = require('../constants');
+const { STORAGE_ROOT } = require('../constants');
 
 // Document types, one row per folder under STORAGE_ROOT. Each flag names a
 // feature that covers the folder, so consumers derive their list from here:
@@ -8,13 +8,12 @@ const { STORAGE_ROOT, TICKET_DIR } = require('../constants');
 //   creatable   types Crabshell creates today (D/T/I/H/K; P/W are read/log-only)
 //   linked      Obsidian link lint and frontmatter migration
 //   tracked     listed as active work in compaction recovery context
-//   regressing  its skill advances the regressing phase
 // indexColumns is the INDEX.md header the shared document tool writes.
 const DOC_TYPES = [
-  { dir: 'discussion', prefix: 'D', title: 'Discussion', skill: 'discussing', workflow: true, creatable: true, linked: true, tracked: true, regressing: true, indexColumns: ['ID', 'Title', 'Status', 'Created', 'Related'] },
-  { dir: 'plan', prefix: 'P', title: 'Plan', skill: 'planning', workflow: true, creatable: false, linked: true, tracked: true, regressing: true, indexColumns: ['ID', 'Plan', 'Status', 'Date', 'Related'] },
-  { dir: 'ticket', prefix: 'T', title: 'Ticket', skill: 'ticketing', workflow: true, creatable: true, linked: true, tracked: true, regressing: true, indexColumns: ['ID', 'Ticket', 'Status', 'Date', 'Parent'] },
-  { dir: 'investigation', prefix: 'I', title: 'Investigation', skill: 'investigating', workflow: true, creatable: true, linked: true, tracked: true, regressing: true, indexColumns: ['ID', 'Title', 'Status', 'Created', 'Related'] },
+  { dir: 'discussion', prefix: 'D', title: 'Discussion', skill: 'discussing', workflow: true, creatable: true, linked: true, tracked: true, indexColumns: ['ID', 'Title', 'Status', 'Created', 'Related'] },
+  { dir: 'plan', prefix: 'P', title: 'Plan', skill: 'planning', workflow: true, creatable: false, linked: true, tracked: true, indexColumns: ['ID', 'Plan', 'Status', 'Date', 'Related'] },
+  { dir: 'ticket', prefix: 'T', title: 'Ticket', skill: 'ticketing', workflow: true, creatable: true, linked: true, tracked: true, indexColumns: ['ID', 'Ticket', 'Status', 'Date', 'Parent'] },
+  { dir: 'investigation', prefix: 'I', title: 'Investigation', skill: 'investigating', workflow: true, creatable: true, linked: true, tracked: true, indexColumns: ['ID', 'Title', 'Status', 'Created', 'Related'] },
   { dir: 'hotfix', prefix: 'H', title: 'Hotfix', skill: 'hotfix', workflow: true, creatable: true, linked: true, indexColumns: ['ID', 'Title', 'Status', 'Date'] },
   { dir: 'worklog', prefix: 'W', title: 'Worklog', creatable: false, linked: true, indexColumns: ['ID', 'Task', 'Status', 'Date', 'Related'] },
   { dir: 'knowledge', prefix: 'K', title: 'Knowledge', creatable: true, indexColumns: ['ID', 'Title', 'Cat', 'Tags', 'Source'] },
@@ -41,13 +40,6 @@ const EMERGENCY_KEYWORDS = ['아시발멈춰', 'BRAINMELT'];
 function docDirsPattern(filter) {
   const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return `${escape(STORAGE_ROOT)}\\/(${DOC_TYPES.filter(filter).map(type => escape(type.dir)).join('|')})`;
-}
-
-// Regex source for a ticket document path "<STORAGE_ROOT>/ticket/<ticket id>"
-// (TICKET_ID_SOURCE above: a discussion or plan parent).
-function ticketDocPattern() {
-  const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return `${escape(STORAGE_ROOT)}\\/${escape(TICKET_DIR)}\\/${TICKET_ID_SOURCE}`;
 }
 
 // The first document path in a text: { path, folder, before } with forward slashes, where path
@@ -138,5 +130,4 @@ module.exports = {
   documentArgs,
   parentIdFromLink,
   documentCommand,
-  ticketDocPattern,
 };

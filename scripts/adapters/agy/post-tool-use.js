@@ -1,27 +1,10 @@
 'use strict';
 
 // Agy PostToolUse adapter: tracks agy skill reads (read_file on skills/*/SKILL.md),
-// updates active workflow/completion state, and advances the shared tool-call counter.
+// records document changes and advances the shared tool-call counter.
 // Fail-open: prints {} and exits 0 on error.
 
 const SKILL_READ_PATTERN = /(?:^|[\\/])(?:codex-)?skills[\\/]([^\\/]+)[\\/]SKILL\.md$/i;
-const WORKFLOW_ID_PATTERN = /\b[DP]\d{3,}\b/;
-
-function resolveSkillArgs(payload, hookData, projectDir) {
-  if (hookData && hookData.tool_input && typeof hookData.tool_input.args === 'string' && hookData.tool_input.args.trim()) {
-    return hookData.tool_input.args;
-  }
-  const userText = payload && typeof payload.lastUserInput === 'string' ? payload.lastUserInput.trim() : '';
-  if (userText && WORKFLOW_ID_PATTERN.test(userText)) return userText;
-  const { getRegressingState } = require('../../regressing-state');
-  const state = getRegressingState(projectDir);
-  if (state && (!state.sessionId || state.sessionId === (hookData && hookData.session_id))) {
-    const ids = [state.discussion, state.planId].filter(Boolean).join(' ');
-    if (ids) return userText ? `${userText} ${ids}` : ids;
-  }
-  return userText;
-}
-
 function failOpen(error) {
   if (error) {
     try { process.stderr.write(`[AGY POST TOOL USE HOOK ERROR] ${error.message}\n`); } catch {}
@@ -59,20 +42,6 @@ async function main() {
     const skillName = detectReadSkill(hookData);
     // D214: a skill read counts as open for the work gate.
     if (skillName) require('../../core/skill-flag').noteSkillName(projectDir, hookData.session_id, skillName);
-    if (skillName) {
-      const syntheticSkillCall = {
-        ...hookData,
-        tool_name: 'Skill',
-        tool_input: { skill: skillName },
-      };
-      const { detectRegressingSkillCall, advancePhase } = require('../../core/regressing-phase');
-      const regSkill = detectRegressingSkillCall(syntheticSkillCall);
-      if (regSkill) {
-        const skillArgs = resolveSkillArgs(payload, hookData, projectDir);
-        const newPhase = advancePhase(regSkill, projectDir, hookData.session_id, skillArgs);
-        if (newPhase) process.stderr.write(`[REGRESSING PHASE] ${regSkill} -> ${newPhase}\n`);
-      }
-    }
   } catch (error) {
     process.stderr.write(`[AGY SKILL TRACK ERROR] ${error.message}\n`);
   }

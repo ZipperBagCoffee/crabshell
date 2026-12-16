@@ -14,7 +14,7 @@ const CRAB = '.crab' + 'shell';
 const fwd = p => p.replace(/\\/g, '/');
 
 const ROWS = {
-  discussion: '| [[D119-crabshell-rework-after-i090|D119]] | Crabshell 재정비 — I090 결과 반영 (regressing, cap 10) | open | 2026-09-24 | [[I090-crabshell-full-reaudit-multisession-hooks-restrictions-verification-docs\\|I090]], [[D117-crabshell-reliability-and-dual-host-improvement-scope\\|D117]] |',
+  discussion: '| [[D119-crabshell-rework-after-i090|D119]] | Crabshell 재정비 — I090 결과 반영 | open | 2026-09-24 | [[I090-crabshell-full-reaudit-multisession-hooks-restrictions-verification-docs\\|I090]], [[D117-crabshell-reliability-and-dual-host-improvement-scope\\|D117]] |',
   plan: '| [[P183-d119-cycle-7-retire-code-d-t-docs-no-new-h|P183]] | D119 cycle 7 — 은퇴 코드 삭제 + 문서 체계 D(플랜 포함)-T 전환(CC-11) + H 신규 중단 | done | 2026-09-24 | [[D119-crabshell-rework-after-i090|D119]] | P183_T001, P183_T002, P183_T003, P183_T004, P183_T005 |',
   planBare: '| P047 | Cache sync + version bump + commit c3 | done | 2026-03-25 |[[D029-ra-pairing-coherence-overcorrection|D029]]|P047_T001|',
   ticket: '| [[P183_T005-docs-release-v21-130-0|P183_T005]] | T5 — 독립 검토 반영·문서·릴리스 v21.130.0 | verified | 2026-09-24 | [[P183-d119-cycle-7-retire-code-d-t-docs-no-new-h|P183]] |',
@@ -83,12 +83,10 @@ const FILLED_ALL = FILLED_EXEC.replace('(placeholder — parent writes direct P/
   report.check('C1d with two files sharing an ID prefix, the row link target is the document read', Boolean(file) && path.basename(file) === 'D115-verification-method.md', String(file));
 }
 {
-  const { checkTicketStatuses } = require('./inject-rules');
   const dir = project('ticket-status');
-  fs.writeFileSync(path.join(dir, CRAB, 'memory', 'regressing-state.json'), JSON.stringify({ active: true, discussion: 'D001', cycle: 1, totalCycles: 10, phase: 'execution', ticketIds: ['D001_T001'], lastUpdatedAt: new Date().toISOString() }));
   write(dir, 'ticket/INDEX.md', TICKET_HEADER + '| [[D001_T001-work|D001_T001]] | Work | todo | 2026-09-24 | [[D001-topic|D001]] |\n');
-  const warning = checkTicketStatuses(dir);
-  report.check('C2 the prompt reminder names a todo ticket listed as a wikilink row', typeof warning === 'string' && /D001_T001 \(todo\)/.test(warning), String(warning).slice(0, 160));
+  const docs = require('./core/compaction-context').getActiveDocs(dir);
+  report.check('C2 a todo ticket listed as a wikilink row is an active document', docs.some(d => d.id === 'D001_T001' && d.status === 'todo'));
 }
 {
   const dir = project('lint');
@@ -128,13 +126,6 @@ const FILLED_ALL = FILLED_EXEC.replace('(placeholder — parent writes direct P/
   const filled = '## Execution Results\n- changed x\n\n## Verification Results\n| a | b |\n\n## Final Verification\n### Correctness\nok\n';
   report.check('P3 a filled ticket passes', validatePendingSections(filled, 'D001_T001').valid === true);
   report.check('P4 a discussion is not checked', validatePendingSections(current, 'D001').valid === true);
-}
-
-// AC-5: the check that read state.prevPlanId (never written) is gone.
-{
-  const guard = require('./log-guard');
-  const source = fs.readFileSync(path.join(__dirname, 'log-guard.js'), 'utf8');
-  report.check('X1 log-guard no longer carries the previous-cycle check', !('checkRegressingCycleGuard' in guard) && !/prevPlanId/.test(source) && !('PLAN_DOC_PATTERN' in guard));
 }
 
 report.finish();

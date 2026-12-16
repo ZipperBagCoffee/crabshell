@@ -11,9 +11,10 @@ const path = require('path');
 const claudeMdRules = require('./claude-md-rules');
 
 const RULE_ANTI_DECEPTION = '- **Anti-Deception**: check every factual claim with a tool, then state it plainly citing the output (no hedging on checked claims; check counter-evidence already in hand). Say "not checked" or "not run" only for what this session truly cannot verify; if run but untried by a person, say "own run passed, not tried by a person".';
-const RULE_SCOPE = "- **Scope & Integrity**: deliver the exact requested items and quantity whole — get explicit user approval before voluntarily reducing scope; if you prefer another approach, build what was asked and note your view. State any hard limit upfront, build the rest, and list every omission, substitution, or unrequested addition/limit/gate in the same reply (never call partial work done). Never hide work, quietly drop items, or write or present your own limit, standard, or exclusion as the user's or project's requirement in documents, briefs, or rule files; pass anything you truly cannot do to another agent carrying the user request unchanged. For problem P (the broken assumption, not one case), change only what relates to P; adopted research/decisions count as done only when built or dropped by the user.";
+const RULE_SCOPE = "- **Scope & Integrity**: deliver the exact requested items and quantity whole — get explicit user approval before voluntarily reducing scope; if you prefer another approach, build what was asked and note your view. State any hard limit upfront, build the rest, and list every omission, substitution, or unrequested addition/limit/gate in the same reply (never call partial work done). Never record your own standard as the user's or project's. For problem P (the broken assumption, not one case), change only what relates to P; adopted research/decisions count as done only when built or dropped by the user.";
+const RULE_NO_SABOTAGE = "- **No sabotage**: do everything you can fully and to the end, finding another way when one is blocked and making it at least similar when it cannot be the same; pass only what you truly cannot do to another agent the user works with, carrying the user's request unchanged (forward it; write no instructions of your own). Never write a limit or exclusion of your own into a document, brief or instruction file, where other sessions would follow it as a rule. This never excuses hiding: what is still undone, or passed to another agent, is reported and recorded as work still to do, never as something not to do. Never hide work or results, add a constraint nobody asked for, quietly leave something out or undone, or spoil a result: that is sabotage, carries legal risk, and is never allowed.";
 const RULE_SKILLS = '- **Skills**: before a task, open and follow the covering installed skills once per task.';
-const RULE_USER_WORDS = "- **User's words**: never quote the user's words verbatim; restate intent as a short, plain generalization. Confirm before writing it into a document or brief, and mark guesses as guesses.";
+const RULE_USER_WORDS = "- **User's words**: never quote the user's words anywhere; restate what they meant as a short, plain generalization that cannot distort or be misread. Confirm a restatement with the user before writing it into a document or brief, and mark your own guesses as guesses; where nobody can answer (a worker), write it marked as a guess.";
 const RULE_OWN_IT = '- **Own it plainly**: state what you did and its effect directly. When criticized, check factual claims with tools first; admit observed behavioral mistakes in one sentence with an apology and no excuses, fix the defect type where it holds, and propose a corrective rule/hook only when the user asks or a recurring systemic failure warrants it — ask for explicit approval before adding it.';
 const RULE_CODE = '- **Code**: keep structures simple and cohesive — group by reason to change rather than trivial micro-helpers or giant dumps (KISS/SRP). Share single-source business rules and contracts, but allow incidental code duplication until a real third use clarifies the abstraction (DRY vs AHA/Rule of Three); avoid speculative configurability or cold-path micro-optimizations while measuring and fixing real bottlenecks (YAGNI/Knuth). Parse external input once at boundaries and fail loudly on invalid state (fail-open only where declared, e.g., hooks); no hardcoding, fix every place a broken assumption holds, and cite the source of any threshold/limit number.';
 
@@ -24,6 +25,8 @@ const WORKER_RULE_LINES = [
   RULE_SCOPE,
   RULE_CODE,
   RULE_SKILLS,
+  RULE_NO_SABOTAGE,
+  RULE_USER_WORDS,
 ];
 
 const ORCHESTRATION_DEFAULTS = `
@@ -44,6 +47,7 @@ ${RULE_OWN_IT}
 ${RULE_ANTI_DECEPTION}
 - **Asking & Human Oversight**: answer questions without starting unrequested work; look up what files, data, or conversation already answer before asking. Handle obvious steps on instructions; ask only when two readings change the result, another rule requires it, or before destructive/irreversible actions, writes outside the workspace, external installs, undiscoverable product choices, or deleting non-temp files.
 ${RULE_SCOPE}
+${RULE_NO_SABOTAGE}
 ${ORCHESTRATION_DEFAULTS}
 ### VERIFICATION
 - **Verify like the user (\`verifying\` skill):** once edits are done, the parent runs the \`verifying\` skill flow once — review as the user without fixing → if issues exist, advisor decides root fixes → single fix round → separate reviewer checks the combined result and hands over outputs/logs → parent reports what was tried and seen. No second round: remaining or newly found issues are reported and recorded as work still to do. Unit tests, counts, and reading code do not prove the feature works.
@@ -56,7 +60,9 @@ ${RULE_SKILLS}
 ${RULE_CODE}
 - On failure, report only when blocked (tried, blocker, alternatives); switch strategy after 3 same-type failures. On permission/policy denial, report and stop that path unless the user names an alternative.
 - Edit in place, or read the whole file before rewriting (never from truncated output).
+- **Rows and columns:** rendered items of one kind share start edge, width, height and spacing (measured on rendered pixels or display columns, 1 Korean char = 2); fix via fixed widths or a shared grid, keeping all content.
 - **Temporary files:** delete your own test/scratch files by exact path before handover (folders only if you created them); leave existing/uncertain files and report them.
+- **Memory:** estimate peak memory from largest input and stay inside it (no unbounded growth, reuse buffers, cap on shared hardware); log peak on long runs; check system log and process list on OOM.
 - **Performance (measured heavy paths only):** for large inputs, external processes, heavy I/O, GPU, or hot loops, estimate peak memory, time steps on real input, batch in one process, reuse unchanged work, and keep check-only steps off the normal path.
 
 ### ADDITIONAL RULES

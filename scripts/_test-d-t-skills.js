@@ -1,9 +1,7 @@
 'use strict';
 // D119 P183: the document workflow is D (a discussion that carries the plan) -> T.
 // Skill documents are instructions, not code, so these checks are structural: they
-// pin the instructions each host's skills give (new regressing cycles plan inside
-// the discussion and create D-parent tickets. Existing P documents keep their
-// logs, and a small change can start a hotfix).
+// check D-parent tickets, legacy plan logs and small hotfixes on each host.
 const fs = require('fs');
 const path = require('path');
 const h = require('./testlib/hook-harness');
@@ -14,21 +12,11 @@ const report = h.createReporter('d-t-skills');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 {
-  const claude = read('skills/regressing/SKILL.md');
-  const codex = read('codex-skills/regressing/SKILL.md');
-  report.check('RG1 Claude regressing: no /planning step; the cycle plan is a discussion log entry; tickets are /ticketing D###',
-    !/Invoke `\/planning`/.test(claude) && /\/discussing D\{?/.test(claude) && /\/ticketing D/.test(claude));
-  report.check('RG2 Codex regressing: no plan document command; tickets take --parent',
-    !/codex-docs\.js" plan /.test(codex) && /ticket "[^"]*"[^\n]*--parent=/.test(codex));
-}
-{
   const claude = read('skills/ticketing/SKILL.md');
   const codex = read('codex-skills/ticketing/SKILL.md');
   report.check('TK1 Claude ticketing: a discussion may be the parent, and a discussion parent is not concluded by the cascade',
     /\/ticketing D\d{3}/.test(claude) && /discussion parent[^.\n]*(never|not) conclude/i.test(claude));
   report.check('TK2 Codex ticketing: --parent with a discussion ID', /--parent=/.test(codex) && /D\d{3}_T\d{3}/.test(codex));
-  const rule13 = (claude.match(/^\d+\. \*\*Regressing state update:\*\*[^\n]*/m) || [''])[0];
-  report.check('TK3 Claude ticketing Regressing state update rule decides by the ticket parent, not by a session ID the model cannot see', /parent is the state's `discussion` or `planId`/.test(rule13) && !/sessionId/.test(rule13), rule13.slice(0, 200));
   const { DOC_TYPES } = require('./core/doc-types');
   const toolHeader = DOC_TYPES.find(type => type.dir === 'ticket').indexColumns;
   report.check('TK4 Claude delegates the ticket INDEX to the shared tool whose last column is Parent',
@@ -55,7 +43,7 @@ const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 }
 {
   const claude = read('skills/discussing/SKILL.md');
-  report.check('DS1 Claude discussing: cycle plans and discussion-parent tickets are part of the discussion', /cycle plan/i.test(claude) && /D\{?NNN\}?_T/.test(claude));
+  report.check('DS1 Claude discussing: confirmed plans and discussion-parent tickets are part of the discussion', /User confirmation/i.test(claude) && /D\{?NNN\}?_T/.test(claude));
 }
 {
   const dir = h.makeProject(h.makeWorkRoot('d-t-skills'), 'rules');

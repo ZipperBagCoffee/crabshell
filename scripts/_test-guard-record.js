@@ -130,6 +130,43 @@ try {
     assert.equal(full.status, 0, full.stdout);
   });
 
+  check('D232_T001: --check warns with exit 0 for wired guard/notice entries missing userDecisions, skips recorders/injectors/unwired, and still exits 1 when a wired guard is missing', () => {
+    const wired = wiredNames();
+    const recordGuards = wired.map(guard => {
+      if (guard === 'web-guard') return { guard, kind: 'guard', userDecisions: [{ ref: 'D178 keep', line: 'D178:50', decision: 'Keep web-guard.' }] };
+      if (guard === 'worktree-notice') return { guard, kind: 'notice', userDecisions: [{ none: 'checked D217' }] };
+      if (guard === 'path-guard') return { guard, kind: 'guard', userDecisions: 'none found: checked D028' };
+      if (guard === 'best-answer') return { guard, kind: 'guard' };
+      if (guard === 'special-case-notice') return { guard, kind: 'notice', userDecisions: [] };
+      if (guard === 'work-gate') return { guard, kind: 'guard', userDecisions: [{ ref: 'D214 IA-1', decision: '' }] };
+      if (guard === 'docs-guard') return { guard, kind: 'guard', userDecisions: [{ none: '   ' }] };
+      if (guard === 'inject-rules') return { guard, kind: 'injector' };
+      return { guard, kind: 'recorder' };
+    });
+    recordGuards.push({ guard: 'sycophancy-guard', kind: 'guard' });
+    fs.writeFileSync(path.join(project, '.crabshell', 'guard-record.json'), JSON.stringify({ guards: recordGuards }));
+    const warned = run(['--check', '--project-dir', project]);
+    assert.equal(warned.status, 0, warned.stdout || warned.stderr);
+    assert(warned.stdout.includes('every wired guard is in the record'), warned.stdout);
+    assert(warned.stdout.includes('warning: missing userDecisions: best-answer'), warned.stdout);
+    assert(warned.stdout.includes('warning: missing userDecisions: special-case-notice'), warned.stdout);
+    assert(warned.stdout.includes('warning: missing userDecisions: work-gate'), warned.stdout);
+    assert(warned.stdout.includes('warning: missing userDecisions: docs-guard'), warned.stdout);
+    assert(!warned.stdout.includes('warning: missing userDecisions: web-guard'), warned.stdout);
+    assert(!warned.stdout.includes('warning: missing userDecisions: worktree-notice'), warned.stdout);
+    assert(!warned.stdout.includes('warning: missing userDecisions: path-guard'), warned.stdout);
+    assert(!warned.stdout.includes('warning: missing userDecisions: inject-rules'), warned.stdout);
+    assert(!warned.stdout.includes('warning: missing userDecisions: counter'), warned.stdout);
+    assert(!warned.stdout.includes('warning: missing userDecisions: sycophancy-guard'), warned.stdout);
+
+    const incomplete = recordGuards.filter(entry => entry.guard !== 'web-guard');
+    fs.writeFileSync(path.join(project, '.crabshell', 'guard-record.json'), JSON.stringify({ guards: incomplete }));
+    const both = run(['--check', '--project-dir', project]);
+    assert.equal(both.status, 1, both.stdout || both.stderr);
+    assert(both.stdout.includes('not in the record: web-guard'), both.stdout);
+    assert(both.stdout.includes('warning: missing userDecisions: best-answer'), both.stdout);
+  });
+
   check('T7: --check passes against the repository .crabshell/guard-record.json', () => {
     const repoRoot = path.resolve(__dirname, '..');
     const repoCheck = run(['--check', '--project-dir', repoRoot]);

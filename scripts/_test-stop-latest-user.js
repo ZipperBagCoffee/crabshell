@@ -21,16 +21,12 @@ function test(name, fn) {
 }
 
 const created = [];
-// An active workflow, as in _test-cross-runtime-parent-completion.js.
 function project() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell-stop-latest-'));
   created.push(root);
   const storage = path.join(root, '.crabshell');
   for (const dir of ['discussion', 'ticket', 'memory']) fs.mkdirSync(path.join(storage, dir), { recursive: true });
   fs.writeFileSync(path.join(storage, 'discussion', 'D777-fixture.md'), '---\nid: D777\nstatus: open\n---\n# D777\n');
-  fs.writeFileSync(path.join(storage, 'memory', 'regressing-state.json'), JSON.stringify({
-    active: true, phase: 'execution', discussion: 'D777', ticketIds: [], lastUpdatedAt: new Date().toISOString(),
-  }));
   return root;
 }
 
@@ -51,29 +47,31 @@ function turn(root, prompts, { turnNumber = true } = {}) {
     assert.strictEqual(result.status, 0, result.stderr);
   }
   const stop = run(stopHook, root, { ...ids, hook_event_name: 'Stop', stop_hook_active: false, last_user_message: prompts[prompts.length - 1] });
-  return { ids, stop, blocked: /"decision":"block"/.test(stop.stdout) };
+  assert.strictEqual(stop.status, 0, stop.stderr);
+  assert.doesNotMatch(stop.stdout, /"decision":"block"/);
+  return { ids, stop, reason: loadState(root, ids).lastStop?.reason };
 }
 
-test('an execution request alone keeps the continue demand (unchanged)', () => {
-  assert.strictEqual(turn(project(), ['고쳐']).blocked, true);
+test('an execution request authorizes the turn without forcing continuation', () => {
+  assert.strictEqual(turn(project(), ['고쳐']).reason, 'execution-authorized');
 });
 
 test('a question after the execution request ends the continue demand', () => {
-  assert.strictEqual(turn(project(), ['고쳐', '왜 이렇게 했어?']).blocked, false);
+  assert.strictEqual(turn(project(), ['고쳐', '왜 이렇게 했어?']).reason, 'latest-user-message-not-execution');
 });
 
 test('a reprimand after the execution request ends the continue demand', () => {
-  assert.strictEqual(turn(project(), ['고쳐', '이런 임기응변 하지 말라고']).blocked, false);
+  assert.strictEqual(turn(project(), ['고쳐', '이런 임기응변 하지 말라고']).reason, 'latest-user-message-not-execution');
 });
 
 test('another session\'s message after the execution request does not change it', () => {
-  assert.strictEqual(turn(project(), ['고쳐', queued.prompt]).blocked, true);
+  assert.strictEqual(turn(project(), ['고쳐', queued.prompt]).reason, 'execution-authorized');
 });
 
-test('without turn numbers the old behavior stays', () => {
+test('without turn numbers the user message identifies the authorized turn', () => {
   const root = project();
   const result = turn(root, ['고쳐'], { turnNumber: false });
-  assert.strictEqual(result.blocked, true);
+  assert.strictEqual(result.reason, 'execution-authorized');
 });
 
 test('the authorization itself is kept after a question', () => {

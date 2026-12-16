@@ -77,7 +77,7 @@ console.log(`scanned files: ${[...names].sort().join(' ')}`);
     && ['discussion', 'plan', 'ticket', 'investigation', 'hotfix'].every(word => JSON.stringify(value).includes(`"${word}"`)))).map(([owner]) => owner);
   const owner = tableOwners.length === 1 ? tableOwners[0] : null;
   const DOC_WORDS = ['discussion', 'plan', 'ticket', 'investigation', 'hotfix', 'worklog', 'knowledge'];
-  const SKILL_WORDS = ['discussing', 'planning', 'ticketing', 'investigating', 'regressing', 'verifying'];
+  const SKILL_WORDS = ['discussing', 'planning', 'ticketing', 'investigating', 'verifying'];
   const listed = (line, words) => words.filter(word => new RegExp(`['"\`]${word}['"\`]|[(|]${word}[|)]`).test(line)).length >= 3;
   const found = hits(line => listed(line, DOC_WORDS) || listed(line, SKILL_WORDS), { except: [owner] });
   // Lists written over several lines: the literal assigned in one declaration.

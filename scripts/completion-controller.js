@@ -26,7 +26,6 @@ if (process.env.CRABSHELL_BACKGROUND === '1') process.exit(0);
 // false alarms; the best-answer question asks "agree without checking?" instead);
 // scope-guard stays deleted.
 const CLAUDE_STOP_CHECKS = [
-  ['doc-watchdog', (payload, projectDir) => require('./doc-watchdog').stopReason(payload, projectDir)],
 ];
 
 // [{ guard, text }]: each Stop check that blocks, by name (D178 records which one blocked).

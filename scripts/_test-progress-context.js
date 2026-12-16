@@ -139,9 +139,9 @@ test('SessionStart: not ready gives byte-identical output to the old path', () =
   }
 });
 
-// ---------- ready: task lookup, unrelated records out, repeats, corrections, switches ----------
+// ---------- ready: task lookup, snippets, repeats, corrections, switches ----------
 
-test('UserPromptSubmit ready: task resume replaces unrelated snippets; selection kept per session', async () => {
+test('UserPromptSubmit ready: task and keyword snippets are delivered once per session', async () => {
   const { dir, names } = makeProject('ready');
   state.mode = 'ready';
   state.items = [item('D001', names.a, 'guests may save on the device'), item('D002', names.b, 'landscape covers fit')];
@@ -150,7 +150,7 @@ test('UserPromptSubmit ready: task resume replaces unrelated snippets; selection
   const out = await prompt(dir, sid, `how is ${names.a} going now?`);
   assert.ok(out.includes('## Current Task (Crabshell progress)'), out);
   assert.ok(out.includes('RESUME D001') && out.includes('guests may save on the device'));
-  assert.ok(!out.includes('## Relevant Memory Snippets'), 'logbook snippets about other work stay out');
+  assert.ok(out.includes('## Relevant Memory Snippets') && out.includes(`decided ${names.a} needs sign-in`));
   assert.strictEqual(readSelection(dir, sid).id, 'D001');
   const lastCall = state.calls[state.calls.length - 1];
   assert.strictEqual(lastCall.persist, false, 'hook lookup is read-only');
@@ -159,7 +159,7 @@ test('UserPromptSubmit ready: task resume replaces unrelated snippets; selection
 
   const again = await prompt(dir, sid, `how is ${names.a} going now?`);
   assert.ok(!again.includes('Current Task'), 'same evidence is not repeated in the next turn');
-  assert.ok(!again.includes('## Relevant Memory Snippets'), 'and the snippets stay out while the task is ready');
+  assert.ok(!again.includes('## Relevant Memory Snippets'), 'the same logbook entry is not repeated');
 
   state.items[0] = item('D001', names.a, 'guests may save; members sync later');
   const corrected = await prompt(dir, sid, `how is ${names.a} going now?`);
@@ -180,6 +180,72 @@ test('UserPromptSubmit ready: task resume replaces unrelated snippets; selection
   assert.strictEqual(readEvidence(dir, sid), null, 'the former task can be sent again');
   const back = await prompt(dir, sid, names.b);
   assert.ok(back.includes('RESUME D002'), 'returning to the old topic sends it again');
+});
+
+test('UserPromptSubmit: explicit ID keeps snippets, a large goal defers them without losing them', async () => {
+  const { dir, names } = makeProject('goal-budget');
+  const { PROMPT_MAX_CHARS } = require('./core/memory-budgets');
+  const query = `What happened with D001 and ${names.note}?`;
+  const goal = value => write(dir, '.crabshell/project.md',
+    `# Project\n\n## Goal\nOutcome: ${value}\nConfirmed: user, 2026-12-13\n`);
+  goal('Initial');
+  assert.ok(progressContext.refresh(dir).complete);
+  const both = await prompt(dir, session(), query);
+  assert.ok(both.includes('## Current Task') && both.includes(`found ${names.note} tooltip clipped`), both);
+  const sid = session();
+  buildMemoryContext(dir, { source: 'startup', sessionId: sid });
+  goal('Updated ' + 'x'.repeat(PROMPT_MAX_CHARS));
+  const crowded = await prompt(dir, sid, query);
+  assert.ok(crowded.length <= PROMPT_MAX_CHARS && crowded.includes('## Current Task'));
+  assert.ok(crowded.includes('Outcome: Updated') && crowded.includes('chars cut]'));
+  assert.ok(!crowded.includes('## Relevant Memory Snippets'));
+  assert.strictEqual(readSessionState(dir, sid, 'injected-snippets'), null);
+  const { readGoalSent } = require('./core/turn-state');
+  assert.ok(readGoalSent(dir, sid).partial);
+  const retry = await prompt(dir, sid, query);
+  assert.ok(retry.includes(`found ${names.note} tooltip clipped`));
+
+  // A smaller change can fit in full once the task and anchor stop repeating.
+  const next = session();
+  goal('Original');
+  buildMemoryContext(dir, { source: 'startup', sessionId: next });
+  const update = () => injectRules.projectGoalUpdate(dir, { session_id: next });
+  goal('Final');
+  const padding = PROMPT_MAX_CHARS - update().text.length;
+  goal('x'.repeat(padding) + 'Final');
+  assert.ok((await prompt(dir, next, query)).includes('chars cut]'));
+  assert.ok(readGoalSent(dir, next).partial);
+  const restored = await prompt(dir, next, query);
+  assert.ok(restored.includes('Final') && restored.length <= PROMPT_MAX_CHARS);
+  assert.ok(!readGoalSent(dir, next).partial);
+});
+
+test('UserPromptSubmit: only snippets that reach the output count as delivered', async () => {
+  const { dir, names } = makeProject('snippet-budget');
+  const { PROMPT_MEMORY_MAX_CHARS, SNIPPET_CAP_CHARS } = require('./core/memory-budgets');
+  const sid = session();
+  const query = `How is ${names.a} going?`;
+  state.mode = 'ready';
+  state.items = [item('D001', names.a, 'decision '.repeat(SNIPPET_CAP_CHARS))];
+  useFakes();
+  write(dir, '.crabshell/memory/logbook.md',
+    `## First\n${names.a} ${names.a} ${'x'.repeat(PROMPT_MEMORY_MAX_CHARS)}\n## Second\n${names.a} follow-up\n`);
+  const first = await prompt(dir, sid, query);
+  const taskStart = first.indexOf('\n## Current Task');
+  assert.ok(taskStart >= 0 && first.length - taskStart <= PROMPT_MEMORY_MAX_CHARS);
+  assert.ok(first.includes('### First') && first.includes('chars cut]') && !first.includes('### Second'));
+  assert.deepStrictEqual(readSessionState(dir, sid, 'injected-snippets').headings, ['First']);
+  const second = await prompt(dir, sid, query);
+  assert.ok(second.includes('### Second') && !second.includes('### First') && !second.includes('## Current Task'));
+  const other = session();
+  const error = console.error;
+  try {
+    console.error = () => {};
+    await injectRules.main({ projectDir: dir, hookData: { session_id: other, prompt: query },
+      emitContext: () => { throw new Error('delivery failed'); } });
+  } finally { console.error = error; }
+  assert.strictEqual(readSessionState(dir, other, 'injected-snippets'), null);
+  assert.ok((await prompt(dir, other, query)).includes('### First'));
 });
 
 test('UserPromptSubmit: a project without progress data is not looked up at all', async () => {
@@ -261,7 +327,7 @@ test('Compaction: the task is pinned before the document list and kept under the
   const ctx = buildCompactionContext(dir, { sessionId: sid });
   assert.ok(ctx.length <= MAX_CONTEXT_CHARS, `length ${ctx.length}`);
   const at = ctx.indexOf('RESUME D777');
-  assert.ok(at > 0 && at < ctx.indexOf('### Active Regressing State'), 'pinned before the bounded part');
+  assert.ok(at > 0 && at < ctx.indexOf('### Active Documents'), 'pinned before the bounded part');
   const own = ctx.indexOf('D777: the selected work');
   assert.ok(own > 0 && !ctx.includes('D010:') && !ctx.includes(names.other), 'only relevant documents and memory remain');
   assert.strictEqual(readEvidence(dir, sid).id, 'D777');

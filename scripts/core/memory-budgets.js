@@ -3,6 +3,8 @@
 // Memory size budgets: when the logbook rotates and how much carries over, what a
 // delta summary and the SessionStart context may hold; and the archive timestamp.
 
+const RECOVERY_CONTEXT_CHARS = 3500; // the whole last-work-record block
+
 module.exports = {
   // Token thresholds (with 5% safety margin)
   ROTATION_THRESHOLD_TOKENS: 23750,  // 25000 * 0.95
@@ -27,9 +29,14 @@ module.exports = {
   UNREFLECTED_SCAN_ENTRIES: 50, // newest L1 lines checked for unreflected assistant text
   UNREFLECTED_TEXT_CHARS: 200,  // each unreflected assistant text
   PREVIOUS_SUMMARY_CHARS: 1200, // latest rotated archive overallSummary cap (matches memory-summarizer.md)
-  RECOVERY_CONTEXT_CHARS: 3500, // the whole last-work-record block
+  RECOVERY_CONTEXT_CHARS,
 
-  // Relevant memory snippets added to a prompt (inject-rules.js)
+  // UserPromptSubmit (inject-rules.js). D227 _test-goal-hooks E4 restores
+  // missing goal lines in one prompt (32,300 chars including the anchor).
+  // Round up to the next 1,024 chars. This is separate from SessionStart.
+  PROMPT_MAX_CHARS: 32 * 1024,
+  // Task and snippets together get the space of one recovery block.
+  PROMPT_MEMORY_MAX_CHARS: RECOVERY_CONTEXT_CHARS,
   SNIPPET_MAX_SECTIONS: 3,
   SNIPPET_CAP_CHARS: 2000,
 

@@ -71,38 +71,17 @@ report.check('AC1 the switch value is a list of names, spaces and repeats droppe
 }
 
 {
-  // A Stop while an active regressing workflow is still open is blocked by completion-controller.
-  const openWorkflow = dir => {
-    const storage = path.join(dir, '.crabshell');
-    for (const sub of ['discussion', 'ticket', 'memory']) fs.mkdirSync(path.join(storage, sub), { recursive: true });
-    fs.writeFileSync(path.join(storage, 'discussion', 'D777-fixture.md'), '---\nid: D777\nstatus: open\n---\n# D777\n');
-    fs.writeFileSync(path.join(storage, 'ticket', 'D777_T001-fixture.md'), '---\nid: D777_T001\nstatus: in-progress\n---\n## Acceptance Criteria\n- fixture\n');
-    fs.writeFileSync(path.join(storage, 'memory', 'regressing-state.json'), JSON.stringify({
-      active: true, phase: 'execution', discussion: 'D777', ticketIds: ['D777_T001'], lastUpdatedAt: new Date().toISOString(),
-    }));
-    control.noteExecutionAuthorization(dir, { session_id: 's1', prompt_id: 'p1', prompt: 'Implement the fixture.' });
+  const interrupted = (disabled) => {
+    const dir = project();
+    const ids = { session_id: 's1', prompt_id: 'p1' };
+    control.noteExecutionAuthorization(dir, { ...ids, prompt: 'Implement the fixture.' });
+    const result = h.runHook(root, 'completion-controller.js', [], { hook_event_name: 'Stop', ...ids, is_interrupt: true }, dir, off(disabled));
+    if (result.status !== 0) throw new Error(result.stderr);
+    return control.loadState(dir, ids).suspended;
   };
-  const transcript = path.join(root, 'stop-transcript.jsonl');
-  h.writeTranscript(transcript, [{ type: 'user', origin: { kind: 'human' }, message: { role: 'user', content: 'Implement the fixture.' } }, h.assistantLine('Done.')]);
-  const stop = (dir, env) => h.runHook(root, 'completion-controller.js', [], { hook_event_name: 'Stop', session_id: 's1', prompt_id: 'p1',
-    stop_hook_active: false, transcript_path: transcript, last_assistant_message: 'Done.' }, dir, env);
-  const blocked = (result) => { try { return JSON.parse(result.stdout.trim()).decision === 'block'; } catch { return false; } };
-
-  const onDir = project(); openWorkflow(onDir);
-  const on = stop(onDir, off(''));
-  report.check('AC1 with nothing switched off, completion-controller blocks the Stop of an open workflow',
-    blocked(on) && guardsIn(onDir).includes('completion-controller:block'), on.stdout.slice(0, 200));
-
-  const offDir = project(); openWorkflow(offDir);
-  const silenced = stop(offDir, off('completion-controller'));
-  report.check('AC1 with completion-controller switched off, that Stop is not blocked and it leaves no line',
-    !blocked(silenced) && silenced.status === 0 && !guardsIn(offDir).some(item => item.startsWith('completion-controller:')),
-    `${silenced.stdout.slice(0, 200)} ${guardsIn(offDir).join(',')}`);
-
-  const otherDir = project(); openWorkflow(otherDir);
-  const other = stop(otherDir, off('doc-watchdog,best-answer'));
-  report.check('AC1 with other Stop checks switched off, completion-controller still blocks',
-    blocked(other) && guardsIn(otherDir).includes('completion-controller:block'), other.stdout.slice(0, 200));
+  report.check('AC1 completion-controller records interruption', interrupted(''));
+  report.check('AC1 disabling completion-controller suppresses its state change', !interrupted('completion-controller'));
+  report.check('AC1 disabling best-answer leaves interruption handling enabled', interrupted('best-answer'));
 }
 
 {

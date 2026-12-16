@@ -71,7 +71,6 @@ function makeSandbox(prefix) {
     'load-memory.js',
     'log-guard.js',
     'path-guard.js',
-    'regressing-guard.js',
     'subagent-context.js'
   ];
 

@@ -18,11 +18,7 @@ module.exports = {
   INDEX_FILE: 'memory-index.json',
   COUNTER_FILE: 'counter.json',
   LOCK_FILE: '.rotation.lock',
-  REGRESSING_STATE_FILE: 'regressing-state.json',
   DOC_WATCHDOG_FILE: 'doc-watchdog.json',
-
-  // Doc-watchdog threshold
-  DOC_WATCHDOG_THRESHOLD: 5,
 
   // Lock file names
   INDEX_LOCK_FILE: '.memory-index.lock',
@@ -32,8 +28,7 @@ module.exports = {
   // sessionDelta) use a SHA-256 prefix of the session id (SESSION_KEY_LENGTH hex
   // chars) so time-ordered UUIDv7 ids (Codex) started seconds apart never collide;
   // session-state readers still fall back to legacy 8-char prefix folders.
-  // JSON maps of per-session decisions (completion-control sessions, regressing
-  // owner) use the full id.
+  // JSON maps of completion-control sessions use the full id.
   SESSION_STATE_DIR: 'session-state',
   SESSION_KEY_LENGTH: 12,
   SESSION_STATE_MAX_AGE_MS: 30 * 24 * 60 * 60 * 1000,  // same retention as L1 files

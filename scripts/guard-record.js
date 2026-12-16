@@ -8,7 +8,8 @@
 //
 //   node scripts/guard-record.js --backfill   scan the transcripts (parallel, streaming)
 //   node scripts/guard-record.js --summary    per guard: reason, keep, predictions, fires per model
-//   node scripts/guard-record.js --check      wired guards missing from the record (exit 1)
+//   node scripts/guard-record.js --check      wired guards missing from the record (exit 1);
+//                                             warns on wired guard/notice entries missing userDecisions (exit 0)
 // Options: --project-dir <dir>, --transcripts <dir>, --workers <n>.
 
 const fs = require('fs');
@@ -267,12 +268,35 @@ function wiredNames() {
   return [...names].sort();
 }
 
+// D232_T001: only blocking/noticing guards carry userDecisions; recorders and injectors do not.
+const DECISION_KINDS = new Set(['guard', 'notice']);
+
+function hasUserDecisions(entry) {
+  if (!entry) return false;
+  const decisions = entry.userDecisions;
+  if (typeof decisions === 'string') return decisions.trim().length > 0;
+  if (!Array.isArray(decisions) || decisions.length === 0) return false;
+  return decisions.every(item => {
+    if (typeof item === 'string') return item.trim().length > 0;
+    if (!item || typeof item !== 'object') return false;
+    if (typeof item.none === 'string' && item.none.trim().length > 0) return true;
+    return typeof item.ref === 'string' && item.ref.trim().length > 0
+      && typeof item.decision === 'string' && item.decision.trim().length > 0;
+  });
+}
+
 function check(args) {
   const record = readJson(recordPath(args.projectDir), { guards: [] });
-  const recorded = new Set((record.guards || []).map(guard => guard.guard));
-  const missing = wiredNames().filter(name => !recorded.has(name));
+  const byName = new Map((record.guards || []).map(guard => [guard.guard, guard]));
+  const wired = wiredNames();
+  const missing = wired.filter(name => !byName.has(name));
+  const missingDecisions = wired.filter(name => {
+    const entry = byName.get(name);
+    return entry && DECISION_KINDS.has(entry.kind) && !hasUserDecisions(entry);
+  });
   for (const name of missing) process.stdout.write(`not in the record: ${name}\n`);
   if (!missing.length) process.stdout.write('every wired guard is in the record\n');
+  for (const name of missingDecisions) process.stdout.write(`warning: missing userDecisions: ${name}\n`);
   return missing.length ? 1 : 0;
 }
 
@@ -392,4 +416,4 @@ if (require.main === module) {
     .catch(error => { process.stderr.write(`guard-record: ${error.message}\n`); process.exitCode = 2; });
 }
 
-module.exports = { RECORD_NAME, blocksIn, listTranscripts, main, recordPath, scanFile, switchableNames, wiredNames };
+module.exports = { DECISION_KINDS, RECORD_NAME, blocksIn, hasUserDecisions, listTranscripts, main, recordPath, scanFile, switchableNames, wiredNames };

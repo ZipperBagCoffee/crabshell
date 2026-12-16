@@ -15,9 +15,7 @@ const { readIndexWithStatus } = require('./memory-index-file');
 const {
   DELTA_TEMP_FILE,
   INDEX_FILE,
-  REGRESSING_STATE_FILE,
 } = require('../constants');
-const { isRegressingStale } = require('../regressing-state');
 
 function resolvePluginDataDir(host, explicitDir) {
   if (explicitDir) return path.resolve(explicitDir);
@@ -34,13 +32,6 @@ function lifecycleMarkerPath(projectDir, hookData, options = {}) {
     .update(`${host}\0${path.resolve(projectDir)}\0${hookData.session_id}`)
     .digest('hex');
   return path.join(dataDir, 'session-lifecycle', `${key}.json`);
-}
-
-function staleRegressingDiagnostic(memoryDir, now = Date.now()) {
-  const state = readJsonOrDefault(path.join(memoryDir, REGRESSING_STATE_FILE), null);
-  if (!state || state.active !== true || !state.lastUpdatedAt) return null;
-  if (!isRegressingStale(state.lastUpdatedAt, { now })) return null;
-  return `WARNING: regressing state is stale (last updated: ${state.lastUpdatedAt}). Read the discussion's latest log before continuing.`;
 }
 
 function runExecutionLifecycle(projectDir, hookData = {}, options = {}) {
@@ -91,9 +82,6 @@ function runExecutionLifecycle(projectDir, hookData = {}, options = {}) {
     result.diagnostics.push(`stale delta cleanup failed: ${error.message}`);
   }
 
-  const staleDiagnostic = staleRegressingDiagnostic(memoryDir, options.now || Date.now());
-  if (staleDiagnostic) result.diagnostics.push(staleDiagnostic);
-
   const retryRequired = result.diagnostics.some(message => /failed|busy/i.test(message));
   if (markerPath && !retryRequired) {
     try {
@@ -116,5 +104,4 @@ module.exports = {
   lifecycleMarkerPath,
   resolvePluginDataDir,
   runExecutionLifecycle,
-  staleRegressingDiagnostic,
 };

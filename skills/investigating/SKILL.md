@@ -123,6 +123,7 @@ When rule 5 calls for workers, run independent inquiries in parallel. Choose the
 - **Internet:** find URLs with the search tools the project configured, in the order the user or the project ranks them. Without any, use the host's built-in search. Search snippets are pointers only. Read every cited source's own text in full, with a text extractor or from the raw page. Never let a worker cite a search snippet or a tool's summary of a page as evidence.
 - **Local:** examine local files, code and configurations.
 - **Other:** user-specified sources or other distinct angles, as needed.
+- **Hooks, guards or rules:** when investigating or recommending changes to a hook, guard or rule, first cite its `why` and `userDecisions` from `.crabshell/guard-record.json` (quote approved document decision text, generalize user utterances) and add one line stating whether each recommendation preserves them before weighing counts, rates or token costs.
 
 Collect the results in the `### Findings:` sections in one edit.
 

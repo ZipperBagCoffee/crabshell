@@ -46,8 +46,8 @@ const { checkTicketPlan } = require('./docs-guard');
     /no plan yet/.test(checkTicketPlan(path.join(template, CRAB, 'ticket', 'D001_T001-t.md').replace(/\\/g, '/'), 'whole', ticket('- a'), template) || ''));
   for (const [name, content] of [['filled', FILLED_PLAN], ['cycle', CYCLE_PLAN]]) {
     const ok = project(name, content);
-    report.check(`G3 ${name}: a filled Plan${name === 'cycle' ? ' (a regressing "Cycle 1 plan" log entry)' : ''} lets the ticket through`,
-      checkTicketPlan(path.join(ok, CRAB, 'ticket', 'D001_T001-t.md').replace(/\\/g, '/'), 'whole', ticket('- scripts/a.js → check()'), ok) === null);
+  const problem = checkTicketPlan(path.join(ok, CRAB, 'ticket', 'D001_T001-t.md').replace(/\\/g, '/'), 'whole', ticket('- scripts/a.js → check()'), ok);
+  report.check(`G3 ${name}: only the filled Plan authorizes a new ticket`, name === 'cycle' ? /no plan yet/.test(problem) : problem === null);
   }
   const noDetails = project('nodetails', FILLED_PLAN);
   const noDetailsFile = path.join(noDetails, CRAB, 'ticket', 'D001_T001-t.md').replace(/\\/g, '/');

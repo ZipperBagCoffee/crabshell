@@ -1,6 +1,5 @@
 'use strict';
-// D194_T003: doc-watchdog gates only when regressing is active, records code edits
-// while regressing is off, resets on document writes, and skips outside files.
+// D194_T003: record project edits, reset on document writes and skip outside files.
 
 const fs = require('fs');
 const os = require('os');
@@ -29,14 +28,11 @@ if (process.argv[2] === 'watchdog') {
   const doc = { ...base, tool_name: 'Write', tool_input: { file_path: '.crabshell/ticket/T001-x.md', content: 'x' } };
   const other = { ...base, tool_name: 'Write', tool_input: { file_path: path.join(os.tmpdir(), 'outside-the-project.txt'), content: 'x' } };
   const out = {};
-  if (scenario === 'gate-inactive') out.gate = dw.gateEdit(code, projectDir);
   if (scenario === 'record-doc') dw.recordEdit(doc, projectDir);
   if (scenario === 'record-other') dw.recordEdit(other, projectDir);
   if (scenario === 'record-code') dw.recordEdit(code, projectDir);
   if (scenario === 'midway') {
     for (let i = 0; i < 5; i++) dw.recordEdit(code, projectDir);
-    fs.writeFileSync(path.join(projectDir, '.crabshell', 'memory', 'regressing-state.json'), JSON.stringify({ active: true, ticketIds: [] }));
-    out.gate = dw.gateEdit(code, projectDir);
   }
   process.stdout.write(JSON.stringify(out));
   process.exit(0);
@@ -58,10 +54,6 @@ function watchdogState(projectDir) {
 }
 
 // ---- doc-watchdog ----
-test('AC3 gate with regressing inactive returns null', () => {
-  const dir = makeProject();
-  try { const out = runWatchdog(dir, 'gate-inactive'); assert(out.gate === null, JSON.stringify(out)); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-});
 test('AC3 recording a document write resets the count', () => {
   const dir = makeProject();
   try {
@@ -74,7 +66,7 @@ test('AC3 a file that is neither a document nor project code writes no state', (
   const dir = makeProject();
   try { runWatchdog(dir, 'record-other'); assert(watchdogState(dir).length === 0, 'state written'); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
-test('AC3 a code edit is still recorded while regressing is off', () => {
+test('AC3 a code edit is recorded', () => {
   const dir = makeProject();
   try {
     runWatchdog(dir, 'record-code');
@@ -82,11 +74,13 @@ test('AC3 a code edit is still recorded while regressing is off', () => {
     assert(states.length === 1 && states[0].editsSinceDocUpdate === 1, JSON.stringify(states));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
-test('AC3 (negative) edits made before regressing turned on still count in the verdict', () => {
+test('AC3 accumulated edits are cleared by a later document write', () => {
   const dir = makeProject();
   try {
-    const out = runWatchdog(dir, 'midway');
-    assert(out.gate && /5 code edits/.test(out.gate.context), JSON.stringify(out));
+    runWatchdog(dir, 'midway');
+    assert(watchdogState(dir)[0].editsSinceDocUpdate === 5);
+    runWatchdog(dir, 'record-doc');
+    assert(watchdogState(dir)[0].editsSinceDocUpdate === 0);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

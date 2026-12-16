@@ -168,6 +168,32 @@ function ignoredOutputs(projectDir, targets, timeoutMs = IGNORE_TIMEOUT_MS) {
 // A git process is started only for a write about to be blocked; Fable measured one call at
 // about 135 ms, so this bounds a stuck git, not a normal one.
 const IGNORE_TIMEOUT_MS = 3000;
+
+// Scratch directories created by a worker are not necessarily git-ignored. A
+// temporary name alone is not evidence of ownership: require an active ticket
+// recording this worktree and a clean index lookup in that tree. Return owners
+// so that cleanup still goes through the ticket's normal skill check.
+function scratchOwners(projectDir, view, docs, shell, toolName, timeout = IGNORE_TIMEOUT_MS) {
+  if (!view || !/^\.[^/]*te?mp$/i.test(view.repo)) return [];
+  const { isLiteralRemoval, toolDialect } = require('./shell-writes');
+  if (!isLiteralRemoval(shell, toolDialect(toolName))) return [];
+  const { pathKey, recordedWorktrees } = require('./worktree-check');
+  try {
+    const dir = path.join(view.tree, view.repo);
+    if (!fs.lstatSync(dir).isDirectory() || fs.existsSync(path.join(dir, '.git'))) return [];
+    const owners = docs.filter(doc => doc.kind === 'ticket' &&
+      recordedWorktrees(fs.readFileSync(doc.file, 'utf8')).some(record =>
+        record.state === 'active' && pathKey(record.path, projectDir) === pathKey(view.tree)));
+    if (!owners.length) return [];
+    const result = require('child_process').spawnSync('git',
+      ['-C', view.tree, '--literal-pathspecs', 'ls-files', '--cached', '-z', '--', view.repo],
+      { encoding: 'utf8', timeout, windowsHide: true });
+    return result.status === 0 && result.stdout === '' ? owners : [];
+  } catch {
+    return [];
+  }
+}
+
 function namesExactly(text, relative) {
   const target = relative.toLowerCase();
   const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -265,12 +291,16 @@ function evaluateWorkGate(payload, projectDir, options = {}) {
   const relative = target => slashes(path.relative(projectDir, target));
   const owned = allTargets.map(target => {
     const view = targetView(projectDir, target);
-    return { target, owners: docs.filter((doc, i) => namesFile(texts[i], relative(target), view)) };
+    return { target, view, owners: docs.filter((doc, i) => namesFile(texts[i], relative(target), view)) };
   });
   // A target no document plans: an output git ignores passes; anything else waits.
   const unowned = owned.filter(entry => !entry.owners.length).map(entry => entry.target);
   const ignored = unowned.length ? ignoredOutputs(projectDir, unowned, options.ignoreTimeoutMs) : new Set();
-  const waiting = unowned.filter(target => !ignored.has(target));
+  // Keep the existing exemption for ignored outputs, even before skills open.
+  if (owned.length === 1 && unowned.length && !ignored.size && docs.length && !fileWrites && shell) {
+    owned[0].owners = scratchOwners(projectDir, owned[0].view, docs, shell, toolName, options.ignoreTimeoutMs);
+  }
+  const waiting = owned.filter(entry => !entry.owners.length && !ignored.has(entry.target)).map(entry => entry.target);
   if (waiting.length) {
     const problem = docs.length ? null : { doc: null, missing: [], skipped: [] };
     const reason = problem

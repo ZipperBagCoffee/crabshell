@@ -8,9 +8,9 @@
 // The definitions live in the CLAUDE.md rules block (core/rules-text.js, "Before every answer").
 // A rule read before the answer is written has no draft to aim at; this asks after the answer
 // exists. Once per user prompt (prompt_id); deferred while another Stop check blocks; not asked
-// of an empty answer; Claude only. D229 (E1): mode defaults to "tools-only" (371-turn audit:
-// 37.4% catch rate on tool-using turns vs 83.5% pass-only overhead on zero-tool chat turns);
-// configurable via bestAnswer.mode ("tools-only" | "always" | "off") or legacy bestAnswer.ask.
+// of an empty answer; Claude only. D232 restored DEFAULT_MODE to "always" (D177 IA-1:
+// check every user-started answer regardless of tool use; D229 had switched it to "tools-only");
+// configurable via bestAnswer.mode ("always" | "tools-only" | "off") or legacy bestAnswer.ask.
 
 const fs = require('fs');
 const os = require('os');
@@ -67,7 +67,7 @@ function questionFor(settings = {}) {
   return language ? questionOf(language) : QUESTION;
 }
 
-const DEFAULT_MODE = 'tools-only';
+const DEFAULT_MODE = 'always';
 const VALID_MODES = new Set(['tools-only', 'always', 'off']);
 const TRANSCRIPT_MAX_BYTES = 1024 * 1024;
 const TRANSCRIPT_CHUNK_BYTES = 64 * 1024;
@@ -177,6 +177,13 @@ function saveEntry(projectDir, payload, change) {
   const file = statePath(projectDir);
   return withStateLock(file, () => {
     const state = readState(projectDir);
+    const blocked = stateFile.writeBlock(state);
+    if (blocked) {
+      // Emit the standard newer-version notice without overwriting, then fail so stopStep
+      // falls back to stop_hook_active instead of asking on every Stop of the turn (D232).
+      writeJson(file, state);
+      throw new Error(`State file ${file} was written by a newer Crabshell (version ${blocked.version}); not overwritten.`);
+    }
     const id = sessionOf(payload);
     state.sessions[id] = { ...entryFor(state, payload), ...change, updatedAt: new Date().toISOString() };
     const now = Date.now();
@@ -229,7 +236,7 @@ function stopStep(payload, projectDir, othersBlocked) {
   const entry = entryFor(readState(projectDir), payload);
   if (othersBlocked) {
     // Recorded asked or not: after the question, the other checks get one more run only.
-    saveEntry(projectDir, payload, { othersBlocked: true });
+    try { saveEntry(projectDir, payload, { othersBlocked: true }); } catch {}
     return null;
   }
   if (entry.asked) return null;

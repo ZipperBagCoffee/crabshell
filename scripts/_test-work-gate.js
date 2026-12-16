@@ -153,6 +153,50 @@ const hotfix = (skills) => `---\ntype: hotfix\nid: H001\nstatus: in-progress\n--
     return !namesFile('- src/ → anything', 'src/b.js') && !namesFile('- src/ → anything', 'src/x/b.js') && namesFile('- src/core/ → x', 'src/core/deep/b.js');
   })());
 }
+// D232: a worker's scratch cleanup has an owner even when git does not ignore it.
+// Only send the command to the gate; the fixture and its files stay in place.
+{
+  const dir = project();
+  const tree = '.claude/worktrees/copper';
+  const other = '.claude/worktrees/indigo';
+  const scratch = tree + '/.buildtmp';
+  const remove = folder => ({ ...bash(dir, "rm -rf '" + h.forward(rel(dir, folder)) + "'"), cwd: rel(dir, other) });
+  for (const folder of [scratch, other + '/.buildtmp', tree + '/lib', tree + '/.testtemp', tree + '/.ignoredtmp']) {
+    fs.mkdirSync(rel(dir, folder), { recursive: true });
+    fs.writeFileSync(rel(dir, folder + '/a.js'), 'x\n');
+  }
+  const git = (cwd, ...args) => spawnSync('git', ['-C', rel(dir, cwd), ...args], { encoding: 'utf8' });
+  for (const wt of [tree, other]) git(wt, 'init', '-q');
+  const tracked = git(tree, 'add', '.testtemp/a.js');
+  fs.writeFileSync(rel(dir, tree + '/.gitignore'), '.ignoredtmp/\n');
+  const probe = remove(scratch);
+  report.check('D232 scratch cleanup without a document is denied', denied(pre(dir, probe)));
+  fs.writeFileSync(rel(dir, '.crabshell/discussion/D001-x.md'), '# D001\n## Plan\n**Skills:**\n- verifying: check outputs\n');
+  indexRow(dir, 'ticket', '| [[D001_T001-x|D001_T001]] | t | in-progress | 2026-12-07 | D001 |');
+  writeDoc(dir, '.crabshell/ticket/D001_T001-x.md',
+    '# D001_T001\n## Worktrees\n- ' + h.forward(rel(dir, tree)) + ' | copper | active\n\n## Implementation Details\n- src/main.js\n');
+  report.check('D232 cleanup still needs the owning ticket skill', /not opened.*verifying/.test(reasonOf(pre(dir, probe))));
+  report.check('D232 ignored scratch output remains exempt', !denied(pre(dir, remove(tree + '/.ignoredtmp'))));
+  h.runHook(root, 'adapters/claude/post-tool-use.js', [], { ...probe, hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: 'verifying' }, tool_response: { success: true } }, dir);
+  const allowed = pre(dir, probe);
+  report.check('D232 exact cleanup in a recorded worktree passes from a sibling cwd',
+    allowed.status === 0 && !denied(allowed) && evaluateWorkGate(probe, dir) === null, allowed.stdout);
+  report.check('D232 tracked contents prevent the exception', tracked.status === 0 && denied(pre(dir, remove(tree + '/.testtemp'))));
+  report.check('D232 another worktree, source directory and individual files are still checked',
+    [other + '/.buildtmp', tree + '/lib', scratch + '/a.js'].every(folder => denied(pre(dir, remove(folder)))));
+  report.check('D232 cleanup does not authorize a write, a mixed command or another session',
+    [write(dir, scratch + '/new.js'), bash(dir, 'rm -rf ' + scratch + ' && echo x > src/a.js'),
+      { ...probe, session_id: OTHER }].every(p => denied(pre(dir, p))));
+}
+{
+  const dir = project();
+  const pipeline = "ls .crabshell/ticket | grep -x 'note-.*\\.md' | grep -v old | xargs -I{} mv .crabshell/ticket/{} ";
+  const docs = bash(dir, pipeline + '.crabshell/ticket/new.md');
+  const code = bash(dir, pipeline + 'src/a.js');
+  report.check('D232 grep filters do not block a storage-only move', evaluateWorkGate(docs, dir) === null);
+  report.check('D232 the same pipeline moving into source is denied on the destination',
+    /Bash on src\/a\.js blocked: no ticket/.test(reasonOf(pre(dir, code))));
+}
 // D220: the skills required are those of a document that plans the file, not of the last written one.
 {
   const dir = project();

@@ -2,13 +2,10 @@
 
 const fs = require('fs');
 const path = require('path');
-const { getStorageRoot, readJsonOrDefault } = require('../utils');
-const { REGRESSING_STATE_FILE } = require('../constants');
 const { WORKER_PROMPT_CONTRACT, SUBAGENT_CHECKLIST } = require('../shared-context');
 const { readDocGoal, readProjectConcept, readProjectGoal, renderProjectGoal } = require('./project-memory');
 const { GOAL_WORKER_MIN_CHARS } = require('./memory-budgets');
 const { keepHead } = require('./cut');
-const { findDocument, readSection } = require('./doc-lookup');
 
 // This plugin's own agents (the memory summarizers, the files .claude-plugin/plugin.json declares), as the host names them in
 // the SubagentStart and SubagentStop agent_type field: "<plugin name>:<agent name>" (recorded
@@ -69,58 +66,8 @@ function isPluginAgent(payload, root = PLUGIN_ROOT) {
 }
 
 // Below the host cap: Claude Code moves hook additionalContext over 10,000 characters
-// to a file (see SESSION_START_MAX_CHARS). At 6,000 an active regressing task scope
-// pushed the end of the checklist off the context.
+// to a file (see SESSION_START_MAX_CHARS). Keep the checklist inline.
 const MAX_CONTEXT_CHARS = 9500;
-
-function readDocument(storageRoot, directory, id) {
-  const filePath = findDocument(storageRoot, directory, id);
-  if (!filePath) return { id, filePath: null, content: '' };
-  try { return { id, filePath, content: fs.readFileSync(filePath, 'utf8') }; }
-  catch { return { id, filePath, content: '' }; }
-}
-
-function compact(value, maxChars) {
-  const text = String(value || '').replace(/\s+/g, ' ').trim();
-  if (text.length <= maxChars) return text;
-  return text.slice(0, Math.max(0, maxChars - 3)) + '...';
-}
-
-function activeTaskScope(projectDir) {
-  const storageRoot = getStorageRoot(projectDir);
-  const state = readJsonOrDefault(path.join(storageRoot, 'memory', REGRESSING_STATE_FILE), null);
-  if (!state || state.active !== true) return '';
-  const discussionId = state.discussion || null;
-  const planId = state.planId || null;
-  const ticketIds = Array.isArray(state.ticketIds) ? state.ticketIds : state.ticketId ? [state.ticketId] : [];
-  const discussion = readDocument(storageRoot, 'discussion', discussionId);
-  const plan = readDocument(storageRoot, 'plan', planId);
-  const tickets = ticketIds.map(id => readDocument(storageRoot, 'ticket', id));
-  const ticketIntent = tickets.map(ticket => readSection(ticket.content, 'Intent')).filter(Boolean).join(' | ');
-  const ticketAcceptance = tickets.map(ticket => readSection(ticket.content, 'Acceptance Criteria')).filter(Boolean).join(' | ');
-  const planScope = readSection(plan.content, 'Scope');
-  // Each ticket's own Scope (Included / Excluded) is the boundary.
-  const ticketScopes = tickets.map(ticket => readSection(ticket.content, 'Scope')).filter(Boolean);
-  const scopePart = (text, excluded) => { const at = text.search(/Excluded:/i); return at < 0 ? (excluded ? '' : text) : (excluded ? text.slice(at) : text.slice(0, at)).trim(); };
-  const ticketIncluded = ticketScopes.map(text => scopePart(text, false)).filter(Boolean).join(' | ');
-  const ticketExcluded = ticketScopes.map(text => scopePart(text, true)).filter(Boolean).join(' | ');
-  const discussionConstraints = readSection(discussion.content, 'Constraints') || readSection(discussion.content, 'Non-Goals');
-  const references = [discussion, plan, ...tickets]
-    .filter(document => document.id)
-    .map(document => document.filePath ? `${document.id} (${path.relative(projectDir, document.filePath)})` : `${document.id} (missing)`)
-    .join(', ');
-
-  return [
-    '## Active Worker Task Scope',
-    `Original request / governing intent: ${compact(readSection(discussion.content, 'Intent'), 500) || '<not available>'}`,
-    `Exact task: ${compact(ticketIntent || readSection(plan.content, 'Intent'), 600) || '<not available>'}`,
-    `Constraints: ${compact(discussionConstraints, 550) || '<not available>'}`,
-    `Authoritative references: ${references || '<not available>'}`,
-    `Allowed changes: ${compact(ticketIncluded || planScope, 650) || '<not available>'}`,
-    `Forbidden changes: ${compact(ticketExcluded, 550) || '<not available>'}`,
-    `Observable success: ${compact(ticketAcceptance || readSection(plan.content, 'Acceptance Criteria'), 900) || '<not available>'}`,
-  ].join('\n');
-}
 
 // The resume of the task the parent session selected, from the SubagentStart payload's
 // session id; '' without a session, a selection or a ready lookup (the context is then as before).
@@ -140,29 +87,21 @@ function parentTask(projectDir, payload) {
   }
 }
 
-// D226: the document whose contribution the worker's goal block names: the task the parent
-// session selected (it may be one of several active tickets), else the active workflow's first
-// ticket or its discussion; '' without one.
-function workerTaskId(projectDir, state, payload) {
+// Only the parent session's selection identifies the worker's task.
+function workerTaskId(projectDir, payload) {
   const sessionId = payload && typeof payload === 'object' ? payload.session_id : null;
-  let selected = '';
-  try { selected = sessionId ? (require('./session-state').readSelection(projectDir, sessionId) || {}).id || '' : ''; } catch { selected = ''; }
-  if (selected) return selected;
-  if (state && state.active === true) {
-    const tickets = Array.isArray(state.ticketIds) ? state.ticketIds : state.ticketId ? [state.ticketId] : [];
-    return tickets[0] || state.discussion || '';
-  }
-  return '';
+  try { return sessionId ? require('./session-state').readSelection(projectDir, sessionId)?.id || '' : ''; }
+  catch { return ''; }
 }
 
 // D226: the confirmed project goal as a worker part (outcome, this task's line and Now, whole).
 // shrink(limit) never returns more than limit: the goal is re-rendered by priority within it,
 // then cut down to its outcome, and below GOAL_WORKER_MIN_CHARS it is dropped, so a full
-// context never takes room from the task scope or the rules. null without a confirmed goal.
-function goalPart(projectDir, state, payload) {
+// context never takes room from the rules. null without a confirmed goal.
+function goalPart(projectDir, payload) {
   const goal = readProjectGoal(projectDir);
   if (!goal || !goal.confirmed) return null;
-  const id = workerTaskId(projectDir, state, payload);
+  const id = workerTaskId(projectDir, payload);
   const taskGoal = id ? readDocGoal(projectDir, id) : null;
   const render = maxChars => renderProjectGoal(goal, maxChars == null ? { purpose: 'worker', taskGoal } : { purpose: 'worker', maxChars, taskGoal });
   const text = render();
@@ -183,7 +122,7 @@ function goalPart(projectDir, state, payload) {
 function buildSubagentContext(projectDir, options = {}) {
   if (options.payload && isPluginAgent(options.payload, options.pluginRoot)) return '';
   // D230: share the stable prefix across workers. Display order is independent of
-  // D226's trim priority (concept, parent task, goal, regressing state, scope).
+  // D226's trim priority (concept, parent task, goal).
   const nodePath = process.execPath.replace(/\\/g, '/');
   const parts = [
     { text: `## Project Root Anchor\nProject root: \`${projectDir}\`\nNode.js path: \`${nodePath}\`` },
@@ -194,21 +133,8 @@ function buildSubagentContext(projectDir, options = {}) {
   const concept = readProjectConcept(projectDir);
   if (concept) parts.push({ text: `## Project Concept\n${concept}`, trimOrder: 1 });
 
-  const storageRoot = getStorageRoot(projectDir);
-  const state = readJsonOrDefault(path.join(storageRoot, 'memory', REGRESSING_STATE_FILE), null);
-  const goal = goalPart(projectDir, state, options.payload);
+  const goal = goalPart(projectDir, options.payload);
   if (goal) parts.push({ ...goal, trimOrder: 3 });
-  if (state && state.active === true) {
-    let text = `## Regressing State\nPhase: ${state.phase}, Cycle: ${state.cycle}/${state.totalCycles}`;
-    if (state.discussion) text += `\nDiscussion: ${state.discussion}`;
-    if (state.planId) text += `\nPlan: ${state.planId}`;
-    const tickets = Array.isArray(state.ticketIds) ? state.ticketIds : state.ticketId ? [state.ticketId] : [];
-    if (tickets.length > 0) text += `\nTickets: ${tickets.join(', ')}`;
-    parts.push({ text, trimOrder: 4 });
-  }
-
-  const scope = activeTaskScope(projectDir);
-  if (scope) parts.push({ text: scope, trimOrder: 5 });
   // D222_T004: the parent session's selected task (its current decision, next step and
   // sources), framed so it does not widen the worker's brief.
   const task = parentTask(projectDir, options.payload);
@@ -260,13 +186,10 @@ function validateSubagentOutput(output, requiredMarkers = []) {
 
 module.exports = {
   MAX_CONTEXT_CHARS,
-  activeTaskScope,
   buildSubagentContext,
   fitContext,
-  compact,
   createSubagentOutput,
   isPluginAgent,
   pluginAgentTypes,
-  readDocument,
   validateSubagentOutput,
 };

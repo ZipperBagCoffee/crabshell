@@ -1,5 +1,16 @@
 # Changelog
 
+## [21.229.0] - 2026-12-16
+
+### Answer review, task selection and guard decisions (D232)
+
+- **Best answer** — Interactive Claude checks the first nonempty answer at Stop on every user-started turn by default, including chat without tools. Set `bestAnswer.mode` to `"tools-only"` for the previous behavior or `"off"` to skip the check. A newer state file stays intact and the hook uses `stop_hook_active` to avoid asking repeatedly.
+- **Current Task and memory** — A title or alias match alone no longer selects a document marked `done`, `verified`, `concluded`, `abandoned` or `closed`. An explicit ID or a request to continue the selected task still works. Prompts search the logbook even with a selected task. Task text and snippets share 3,500 characters within a 32,768-character prompt context limit. Only delivered entries count as seen. Resume adds two reminders about interpreting and searching memory only when memory survives trimming.
+- **Iterative improvements** — Removed the regressing skills, phase tracker, state handling, guard, reminders and automatic continuation. Use a confirmed discussion plan and tickets for follow-up work. The document watchdog still records writes for the work gate. Codex and agy installers and host sync clean up retired skill links after checking their target and plugin manifest.
+- **Rules** — Restored No sabotage, Rows and columns and Memory. Workers receive No sabotage and User's words. Scope & Integrity again keeps the short rule against attributing the agent's standards to the user or project.
+- **Guard decisions** — Discussion plans and investigations cite `why` and `userDecisions` from `.crabshell/guard-record.json` and assess whether changes preserve them before weighing costs. `node scripts/guard-record.js --check` warns about missing or invalid decisions on wired guards and notices (exit 0 for warnings alone). A missing wired entry fails the check (exit 1).
+- **Work gate** — In a grep pipeline feeding a writing `xargs`, search patterns and option values no longer count as write targets. A standalone Bash `rm` or `rmdir` can clean up one untracked temporary directory directly under a worktree marked active in an open ticket's `## Worktrees`. Its literal name must start with a dot and end in `tmp` or `temp`. The ticket's usual skill checks still apply.
+
 ## [21.228.0] - 2026-12-16
 
 ### Claude document chores moved into the shared document tool (D231)

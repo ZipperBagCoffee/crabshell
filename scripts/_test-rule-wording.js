@@ -50,12 +50,16 @@ const consecutive = (text, labels) => {
   }
 }
 
-report.check('W2 the core principles open with Simple Communication, User\'s words, Own it plainly, Anti-Deception and stay compact (<= 8800c)',
-  consecutive(RULES, ['- **Simple Communication**:', "- **User's words**:", '- **Own it plainly**:', '- **Anti-Deception**:']) && RULES.length <= 8800,
+// D232_T006: previous 8,800c cap + net 1,101c from the 4 restored rules
+// (No sabotage 793c + Rows and columns 224c + Memory 200c + User's words delta 144c - Scope overlap 260c).
+const RULES_MAX_CHARS = 8800 + 1101;
+report.check(`W2 the core principles open with Simple Communication, User's words, Own it plainly, Anti-Deception and stay compact (<= ${RULES_MAX_CHARS}c)`,
+  consecutive(RULES, ['- **Simple Communication**:', "- **User's words**:", '- **Own it plainly**:', '- **Anti-Deception**:']) && RULES.length <= RULES_MAX_CHARS,
   `len=${RULES.length}`);
-report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only lines and stays compact (<= 2200c)',
+// D232: cap = previous 2200 + 792 chars of the restored No sabotage line, which workers get again.
+report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only lines and stays compact (<= 2992c)',
   SUBAGENT_CHECKLIST.includes('## Worker Rules') &&
-  SUBAGENT_CHECKLIST.length <= 2200 &&
+  SUBAGENT_CHECKLIST.length <= 2992 &&
   !SUBAGENT_CHECKLIST.includes('Simple Communication') &&
   !SUBAGENT_CHECKLIST.includes('Before every answer') &&
   !SUBAGENT_CHECKLIST.includes('Common Sense') &&
@@ -78,12 +82,36 @@ report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only li
     ['rules', RULES, /- \*\*Common Sense\*\*:/],
     ['rules', RULES, /- \*\*Depth\*\*:/],
     ['rules', RULES, /- \*\*Be Logical\*\*:/],
-    ['rules', RULES, /Rows and columns/],
     ['rules', RULES, /비유 금지/],
     ['verifying skill', verifyingSkill, /three fixes|nothing looks wrong/],
   ];
   const back = retired.filter(([, text, pattern]) => pattern.test(text)).map(([where, , pattern]) => `${where}: ${pattern}`);
   report.check('W4 retired wording stays out of the rules and the verifying skill', back.length === 0, back.join('; '));
+}
+
+{
+  // D232_T006: the four user-selected rules match 2695f5e^ (User's words drops "a regressing cycle")
+  // and Scope & Integrity does not duplicate No sabotage while preserving approval & omission reporting.
+  const scopeLine = lineStarting(RULES, '- **Scope & Integrity**:');
+  const noSabotageLine = lineStarting(RULES, '- **No sabotage**:');
+  const userWordsLine = lineStarting(RULES, "- **User's words**:");
+  const rowsColsLine = lineStarting(RULES, '- **Rows and columns:**');
+  const memoryLine = lineStarting(RULES, '- **Memory:**');
+  const expectedNoSabotage = "- **No sabotage**: do everything you can fully and to the end, finding another way when one is blocked and making it at least similar when it cannot be the same; pass only what you truly cannot do to another agent the user works with, carrying the user's request unchanged (forward it; write no instructions of your own). Never write a limit or exclusion of your own into a document, brief or instruction file, where other sessions would follow it as a rule. This never excuses hiding: what is still undone, or passed to another agent, is reported and recorded as work still to do, never as something not to do. Never hide work or results, add a constraint nobody asked for, quietly leave something out or undone, or spoil a result: that is sabotage, carries legal risk, and is never allowed.";
+  const expectedUserWords = "- **User's words**: never quote the user's words anywhere; restate what they meant as a short, plain generalization that cannot distort or be misread. Confirm a restatement with the user before writing it into a document or brief, and mark your own guesses as guesses; where nobody can answer (a worker), write it marked as a guess.";
+  const expectedRowsCols = '- **Rows and columns:** rendered items of one kind share start edge, width, height and spacing (measured on rendered pixels or display columns, 1 Korean char = 2); fix via fixed widths or a shared grid, keeping all content.';
+  const expectedMemory = '- **Memory:** estimate peak memory from largest input and stay inside it (no unbounded growth, reuse buffers, cap on shared hardware); log peak on long runs; check system log and process list on OOM.';
+  report.check('W5 D232_T006 restored rules match 2695f5e^ verbatim (worker-only User\'s words) without duplicating No sabotage in Scope',
+    noSabotageLine === expectedNoSabotage &&
+    userWordsLine === expectedUserWords &&
+    !userWordsLine.includes('regressing') &&
+    rowsColsLine === expectedRowsCols &&
+    memoryLine === expectedMemory &&
+    scopeLine.includes('get explicit user approval before voluntarily reducing scope') &&
+    scopeLine.includes('list every omission, substitution, or unrequested addition/limit/gate') &&
+    !scopeLine.includes('Never hide work') &&
+    !scopeLine.includes('pass anything you truly cannot do'),
+    `noSab=${noSabotageLine === expectedNoSabotage} userWords=${userWordsLine === expectedUserWords} rowsCols=${rowsColsLine === expectedRowsCols} mem=${memoryLine === expectedMemory}`);
 }
 
 report.finish();

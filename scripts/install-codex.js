@@ -11,6 +11,7 @@ const {
   buildCodexOpts,
   listInstalledCodexPlugins,
   isCrabshellSkillLink,
+  retireSkillLinks,
   readLinkTargetVersion,
   syncCodex,
 } = require('./core/host-sync');
@@ -46,6 +47,7 @@ native Codex marketplace copy (crabshell@crabshell-repo) so Codex hooks stay in 
   started without --sandbox can write; --sandbox=<mode> sets it even when present
 - native Codex plugin refresh (marketplace upgrade + remove/add) unless --bridge-only
 
+When automatic host sync is off, run this installer after each update to refresh skills and remove retired links.
 Use --dry-run to print actions without writing.`);
 }
 
@@ -252,6 +254,9 @@ function installSkills(pluginRoot, home, dryRun, force) {
       continue;
     }
     linkDir(path.join(skillsRoot, item.name), destLink, dryRun, force);
+  }
+  for (const name of retireSkillLinks(pluginRoot, destRoot, 'codex-skills', dryRun)) {
+    console.log(`remove retired skill link: ${path.join(destRoot, name)}`);
   }
 }
 

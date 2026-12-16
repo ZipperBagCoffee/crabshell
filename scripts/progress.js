@@ -163,7 +163,8 @@ function main(argv = process.argv.slice(2), deps = {}) {
     maxChars: Number(flags['max-chars']) || undefined,
   };
 
-  const read = query => getProgress(projectDir, { query, persist: false });
+  // An explicit progress lookup can inspect finished work by title or alias.
+  const read = query => getProgress(projectDir, { query, persist: false, includeTerminal: true });
   // D226: the project goal and a task's contribution, read-only; nothing when unavailable.
   const goalModule = () => { try { return require('./core/project-memory'); } catch { return null; } };
   const guarded = fn => {

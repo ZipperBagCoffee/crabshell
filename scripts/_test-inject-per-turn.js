@@ -116,12 +116,7 @@ test('AC2 without a session id nothing is deduplicated across calls (unchanged f
 
 function ticketProject(status) {
   const root = project(section('Session x', 'nothing relevant'));
-  const memory = path.join(root, '.crabshell', 'memory');
   fs.mkdirSync(path.join(root, '.crabshell', 'ticket'), { recursive: true });
-  fs.writeFileSync(path.join(memory, 'regressing-state.json'), JSON.stringify({
-    active: true, phase: 'execution', cycle: 1, totalCycles: 3, discussion: 'D001', planId: 'P079',
-    ticketIds: ['P079_T001'], lastUpdatedAt: new Date().toISOString(),
-  }));
   setTicket(root, status);
   return root;
 }
@@ -131,23 +126,17 @@ function setTicket(root, status) {
     '| P079_T001 | Fix something | ' + status + ' | 2026-03-29 | P079 |\n');
 }
 
-test('AC2 ticket status and workflow text are added once per turn, again when the status changes', () => {
+test('AC2 an open ticket alone does not add reminders', () => {
   const root = ticketProject('todo');
   const payload = { session_id: SESSION, prompt_id: 'turn-t', prompt: 'please fix the broken parser now' };
-  const first = run(root, payload);
-  assert.ok(first.includes('Tickets Need Status Update') && first.includes('P079_T001 (todo)'), 'first message has the ticket warning');
-  assert.ok(first.includes('## Active Crabshell Workflow'), 'first message has the workflow text');
-  const second = run(root, payload);
-  assert.ok(!second.includes('Tickets Need Status Update'), 'same ticket status is not repeated');
-  assert.ok(!second.includes('## Active Crabshell Workflow'), 'same workflow text is not repeated');
+  assert.doesNotMatch(run(root, payload), /Tickets Need Status Update|Active Crabshell Workflow/);
   setTicket(root, 'in-progress');
-  const third = run(root, payload);
-  assert.ok(third.includes('P079_T001 (in-progress)'), 'the changed ticket status is added');
+  assert.doesNotMatch(run(root, payload), /Tickets Need Status Update|Active Crabshell Workflow/);
 });
 
 test('AC2 filterRepeatedSections: no session or turn number returns the sections as given', () => {
   const { filterRepeatedSections } = require('./core/turn-state');
-  const sections = { workflow: 'w', tickets: null, snippets: 's' };
+  const sections = { progress: 'p', snippets: 's' };
   assert.deepStrictEqual(filterRepeatedSections(project(), { prompt_id: 'x' }, sections, { sameTurn: true }), sections);
 });
 

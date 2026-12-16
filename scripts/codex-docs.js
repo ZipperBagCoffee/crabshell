@@ -4,9 +4,9 @@
 const fs = require('fs');
 const path = require('path');
 
-const { STORAGE_ROOT, MEMORY_DIR, REGRESSING_STATE_FILE } = require('./constants');
+const { STORAGE_ROOT } = require('./constants');
 const { DOC_TYPES, documentArgs, parentIdFromLink, SKILLS_HINT } = require('./core/doc-types');
-const { ensureDir, readJsonOrDefault } = require('./utils');
+const { ensureDir } = require('./utils');
 const { planProblem, planTickets, planFieldFilled, planSkills, ticketHasDetails, DESIGN_FIELDS, acceptanceCriteria, CRITERIA_FORMAT } = require('./core/plan-entry');
 const { splitIndexRow, cellId } = require('./core/index-rows');
 const { findDocument } = require('./core/doc-lookup');
@@ -222,14 +222,12 @@ function existingTitles(root, parentId) {
 
 // Use the same fenced document as the manual Write fallback. Keep the
 // instructions intact and fill only the sections supplied by the caller.
-function ticketTemplate(root, parentId) {
+function ticketTemplate() {
   const file = path.join(__dirname, '..', 'skills', 'ticketing', 'references', 'ticket-template.md');
   const source = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
   const template = source.match(/^```\n(---\ntype: ticket\n[\s\S]*?)^```$/m)?.[1];
   if (!template) throw new Error('Missing ticket document template in ' + file);
-  const state = readJsonOrDefault(path.join(root, STORAGE_ROOT, MEMORY_DIR, REGRESSING_STATE_FILE), null);
-  const cycle = state?.active === true && (state.discussion === parentId || state.planId === parentId);
-  return cycle ? template : template.replace(/^### Next Direction\n[\s\S]*?(?=^## )/m, '\n');
+  return template;
 }
 
 function renderTicket(template, id, title, args, t) {
@@ -295,7 +293,7 @@ function createTickets(root, title, args, batch) {
     return !existing.has(key);
   });
   if (!pending.length) return console.log('0 tickets created.');
-  const template = ticketTemplate(root, parentId);
+  const template = ticketTemplate();
   const index = ensureIndex(root, 'ticket');
   const prefix = parentId + '_T';
   const first = Number(nextId(index.dir, prefix).slice(prefix.length));

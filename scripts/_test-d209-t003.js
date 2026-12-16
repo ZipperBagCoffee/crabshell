@@ -147,20 +147,15 @@ try {
     assert.ok(!lb2.includes('OTHER_SESSION_SECRET_PROMPT'), 'must not leak other session L1');
   });
 
-  // AC4 (B5): agy PostToolUse passes skillArgs so regressing phase advances.
-  test('AC4/B5: agy PostToolUse advances regressing phase on SKILL.md read', () => {
+  test('AC4/B5: agy PostToolUse records the opened skill for this conversation', () => {
     const p = path.join(root, 'b5');
     fs.mkdirSync(path.join(p, '.git'), { recursive: true });
     fs.mkdirSync(path.join(p, '.crabshell', 'memory'), { recursive: true });
-    const sf = path.join(p, '.crabshell', 'memory', 'regressing-state.json');
-    fs.writeFileSync(sf, JSON.stringify({
-      active: true, phase: 'planning', discussion: 'D001', cycle: 1, totalCycles: 3, lastUpdatedAt: new Date().toISOString(),
-    }));
     runScript('adapters/agy/post-tool-use.js', {
       hookEventName: 'PostToolUse', conversationId: 's-b5-session', workspacePaths: [p],
       toolCall: { name: 'read_file', args: { Path: path.resolve(__dirname, '..', 'skills', 'discussing', 'SKILL.md') } },
     }, p);
-    assert.strictEqual(JSON.parse(fs.readFileSync(sf, 'utf8')).phase, 'ticketing');
+    assert.deepStrictEqual(require('./core/skill-flag').loadedSkills(p, 's-b5-session'), ['discussing']);
   });
 
   // AC4 (B6): agy edit_file checks every hunk in Edits.
@@ -169,10 +164,8 @@ try {
     fs.mkdirSync(path.join(p, '.git'), { recursive: true });
     fs.mkdirSync(path.join(p, '.crabshell', 'memory'), { recursive: true });
     fs.mkdirSync(path.join(p, '.crabshell', 'discussion'), { recursive: true });
-    fs.writeFileSync(path.join(p, '.crabshell', 'memory', 'regressing-state.json'),
-      JSON.stringify({ active: true, phase: 'execution', discussion: 'D001', cycle: 1, totalCycles: 3 }));
     const df = path.join(p, '.crabshell', 'discussion', 'D001-test.md');
-    fs.writeFileSync(df, '# D001\n\n## Intent\nOriginal\n\n## Discussion Log\n\n---\n### [2026-01-01 00:00] Started\nInit\n');
+    fs.writeFileSync(df, '---\nstatus: open\n---\n# D001\n\n## Intent\nOriginal\n\n## Discussion Log\n\n---\n### [2026-01-01 00:00] Started\nInit\n');
     const r = runScript('adapters/agy/pre-tool-use.js', {
       hookEventName: 'PreToolUse', conversationId: 's-b6-session', workspacePaths: [p],
       toolCall: {
@@ -181,7 +174,7 @@ try {
           Path: df,
           Edits: [
             { Target: '### [2026-01-01 00:00] Started\nInit', Replacement: '### [2026-01-01 00:00] Started\nInit\n\n---\n### [2026-01-02 00:00] Log\nOk' },
-            { Target: '## Intent\nOriginal', Replacement: '## Intent\nTAMPERED' },
+          { Target: 'status: open', Replacement: 'status: concluded' },
           ],
         },
       },
@@ -221,13 +214,11 @@ try {
 
     const p = path.join(root, 'b10');
     fs.mkdirSync(path.join(p, '.crabshell', 'memory'), { recursive: true });
-    fs.writeFileSync(path.join(p, '.crabshell', 'memory', 'regressing-state.json'),
-      JSON.stringify({ active: true, phase: 'execution', discussion: 'D001', ticketIds: [], lastUpdatedAt: new Date().toISOString() }));
     noteExecutionAuthorization(p, { session_id: s1, turn_id: 't1', prompt: 'Implement D001 now.' });
     notePrompt(p, { session_id: s1, turn_id: 't1' }, { intent: 'execution', userAuthored: true });
     notePrompt(p, { session_id: s2, turn_id: 't2' }, { intent: 'question', userAuthored: true });
     const stop = decideStop(p, { hook_event_name: 'Stop', session_id: s1, turn_id: 't1', stop_hook_active: false });
-    assert.strictEqual(stop.action, 'block', JSON.stringify(stop));
+    assert.strictEqual(stop.reason, 'execution-authorized', JSON.stringify(stop));
 
     // Legacy 8-char folder read fallback.
     const legacyDir = path.join(p, '.crabshell', 'memory', 'session-state', '01939a40');

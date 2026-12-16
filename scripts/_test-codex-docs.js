@@ -35,7 +35,7 @@ const templatePath = 'skills/ticketing/references/ticket-template.md';
 fs.mkdirSync(path.dirname(path.join(installed, templatePath)), { recursive: true });
 fs.copyFileSync(path.join(__dirname, '..', templatePath), path.join(installed, templatePath));
 
-function checkHeadings(content, type, cycle = false) {
+function checkHeadings(content, type) {
   const file = type === 'ticket' ? templatePath : 'skills/' + (type === 'discussion' ? 'discussing' : 'hotfix') + '/SKILL.md';
   const skill = fs.readFileSync(path.join(__dirname, '..', file), 'utf8').replace(/\r\n/g, '\n');
   const start = skill.indexOf('\ntype: ' + type + '\n');
@@ -45,18 +45,12 @@ function checkHeadings(content, type, cycle = false) {
   const headings = text => text.split(/\r?\n/).filter(line => /^#{2,4} /.test(line))
     .map(line => line.replace(/^### \[[^\]]+\] /, '### '));
   const expected = headings(template);
-  if (type === 'ticket' && !cycle) {
-    const next = expected.indexOf('### Next Direction');
-    assert.ok(next >= 0);
-    expected.splice(next, 1);
-    while (expected[next]?.startsWith('#### ')) expected.splice(next, 1);
-  }
   assert.deepStrictEqual(headings(content), expected, type);
 }
 
 // Run the documented creation commands in order. A discussion alone must
 // supply everything the next skill needs to create a ticket.
-const skills = ['discussing', 'ticketing', 'investigating', 'hotfix', 'knowledge', 'regressing'];
+const skills = ['discussing', 'ticketing', 'investigating', 'hotfix', 'knowledge'];
 let passed = 0;
 let discussionId;
 for (const skill of skills) {
@@ -160,12 +154,9 @@ for (const skill of skills) {
   assert.strictEqual(parseDocGoal(bare.content).raw, 'G1 — adds the export', 'a bare --goal flag still inherits');
 
   const noGoal = create(['discussion', 'no goal', ...plan]);
-  const memory = path.join(project, '.crabshell', 'memory');
-  fs.mkdirSync(memory, { recursive: true });
-  fs.writeFileSync(path.join(memory, 'regressing-state.json'), JSON.stringify({ active: true, discussion: withGoal.id }));
-  checkHeadings(create(ticketArgs(withGoal.id)).content, 'ticket', true);
+  checkHeadings(create(ticketArgs(withGoal.id)).content, 'ticket');
   checkHeadings(create(ticketArgs(noGoal.id)).content, 'ticket');
-  console.log('PASS: only tickets of the active cycle parent have Next Direction');
+  assert.doesNotMatch(bare.content, /^### Next Direction/m);
   assert.ok(!/Goal:/.test(noGoal.content), 'a discussion without --goal has no Goal line');
   assert.ok(!/Goal:/.test(create(ticketArgs(noGoal.id)).content), 'a discussion without a Goal line gives its ticket none');
 

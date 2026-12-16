@@ -1,13 +1,13 @@
 ---
 name: status
-description: "Runs a healthcheck of the Crabshell plugin state. Reports memory, regressing, counter values, and plugin version with ✓/!/✗ indicators. Invoke with /status. Korean requests: 상태 확인, 플러그인 상태."
+description: "Runs a healthcheck of the Crabshell plugin state. Reports memory, counter values, and plugin version with ✓/!/✗ indicators. Invoke with /status. Korean requests: 상태 확인, 플러그인 상태."
 ---
 
 `{PROJECT_DIR}` is the path after `Project root:` in the Project Root Anchor section; without one, use the current working directory. `{PLUGIN_ROOT}` is this skill's base directory without `/skills/status`. `{SID8}` is the first 8 characters of this session's ID (environment variable `CLAUDE_CODE_SESSION_ID`); per-session state lives in `{PROJECT_DIR}/.crabshell/memory/session-state/{SID8}/`.
 
 # Crabshell Status Healthcheck
 
-Read all four state files below and check the `.crabshell/` directories in one batch (parallel Read calls or one script), then report health in one pass. Use ✓ (healthy), ! (attention) or ✗ (error or missing).
+Read the files below and check the `.crabshell/` directories in one batch (parallel Read calls or one script), then report health in one pass. Use ✓ (healthy), ! (attention) or ✗ (error or missing).
 
 ## Step 1: Plugin Version
 
@@ -29,13 +29,7 @@ Read `{PROJECT_DIR}/.crabshell/memory/memory-index.json`. Report:
 Read `{PROJECT_DIR}/.crabshell/memory/session-state/{SID8}/counter.json`; without a session ID, the legacy `{PROJECT_DIR}/.crabshell/memory/counter.json`. Report:
 - `✓ Counter: {counter} tool calls` or `! counter.json: not found`
 
-## Step 4: Regressing Session
-
-Read `{PROJECT_DIR}/.crabshell/memory/regressing-state.json`.
-- If active: `! Regressing: ACTIVE — {discussion} cycle {cycle}/{totalCycles} phase:{phase}`
-- If missing/inactive: `✓ Regressing: no active session`
-
-## Step 5: Directory Structure
+## Step 4: Directory Structure
 
 Check that these exist under `.crabshell/`: memory/, discussion/, ticket/, investigation/
 

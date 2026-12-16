@@ -3,7 +3,7 @@
 // D222 T001: one read of a project's records into work items, shared by the progress board,
 // the resume preview and the hooks (D222 "티켓 간 연결 규격").
 //
-// getProgress(projectDir, { query = '', activeId = '', persist = false, fast = false } = {})
+// getProgress(projectDir, { query = '', activeId = '', persist = false, fast = false, includeTerminal = false } = {})
 //   -> { items, selected, candidates, complete, warnings, asOf }
 //   Reads the snapshot of core/progress-store (T002) when it is installed, otherwise the
 //   sources directly (core/progress-sources), then assembles. Read-only unless persist is
@@ -150,7 +150,7 @@ function takeSnapshot(projectDir, { persist, fast, ids }) {
   return readSnapshot(projectDir, { fast, ids });
 }
 
-function getProgress(projectDir, { query = '', activeId = '', persist = false, fast = false } = {}) {
+function getProgress(projectDir, { query = '', activeId = '', persist = false, fast = false, includeTerminal = false } = {}) {
   const ids = [...idsIn(query), ...idsIn(activeId)];
   const snapshot = takeSnapshot(projectDir, { persist, fast, ids });
   // A hook resuming by ID needs only this work. Keep the complete snapshot
@@ -161,13 +161,13 @@ function getProgress(projectDir, { query = '', activeId = '', persist = false, f
     snapshot.records = snapshot.records.filter(r => wanted.has(r.id) || (!r.id && r.note?.topic && wanted.has(`note:${r.note.topic}`)));
     snapshot.changes = snapshot.changes.filter(c => wanted.has(c.target));
   }
-  return assembleProgress(snapshot, { query, activeId });
+  return assembleProgress(snapshot, { query, activeId, includeTerminal });
 }
 
 // ---------------------------------------------------------------------------
 // Assembly
 // ---------------------------------------------------------------------------
-function assembleProgress(snapshot = {}, { query = '', activeId = '' } = {}) {
+function assembleProgress(snapshot = {}, { query = '', activeId = '', includeTerminal = false } = {}) {
   const snap = snapshot || {};
   const complete = snap.complete !== false;
   const warnings = list(snap.warnings).slice();
@@ -264,7 +264,7 @@ function assembleProgress(snapshot = {}, { query = '', activeId = '' } = {}) {
       complete, folderIndexed, storeConflicts, warnings,
     }));
   }
-  const pick = select(items, loose, { query, activeId: workId(activeId), merged, warnings });
+  const pick = select(items, loose, { query, activeId: workId(activeId), merged, warnings, includeTerminal });
   // Group loose lines for browsing only. A shared file is not a work identity.
   if (!query && !activeId) for (const [title, evidence] of excerpts) items.push(unconfirmed(title, evidence));
   items.sort((a, b) => text(b.updatedAt).localeCompare(text(a.updatedAt)) || a.id.localeCompare(b.id));
@@ -413,14 +413,14 @@ function buildItem(id, evs, { corrections, observed, changes, aliases, mergedIds
 }
 
 // ---------------------------------------------------------------------------
-// Selection: named IDs first, then title and alias matches, then the active work
+// Explicit references and continuations precede title and alias matches.
 // ---------------------------------------------------------------------------
 function isContinuation(query) {
   const words = text(query).trim().replace(/[.!?]+$/g, '').trim();
   return !words || /^(?:(?:please\s+)?(?:continue|resume|keep going|go on|proceed|what(?:'s| is) (?:left|next)(?: there)?)(?:\s+please)?|(?:그거|그 작업|아까 하던 거|이어서|계속|다음|남은 일|어디까지 했어)(?:\s*(?:계속|진행|해|할까|하자|해줘|줘|해 줘|해 주세요|보여줘|알려줘|뭐야|하던 거))*)$/i.test(words);
 }
 
-function select(items, loose, { query, activeId, merged, warnings }) {
+function select(items, loose, { query, activeId, merged, warnings, includeTerminal }) {
   const byId = new Map(items.map(item => [item.id, item]));
   const resolve = id => byId.get(id) || byId.get(merged.get(id)) || null;
   const active = activeId ? resolve(activeId) : null;
@@ -459,8 +459,11 @@ function select(items, loose, { query, activeId, merged, warnings }) {
   const best = scored.length ? scored[0] : null;
   const top = best && best.titleHits ? scored.filter(s => s.titleHits === best.titleHits && s.coverage === best.coverage).map(s => s.item) : [];
   let selected = null;
-  if (top.length === 1) selected = top[0];
-  else if (active && top.includes(active)) selected = active;
+  // Keep historical matches as candidates. A weaker match must not become
+  // the current task just because the best match is already finished.
+  const eligible = includeTerminal ? top : top.filter(item => !TERMINAL_STATUSES.has(item.status.toLowerCase()));
+  if (eligible.length === 1) selected = eligible[0];
+  else if (active && eligible.includes(active)) selected = active;
   if (top.length) return { selected, candidates: top };
   const candidates = [];
 

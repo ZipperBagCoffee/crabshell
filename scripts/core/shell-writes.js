@@ -265,6 +265,19 @@ function describe(segment) {
   };
 }
 
+// A writing xargs can receive grep's file operands (grep -l), never its
+// pattern or option values. A pattern file (-f) remains a read for path-guard.
+const GREP_PATTERNS = ['-e', '--regexp', '-f', '--file'];
+const GREP_OPTIONS = { values: [...GREP_PATTERNS, '-A', '-B', '-C', '-m', '--after-context', '--before-context', '--context', '--max-count',
+  '-d', '--directories', '-D', '--devices', '--include', '--exclude', '--exclude-dir', '--exclude-from', '--label', '--binary-files'] };
+function upstreamPaths(info, upstreamWrite) {
+  if (!upstreamWrite) return () => false;
+  if (!['grep', 'egrep', 'fgrep'].includes(info.verb)) return () => true;
+  const { operands, values } = readOptions(GREP_OPTIONS, info.args);
+  if (!GREP_PATTERNS.some(option => values.has(option))) operands.shift();
+  return word => operands.includes(word);
+}
+
 // Words that are sed/perl scripts, not files.
 function scriptWords(verb, args) {
   const scripts = new Set();
@@ -951,6 +964,19 @@ function moveFolder(info, dialect, place) {
   return { base: next, stack: pushes ? [...place.stack, place.base] : place.stack };
 }
 
+// A cleanup must be a standalone removal of a literal path. A redirect, expansion
+// or another command must never inherit the removal's treatment in the work gate.
+function isLiteralRemoval(command, dialect) {
+  if ((dialect || detectDialect(command)) !== 'bash') return false;
+  const pipelines = parseShell(command);
+  if (pipelines.length !== 1 || pipelines[0].length !== 1) return false;
+  const [segment] = pipelines[0];
+  if (segment.words.some(w => w.dynamic || w.redirect || /[*?[\]{}]/.test(w.text))) return false;
+  const info = describe(segment);
+  return info.verbWord === segment.words[0] && (info.verb === 'rm' || info.verb === 'rmdir') &&
+    pathOperands(info).length === 1;
+}
+
 // The paths a command writes, as written (relative or absolute), whatever folder they
 // are in: redirect targets and the words each writing command's syntax puts in a path
 // slot (POSIX_SYNTAX, CMDLETS), also inside bash -c strings, powershell -Command strings
@@ -982,10 +1008,10 @@ function writtenShellPaths(command, options = {}) {
       const entries = [];
       const add = (word, text) => entries.push({ at: segment.words.indexOf(word), text });
       const scripts = scriptWords(info.verb, info.args);
-      const upstreamWrite = xargsWriter > index && !NOT_FILE_WRITES.has(infos[xargsWriter].verb);
+      const upstream = upstreamPaths(info, xargsWriter > index && !NOT_FILE_WRITES.has(infos[xargsWriter].verb));
       for (const w of segment.words) {
         if (w.redirect === 'out') add(w, w.text);
-        else if (!w.redirect && upstreamWrite && !info.leading.has(w) && !scripts.has(w)) add(w, wordValue(w.text).value);
+        else if (!w.redirect && upstream(w) && !info.leading.has(w) && !scripts.has(w)) add(w, wordValue(w.text).value);
       }
       if (SHELLS.has(info.verb)) {
         for (const w of info.args) if (/[\s;]/.test(w.text.trim())) inner(w.text, 'bash');
@@ -1038,7 +1064,7 @@ function analyzeBashCommand(command, depth = 0, vars = new Map()) {
       }
       const writes = segmentWrites(info);
       const scripts = scriptWords(info.verb, info.args);
-      const upstreamWrite = xargsWriter > index;
+      const upstream = upstreamPaths(info, xargsWriter > index);
       const isShell = SHELLS.has(info.verb), isPowerShell = POWERSHELLS.has(info.verb), isCmd = info.verb === 'cmd';
       const isInterpreter = INTERPRETERS.has(info.verb);
       for (const w of segment.words) {
@@ -1052,7 +1078,7 @@ function analyzeBashCommand(command, depth = 0, vars = new Map()) {
         const { key, value } = wordValue(w.text);
         for (const text of expand(value, vars)) {
           if (isPathToken(text)) {
-            found.push({ path: text, write: w.redirect === 'out' || (w.redirect !== 'in' && (writes(w, key) || upstreamWrite)) });
+            found.push({ path: text, write: w.redirect === 'out' || (w.redirect !== 'in' && (writes(w, key) || upstream(w))) });
           } else if (isInterpreter && !w.redirect && depth < MAX_DEPTH && MENTIONS.test(text)) {
             found.push(...analyzeCode(text, depth + 1, vars));
           }
@@ -1081,4 +1107,4 @@ function toolDialect(toolName) {
   return POWERSHELLS.has(String(toolName || '').toLowerCase()) ? 'powershell' : undefined;
 }
 
-module.exports = { analyzeBashCommand, isPathToken, parsePowerShell, parseShell, pathOperands, toolDialect, writtenShellPaths };
+module.exports = { analyzeBashCommand, isLiteralRemoval, isPathToken, parsePowerShell, parseShell, pathOperands, toolDialect, writtenShellPaths };

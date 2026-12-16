@@ -51,8 +51,10 @@ test('WORKER_PROMPT_CONTRACT has no duplicate batching/gap text or conflicting i
   assert(!WORKER_PROMPT_CONTRACT.includes('gives it to a separate short-lived worker'), 'conflicting image rule removed');
   assert(!WORKER_PROMPT_CONTRACT.includes('Do not start other workers.'), 'replaced by brief-gated phrasing');
   assert(WORKER_PROMPT_CONTRACT.includes('spawn sub-workers only if the brief allows it'));
-  assert(WORKER_RULE_LINES.length === 4, 'worker checklist keeps only the 4 core execution rules');
-  assert(WORKER_PROMPT_CONTRACT.trim().length + SUBAGENT_CHECKLIST.trim().length <= 2800, 'fixed worker context stays compact');
+  assert(WORKER_RULE_LINES.length === 6, 'worker checklist keeps the 6 core execution rules (including No sabotage and User\'s words)');
+  assert(SUBAGENT_CHECKLIST.includes("- **User's words**:") && SUBAGENT_CHECKLIST.includes('where nobody can answer (a worker), write it marked as a guess.'), 'worker checklist includes User\'s words');
+  // D232: cap = previous 2800 + 792 chars of the restored No sabotage line.
+  assert(WORKER_PROMPT_CONTRACT.trim().length + SUBAGENT_CHECKLIST.trim().length <= 3592, 'fixed worker context stays compact');
 });
 
 test('ORCHESTRATION_DEFAULTS comes from core/rules-text', function() {

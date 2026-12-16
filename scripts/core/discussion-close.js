@@ -16,13 +16,10 @@ const CLOSING_SECTION = 'Closing Check';
 // The table's columns, by header name (order free, case free).
 const COLUMNS = { item: 'Item', where: 'Where it went', result: 'Result', state: 'State', decision: 'User decision' };
 const STATES = new Set(['done', 'left']);
-// A row left undone names who decided: "user: <decision>, <YYYY-MM-DD>", or, when a
-// regressing run stopped at its cycle cap, "cap: <cycles>".
 const USER_DECISION = /^\s*user:\s*\S.*,\s*\d{4}-\d{2}-\d{2}\s*$/i;
-const CAP_DECISION = /^\s*cap:\s*\d+\b/i;
 const CLOSED_STATUSES = new Set(['concluded', 'abandoned']);
 // Log entries that need no row: the opening entry and the entry that closes the discussion.
-const NO_ROW_ENTRY = /^(?:started\b|status change\b.*(?:concluded|abandoned)|(?:regressing\s+)?final report\b|conclusion\b)/i;
+const NO_ROW_ENTRY = /^(?:started\b|status change\b.*(?:concluded|abandoned)|final report\b|conclusion\b)/i;
 const LOG_ENTRY = /^###\s*\[(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2})\]\s*(.*)$/;
 
 const norm = text => String(text || '').replace(/\r\n/g, '\n');
@@ -83,7 +80,7 @@ function ticketsOf(projectDir, discussionId) {
   return { ids, statuses };
 }
 
-const decided = decision => USER_DECISION.test(decision) || CAP_DECISION.test(decision);
+const decided = decision => USER_DECISION.test(decision);
 const escapeRe = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Every problem that keeps the discussion from closing, or [] when it may close.
@@ -117,7 +114,7 @@ function closingCheckProblems(projectDir, discussionId, text) {
   if (notVerified.length) problems.push(`these tickets are not verified: ${notVerified.join(', ')} (verify them, or give each a row with State "left" and User decision "user: <decision>, <YYYY-MM-DD>")`);
   if (noIndex.length) problems.push(`these tickets have no row in ${TICKET_DIR}/INDEX.md: ${noIndex.join(', ')}`);
   if (badState.length) problems.push(`State must be "done" or "left" in the rows for ${badState.join(', ')}`);
-  if (undecided.length) problems.push(`rows left undone need User decision "user: <decision>, <YYYY-MM-DD>" (or "cap: <cycles>" when a regressing run hit its cap): ${undecided.join(', ')}`);
+  if (undecided.length) problems.push(`rows left undone need User decision "user: <decision>, <YYYY-MM-DD>": ${undecided.join(', ')}`);
   return problems;
 }
 
@@ -147,4 +144,4 @@ function closingMessage(discussionId, status, problems) {
   return `${discussionId} cannot become "${status}": ${problems.join('; ')}. Write ## ${CLOSING_SECTION} as one table | ${Object.values(COLUMNS).join(' | ')} | with a row for every Intent Anchor item (struck-through ones too), every log entry by its [time] (several in one cell are fine) and every ticket of ${discussionId}, then change the status.`;
 }
 
-module.exports = { CLOSING_SECTION, COLUMNS, CLOSED_STATUSES, USER_DECISION, CAP_DECISION, closingCheckProblems, closingMessage, closingRows, intentIds, logEntries, worktreeMessage, worktreeProblems };
+module.exports = { CLOSING_SECTION, COLUMNS, CLOSED_STATUSES, USER_DECISION, closingCheckProblems, closingMessage, closingRows, intentIds, logEntries, worktreeMessage, worktreeProblems };

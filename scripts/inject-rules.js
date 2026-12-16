@@ -1,7 +1,7 @@
 'use strict';
 
 // scripts/inject-rules.js — UserPromptSubmit hook.
-// Injects per-turn state only (environment anchor, active workflow/tickets,
+// Injects per-turn state only (environment anchor, task progress,
 // memory save notices, relevant memory snippets). Behavioral rules live once in
 // core/rules-text.js (synced to CLAUDE.md on Claude, or injected once at
 // SessionStart on hosts that do not sync CLAUDE.md).
@@ -15,13 +15,11 @@ if (process.env.CRABSHELL_BACKGROUND === '1') { process.exit(0); }
 
 const { getProjectDir, getStorageRoot } = require('./utils');
 const { readIndexSafe } = require('./core/memory-index-file');
-const { readIndexRows } = require('./core/index-rows');
-const { getRegressingState } = require('./regressing-state');
-const { TICKET_DIR, MEMORY_DIR, MEMORY_FILE, INDEX_FILE } = require('./constants');
-const { ACTIVE_TICKET_STATUSES, EMERGENCY_KEYWORDS } = require('./core/doc-types');
+const { MEMORY_DIR, MEMORY_FILE, INDEX_FILE } = require('./constants');
+const { EMERGENCY_KEYWORDS } = require('./core/doc-types');
 const { recentLogbookHeadings } = require('./core/memory-context');
 const { keepHead, marker } = require('./core/cut');
-const { SNIPPET_MAX_SECTIONS, SNIPPET_CAP_CHARS } = require('./core/memory-budgets');
+const { PROMPT_MAX_CHARS, PROMPT_MEMORY_MAX_CHARS, SNIPPET_MAX_SECTIONS, SNIPPET_CAP_CHARS } = require('./core/memory-budgets');
 const { readStdin } = require('./transcript-utils');
 const {
   buildFirstTurnContext,
@@ -30,14 +28,14 @@ const {
 const { classifyUserIntent, isStopRequest, userAuthoredText } = require('./core/turn-intent');
 const { OTHER, TYPED, promptOrigin } = require('./core/prompt-origin');
 const {
-  notePrompt, latestUserIntent, filterAnchor, filterSessionSections, filterRepeatedSections,
+  notePrompt, latestUserIntent, filterAnchor, filterRepeatedSections,
   readEvidence, noteEvidence, forgetEvidence, readGoalSent, noteGoalSent,
 } = require('./core/turn-state');
 const { goalSnapshot, readProjectGoal, renderProjectGoal } = require('./core/project-memory');
 const { readSessionState, writeSessionState, sessionKey, readSelection, writeSelection } = require('./core/session-state');
 const { memoryNotices, checkDeltaPending, checkRotationPending } = require('./core/memory-notice');
 const { runExecutionLifecycle } = require('./core/execution-lifecycle');
-const { buildWorkflowContext, buildTaskContext } = require('./core/workflow-context');
+const { buildTaskContext } = require('./core/workflow-context');
 const { noteExecutionAuthorization, interruptWork } = require('./core/completion-control');
 const { MARKER_START, MARKER_END, removeLegacySection } = require('./core/claude-md-rules');
 const { RULES, syncClaudeMdRules } = require('./core/rules-text');
@@ -202,7 +200,7 @@ function recordInjectedSnippets(projectDir, sessionId, existing, addedHeadings) 
 }
 
 // recentChars: how much logbook tail this session's start loaded, when it recorded it.
-function selectRelevantMemorySnippets(projectDir, userPrompt, excludeHeadings, recentChars) {
+function selectRelevantMemorySnippets(projectDir, userPrompt, excludeHeadings, recentChars, maxChars = SNIPPET_CAP_CHARS) {
   const keywords = extractKeywords(userPrompt);
   if (keywords.length === 0) return null;
 
@@ -249,7 +247,10 @@ function selectRelevantMemorySnippets(projectDir, userPrompt, excludeHeadings, r
       if (out.length + snippet.length > cap) {
         const room = cap - out.length;
         if (room > MIN_SNIPPET_ROOM) {
-          out += keepHead(snippet.trimEnd(), room - 1) + '\n';
+          const clipped = keepHead(snippet.trimEnd(), room - 1);
+          // A clipped heading alone is not a delivered logbook entry.
+          if (!clipped.startsWith(`### ${section.heading}\n`)) break;
+          out += clipped + '\n';
           started++;
           included.push(section.heading);
         }
@@ -261,12 +262,12 @@ function selectRelevantMemorySnippets(projectDir, userPrompt, excludeHeadings, r
     }
     return { out, left: allMatched.length - started, included };
   };
-  let built = build(SNIPPET_CAP_CHARS);
+  let built = build(maxChars);
   if (built.left > 0) {
-    built = build(SNIPPET_CAP_CHARS - moreLine(allMatched.length).length);
+    built = build(maxChars - moreLine(allMatched.length).length);
     if (built.left > 0) built.out += moreLine(built.left);
   }
-  return { text: built.out, headings: built.included };
+  return built.included.length ? { text: built.out, headings: built.included } : null;
 }
 
 // D222_T004: the task this prompt is about, from the progress lookup (core/progress-context).
@@ -274,10 +275,8 @@ function selectRelevantMemorySnippets(projectDir, userPrompt, excludeHeadings, r
 // records not yet read, no task, a task without sources): the prompt then gets the logbook
 // snippets exactly as before. When ready, the selected task is kept for this session and its
 // resume is sent unless this session already received the same evidence; a correction or a
-// switch to another task changes the evidence and is sent again. `named`: the prompt's own
-// words picked the task; only then are the logbook snippets left out, so a prompt about
-// something else in a session with a selected task still gets its snippets. Several matching
-// tasks and no selection: their names are listed, and the snippets stay.
+// switch to another task changes the evidence and is sent again. Snippet lookup
+// is independent of the task, including an explicit ID or a repeated selection.
 function selectTaskProgress(projectDir, hookData, userPrompt, intent) {
   try {
     const session = hookData && hookData.session_id ? hookData.session_id : null;
@@ -295,24 +294,24 @@ function selectTaskProgress(projectDir, hookData, userPrompt, intent) {
     if (found.ready) {
       const id = found.selected.id;
       const previous = selection && selection.id !== id ? selection.id : null;
-      const named = true;
       writeSelection(projectDir, session, id);
       // D226: the same contribution and fingerprint the session start and the compaction use.
       const taskGoal = progressContext.taskGoalOf(projectDir, id);
       const print = progressContext.fingerprint(found, { taskGoal });
       const prior = readEvidence(projectDir, session);
-      if (prior && prior.id === id && prior.fingerprint === print) return { ready: true, named, text: '' };
+      if (prior && prior.id === id && prior.fingerprint === print) return { ready: true, text: '' };
       const previousId = previous || (prior && prior.id && prior.id !== id ? prior.id : null);
       // The heading, authority and switch lines around the resume, and the two line ends.
       const frame = buildTaskContext('.', { purpose, previousId, id }).length - 1 + 2;
+      if (frame >= SNIPPET_CAP_CHARS) return null;
       const resume = progressContext.resumeText(found.progress, { maxChars: SNIPPET_CAP_CHARS - frame, taskGoal });
       if (!resume) return null;
-      noteEvidence(projectDir, session, { id, fingerprint: print });
-      return { ready: true, named, text: `\n${buildTaskContext(resume, { purpose, previousId, id })}\n` };
+      return { ready: true, evidence: { id, fingerprint: print }, text: `\n${buildTaskContext(resume, { purpose, previousId, id })}\n` };
     }
     if (found.reason === 'ambiguous' && query) {
-      const list = progressContext.resumeText(found.progress, { maxChars: SNIPPET_CAP_CHARS });
-      return list ? { ready: false, text: `\n## Matching Tasks (Crabshell progress)\n${list}\n` } : null;
+      const heading = '\n## Matching Tasks (Crabshell progress)\n';
+      const list = progressContext.resumeText(found.progress, { maxChars: SNIPPET_CAP_CHARS - heading.length - 1 });
+      return list ? { ready: false, text: `${heading}${list}\n` } : null;
     }
     return null;
   } catch (e) {
@@ -327,16 +326,26 @@ function selectTaskProgress(projectDir, hookData, userPrompt, intent) {
 // Returns { text, snapshot }; the caller records the snapshot only after the text was emitted.
 // The renderer names each changed part against the stored snapshot and gives '' when no changed
 // line fits the budget: that gives null here, so the change is not recorded as delivered.
-function projectGoalUpdate(projectDir, hookData) {
+function projectGoalUpdate(projectDir, hookData, maxChars = PROMPT_MAX_CHARS) {
   try {
+    if (maxChars <= 2) return null;
     const session = hookData && hookData.session_id ? hookData.session_id : null;
     if (!session) return null;
     const sent = readGoalSent(projectDir, session);
     if (!sent || !sent.goalHash) return null;
     const goal = readProjectGoal(projectDir);
     if (!goal || !goal.confirmed || goal.hash === sent.goalHash) return null;
-    const text = renderProjectGoal(goal, { purpose: 'prompt', previous: sent });
-    return text ? { text: `\n${text}\n`, snapshot: goalSnapshot(goal) } : null;
+    const options = { purpose: 'prompt', previous: sent };
+    const full = renderProjectGoal(goal, options);
+    if (!full) return null;
+    if (full.length + 2 <= maxChars) return { text: `\n${full}\n`, snapshot: goalSnapshot(goal) };
+
+    // Keep the previous comparison fields until the whole update fits. Send
+    // the preview once so an oversized change cannot crowd out every prompt.
+    const previewHash = `partial:prompt:${goal.hash}`;
+    if (sent.goalHash === previewHash) return null;
+    const text = renderProjectGoal(goal, { ...options, maxChars: maxChars - 2 });
+    return text ? { text: `\n${text}\n`, snapshot: { ...sent, goalHash: previewHash, partial: true } } : null;
   } catch {
     return null;
   }
@@ -345,49 +354,6 @@ function projectGoalUpdate(projectDir, hookData) {
 function getRelevantMemorySnippets(projectDir, userPrompt, options = {}) {
   const selected = selectRelevantMemorySnippets(projectDir, userPrompt, options && options.excludeHeadings);
   return selected ? selected.text : null;
-}
-
-/**
- * Check ticket statuses for active regressing session.
- */
-function checkTicketStatuses(projectDir) {
-  try {
-    const state = getRegressingState(projectDir);
-    if (!state) return null;
-
-    let ticketIds = state.ticketIds;
-    if (!ticketIds && state.ticketId) {
-      ticketIds = [state.ticketId];
-    }
-    if (!ticketIds || ticketIds.length === 0) return null;
-
-    const indexPath = path.join(getStorageRoot(projectDir), TICKET_DIR, 'INDEX.md');
-    if (!fs.existsSync(indexPath)) return null;
-
-    let content;
-    try {
-      content = fs.readFileSync(indexPath, 'utf8');
-    } catch (e) {
-      return null;
-    }
-
-    const statusMap = {};
-    for (const row of readIndexRows(content)) statusMap[row.id] = row.status;
-
-    const needsUpdate = [];
-    for (const tid of ticketIds) {
-      const status = statusMap[tid];
-      if (ACTIVE_TICKET_STATUSES.has(status)) {
-        needsUpdate.push(`${tid} (${status})`);
-      }
-    }
-
-    if (needsUpdate.length === 0) return null;
-
-    return `\n## \u26A0 Tickets Need Status Update\n${needsUpdate.join(', ')}: update each ticket's results and INDEX.md status before you continue.\n`;
-  } catch (e) {
-    return null; // fail-open
-  }
 }
 
 async function main(options = {}) {
@@ -409,7 +375,7 @@ async function main(options = {}) {
       let context = EMERGENCY_STOP_CONTEXT;
       context += `\n## Node.js Path\n\`${nodePathFwd}\`\n`;
       context += `\n## CLAUDE.md Path\n\`${projectDir}/CLAUDE.md\`\n`;
-      emit(context);
+      emit(keepHead(context, PROMPT_MAX_CHARS));
       console.error('[EMERGENCY STOP TRIGGERED]');
       return;
     }
@@ -444,48 +410,40 @@ async function main(options = {}) {
       newTurn,
       index,
     });
-    memoryContext = memory.context;
+    memoryContext = keepHead(memory.context, PROMPT_MAX_CHARS);
     let context = sameTurn ? '' : filterAnchor(projectDir, hookData, buildFirstTurnContext(projectDir));
-    context += memory.context;
+    context = keepHead(context + memoryContext, PROMPT_MAX_CHARS);
 
     const session = hookData && hookData.session_id ? hookData.session_id : null;
     const startEvidence = readEvidence(projectDir, session);
     const taskProgress = selectTaskProgress(projectDir, hookData, userPrompt, intent);
+    // Admit the anchor and notices, then the task, changed goal and snippets.
+    // Budget the rendered strings (including headings and line breaks).
+    const room = PROMPT_MAX_CHARS - context.length;
+    const { progress } = filterRepeatedSections(projectDir, hookData, {
+      progress: taskProgress && taskProgress.text.length <= room ? taskProgress.text : '',
+    }, { sameTurn });
+    const goalUpdate = projectGoalUpdate(projectDir, hookData, room - progress.length);
     const seenSnippets = readInjectedSnippets(projectDir, session);
-    // A task the prompt names replaces the keyword snippets: the task's record names its own
-    // sources, and logbook entries about other work stay out (D222_T004).
-    const selectedSnippets = taskProgress && taskProgress.ready && taskProgress.named ? null
-      : selectRelevantMemorySnippets(projectDir, userPrompt, seenSnippets, startEvidence && startEvidence.recentChars);
-
-    const workflowReminder = intent === 'execution' ? buildWorkflowContext(projectDir, { purpose: 'execution' }) : null;
-    const goalUpdate = projectGoalUpdate(projectDir, hookData);
-    const { workflow, tickets } = filterSessionSections(projectDir, hookData, {
-      workflow: workflowReminder ? `\n${workflowReminder}\n` : null,
-      tickets: checkTicketStatuses(projectDir),
-    });
-    const added = filterRepeatedSections(projectDir, hookData, {
-      progress: taskProgress && taskProgress.text ? taskProgress.text : null,
-      snippets: selectedSnippets ? selectedSnippets.text : null,
+    const snippetRoom = Math.min(SNIPPET_CAP_CHARS, PROMPT_MEMORY_MAX_CHARS - progress.length,
+      room - progress.length - (goalUpdate?.text.length || 0));
+    const selectedSnippets = selectRelevantMemorySnippets(projectDir, userPrompt, seenSnippets,
+      startEvidence && startEvidence.recentChars, snippetRoom);
+    const { snippets } = filterRepeatedSections(projectDir, hookData, {
+      snippets: selectedSnippets?.text || '',
     }, { sameTurn });
     // Goal updates are already one-shot per unique goalHash, so bypass same-turn string
     // deduplication to allow distinct consecutive goal changes within the same prompt_id.
     if (goalUpdate && goalUpdate.text) context += goalUpdate.text;
-    if (workflow) context += workflow;
-    if (tickets) context += tickets;
-    if (added.progress) context += added.progress;
-    if (added.snippets) {
-      context += added.snippets;
-      recordInjectedSnippets(projectDir, session, seenSnippets, selectedSnippets.headings);
-    }
+    context += progress + snippets;
 
     if (context.trim()) emit(context);
+    if (progress && taskProgress.evidence) noteEvidence(projectDir, session, taskProgress.evidence);
+    if (snippets) recordInjectedSnippets(projectDir, session, seenSnippets, selectedSnippets.headings);
     // Recorded only once the update was in the emitted text, so a failed emit sends it again.
     if (goalUpdate && goalUpdate.text) noteGoalSent(projectDir, session, goalUpdate.snapshot);
 
     for (const line of memory.stderr) console.error(line);
-    if (workflowReminder) {
-      console.error('[REGRESSING ACTIVE]');
-    }
     if (context.trim() && !sameTurn && memory.stderr.length === 0) {
       console.error('[context injected]');
     }
@@ -503,7 +461,6 @@ module.exports = {
   checkEmergencyStop,
   checkDeltaPending,
   checkRotationPending,
-  checkTicketStatuses,
   syncRulesToClaudeMd,
   syncClaudeMdRules,
   removeLegacySection,

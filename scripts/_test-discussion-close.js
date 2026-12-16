@@ -1,13 +1,11 @@
 'use strict';
 // D216: a discussion closes only with a complete Closing Check (all hosts); a ticket with
-// numbered acceptance criteria is verified only with a record per criterion; during
-// regressing the discussion body still takes new IA / Out of Scope lines and the Closing Check.
+// numbered acceptance criteria is verified only with a record per criterion.
 // The Claude, Codex and agy adapters run as real hook processes.
 const fs = require('fs');
 const path = require('path');
 const h = require('./testlib/hook-harness');
 const { closingCheckProblems, intentIds, logEntries } = require('./core/discussion-close');
-const { regressingChangeAllowed } = require('./docs-guard');
 const { acceptanceCriteria } = require('./core/plan-entry');
 const { indexStatusChanges } = require('./core/index-rows');
 
@@ -108,7 +106,7 @@ const INDEX_CLOSE = ['| [[D001-x|D001]] | x | open |', '| [[D001-x|D001]] | x | 
   const undecided = closingCheckProblems(dir, 'D001', text.replace('user: later, 2026-12-08', ''));
   report.check('C6 a ticket that is not verified needs "left" with the user\'s decision and date', undecided.some(p => /D001_T002 \(todo\)/.test(p)), undecided.join(' / '));
   const cap = closingCheckProblems(dir, 'D001', text.replace('user: later, 2026-12-08', 'cap: 5'));
-  report.check('C7 a regressing cap ("cap: 5") counts as the decision', cap.length === 0, cap.join(' / '));
+  report.check('C7 a cycle cap cannot stand in for a user decision', cap.some(p => p.includes('D001_T002')), cap.join(' / '));
   const noRow = project({ t2Row: false });
   fs.writeFileSync(doc(noRow), text);
   const missingIndex = closingCheckProblems(noRow, 'D001', text);
@@ -117,6 +115,17 @@ const INDEX_CLOSE = ['| [[D001-x|D001]] | x | open |', '| [[D001-x|D001]] | x | 
   report.check('C9 State other than done/left is named', badState.some(p => /State must be/.test(p)), badState.join(' / '));
   report.check('C10 IA ids (struck-through too) and log entries except Started are read',
     intentIds(text).join(',') === 'IA-1,IA-2' && logEntries(text).map(e => e.time).join(',') === '2026-12-08 10:30');
+}
+// A discussion linked to a completed legacy plan still closes through the usual check.
+{
+  const dir = project();
+  const plan = path.join(dir, '.crabshell', 'plan');
+  fs.mkdirSync(plan, { recursive: true });
+  fs.writeFileSync(path.join(plan, 'INDEX.md'), '| P001 | Export | done | 2026-12-08 | D001 |\n');
+  fs.writeFileSync(index(dir), fs.readFileSync(index(dir), 'utf8').replace('D001_T001', 'P001'));
+  fs.writeFileSync(doc(dir), DISCUSSION(FULL_TABLE).replace('**Approach:** x', '→ See [[P001-export|P001]]'));
+  const result = claude(dir, edit(index(dir), ...INDEX_CLOSE));
+  report.check('C4b completed linked plan and complete Closing Check permit closing', result.status === 0 && !denied(result));
 }
 // C11: Codex apply_patch and agy edits are checked the same way.
 {
@@ -136,9 +145,13 @@ const INDEX_CLOSE = ['| [[D001-x|D001]] | x | open |', '| [[D001-x|D001]] | x | 
 {
   const { numberedTicketProblems } = require('./log-guard');
   const dir = project();
-  const ticket = (verification, fidelity = '| IA-1 | built | none | test | — |', final = '### Correctness\nok\n### Coherence\nok\n### Improvement Opportunities\nnone\n### Next Direction\n') => `# D001_T002\n\n## Acceptance Criteria\n- [ ] AC1: a\n- [ ] AC2: b\n\n## Execution Results\nran\n\n## Verification Results\n${verification}\n\n## Reader Check\nnot confirmed\n\n## Intent Fidelity\n| Item | Result | Deviation | Evidence | Reason |\n|---|---|---|---|---|\n${fidelity}\n\n## Final Verification\n${final}\n## Log\n`;
+  const ticket = (verification, fidelity = '| IA-1 | built | none | test | — |', final = '### Correctness\nok\n### Coherence\nok\n### Improvement Opportunities\nnone\n') => `# D001_T002\n\n## Acceptance Criteria\n- [ ] AC1: a\n- [ ] AC2: b\n\n## Execution Results\nran\n\n## Verification Results\n${verification}\n\n## Reader Check\nnot confirmed\n\n## Intent Fidelity\n| Item | Result | Deviation | Evidence | Reason |\n|---|---|---|---|---|\n${fidelity}\n\n## Final Verification\n${final}\n## Log\n`;
   const good = ticket('AC1: node t → ok → pass\nAC2: node u → 3/3 → pass');
-  report.check('N1 every criterion passed, Intent Fidelity a table, sub-headings filled → no problem (Next Direction may stay empty)', numberedTicketProblems(good, 'D001_T002', dir) === null);
+  report.check('N1 every criterion passed, Intent Fidelity a table, sub-headings filled → no problem', numberedTicketProblems(good, 'D001_T002', dir) === null);
+  report.check('N1b a blank Next Direction fails the same check as any empty heading',
+    /empty ### Next Direction/.test(numberedTicketProblems(good.replace('## Log', '### Next Direction\n## Log'), 'D001_T002', dir)));
+  report.check('N1c a future cycle is not a handoff',
+    /AC2 is left/.test(numberedTicketProblems(ticket('AC1: pass\nAC2: left → next cycle'), 'D001_T002', dir)));
   const missing = numberedTicketProblems(ticket('AC1: node t → ok → pass'), 'D001_T002', dir) || '';
   report.check('N2 a criterion with no pass/left line is named', /no "pass" or "left" line for AC2/.test(missing), missing);
   const leftBare = numberedTicketProblems(ticket('AC1: pass\nAC2: not checked → left'), 'D001_T002', dir) || '';
@@ -167,16 +180,6 @@ const INDEX_CLOSE = ['| [[D001-x|D001]] | x | open |', '| [[D001-x|D001]] | x | 
   report.check('N10 Claude: closing the discussion by an edit of part of its INDEX row is denied too', denied(partialClose) && /Closing Check/.test(reasonOf(partialClose)), reasonOf(partialClose).slice(0, 200));
   const acs = acceptanceCriteria('## Acceptance Criteria\n- [ ] AC1: a\n- [x] **AC2:** b\n- c\n');
   report.check('N8 acceptanceCriteria reads numbered items (checkbox and bold optional) and lists the others', acs.numbers.join(',') === 'AC1,AC2' && acs.unnumbered.join(',') === 'c');
-}
-// R1-R3: during regressing the body takes new IA lines, the Closing Check and the status line; nothing else.
-{
-  const before = DISCUSSION().split('## Discussion Log')[0];
-  const added = before.replace('- ~~IA-2: second~~ (dropped by the user, 2026-12-08)', '- ~~IA-2: second~~ (dropped by the user, 2026-12-08)\n- IA-3: third');
-  report.check('R1 regressing: a new IA line, a filled Closing Check and the status line may change',
-    regressingChangeAllowed(before, added) && regressingChangeAllowed(before, before.replace('(placeholder)', FULL_TABLE)) && regressingChangeAllowed(before, before.replace('status: open', 'status: concluded')));
-  report.check('R2 regressing: rewriting an existing IA line or the Plan is still refused',
-    !regressingChangeAllowed(before, before.replace('IA-1: first', 'IA-1: changed')) && !regressingChangeAllowed(before, before.replace('**Approach:** x', '**Approach:** y')));
-  report.check('R3 regressing: removing a section is refused', !regressingChangeAllowed(before, before.replace('## Out of Scope\n- none stated\n\n', '')));
 }
 
 report.finish();

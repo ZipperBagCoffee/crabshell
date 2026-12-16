@@ -304,20 +304,10 @@ unitTest('TC6: Edit I doc WITHOUT ## Constraints + NO active skill → block (ex
 });
 
 // ============================================================
-// SECTION 1b: Subprocess tests — Discussion Edit + regressing state
-// ============================================================
-
-/**
- * Create a temp project with optional regressing-state.json.
- * Returns { dir, filePath, cleanup }.
- */
-function createTempProjectWithState(_unusedSkill, regressingState) {
+function createDiscussionProject() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'docs-guard-disc-'));
   const memDir = path.join(dir, '.crabshell', 'memory');
   fs.mkdirSync(memDir, { recursive: true });
-  if (regressingState !== undefined) {
-    fs.writeFileSync(path.join(memDir, 'regressing-state.json'), JSON.stringify(regressingState));
-  }
   const discDir = path.join(dir, '.crabshell', 'discussion');
   fs.mkdirSync(discDir, { recursive: true });
   const filePath = path.join(discDir, 'D001-test.md');
@@ -326,9 +316,8 @@ function createTempProjectWithState(_unusedSkill, regressingState) {
   return { dir, filePath, cleanup };
 }
 
-console.log('\n--- TC_D1: Discussion Edit + no regressing-state.json → exit 0 (allow) ---');
-unitTest('TC_D1: Discussion Edit + no regressing state → allow (exit 0)', () => {
-  const proj = createTempProjectWithState('planning', undefined);
+unitTest('TC_D1: ordinary discussion edits are allowed', () => {
+  const proj = createDiscussionProject();
   try {
     const hookData = {
       tool_name: 'Edit',
@@ -339,35 +328,8 @@ unitTest('TC_D1: Discussion Edit + no regressing state → allow (exit 0)', () =
   } finally { proj.cleanup(); }
 });
 
-console.log('\n--- TC_D2: Discussion Edit + regressing active=false → exit 0 (allow) ---');
-unitTest('TC_D2: Discussion Edit + regressing active=false → allow (exit 0)', () => {
-  const proj = createTempProjectWithState('planning', { active: false, discussion: 'D001', cycle: 1 });
-  try {
-    const hookData = {
-      tool_name: 'Edit',
-      tool_input: { file_path: proj.filePath, old_string: '## Intent\nTest', new_string: '## Intent\nUpdated' }
-    };
-    const code = runScript(hookData, { CLAUDE_PROJECT_DIR: proj.dir });
-    assert(code === 0, `expected exit 0, got ${code}`);
-  } finally { proj.cleanup(); }
-});
-
-console.log('\n--- TC_D3: Discussion Edit + regressing active=true (non-discussing skill) → exit 2 (block) ---');
-unitTest('TC_D3: Discussion Edit + regressing active=true → block (exit 2)', () => {
-  const proj = createTempProjectWithState('planning', { active: true, discussion: 'D001', cycle: 1 });
-  try {
-    const hookData = {
-      tool_name: 'Edit',
-      tool_input: { file_path: proj.filePath, old_string: '## Intent\nTest', new_string: '## Intent\nUpdated' }
-    };
-    const code = runScript(hookData, { CLAUDE_PROJECT_DIR: proj.dir });
-    assert(code === 2, `expected exit 2, got ${code}`);
-  } finally { proj.cleanup(); }
-});
-
-console.log('\n--- TC_D4: Discussion Edit + regressing active=true + discussing skill → exit 0 (allow log append) ---');
-unitTest('TC_D4: Discussion Edit + regressing active=true + discussing skill → allow (exit 0)', () => {
-  const proj = createTempProjectWithState('discussing', { active: true, discussion: 'D001', cycle: 1 });
+unitTest('TC_D4: append a discussion log', () => {
+  const proj = createDiscussionProject();
   try {
     const hookData = {
       tool_name: 'Edit',
@@ -378,16 +340,15 @@ unitTest('TC_D4: Discussion Edit + regressing active=true + discussing skill →
   } finally { proj.cleanup(); }
 });
 
-console.log('\n--- TC_D5: Discussion Write replacing body during regressing → exit 2 (E7) ---');
-unitTest('TC_D5: Discussion full Write changing body + regressing active=true → block (exit 2)', () => {
-  const proj = createTempProjectWithState(null, { active: true, discussion: 'D001', cycle: 1 });
+unitTest('TC_D5: full discussion writes may update the body', () => {
+  const proj = createDiscussionProject();
   try {
     const hookData = {
       tool_name: 'Write',
       tool_input: { file_path: proj.filePath, content: '# D001\n\n## Intent\nChanged\n\n## Discussion Log\n\n---\n### [2026-01-01 00:00] Started\nTest\n' }
     };
     const code = runScript(hookData, { CLAUDE_PROJECT_DIR: proj.dir });
-    assert(code === 2, `expected exit 2, got ${code}`);
+    assert(code === 0, `expected exit 0, got ${code}`);
   } finally { proj.cleanup(); }
 });
 // ============================================================

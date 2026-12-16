@@ -5,15 +5,15 @@ description: Create or update Crabshell tickets (T). After the user confirms the
 
 # Ticketing
 
-During regressing, use `ticket` once per ticket from the current cycle plan. Skip the `tickets` batch command. Keep backticks and `$` out of quoted arguments. Use Edit after creation to insert them.
+Keep backticks and `$` out of quoted arguments. Use Edit after creation to insert them.
 
-Outside regressing, read the parent discussion and check that the user confirmed its `## Plan`. If the plan or confirmation is missing, return to `discussing` on that same discussion. Once confirmed, pass its ID as `--parent`. To update a ticket, open it and append a dated log entry instead of running the creation command.
+Read the parent discussion and check that the user confirmed its `## Plan`. If the plan or confirmation is missing, return to `discussing` on that same discussion. Once confirmed, pass its ID as `--parent`. To update a ticket, open it and append a dated log entry instead of running the creation command.
 
 Resolve `{SKILL_DIR}` to the directory containing this `SKILL.md` and
 `{PROJECT_ROOT}` to the absolute active project root. Run the bundled script
 by its absolute path with that project as the explicit target:
 
-Outside regressing, for a confirmed **Tickets:** block run once. Each `- T1: title` has indented `- Details:` (indent continuation lines further) and numbered `- [ ] AC1:` items. Optional `- Scope:` and `- Verification:` have the same indentation as Details.
+For a confirmed **Tickets:** block run once. Each `- T1: title` has indented `- Details:` (indent continuation lines further) and numbered `- [ ] AC1:` items. Optional `- Scope:` and `- Verification:` have the same indentation as Details.
 
 ```bash
 node "{SKILL_DIR}/scripts/codex-docs.js" tickets --parent=D001 --project-dir="{PROJECT_ROOT}"
@@ -34,11 +34,11 @@ A discussion `--parent` such as `D001` makes the ticket ID `D001_T001`. A ticket
 A ticket under a discussion needs the discussion's `## Plan` first. The command refuses a discussion with no plan, no `**Reader Structure:**` line, or empty design lines: **Values:**, **Structure:**, **Start state:**, **User burden:**, **Skills:**, **Design review:**. `none: <reason>` counts as filled. The single-ticket command also needs `--details` with this ticket's part of the plan: each file → function/section → what changes, specific enough to build from the ticket alone (name every file by its project path, tests and a release's changelog, docs and version files included: the work gate blocks edits to files it does not name), and `--ac` with numbered criteria (`- [ ] AC1: …`, `- [ ] AC2: …`). Build the ticket from the discussion's current Intent Anchor, Out of Scope and Plan; an IA item is excluded only when it is Out of Scope by the user's decision or another ticket takes it; every item of the current Intent Anchor and Plan is a criterion of some ticket. Change the ticket's INDEX status as soon as its work is done or merged.
 
 Before setting the ticket to verified, fill:
-- `## Execution Results` and `## Verification Results`: what changed and one line per criterion: `AC1: <what you ran, as its user would> → <what you saw> → pass`, or `→ left: <who takes it>` (an existing ticket ID, `user: <decision>, <YYYY-MM-DD>`, or in regressing `next cycle`). An unchecked criterion is `left`, never `pass`.
+- `## Execution Results` and `## Verification Results`: what changed and one line per criterion: `AC1: <what you ran, as its user would> → <what you saw> → pass`, or `→ left: <who takes it>` (an existing ticket ID or `user: <decision>, <YYYY-MM-DD>`). An unchecked criterion is `left`, never `pass`.
 - `## Reader Check`: who tried the result, or "not confirmed"; how a correction spread, or "none".
 - `## Skill Use`: for each skill on the discussion's **Skills:** line, a `### <skill>` block with `Result:` (what it produced and where) and `Check:` (what the checker opened, compared with the skill: `→ match`, or `→ mismatch: <where>`; a mismatch joins the Verify list; after its fix add a new Check line, the last one counts; one that remains is reported to the user).
-- `## Intent Fidelity`: one row per Intent Anchor item and Plan decision the ticket touches, as `| Discussion item (IA-n / Plan decision) | Result | Deviation (none/partial/departed) | Evidence | Reason / user approval |`. A partial or departed row names who takes the gap the same way. Outside regressing, a departure without the user's approval means the ticket is not verified.
-- `## Final Verification`: no empty sub-heading (Next Direction only in regressing).
+- `## Intent Fidelity`: one row per Intent Anchor item and Plan decision the ticket touches, as `| Discussion item (IA-n / Plan decision) | Result | Deviation (none/partial/departed) | Evidence | Reason / user approval |`. A partial or departed row names who takes the gap the same way. A departure without the user's approval means the ticket is not verified.
+- `## Final Verification`: no empty sub-heading.
 
 Verified means checked in the user's real setting (exported build, real folder, real host session); without that the ticket stays `done`, and is reported in those words, never as finished. A worker's run counts only when the parent opens its output or capture; it is still "not tried by a person". A user decision is the user's own answer; never write one the user did not give. The Crabshell hook blocks `verified` on the ticket INDEX while a numbered ticket lacks these records.
 

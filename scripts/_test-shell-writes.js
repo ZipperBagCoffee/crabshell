@@ -77,6 +77,18 @@ same('echo x | tee -a log.txt', ['log.txt']);
 same("sed -i 's/a/b/' src/a.js", ['src/a.js']);
 same("perl -pi -e 's/a/b/' src/a.js", ['src/a.js']);
 same('ls *.tmp | xargs rm -f', ['*.tmp']);
+// D232: xargs consumes the filtered list, not grep's search expressions.
+same("ls notes | grep -x 'card-.*\\.txt' | xargs -I{} mv -n notes/{} notes/final.txt",
+  ['notes', 'notes/{}', 'notes/final.txt']);
+same('ls notes | grep card- | grep -v backup | xargs -I{} mv notes/{} notes/final.txt',
+  ['notes', 'notes/{}', 'notes/final.txt']);
+same('grep -l -e token --regexp=other src/*.js | xargs rm -f', ['src/*.js']);
+same('ls src/*.js | grep -m 2 -- live | xargs rm', ['src/*.js']);
+same('grep -l mark src/a.js > log.txt | xargs rm', ['src/a.js', 'log.txt']);
+report.check('D232 a grep pattern does not become a storage write through xargs',
+  !analyzeBashCommand('ls data | grep .crabshell/test | xargs rm').some(item => item.write));
+report.check('D232 grep -l still supplies actual file operands to xargs',
+  analyzeBashCommand('grep -l word .crabshell/example.txt | xargs rm').some(item => item.write));
 same('bash -c "echo x >> src/a.js"', ['src/a.js']);
 same("curl -fsSL --max-time 60 'https://x.io/a' > out.md", ['out.md']);
 same('curl -sSo out.json https://x.io/a', ['out.json']);

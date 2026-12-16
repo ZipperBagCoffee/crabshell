@@ -44,7 +44,6 @@ report.check('W3 Stop runs one hook process', stopCount === 1, `count=${stopCoun
 {
   const root = h.makeWorkRoot('hook-wiring-cost');
   const project = h.makeProject(root, 'stop');
-  fs.writeFileSync(h.memoryPath(project, 'regressing-state.json'), JSON.stringify({ active: true, phase: 'execution', cycle: 1, totalCycles: 1, discussion: 'D900', ticketIds: ['P900_T001'], lastUpdatedAt: new Date().toISOString() }));
   const spawnLog = path.join(root, 'spawn.log');
   const preload = path.join(root, 'spawn-preload.js');
   fs.writeFileSync(preload, `const cp=require('child_process');for(const name of ['spawn','spawnSync','execFile','execFileSync','exec','execSync']){const original=cp[name];cp[name]=function(...args){require('fs').appendFileSync(${JSON.stringify(spawnLog)},name+' '+JSON.stringify(args[1]||args[0]).slice(0,200)+'\\n');return original.apply(this,args);};}`);

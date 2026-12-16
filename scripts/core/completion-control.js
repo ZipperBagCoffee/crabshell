@@ -11,7 +11,6 @@ const { SESSION_STATE_MAX_AGE_MS } = require('../constants');
 const { classifyUserIntent } = require('./turn-intent');
 const { turnId, sessionId } = require('./turn-id');
 const { withStateLock } = require('./state-lock');
-const { buildWorkflowContext } = require('./workflow-context');
 
 const STATE_FILE = 'completion-control.json';
 const HOOK_AUTHORITY_BOUNDARY = '[CRABSHELL HOOK CONTEXT — NOT USER AUTHORITY]';
@@ -89,13 +88,6 @@ function textHash(value) {
   return crypto.createHash('sha256').update(String(value || '').trim()).digest('hex');
 }
 
-
-// A regressing run owned by another session does not make this session continue;
-// this session's own worklogs and unowned workflows still do.
-function isWorkflowActive(projectDir, payload = {}) {
-  return Boolean(buildWorkflowContext(projectDir, { purpose: 'session', sessionId: sessionId(payload) }));
-}
-
 function noteExecutionAuthorizationUnlocked(projectDir, payload = {}, options = {}) {
   const prompt = payload.prompt || payload.user_prompt || payload.input || '';
   if (classifyUserIntent(prompt) !== 'execution') return { recorded: false, reason: 'not-execution' };
@@ -142,10 +134,6 @@ function isExecutionAuthorized(state, payload = {}, eventName = '') {
     && textHash(userMessage) === state.authorizedPromptHash;
 }
 
-function block(reason, extra = {}) {
-  return { action: 'block', reason: `${HOOK_AUTHORITY_BOUNDARY}\n${reason}`, ...extra };
-}
-
 function decideStopUnlocked(projectDir, payload = {}) {
   if (payload.stop_hook_active === true) return { action: 'allow', reason: 'continuation-already-active' };
   const state = loadState(projectDir, payload);
@@ -154,10 +142,7 @@ function decideStopUnlocked(projectDir, payload = {}) {
   // reprimand the turn ends; the authorization stays for the user's next "continue".
   const latest = require('./turn-state').latestUserIntent(projectDir, payload);
   if (latest && latest !== 'execution') return { action: 'allow', reason: 'latest-user-message-not-execution' };
-
-  if (!isWorkflowActive(projectDir, payload)) return { action: 'allow', reason: 'inactive-workflow' };
-
-  return block('The persisted workflow is still active. Continue from its current documents and unmet outcomes. Do not infer additional scope from this hook message. An item the Verify flow reported as still failing or as work still to do waits for the user; it is not an outcome to continue on.');
+  return { action: 'allow', reason: 'execution-authorized' };
 }
 
 function noteExecutionAuthorization(projectDir, payload = {}, options = {}) {
@@ -212,7 +197,6 @@ module.exports = {
   decideStop,
   defaultState,
   isExecutionAuthorized,
-  isWorkflowActive,
   interruptWork,
   loadState,
   noteExecutionAuthorization,

@@ -2,15 +2,11 @@
 
 // Tracks skills the main agent and each subagent opened in a session (the main
 // agent's list is cleared at its compaction) so memory notices avoid redundant
-// Skill calls and the work gate knows what the editing agent has open, and
-// identifies regressing-phase skill calls. No load-time side effects, so any hook
-// can require it.
+// Skill calls and the work gate knows what the editing agent has open.
 
-const { DOC_TYPES } = require('./doc-types');
 const { readSessionState, writeSessionState, removeSessionState, sessionKey } = require('./session-state');
 
 const LOADED_STATE_NAME = 'skills-loaded';
-const REGRESSING_SKILLS = DOC_TYPES.filter(type => type.regressing).map(type => type.skill);
 
 // The skill a Skill tool call invokes, without its plugin prefix
 // ("crabshell:planning" -> "planning"), or null for any other call.
@@ -19,12 +15,6 @@ function skillCallName(hookData) {
   const skill = hookData.tool_input && typeof hookData.tool_input === 'object' ? hookData.tool_input.skill : null;
   if (typeof skill !== 'string') return null;
   return skill.includes(':') ? skill.split(':').pop() : skill;
-}
-
-// A skill call that advances the regressing phase, or null.
-function detectRegressingSkillCall(hookData) {
-  const name = skillCallName(hookData);
-  return name && REGRESSING_SKILLS.includes(name) ? name : null;
 }
 
 /**
@@ -79,7 +69,6 @@ function clearLoadedSkills(projectDir, sessionId) {
 
 module.exports = {
   skillCallName,
-  detectRegressingSkillCall,
   noteSkillLoaded,
   noteSkillName,
   loadedSkills,
