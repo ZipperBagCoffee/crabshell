@@ -874,6 +874,17 @@ function runInjectHook(tmpDir, hookData) {
   return parsed.hookSpecificOutput.additionalContext;
 }
 
+test('D232 diagnostic reset points to the same AGENTS.md that execution syncs', () => {
+  const dir = makeTempDir('agents-reset');
+  try {
+    fs.writeFileSync(path.join(dir, 'AGENTS.md'), '# Instructions\n');
+    const context = runInjectHook(dir, { session_id: 'agents-reset', prompt: mod.EMERGENCY_KEYWORDS[0] });
+    assert(context.includes('Read AGENTS.md') && context.includes('/AGENTS.md') && !context.includes('CLAUDE.md'), context);
+  } finally {
+    cleanupDir(dir);
+  }
+});
+
 function writeOriginTranscript(tmpDir, name, rows) {
   const file = path.join(tmpDir, name + '.jsonl');
   const lines = rows.map(([kind, promptId]) => JSON.stringify({ ...ORIGIN_ENTRIES[kind], promptId }));

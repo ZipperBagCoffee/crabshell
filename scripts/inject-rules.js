@@ -3,7 +3,7 @@
 // scripts/inject-rules.js — UserPromptSubmit hook.
 // Injects per-turn state only (environment anchor, task progress,
 // memory save notices, relevant memory snippets). Behavioral rules live once in
-// core/rules-text.js (synced to CLAUDE.md on Claude, or injected once at
+// core/rules-text.js (synced to CLAUDE.md or an existing AGENTS.md on Claude, or injected once at
 // SessionStart on hosts that do not sync CLAUDE.md).
 
 const fs = require('fs');
@@ -37,7 +37,7 @@ const { memoryNotices, checkDeltaPending, checkRotationPending } = require('./co
 const { runExecutionLifecycle } = require('./core/execution-lifecycle');
 const { buildTaskContext } = require('./core/workflow-context');
 const { noteExecutionAuthorization, interruptWork } = require('./core/completion-control');
-const { MARKER_START, MARKER_END, removeLegacySection } = require('./core/claude-md-rules');
+const { MARKER_START, MARKER_END, removeLegacySection, claudeInstructionFile } = require('./core/claude-md-rules');
 const { RULES, syncClaudeMdRules } = require('./core/rules-text');
 
 const INJECTED_SNIPPETS_STATE = 'injected-snippets';
@@ -372,9 +372,10 @@ async function main(options = {}) {
     // Emergency stop check — replaces entire context
     if (checkEmergencyStop(hookData)) {
       const nodePathFwd = process.execPath.replace(/\\/g, '/');
-      let context = EMERGENCY_STOP_CONTEXT;
+      const fileName = claudeInstructionFile(projectDir);
+      let context = EMERGENCY_STOP_CONTEXT.replaceAll('CLAUDE.md', fileName);
       context += `\n## Node.js Path\n\`${nodePathFwd}\`\n`;
-      context += `\n## CLAUDE.md Path\n\`${projectDir}/CLAUDE.md\`\n`;
+      context += `\n## ${fileName} Path\n\`${projectDir}/${fileName}\`\n`;
       emit(keepHead(context, PROMPT_MAX_CHARS));
       console.error('[EMERGENCY STOP TRIGGERED]');
       return;

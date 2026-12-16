@@ -327,6 +327,31 @@ Test doc initial creation for guard testing.
   }
 });
 
+for (const [result, expected] of [
+  ['ran → did not pass', 2],
+  ['passed before, failed now', 2],
+  ['ran → pass → failed now', 2],
+  ['ran → ok → pass  ', 0],
+  ['pass', 0],
+]) {
+  test('D232 done → verified checks the final verdict in AC1: ' + result, () => {
+    createTempDoc('### [2026-03-29 10:00] Created\nCreated ticket.\n### [2026-03-29 11:00] Checked\nRan test.\n',
+      '## Acceptance Criteria\n- [ ] AC1: test\n\n## Execution Results\nran\n\n## Verification Results\nAC1: ' + result +
+      '\n\n## Reader Check\nnot confirmed\n\n## Intent Fidelity\n| Item | Result | Deviation | Evidence | Reason |\n|---|---|---|---|---|\n| IA-1 | built | none | test | ok |\n\n## Final Verification\n### Correctness\nok\n\n');
+    try {
+      const r = runScript({ tool_name: 'Edit', tool_input: {
+        file_path: '.crabshell/ticket/INDEX.md',
+        old_string: '| P999_T001 | Test doc | done | 2026-03-29 | P999 |',
+        new_string: '| P999_T001 | Test doc | verified | 2026-03-29 | P999 |',
+      } });
+      assertEqual(r.exitCode, expected, r.stdout);
+      if (expected === 2) assert(r.stdout.includes('AC1'), 'reason names the criterion');
+    } finally {
+      cleanupTempDoc();
+    }
+  });
+}
+
 // Contract change (D119 cycle 8): only tickets are checked; a discussion concludes
 // through its Final Report or an explicit status-change entry.
 test('Terminal transition: open→concluded for a discussion → allow (not checked)', () => {

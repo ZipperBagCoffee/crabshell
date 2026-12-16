@@ -1,8 +1,7 @@
 'use strict';
 
-// Tracks skills the main agent and each subagent opened in a session (the main
-// agent's list is cleared at its compaction) so memory notices avoid redundant
-// Skill calls and the work gate knows what the editing agent has open.
+// Memory notices need skills loaded since compaction. The work gate needs
+// evidence of use across the session, even when Claude reattaches a skill.
 
 const { readSessionState, writeSessionState, removeSessionState, sessionKey } = require('./session-state');
 
@@ -43,9 +42,10 @@ function noteSkillName(projectDir, sessionId, rawName, agentId) {
     const name = typeof rawName === 'string' ? rawName.trim().replace(/^\//, '').split(':').pop() : '';
     if (!name || !sessionKey(sessionId)) return null;
     const state = stateName(agentId);
-    const skills = readList(projectDir, sessionId, state);
+    const record = readSessionState(projectDir, sessionId, state) || {};
+    const skills = names(record.skills);
     if (skills.includes(name)) return name;
-    return writeSessionState(projectDir, sessionId, state, { skills: [...skills, name], updatedAt: new Date().toISOString() }) ? name : null;
+    return writeSessionState(projectDir, sessionId, state, { ...record, skills: [...skills, name], updatedAt: new Date().toISOString() }) ? name : null;
   } catch {
     return null;
   }
@@ -61,8 +61,23 @@ function loadedSkills(projectDir, sessionId, agentId) {
   return [...new Set([...main, ...readList(projectDir, sessionId, agentState(agentId))])];
 }
 
-// Forget the main agent's (its compaction: the skill texts may have left its context).
-// Subagents' contexts are not compacted with it, so their lists stay.
+function openedSkills(projectDir, sessionId, agentId) {
+  const main = readSessionState(projectDir, sessionId, LOADED_STATE_NAME) || {};
+  const opened = [...names(main.beforeCompact), ...names(main.skills)];
+  if (agentId) opened.push(...readList(projectDir, sessionId, agentState(agentId)));
+  return [...new Set(opened)];
+}
+
+// Claude may truncate or drop older skills. Reset only the list used by
+// memory notices, leaving subagents' independent records untouched.
+function compactLoadedSkills(projectDir, sessionId) {
+  const beforeCompact = openedSkills(projectDir, sessionId);
+  if (!beforeCompact.length) return;
+  return writeSessionState(projectDir, sessionId, LOADED_STATE_NAME, {
+    skills: [], beforeCompact, updatedAt: new Date().toISOString(),
+  });
+}
+
 function clearLoadedSkills(projectDir, sessionId) {
   return removeSessionState(projectDir, sessionId, LOADED_STATE_NAME);
 }
@@ -72,5 +87,7 @@ module.exports = {
   noteSkillLoaded,
   noteSkillName,
   loadedSkills,
+  openedSkills,
+  compactLoadedSkills,
   clearLoadedSkills,
 };

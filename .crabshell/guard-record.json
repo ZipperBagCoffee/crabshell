@@ -833,20 +833,7 @@
           "text": "Writing tickets while the plan document's agent sections (analysis, review, intent check) are still empty."
         }
       ],
-      "predicts": [
-        {
-          "case": "A plan document write in the planning phase is blocked.",
-          "source": "_test-regressing-guard.js TC2: \"Planning phase + plan doc write → exit 2\""
-        },
-        {
-          "case": "A ticket write while the plan document has empty agent sections is blocked.",
-          "source": "_test-regressing-guard.js TC4: \"Active regressing + ticket write + P doc with EMPTY sections → exit 2\""
-        },
-        {
-          "case": "A ticket write with only one plan section populated is still blocked.",
-          "source": "_test-regressing-guard-edge-cases.js: \"AC-6: only one section populated → exit 2 (partial empty still blocks)\""
-        }
-      ],
+      "predicts": [],
       "misses": [
         {
           "date": "2026-09-24",
@@ -949,10 +936,6 @@
           "source": "_test-docs-guard.js: \"TC2: Edit I doc WITHOUT ## Constraints → block (exit 2)\""
         },
         {
-          "case": "A discussion Write or Edit during active regressing that changes body sections before ## Discussion Log is blocked, while appending to ## Discussion Log is allowed.",
-          "source": "_test-docs-guard.js: \"TC_D3: Discussion Edit + regressing active=true → block (exit 2)\""
-        },
-        {
           "case": "A new ticket is blocked while the discussion Plan has no **Skills:** line (\"none: <reason>\" counts) (D204: observed as predicted).",
           "source": "D204_T001 Verification Results: source adapter pre-tool-use.js, real Write/Edit payloads in a scratch project"
         },
@@ -962,7 +945,7 @@
           "observed": "D206_T001 (2026-12-05): _test-plan-first-guards.js 44/44 (D8 Claude, D9 Codex) and AC3 real PreToolUse Write payload through adapters/claude/pre-tool-use.js returned one deny naming both **Reader Structure:** and **Skills:**."
         },
         {
-          "case": "A discussion moved to concluded or abandoned (INDEX row, frontmatter status, or a \"Status change … → concluded/abandoned\" log entry; Claude Edit/Write, Codex apply_patch, agy write_file) is denied until ## Closing Check has a row for every IA item (struck ones too), every log entry by time and every ticket; a ticket not verified needs State left with \"user: <decision>, <date>\" or \"cap: <n>\"; every ticket file needs an INDEX row.",
+          "case": "A discussion moved to concluded or abandoned (INDEX row, frontmatter status, or a \"Status change … → concluded/abandoned\" log entry; Claude Edit/Write, Codex apply_patch, agy write_file) is denied until ## Closing Check has a row for every IA item (struck ones too), every log entry by time and every ticket; a ticket not verified needs State left with \"user: <decision>, <date>\"; every ticket file needs an INDEX row.",
           "source": "D216_T001 AC2, _test-discussion-close.js C1-C13",
           "observed": "D216_T001 (2026-12-08): _test-discussion-close.js C1-C13 pass in real Claude, Codex and agy PreToolUse processes."
         },
@@ -970,11 +953,6 @@
           "case": "A new D-parent ticket whose acceptance criteria are not all numbered (\"AC1:\") is denied (Claude docs guard; Codex ticket command).",
           "source": "D216_T001 AC3, _test-plan-first-guards.js G5, X6",
           "observed": "D216_T001: G5 and X6 pass."
-        },
-        {
-          "case": "During regressing the discussion body still takes new Intent Anchor, Out of Scope and IA Source Mapping lines, the Closing Check and the status line; other body changes stay denied.",
-          "source": "D216_T001, _test-discussion-close.js R1-R3",
-          "observed": "D216_T001: R1-R3 pass."
         },
         {
           "case": "Closing a discussion (INDEX row, frontmatter or log entry) is denied while a ticket's ## Worktrees line names a worktree still on disk that is active, kept without the user's dated decision, or marked removed; a gone worktree, a keep: user line or \"none\" passes.",
@@ -1180,9 +1158,14 @@
           "observed": "D206_T001 (2026-12-05): _test-log-guard.js 49/49 and AC4 real PreToolUse Edit payload on ticket INDEX through adapters/claude/pre-tool-use.js returned one deny naming both unfinished result sections (Execution Results, Verification Results, Final Verification) and missing ## Skill Use Result for verifying."
         },
         {
-          "case": "A ticket with numbered criteria moved to verified is denied until Verification Results has a pass or left line per criterion, every left line and partial/departed Intent Fidelity row names an existing ticket, a dated user decision or (regressing) the next cycle, Intent Fidelity is a table, and no Final Verification sub-heading is empty (regressing-only ones excepted). Runs on Claude, Codex (apply_patch) and agy.",
+          "case": "A ticket with numbered criteria moved to verified is denied until Verification Results has a pass or left line per criterion, every left line and partial/departed Intent Fidelity row names an existing ticket or a dated user decision, Intent Fidelity is a table, and no Final Verification sub-heading is empty. Runs on Claude, Codex (apply_patch) and agy.",
           "source": "D216_T001 AC3, _test-discussion-close.js N1-N8",
           "observed": "D216_T001 (2026-12-08): N1-N8 pass; N7 through the real Codex PreToolUse process."
+        },
+        {
+          "case": "For a numbered criterion, only a final pass verdict (→ pass or AC1: pass) counts as success. A negated or superseded pass does not permit verification.",
+          "source": "D232_T011, _test-log-guard.js",
+          "observed": "D232_T011: Claude PreToolUse denied verified for did not pass and passed before, failed now. A final → pass allowed the same INDEX edit."
         }
       ],
       "misses": [
@@ -1314,31 +1297,9 @@
       ],
       "predicts": [
         {
-          "case": "At the edit threshold during active regressing, the next edit gets a warning in additionalContext.",
-          "source": "_test-doc-watchdog.js: \"gate: at threshold + regressing active → exit 0 with additionalContext in stdout\""
-        },
-        {
-          "case": "Stop is blocked when regressing is active and the ticket has only its Created log entry.",
-          "source": "_test-doc-watchdog.js: 'stop: regressing + ticket with only \"Created\" log entry → exit 2 block'"
-        },
-        {
-          "case": "An unfinished ticket with no log entry after the code edit is named.",
-          "source": "_test-doc-watchdog.js: \"T004: an unfinished ticket with several log entries but none after the code edit is named\""
-        },
-        {
-          "case": "Same blocks and notices as before (existing tests, and a twin where regressing turns on mid-session after edits); gateEdit no longer loads the runner modules when regressing is off, so an Edit/Write hook call is faster.",
-          "source": "D194 Plan (2026-12-02 22:38): predicted before measuring",
-          "observed": "D194_T003 (2026-12-03): _test-post-tool-hot-path.js 12/12 — the runner module is not loaded by a gate or a document write while regressing is off; 5 code edits made before regressing turns on still give the warning afterwards; _test-doc-watchdog.js passes unchanged. Gate in-process 35.7 → 0.2 ms; whole PreToolUse Edit 216 → 177 ms (21 alternating runs)."
-        },
-        {
-          "case": "Edit/Write payloads carrying agent_id neither increment editsSinceDocUpdate in recordEdit nor emit the 5-edit DOC-WATCHDOG notice in gateEdit, while main-session payloads without agent_id continue to count and warn as before.",
-          "source": "D205 Plan (2026-12-06): predicted before measuring",
-          "observed": "D205_T001 (2026-12-05): _test-doc-watchdog.js 22/22 — D205 recordEdit/gateEdit agent_id cases skip counting and warning while main-session payloads still increment and emit DOC-WATCHDOG."
-        },
-        {
-          "case": "During active regressing, the first main-session PreToolUse edit after 5 code edits emits DOC-WATCHDOG (\"after this batch of edits\"), the next edit in the same un-reset stretch emits nothing, and after a D/P/T doc edit resets editsSinceDocUpdate and warnedAt, 5 more code edits emit DOC-WATCHDOG once again; agent_id payloads remain skipped.",
-          "source": "D206 Plan (2026-12-06): predicted before measuring",
-          "observed": "D206_T001 (2026-12-05): _test-doc-watchdog.js 23/23 and AC2 real PreToolUse/PostToolUse Edit payloads through Claude adapters emitted DOC-WATCHDOG once after 5 edits (\"after this batch of edits\"), emitted empty stdout after the 6th, reset editsSinceDocUpdate=0 and warnedAt=null on doc edit, skipped 5 worker agent_id edits and worker PreToolUse, and emitted DOC-WATCHDOG once again after 5 more main edits."
+          "case": "Main-session code edits increment the counter. Writing a workflow document records its path and resets the counter. Subagent edits do not count (warning and Stop checks retired in v21.229.0).",
+          "source": "D232_T002, _test-doc-watchdog.js",
+          "observed": "D232_T009: _test-doc-watchdog.js passed all seven recorder checks, including reset and subagent isolation."
         }
       ],
       "misses": [
@@ -1418,7 +1379,7 @@
         },
         {
           "ref": "D232 IA-11",
-          "line": ".crabshell/discussion/D232-best-answer-목적-회복과-훅-이유-왜곡-방지·판단-흐림-수정.md:58,141,197",
+          "line": ".crabshell/discussion/D232-best-answer-목적-회복과-훅-이유-왜곡-방지·판단-흐림-수정.md:58,142,224",
           "decision": "IA-11: ~~regressing을 제거한다 (범위 확인 대기: 연결이 끊긴 regressing-guard 코드만인지, regressing 기능 전체인지)~~ regressing 기능 전체(스킬·Codex 스킬·상태 파일·단계 전환·가드·주입·문서)를 제거하고, 반복 개선 작업도 디스커션과 티켓으로 한다 (2026-12-16 사용자: D·T로 충분하고 실제로 regressing을 쓰지 않음) / scripts/doc-watchdog.js → regressing 전용 gateEdit·stopReason과 그 등록(scripts/adapters/claude/pre-tool-use.js, scripts/completion-controller.js)만 빼고 recordEdit·recordDocWrite·isCodeFile·STATE_NAME·agy noteSkillName 유지(설계 검토 4) / **User confirmation:** 2026-12-16 사용자가 계획대로 진행하라고 함 — 작업은 Astra·Neon 작업자로 하고 끝나면 커밋·푸시까지"
         }
       ]
@@ -1857,8 +1818,8 @@
       "userDecisions": [
         {
           "ref": "D177 IA-1",
-          "line": ".crabshell/discussion/D177-best-answer-stop-check.md:30,80",
-          "decision": "(cited lines hold the user confirmation only; see the file)"
+          "line": ".crabshell/discussion/D177-best-answer-stop-check.md:30",
+          "decision": "IA-1: 사용자에게 가는 답(메인 에이전트의 턴 끝)마다 플러그인이 / 에 해당하는 질문을 한 번 돌려보낸다."
         },
         {
           "ref": "D179 IA-2",
@@ -1877,7 +1838,7 @@
         },
         {
           "ref": "D232 IA-1",
-          "line": ".crabshell/discussion/D232-best-answer-목적-회복과-훅-이유-왜곡-방지·판단-흐림-수정.md:48,197",
+          "line": ".crabshell/discussion/D232-best-answer-목적-회복과-훅-이유-왜곡-방지·판단-흐림-수정.md:48,224",
           "decision": "IA-1: Best answer 질문이 도구 사용 여부와 상관없이 사용자에게 가는 모든 답(메인 에이전트, 사용자가 시작한 턴) 뒤에 뜬다 / **User confirmation:** 2026-12-16 사용자가 계획대로 진행하라고 함 — 작업은 Astra·Neon 작업자로 하고 끝나면 커밋·푸시까지"
         }
       ]
@@ -1907,13 +1868,14 @@
           "source": "_test-inject-rules.js: \"EMERGENCY: only the words the user typed count\""
         },
         {
-          "case": "An active regressing execution phase produces a reminder with its ticket ids.",
-          "source": "_test-inject-rules.js: \"REGRESSING: execution phase with ticketIds\""
-        },
-        {
           "case": "Memory snippets no longer match \"you\" or a Latin keyword inside another word; Korean keywords match as before; a queued message of the same turn does not repeat a section whose text is unchanged; frequency 1 takes no lock.",
           "source": "D194 Plan (2026-12-02 22:38): predicted before measuring",
           "observed": "D194_T002 (2026-12-03): _test-inject-per-turn.js 14/14 — \"you\"/\"add\" inside other words no longer match, whole words do, \"메모리\" matches \"메모리를\"; same-turn unchanged sections left out, changed ones added; acquireIndexLock not called at frequency 1 from the second execution turn (the first execution turn's one-time lifecycle lock remains). Whole-process time within noise."
+        },
+        {
+          "case": "On an execution prompt with only AGENTS.md, Claude syncs the managed rules there, preserves project instructions and leaves CLAUDE.md absent.",
+          "source": "D232_T011, _test-claude-md-sync.js",
+          "observed": "D232_T011: UserPromptSubmit updated AGENTS.md without creating CLAUDE.md, kept the project text and made no change on a repeat. With both files present it updated only CLAUDE.md."
         }
       ],
       "misses": [
@@ -2089,10 +2051,6 @@
         {
           "case": "The injected context contains the worker contract and the compressed checklist.",
           "source": "_test-subagent-context.js: \"additionalContext contains the worker contract and the worker checklist, without parent-only lines\""
-        },
-        {
-          "case": "An active regressing scope keeps the whole checklist under the cap.",
-          "source": "_test-subagent-context.js: \"Active regressing scope keeps the whole checklist under the cap\""
         },
         {
           "case": "Claude and Codex inject the same task-specific worker context.",
@@ -2331,10 +2289,6 @@
         {
           "case": "A compaction log file is written.",
           "source": "_test-post-compact.js: \"Writes compaction.log to .crabshell/memory/logs/\""
-        },
-        {
-          "case": "Active regressing state is logged.",
-          "source": "_test-post-compact.js: \"Logs active regressing state to stderr\""
         }
       ],
       "misses": [
@@ -2903,7 +2857,7 @@
         },
         {
           "ref": "D232 Out of Scope",
-          "line": ".crabshell/discussion/D232-best-answer-목적-회복과-훅-이유-왜곡-방지·판단-흐림-수정.md:68",
+          "line": ".crabshell/discussion/D232-best-answer-목적-회복과-훅-이유-왜곡-방지·판단-흐림-수정.md:69",
           "decision": "I126과 I127이 부딪혀 되살리지 않기로 한 것(2026-12-16 사용자): skill-check 알림, 작업자 대상 rule-source-notice, Common Sense, Depth, Be Logical, Before every answer 원문, Simple Communication의 지워진 조항, 작업자 규칙 10줄 통째 복원"
         }
       ]
@@ -2929,8 +2883,9 @@
           "source": "_test-claude-dispatchers.js D3 and _test-memory-notice-timing.js"
         },
         {
-          "case": "Subagent Skill calls (agent_id present) are ignored, and SessionStart(compact) clears the recorded list.",
-          "source": "scripts/core/skill-flag.js noteSkillLoaded / clearLoadedSkills and _test-memory-notice-timing.js"
+          "case": "Subagent skills stay separate. On compaction, memory notices can request a fresh invocation while the work gate retains this session’s skill history.",
+          "source": "D232_T011, _test-memory-notice-timing.js, _test-work-gate.js W9",
+          "observed": "D232_T011: Claude SessionStart(compact) kept work-gate history and reset the memory-delta notice. Subagent and other session records stayed separate."
         }
       ],
       "misses": [],
@@ -2984,9 +2939,9 @@
           "observed": "D214_T002: _test-work-gate.js W3."
         },
         {
-          "case": "D229 (v21.226.0): subagent edits (payload.agent_id) remain subject to Stage 3c planned file-scope enforcement (including rejecting unplanned sibling files in the same folder when only a specific file is named), but skip the skill-reopen block after parent compaction because the parent already opened/briefed planned skills; the main agent still must reopen listed skills after compaction.",
-          "source": "D229_T002 AC3, _test-work-gate.js W9 (supersedes D214_T005 subagent skill-reopen block)",
-          "observed": "D229_T002 (2026-12-13): _test-work-gate.js W9 verifies subagent passes on planned file after compaction while blocked on unplanned sibling file, and main agent is still denied until reopening skills."
+          "case": "Subagents stay inside planned file scope without reopening skills. After compaction the main agent can use skills opened in this session, but an unopened required skill still blocks edits.",
+          "source": "D229_T002, D232_T011, _test-work-gate.js W9",
+          "observed": "D232_T011: W9 allowed the planned edit across two compactions. Adding an unopened skill blocked the main agent until it opened that skill. Unplanned subagent writes stayed blocked."
         },
         {
           "case": "While a skill listed by the active document is not open in this session, edits are denied naming the missing skills; a Skill call or a typed /skill opens it.",
@@ -3037,6 +2992,11 @@
           "case": "D232: ls | grep -x <pattern> | xargs cp/mv inside .crabshell is not blocked as a project write; a write with no ticket or hotfix is still blocked.",
           "source": "_test-shell-writes.js, _test-work-gate.js (D232_T005)",
           "observed": "D232 verification: a claude -p session ran the grep|xargs cp command unblocked and was blocked on echo > notes.txt with no ticket active; Astra replay: 40 Claude blocks, 3 changed to allowed (G1279, G1280, G1406), 37 unchanged."
+        },
+        {
+          "case": "Planning a file does not authorize removing or moving a parent directory. Writes to that file and descendants of a listed two-level folder ending in / still pass.",
+          "source": "D232_T010, _test-work-gate.js",
+          "observed": "D232_T010: Claude PreToolUse denied rm -rf src with only src/main.js or src/src.js planned and denied mv src/lib archive with only a file under src/lib planned and archive named. The planned file and a nested write under src/generated/ passed."
         }
       ],
       "misses": [
@@ -3124,7 +3084,7 @@
         },
         {
           "ref": "D232 IA-4 & Out of Scope",
-          "line": ".crabshell/discussion/D232-best-answer-목적-회복과-훅-이유-왜곡-방지·판단-흐림-수정.md:51,67,197",
+          "line": ".crabshell/discussion/D232-best-answer-목적-회복과-훅-이유-왜곡-방지·판단-흐림-수정.md:51,68,224",
           "decision": "IA-4: 대화 기록에서 재현된 work-gate 오탐 경로가 더는 막히지 않고, 원래 막아야 할 즉흥 수정은 계속 막힌다 / 사용자가 지금대로 두기로 한 것(2026-12-16): 작업자 스킬 확인 면제(work-gate agent_id), Own it plainly의 지적 뒤 제안 조건, 현재 사실 조회 문장, 작업자 지시 형식(원래 요청·근거·기대 동작), Speed and batching 문장, discussing 인터뷰 절차 / **User confirmation:** 2026-12-16 사용자가 계획대로 진행하라고 함 — 작업은 Astra·Neon 작업자로 하고 끝나면 커밋·푸시까지"
         }
       ]

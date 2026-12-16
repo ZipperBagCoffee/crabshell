@@ -61,4 +61,22 @@ const oversized = files => files.filter(file => fs.statSync(file).size > MAX_SKI
   report.check('G2 editing an investigation lacking ## Constraints is still blocked', Boolean(invBlocked && /## Constraints/.test(invBlocked.reason)), JSON.stringify(invBlocked));
 }
 
+{
+  const root = h.makeWorkRoot('compaction-session');
+  const project = h.makeProject(root, 'skills');
+  const { noteSkillName, loadedSkills, openedSkills } = require('./core/skill-flag');
+  const session = 'compact-main';
+  noteSkillName(project, session, 'verifying');
+  noteSkillName(project, session, 'structuring', 'worker');
+  noteSkillName(project, 'another-session', 'investigating');
+  const result = h.runHook(root, 'load-memory.js', [], {
+    session_id: session, hook_event_name: 'SessionStart', source: 'compact', cwd: project,
+  }, project);
+  report.check('D232 compaction resets notice state and retains only this agent’s prior skills for work',
+    result.status === 0 && loadedSkills(project, session).length === 0 &&
+    openedSkills(project, session).join() === 'verifying' &&
+    loadedSkills(project, session, 'worker').includes('structuring') &&
+    loadedSkills(project, 'another-session').includes('investigating'), result.stderr);
+}
+
 report.finish();

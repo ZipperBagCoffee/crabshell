@@ -116,6 +116,24 @@ const hotfix = (skills) => `---\ntype: hotfix\nid: H001\nstatus: in-progress\n--
   writeDoc(dir, '.crabshell/hotfix/H001-x.md', hotfix(' none: tiny').replace('## Fix\nsrc/a.js', '## Fix\nsrc/b.js → fix the typo'));
   report.check('U6 a hotfix naming the file under ## Fix lets it through while the ticket stays active', !denied(pre(dir, write(dir, 'src/b.js'))));
 }
+// D232: a file entry does not authorize a destructive operation on its parents.
+{
+  const dir = project();
+  indexRow(dir, 'ticket', '| [[D001_T001-x|D001_T001]] | t | in-progress | 2026-12-07 | D001 |');
+  const plan = entries => writeDoc(dir, '.crabshell/ticket/D001_T001-x.md', '# D001_T001\n## Implementation Details\n' + entries + '\n');
+  plan('- src/main.js');
+  const remove = pre(dir, bash(dir, 'rm -rf src'));
+  report.check('D232 a file entry cannot authorize removing src', denied(remove) && /on src blocked/.test(reasonOf(remove)), remove.stdout);
+  const planned = pre(dir, write(dir, 'src/main.js'));
+  report.check('D232 writing the planned file passes', planned.status === 0 && !denied(planned));
+  plan('- src/src.js');
+  report.check('D232 repeating the folder name in the file name cannot open its parent', denied(pre(dir, bash(dir, 'rm -rf src'))));
+  plan('- src/lib/main.js\n- archive\n- src/generated/');
+  const move = pre(dir, bash(dir, 'mv src/lib archive'));
+  report.check('D232 a nested parent cannot be moved even to a planned target', denied(move) && /on src\/lib blocked/.test(reasonOf(move)), move.stdout);
+  const nested = pre(dir, write(dir, 'src/generated/deep/b.js'));
+  report.check('D232 a two-level folder still covers nested writes', nested.status === 0 && !denied(nested));
+}
 // D220: which document owns a write — folder trees, nested work trees, outputs, the owner's skills.
 {
   const dir = project();
@@ -224,8 +242,7 @@ const hotfix = (skills) => `---\ntype: hotfix\nid: H001\nstatus: in-progress\n--
   report.check('W4 a skill the user typed counts as open; the edit passes', !denied(pre(dir, write(dir, 'src/a.js'))));
 }
 // D229 (E2): subagents still stay inside planned file scope (Stage 3c), but skip the
-// skill-reopen block after parent compaction because the parent already planned/briefed skills;
-// the main agent still must reopen listed skills after compaction.
+// skill check. The main agent needs each listed skill once per session.
 {
   const dir = project();
   indexRow(dir, 'hotfix', '| [[H001-x|H001]] | t | in-progress | 2026-12-07 |');
@@ -236,20 +253,24 @@ const hotfix = (skills) => `---\ntype: hotfix\nid: H001\nstatus: in-progress\n--
   const readSkill = agent => post({ tool_name: 'Read', tool_input: { file_path: skillFile }, tool_response: { type: 'text' }, ...(agent ? { agent_id: agent } : {}) });
   const compact = () => h.runHook(root, 'load-memory.js', [], { session_id: SESSION, hook_event_name: 'SessionStart', source: 'compact', cwd: dir }, dir);
   const as = (agent, file = 'src/a.js') => write(dir, file, SESSION, agent ? { agent_id: agent } : {});
+  skillCall('agent-1');
+  readSkill('agent-2');
+  readSkill(null);
+  report.check('W9 subagent calls and a main-agent Read do not open a main-agent skill', denied(pre(dir, as(null))));
   skillCall(null);
   const before = [pre(dir, as(null)), pre(dir, as('agent-1'))];
   report.check('W9 the main agent opened the skill: its edits and a subagent\'s pass', before.every(result => !denied(result)));
   compact();
-  report.check('W9 (D229 E2) after main-agent compaction, a subagent editing a planned file passes without skill-reopen loop while main agent is denied',
-    !denied(pre(dir, as('agent-1'))) && denied(pre(dir, as(null))));
+  report.check('W9 after compaction the main agent and a subagent can still edit a planned file',
+    !denied(pre(dir, as('agent-1'))) && !denied(pre(dir, as(null))));
   report.check('W9 (D229 E2) subagents are still denied when editing an unplanned file or unplanned sibling in the same nested folder',
     denied(pre(dir, as('agent-1', 'src/unplanned.js'))) && denied(pre(dir, as('agent-1', 'scripts/core/sibling.js'))));
-  skillCall('agent-1');
-  readSkill('agent-2');
-  readSkill(null);
-  report.check('W9 the main agent reading SKILL.md does not count (it has the Skill tool)', denied(pre(dir, as(null))));
-  skillCall(null);
-  report.check('W9 the main agent reopening the skill passes again', !denied(pre(dir, as(null))));
+  writeDoc(dir, '.crabshell/hotfix/H001-x.md', hotfix('\n- verifying: run it\n- structuring: outline'));
+  const missing = pre(dir, as(null));
+  report.check('W9 after compaction only the never-opened skill blocks', denied(missing) && /: structuring\. Open them/.test(reasonOf(missing)), reasonOf(missing));
+  post({ tool_name: 'Skill', tool_input: { skill: 'crabshell:structuring' } });
+  compact();
+  report.check('W9 a second compaction retains both skills', !denied(pre(dir, as(null))));
   const files = fs.readdirSync(path.join(dir, '.crabshell', 'memory', 'session-state'), { recursive: true }).map(String).filter(name => /skills-loaded/.test(name));
   report.check('W9 each subagent keeps its own record file (no shared read-modify-write)', files.length === 3, files.join(', '));
 }

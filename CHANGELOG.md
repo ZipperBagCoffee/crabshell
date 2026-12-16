@@ -1,5 +1,15 @@
 # Changelog
 
+## [21.229.1] - 2026-12-16
+
+### Project instructions, planned edits and verification (D232)
+
+- Claude syncs rules into an existing project `AGENTS.md` when there is no `CLAUDE.md`. Creating a second file could hide the project's instructions.
+- Planning a file no longer authorizes deleting or moving its parent directories. A folder entry such as `src/lib/` still covers its descendants.
+- The work gate remembers skills opened earlier in the session across compaction. Memory notices can still request a fresh invocation.
+- A numbered ticket needs a final `→ pass` or a recorded handoff for each criterion. A negated or superseded pass no longer counts.
+- Removed obsolete predictions from the guard record and corrected decision citations.
+
 ## [21.229.0] - 2026-12-16
 
 ### Answer review, task selection and guard decisions (D232)

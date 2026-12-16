@@ -233,7 +233,9 @@ function numberedTicketProblems(content, docId, projectDir) {
   const notHanded = [];
   for (const number of numbers) {
     const lines = verification.filter(line => new RegExp(`\\b${number}\\b`).test(line));
-    if (lines.some(line => /\bpass(?:ed)?\b/i.test(line))) continue;
+    // Only the verdict field counts, including the short form "AC1: pass".
+    const passed = new RegExp(`(?:→|\\b${number}:)\\s*pass\\s*$`, 'i');
+    if (lines.some(line => passed.test(line))) continue;
     const left = lines.filter(line => /\bleft\b/i.test(line));
     if (!left.length) noRecord.push(number);
     else if (!left.some(line => handedOn(line, projectDir))) notHanded.push(number);

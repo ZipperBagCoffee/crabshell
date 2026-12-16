@@ -1,10 +1,10 @@
-# Crabshell Plugin Structure (v21.229.0)
+# Crabshell Plugin Structure (v21.229.1)
 
 **Version**: 21.229.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
-Crabshell is a multi-runtime Claude Code / Codex / Antigravity CLI (`agy`) plugin. All hosts use native lifecycle hooks backed by shared turn-state, memory, workflow, compaction, subagent, and completion cores. Behavioral rules live in one source (`scripts/core/rules-text.js`), synced into `CLAUDE.md` on Claude and into `AGENTS.md` (or an already marked `GEMINI.md`) on Codex and agy, with `RULES` injected once at `SessionStart` outside the 9,500-char memory budget only when that host's instruction file is missing or stale. Claude retains automatic SessionEnd capture; Codex supplies synchronous native lifecycle and Interrupt events; agy saves working sessions to `logbook.md` at Stop. All hosts share the D/T/I/K document system (with existing P/H/W readable) and `.crabshell/` storage. Version 21.193.0 replaces the verification runner, manifest and check-watching hooks with direct-use verification (`skills/verifying/SKILL.md`); shared foundations include the single-source document-type/status table (`scripts/core/doc-types.js`), session loaded-skill tracking (`scripts/core/skill-flag.js`), lock wrappers (`scripts/core/memory-lock.js`), one-process Claude event dispatchers (`scripts/adapters/claude/`), write-only Bash, Write/Edit, and Codex `apply_patch` path protection (`scripts/core/path-policy.js`, `scripts/core/shell-writes.js`), 12-char hashed per-session state (`scripts/core/session-state.js`, `scripts/core/session-delta.js`), the SessionStart budget, and the failure/capture/finalization/recovery components.
+Crabshell is a multi-runtime Claude Code / Codex / Antigravity CLI (`agy`) plugin. All hosts use native lifecycle hooks backed by shared turn-state, memory, workflow, compaction, subagent, and completion cores. Behavioral rules live in one source (`scripts/core/rules-text.js`), synced into `CLAUDE.md` or an existing `AGENTS.md` on Claude and into `AGENTS.md` (or an already marked `GEMINI.md`) on Codex and agy, with `RULES` injected once at `SessionStart` outside the 9,500-char memory budget only when that host's instruction file is missing or stale. Claude retains automatic SessionEnd capture; Codex supplies synchronous native lifecycle and Interrupt events; agy saves working sessions to `logbook.md` at Stop. All hosts share the D/T/I/K document system (with existing P/H/W readable) and `.crabshell/` storage. Version 21.193.0 replaces the verification runner, manifest and check-watching hooks with direct-use verification (`skills/verifying/SKILL.md`); shared foundations include the single-source document-type/status table (`scripts/core/doc-types.js`), session loaded-skill tracking (`scripts/core/skill-flag.js`), lock wrappers (`scripts/core/memory-lock.js`), one-process Claude event dispatchers (`scripts/adapters/claude/`), write-only Bash, Write/Edit, and Codex `apply_patch` path protection (`scripts/core/path-policy.js`, `scripts/core/shell-writes.js`), 12-char hashed per-session state (`scripts/core/session-state.js`, `scripts/core/session-delta.js`), the SessionStart budget, and the failure/capture/finalization/recovery components.
 
 Codex compatibility is provided in the same repository through a separate `.codex-plugin/plugin.json`, `codex-skills/`, and explicit wrapper scripts. Claude Code and Codex ship from the same repo but activate different manifests; both can share the `.crabshell/` memory and document store.
 
@@ -72,7 +72,7 @@ crabshell/
 │   ├── counter.js                           # Main engine
 │   ├── load-memory.js                       # Load memory on session start
 │   ├── memory-worker.js                     # Detached memory save without the model (v21.220.0)
-│   ├── inject-rules.js                      # Turn-state injection (anchors, emergency stop, memory notices, goal updates, task evidence and snippets) and CLAUDE.md rules sync (v21.203.0)
+│   ├── inject-rules.js                      # Turn-state injection (anchors, emergency stop, memory notices, goal updates, task evidence and snippets) and Claude project rules sync (v21.203.0)
 │   ├── _test-project-memory.js              # Setter-to-reader continuity and legacy/conflict preservation
 │   ├── _test-project-goal.js                # Project ## Goal parser/gate/stripper/renderer, document Goal: inheritance, and compaction bound (v21.224.0, v21.225.0)
 │   ├── _test-goal-hooks.js                  # Cross-host Claude/Codex/agy goal delivery, prompt diffs, worker saturation, codex-memory and progress board/resume (v21.224.0, v21.225.0)
@@ -121,7 +121,7 @@ crabshell/
 │   ├── core/memory-notice.js                # Memory notices once per turn: answer-first on questions, a skipped save comes back first (v21.156.0)
 │   ├── core/memory-context.js               # Shared SessionStart selection with preserving legacy-description copy and slimmed resume mode (v21.227.0). On resume, adds both reminders only alongside memory
 │   ├── core/execution-lifecycle.js          # Shared execution-authorized cleanup/reset with host data isolation (Claude MEMORY.md warning write removed v21.203.0)
-│   ├── core/claude-md-rules.js              # Managed rules block sync for CLAUDE.md/AGENTS.md/GEMINI.md (syncRulesToFile), exact legacy heading cleanup, ordered marker parsing, own-source-checkout guard (v21.155.0, v21.205.0)
+│   ├── core/claude-md-rules.js              # Managed rules block sync for CLAUDE.md/AGENTS.md/GEMINI.md (Claude uses an existing AGENTS.md if CLAUDE.md is absent), exact legacy heading cleanup, ordered marker parsing, own-source-checkout guard (v21.155.0, v21.205.0)
 │   ├── core/workflow-context.js             # buildTaskContext frames the selected task for session start, prompts, compaction and workers
 │   ├── core/compaction-context.js           # Shared compact/restart recovery context
 │   ├── core/subagent-context.js             # Worker contract and rules first, then project concept, goal and the parent session’s selected task
@@ -129,7 +129,7 @@ crabshell/
 │   ├── core/tool-shape.js                   # Shell calls and file writes known by payload shape, plus isGitCommit and isToolFailure (v21.153.0, v21.193.0)
 │   ├── core/dispatch.js                     # One check runner for Claude and Codex hooks: lazy load and try per check (v21.153.0)
 │   ├── core/guard-fires.js                  # One line per guard block or notice a hook sent, after the output (v21.179.0)
-│   ├── core/rules-text.js                   # Sole source of behavioral rules (RULES, WORKER_RULE_LINES, hasCurrentRulesBlock, sessionStartRulesNotice) and CLAUDE.md sync wrapper (v21.203.0). Workers also receive No sabotage and User's words
+│   ├── core/rules-text.js                   # Sole source of behavioral rules (RULES, WORKER_RULE_LINES, hasCurrentRulesBlock, sessionStartRulesNotice) and project rules sync wrapper (v21.203.0). Workers also receive No sabotage and User's words
 │   ├── core/doc-types.js                    # Single source of DOC_TYPES (creatable D/T/I/H/K, H again since v21.212.0), terminal/active status sets, emergency keywords, ticket sources, and document path patterns (v21.203.0); documentCommand/documentPathsIn — documents a codex-docs.js call created (v21.228.0)
 │   ├── core/limits.js                       # Time limits: HOST_SYNC_STALE_MS (v21.225.0; SKILL_ACTIVE_TTL_MS removed v21.203.0)
 │   ├── core/host-sync.js                    # Cross-host auto-upgrade core: global autoSyncHosts config, cache detection, semver guard, run lock, agy/Codex sync and one-time startup notice (v21.225.0). retireSkillLinks verifies old link targets against the plugin manifest
@@ -148,11 +148,11 @@ crabshell/
 │   ├── core/hook-capture.js                 # Optional raw inputs and separate capture metadata
 │   ├── core/delta-transaction.js            # Fixed input, retry-aware finalization, owned-file cleanup, and empty delta-jobs/<id> folder removal (v21.205.0)
 │   ├── core/memory-lock.js                  # Shared index/rotation locks; tryWithMemoryIndex/tryWithMemoryRotation skip when busy (v21.127.0)
-│   ├── core/skill-flag.js                   # Session loaded-skills record (noteSkillLoaded, noteSkillName v21.212.0, loadedSkills, clearLoadedSkills); active-skill write gate removed v21.203.0
+│   ├── core/skill-flag.js                   # loadedSkills for memory notices, openedSkills for the work gate. compactLoadedSkills keeps session history in beforeCompact
 │   ├── core/index-rows.js                   # One reader for INDEX.md rows: bare or wikilinked ID, status, cells, link target (v21.131.0); indexStatusChanges — the status changes of one write (an edit applied to the file, a whole write, a Codex patch), shared by docs-guard and log-guard (v21.214.0)
 │   ├── core/discussion-close.js             # Closing Check before a discussion is concluded or abandoned: closingCheckProblems — a row per Intent Anchor item, log entry and ticket; unverified tickets left with a dated user decision (v21.214.0)
 │   ├── core/plan-entry.js                   # Does a discussion have a plan / a ticket its Implementation Details (v21.135.0); combines missing Reader Structure and design lines in one message (v21.202.0); acceptanceCriteria — numbered "AC1:" criteria (v21.214.0); planTickets — the Plan's **Tickets:** block (v21.228.0)
-│   ├── core/work-gate.js                    # Checks the active ticket or hotfix, named files and loaded skills. scratchOwners checks temporary directory cleanup against ticket worktrees and the Git index
+│   ├── core/work-gate.js                    # Checks the active ticket or hotfix, planned paths and skills opened in this session. A file entry excludes its parent folders. scratchOwners checks temporary directory cleanup against ticket worktrees and the Git index
 │   ├── core/memory-entry.js                 # Shared summary timestamp format
 │   ├── core/recovery-context.js             # Bounded historical request/check/pause context
 │   ├── core/support-state.js                # Seven-state live doctor model
@@ -168,7 +168,7 @@ crabshell/
 │   ├── _test-linux-native-hosts.sh          # Disposable Linux Node/current-CLI provisioner
 │   ├── run-orchestration-corpus.js          # Live Codex A/B orchestration behavior runner (v21.105.0)
 │   ├── docs-guard.js                        # Checks discussion Plans, new ticket details and numbered criteria, investigation constraints and discussion Closing Checks including worktrees
-│   ├── log-guard.js                         # PreToolUse ticket status check — done/verified need filled result sections (v21.131.0; Intent Fidelity v21.135.0); planned skills need a Result and a passing Check (v21.200.0); combines both failures into one block reason (v21.202.0); a numbered ticket is verified only with a pass/left line per criterion, gaps handed on, Intent Fidelity as a table and no empty Final Verification sub-heading; on Codex and agy too (v21.214.0)
+│   ├── log-guard.js                         # PreToolUse ticket status check — done/verified need filled result sections (v21.131.0; Intent Fidelity v21.135.0); planned skills need a Result and a passing Check (v21.200.0); combines both failures into one block reason (v21.202.0); a numbered ticket is verified only with a final pass verdict or a left line per criterion, gaps handed on, Intent Fidelity as a table and no empty Final Verification sub-heading; on Codex and agy too (v21.214.0)
 │   ├── skill-check.js                       # Unwired since v21.226.0. Loaded skills still feed the work gate
 │   ├── core/prompt-origin.js                # Whether the user typed this prompt, from its transcript entries (promptSource/turnOrigin; v21.188.0)
 │   ├── special-cases.js                     # CLI: one-case edit candidates, --diff [base] / --all [path] / --json (v21.213.0)
@@ -211,7 +211,7 @@ crabshell/
 │   ├── _test-doc-watchdog.js                # Checks per-session edit and document records
 │   ├── _test-post-tool-hot-path.js          # Project edit counting, document resets and out-of-project paths
 │   ├── _test-restriction-controls.js        # Lifted restrictions paired with writes that stay blocked (v21.125.0)
-│   ├── _test-work-gate.js                   # work-gate through real Claude, Codex and agy hook processes; codex-docs hotfix and the docs-guard H check (v21.212.0); W9 subagent skills after the main agent's compaction, W6b/W6c downloader and option values (v21.213.2); U1-U6 unplanned files (v21.214.0), grep pipelines and worktree cleanup
+│   ├── _test-work-gate.js                   # work-gate through real Claude, Codex and agy hook processes; codex-docs hotfix and the docs-guard H check (v21.212.0); W9 session and subagent skills across compaction, W6b/W6c downloader and option values (v21.213.2); U1-U6 unplanned files (v21.214.0), parent directory operations, grep pipelines and worktree cleanup
 │   ├── _test-worktree-check.js              # Real git worktrees in temp repos: list, ticket lines, new-worktree and cleanup notices on Claude/Codex/agy, close gate, session-start line (v21.215.0)
 │   ├── _test-discussion-close.js            # Closing Check, numbered criteria and user decisions through real Claude, Codex and agy hook processes; partial-row INDEX edits (v21.214.0)
 │   ├── _test-tool-shape.js                  # Shell calls and file writes known by shape; hook routing (v21.153.0)
@@ -223,7 +223,7 @@ crabshell/
 │   ├── _test-memory-notice-timing.js        # The prompt hook with real captures: once per turn, answer first, injection frequency, error fallback (v21.156.0)
 │   ├── _test-single-source.js               # One definition per shared value across shipped scripts (v21.127.0)
 │   ├── _test-rules-and-injection.js         # Advisor line and unified rule wording; where the project description is injected (v21.127.0); this repository's CLAUDE.md matches RULES (v21.155.0)
-│   ├── _test-claude-md-sync.js              # CLAUDE.md follows the installed rules at SessionStart and every execution prompt; questions read-only; own source checkout kept (v21.155.0)
+│   ├── _test-claude-md-sync.js              # CLAUDE.md or an existing AGENTS.md follows the installed rules at SessionStart and every execution prompt; questions read-only; own source checkout kept (v21.155.0)
 │   ├── _test-d-parent-tickets.js            # Guards and the Codex document tool treat D###_T### like P###_T### (v21.130.0)
 │   ├── _test-d-t-skills.js                  # Skill instructions for D (with the plan) -> T; existing P/H updates kept (v21.130.0)
 │   ├── _test-index-rows.js                  # INDEX rows copied from this repository; every consumer; unfinished ticket sections (v21.131.0)
@@ -379,15 +379,15 @@ Session start loader:
 - Load hierarchical memory files
 - Restore the selected task when its sources are current
 - Otherwise load the archived summary and rolling logbook tail
-- Sync existing `CLAUDE.md` managed rules block when it differs (`core/claude-md-rules.js`); on compaction (`source: "compact"`), clear the session's loaded-skills record (`clearLoadedSkills`) and run `core/post-compact-effects.js` (Claude `MEMORY.md` warning write removed in v21.203.0)
+- Sync an existing project managed rules block when it differs (`core/claude-md-rules.js`); on compaction (`source: "compact"`), reset the memory notice list while retaining session history (`compactLoadedSkills`) and run `core/post-compact-effects.js` (Claude `MEMORY.md` warning write removed in v21.203.0)
 
 ### scripts/inject-rules.js
-UserPromptSubmit hook (v21.203.0: turn state and runtime anchors only — behavioral rules live solely in `scripts/core/rules-text.js` synced into `CLAUDE.md`, and Codex delegation guidance lives in `skills/codex-delegation/SKILL.md`):
+UserPromptSubmit hook (v21.203.0: turn state and runtime anchors only — behavioral rules live solely in `scripts/core/rules-text.js` synced into the project instruction file, and Codex delegation guidance lives in `skills/codex-delegation/SKILL.md`):
 - Inject runtime anchors (`Node.js Path`, `Project Root Anchor`, `Timezone` via `core/first-turn-context.js`) and changing turn state via `additionalContext` (no per-turn rules checklist copy)
 - Resolve Current Task by ID, continuation or matching text. A title or alias alone cannot select a `done`, `verified`, `concluded`, `abandoned` or `closed` document. An explicit `progress show` lookup still finds finished titles. Suppress unchanged task evidence after delivery.
 - `RULES` (in `core/rules-text.js`, synced to `CLAUDE.md` / `AGENTS.md` / `GEMINI.md`): includes **No sabotage**, **Rows and columns**, **Memory**, **Asking & Human Oversight** (replacing the standalone `UNDERSTANDING-FIRST` section), four-slot **Simple Communication**, direct-use **VERIFICATION**, `"Before every answer and handover"` self-check (referenced by `best-answer.js`, whose Stop question asks for corrections only and one closing sentence), commit rules, and heartbeat/skill rules
 - Search the logbook even with a selected task. Only snippets that fit and reach the prompt enter `session-state/<key>/injected-snippets.json` for that session.
-- Auto-sync rules to `CLAUDE.md` via `syncClaudeMdRules()` (marker-based; every execution prompt, and SessionStart through `load-memory.js`, when it differs; v21.155.0). Codex and agy `SessionStart` adapters judge their own instruction files (`AGENTS.md` / `GEMINI.md`), sync the managed block on first start, and append `RULES` outside the 9,500-char memory budget for that session only (v21.205.0)
+- Auto-sync rules to `CLAUDE.md` (an existing `AGENTS.md` if `CLAUDE.md` is absent) via `syncClaudeMdRules()` (marker-based; every execution prompt, and SessionStart through `load-memory.js`, when it differs; v21.155.0). Codex and agy `SessionStart` adapters judge their own instruction files (`AGENTS.md` / `GEMINI.md`), sync the managed block on first start, and append `RULES` outside the 9,500-char memory budget for that session only (v21.205.0)
 - Detect pending delta / rotation → memory notice from `core/memory-notice.js` on the turn's first prompt: before other work on a work request or after a skipped save, otherwise answer first and run it in the same response; summarizers in the background (v21.156.0)
 - Emergency stop keywords (from `core/doc-types.js`) → replace context with concise stop notice
 
@@ -429,7 +429,7 @@ PreToolUse ticket status check (v21.4.0; narrowed v21.131.0):
 - done needs Execution Results filled; verified needs every result section (Execution Results, Verification Results, Intent Fidelity since v21.135.0, Final Verification, Orchestrator Evaluation) filled — a section is unfinished while it holds only `(placeholder`/`(pending)` and empty sub-headings
 - Reads the document the row links to (a draft sharing the ID prefix is not mistaken for it)
 - Since v21.200.0 a ticket under a discussion whose Plan lists skills (`**Skills:**`, read by `core/plan-entry.js` `planSkills`) needs, per skill, a `Result:` line in `## Skill Use` before done and a last `Check:` line ending `→ match` before verified; tickets of discussions without the line are not checked
-- Since v21.214.0 a ticket with numbered criteria (`AC1:`) needs, before verified, a pass or left line per criterion in Verification Results, each left line and partial/departed Intent Fidelity row naming who takes it (an existing ticket ID or `user: <decision>, <YYYY-MM-DD>`), Intent Fidelity as a table and no empty Final Verification sub-heading; status changes are read with `core/index-rows.js` `indexStatusChanges` (an edit of part of a row is applied to the file); also wired in the Codex and agy PreToolUse adapters
+- Since v21.214.0 a ticket with numbered criteria (`AC1:`) needs, before verified, a final `→ pass` (or `AC1: pass`) or a left line per criterion in Verification Results, each left line and partial/departed Intent Fidelity row naming who takes it (an existing ticket ID or `user: <decision>, <YYYY-MM-DD>`), Intent Fidelity as a table and no empty Final Verification sub-heading; status changes are read with `core/index-rows.js` `indexStatusChanges` (an edit of part of a row is applied to the file); also wired in the Codex and agy PreToolUse adapters
 - Plans, discussions, investigations and hotfixes are not checked; the work-log length rule and the previous-cycle check were removed in v21.131.0
 - Fail-open on parse errors (user experience protection)
 
@@ -460,7 +460,7 @@ L1 generation:
    └─> load-memory.js (Claude) / adapters/{codex,agy}/session-start.js
        ├─> Load project files and selected task or fallback memory
        ├─> On resume, add both memory reminders only if memory, a task or recovery text remains
-       └─> Sync CLAUDE.md managed block on Claude when it differs; Codex/agy judge AGENTS.md/GEMINI.md, sync the managed block on first start, and append RULES outside the 9,500-char memory budget when missing or stale (v21.205.0)
+       └─> Sync the managed project rules block on Claude when it differs; Codex/agy judge AGENTS.md/GEMINI.md, sync the managed block on first start, and append RULES outside the 9,500-char memory budget when missing or stale (v21.205.0)
 
 2. UserPromptSubmit (every prompt)
    └─> inject-rules.js
@@ -508,7 +508,7 @@ L1 generation:
    UserPromptExpansion → adapters/claude/prompt-expansion.js records a typed /command for the same check
 
 5-6. Compaction — no Claude PreCompact/PostCompact hooks since v21.125.0 (their output reaches no model)
-   └─> SessionStart source "compact" → load-memory.js (clearLoadedSkills) → core/post-compact-effects.js (compaction log)
+   └─> SessionStart source "compact" → load-memory.js (compactLoadedSkills) → core/post-compact-effects.js (compaction log)
    Codex keeps adapters/codex/pre-compact.js and post-compact.js.
 
 7. SubagentStart (v21.21.0)
@@ -526,6 +526,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.229.1 | D232 updates guard predictions and citations. `claude-md-rules.js` selects an existing AGENTS.md when CLAUDE.md is absent. `skill-flag.js` retains session history for `work-gate.js`, which checks parent paths. `log-guard.js` checks the final verdict. |
 | 21.229.0 | D232 removes the improvement loop skills, guard, phase and state modules. Use discussions and tickets for follow-ups. `best-answer.js` defaults to `always`. `rules-text.js` restores shared and worker rules. `guard-record.js` checks `userDecisions`. Progress and memory modules separate task selection from snippet search, share a prompt budget and condition resume notes on memory. `shell-writes.js` and `work-gate.js` handle grep pipelines and worktree cleanup. |
 | 21.228.0 | D231: `codex-docs.js` becomes the document tool for Claude and agy skills too (ticket body from `skills/ticketing/references/ticket-template.md`, discussion/hotfix bodies matching the skill templates), adds `tickets --parent=D###` (`core/plan-entry.js` `planTickets`, preflight of every entry, in-batch duplicate refusal, discussion INDEX Related cell), NFC slugs, `--skills` dash stripping, newline-safe INDEX appends and a next-skills hint; `core/doc-types.js` `documentCommand`/`documentPathsIn` feed `adapters/{claude,codex,agy}/post-tool-use.js` doc-watchdog records (agy snapshot fallback in `adapters/agy/hook-contract.js`); `lint-obsidian.js` escaped table links; `skills/{discussing,ticketing,hotfix}` and `codex-skills/{discussing,ticketing}` updated; new `_test-lint-obsidian.js`. |
 | 21.227.0 | D230 improves prompt-cache efficiency across Claude, Codex, and agy: reorders `core/subagent-context.js` to static-first (`Anchor`/`WORKER_PROMPT_CONTRACT`/`SUBAGENT_CHECKLIST`/`Concept`/`Goal` before dynamic regressing/scope/task) preserving D219 uncut rules and D226 `trimOrder`; adds session-scoped `prompt-dedup` (`filterAnchor`, `filterSessionSections`, `forgetPromptDedup`) and Codex `compact-restored` 60s window (`noteCompactionRestored`, `wasCompactionRecentlyRestored`, `forgetCompactionRestored`) in `core/turn-state.js`; wires session dedup in `inject-rules.js` and compaction reset across `load-memory.js`, `core/compaction-context.js`, `adapters/codex/{post-compact,session-start}.js`, and `adapters/agy/session-start.js`; slims `core/memory-context.js` `source === "resume"` to omit already-loaded bulk sections while keeping other-session unreflected logs and changed goals/tasks; adds `_test-prompt-cache-dedup.js` and updates 6 contract tests. |

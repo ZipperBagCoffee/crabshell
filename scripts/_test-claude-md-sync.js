@@ -249,6 +249,23 @@ try {
     assert(after1.includes('User custom note below'), 'user text below wrong-order heading lost');
   });
 
+  test('D232 Claude execution keeps an AGENTS-only project readable across prompts', () => {
+    const project = makeProject('agents-only', null);
+    const agents = path.join(project, 'AGENTS.md');
+    fs.writeFileSync(agents, PROJECT_TAIL.trim() + '\n');
+    prompt(project, 'agents-only', EXECUTION_PROMPT);
+    const first = fs.readFileSync(agents, 'utf8');
+    assertSynced(first, PROJECT_TAIL);
+    prompt(project, 'agents-only', EXECUTION_PROMPT);
+    assert(!fs.existsSync(path.join(project, 'CLAUDE.md')), 'AGENTS.md was shadowed');
+    assert(fs.readFileSync(agents, 'utf8') === first, 'repeat sync changed AGENTS.md');
+    fs.writeFileSync(path.join(project, 'CLAUDE.md'), OLD_BLOCK + PROJECT_TAIL);
+    fs.writeFileSync(agents, 'separate instructions\n');
+    prompt(project, 'agents-only', EXECUTION_PROMPT);
+    assertSynced(read(project), PROJECT_TAIL);
+    assert(fs.readFileSync(agents, 'utf8') === 'separate instructions\n', 'both files were changed');
+  });
+
   // (l) D209_T001 AC5: generalized sync preserves user AGENTS.md text and second sync is a no-op.
   test('(l) syncing AGENTS.md preserves user text and second sync changes nothing', () => {
     const project = makeProject('agents-user-text', null);

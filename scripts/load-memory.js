@@ -18,11 +18,10 @@ async function main(options = {}) {
   const hookData = options.hookData || await readStdin(3000) || {};
   const projectDir = options.projectDir || projectDirFromArgs(options.argv);
   if (hookData.source === 'compact') {
-    // After compaction, loaded-skill records are cleared so memory notices ask
-    // to reopen memory-delta/memory-rotate if needed.
+    // Memory notices may need a fresh invocation. Keep session history for work-gate.
     if (hookData.session_id) {
       require('./core/turn-state').forgetPromptDedup(projectDir, hookData.session_id);
-      try { require('./core/skill-flag').clearLoadedSkills(projectDir, hookData.session_id); } catch {}
+      try { require('./core/skill-flag').compactLoadedSkills(projectDir, hookData.session_id); } catch {}
     }
     // Claude has no PostCompact wiring (its output reaches no model); its effects
     // run here: the compaction is logged.

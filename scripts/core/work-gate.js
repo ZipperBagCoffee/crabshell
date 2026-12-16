@@ -15,7 +15,7 @@ const { STORAGE_ROOT, TICKET_DIR } = require('../constants');
 const { DOC_TYPES, FINISHED_TICKET_STATUSES, TERMINAL_STATUSES, TICKET_ID_SOURCE } = require('./doc-types');
 const { readIndexRows } = require('./index-rows');
 const { planSkills, skillKey } = require('./plan-entry');
-const { loadedSkills } = require('./skill-flag');
+const { openedSkills } = require('./skill-flag');
 const { readSessionState } = require('./session-state');
 const { sessionId } = require('./turn-id');
 const { shellCommand, writtenPaths } = require('./tool-shape');
@@ -197,9 +197,11 @@ function scratchOwners(projectDir, view, docs, shell, toolName, timeout = IGNORE
 function namesExactly(text, relative) {
   const target = relative.toLowerCase();
   const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  if (new RegExp(`(?:^|[^\\w.-])${escape(target)}(?![\\w-])`).test(text)) return true;
+  // A slash on either side makes this part of a longer path. In particular,
+  // neither occurrence of "src" in "src/src.js" names the directory itself.
+  const named = name => new RegExp(`(?:^|[^\\w./-])${escape(name)}(?![\\w/-])`).test(text);
   const base = target.split('/').pop();
-  return new RegExp(`(?:^|[^\\w.-])${escape(base)}(?![\\w-])`).test(text);
+  return named(target) || (base !== target && named(base));
 }
 
 // The skills the document lists: a ticket's come from its discussion's plan, a hotfix's
@@ -235,7 +237,7 @@ function skillsMissing(projectDir, session, installed, agentId, doc) {
   const required = listed.filter(name => installed(name));
   const skipped = listed.filter(name => !installed(name));
   // A subagent's edit counts the skills it opened itself as well (D214_T005).
-  const open = new Set(loadedSkills(projectDir, session, agentId).map(skillKey));
+  const open = new Set(openedSkills(projectDir, session, agentId).map(skillKey));
   const missing = required.filter(name => !open.has(name));
   return missing.length ? { doc, missing, skipped } : null;
 }

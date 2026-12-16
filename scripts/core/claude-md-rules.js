@@ -78,8 +78,14 @@ function isOwnSourceCheckout(projectDir, pluginRoot) {
   return projectName !== null && projectName === readPluginName(pluginRoot);
 }
 
-// Brings a project instruction file's managed block (CLAUDE.md by default, or
-// options.fileName such as AGENTS.md / GEMINI.md) in line with `rules`. Writes
+// Creating CLAUDE.md would hide an existing AGENTS.md under Claude Code's
+// default instruction setting (https://code.claude.com/docs/en/memory).
+function claudeInstructionFile(projectDir) {
+  if (fs.existsSync(path.join(projectDir, DEFAULT_FILE_NAME))) return DEFAULT_FILE_NAME;
+  return fs.existsSync(path.join(projectDir, 'AGENTS.md')) ? 'AGENTS.md' : DEFAULT_FILE_NAME;
+}
+
+// Brings the Claude project instructions or an explicit host file in line with `rules`. Writes
 // only when the content would change. `updateOnly` restricts the write to
 // replacing an existing valid block (no file creation, no prepending).
 // Returns { written, skipped, error }; never throws.
@@ -93,7 +99,7 @@ function syncRulesToClaudeMd(projectDir, options = {}) {
     }
     const fileName = typeof options.fileName === 'string' && options.fileName.trim()
       ? options.fileName.trim()
-      : DEFAULT_FILE_NAME;
+      : claudeInstructionFile(projectDir);
     const targetPath = path.join(projectDir, fileName);
     const rulesBlock = options.rules.trim() + '\n\n' + MARKER_END;
 
@@ -147,6 +153,7 @@ function syncRulesToClaudeMd(projectDir, options = {}) {
 
 module.exports = {
   DEFAULT_FILE_NAME,
+  claudeInstructionFile,
   LEGACY_HEADINGS,
   MARKER_START,
   MARKER_END,
