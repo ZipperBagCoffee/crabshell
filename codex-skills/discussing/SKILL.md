@@ -7,6 +7,8 @@ description: Create or update a Crabshell discussion (D) for design decisions, i
 
 For a new work plan, use the current discussion's `## Plan` section. If the discussion already exists, update it in place and append a dated entry to its Discussion Log. Use the creation command only for a new discussion.
 
+Keep backticks and `$` out of quoted arguments. Use Edit after creation to insert them. If a `[Project]` rule contains `;`, omit it from `--constraints` and use Edit after creation to insert the entire rule on one line.
+
 Resolve `{SKILL_DIR}` to the directory containing this `SKILL.md` and
 `{PROJECT_ROOT}` to the absolute active project root. Run the bundled script
 by its absolute path with that project as the explicit target:
@@ -35,7 +37,23 @@ Before planning, read `## Constraints` from `.crabshell/project.md`; if the file
   - **User burden:** what the user has to do.
   - **Skills:** each skill's method and what it will show, as `<skill>: <how>; <skill>: <how>` (not discussing or ticketing); each ticket records what it produced and the check against the skill.
   - **Design review:** an independent reviewer of the same or higher model tier (who did not write the plan) reads only the plan and its files, focusing on one-way doors and heavy paths (findings → fixes); `none: reversible internal structure` counts for low-risk two-way doors.
-Without `--how`, `## Plan` starts as a placeholder; fill it. The ticket command refuses a discussion with no plan. Show the plan to the user and get their confirmation before creating tickets. Tickets name the discussion as parent (`--parent="D001"`, IDs such as `D001_T001`).
+The command assigns the ID and creates the document and INDEX row. Without `--how`, edit the generated `## Plan` placeholder. Include a **Tickets:** block with a distinct title per item. Indent continuation lines further under Details. Scope and Verification are optional. Repeat with T2, T3 and so on.
+
+```markdown
+**Tickets:**
+- T1: Export rows
+  - Scope: Include saved rows only
+  - Details: src/export.js → writeRows → write a row per record
+    tests/export.js → check empty input
+  - [ ] AC1: Exporting two records writes two rows
+  - [ ] AC2: Empty input writes no rows
+  - Verification: Run the export on two records and on an empty list
+**User confirmation:** pending
+```
+
+During regressing, use `ticket` once per ticket from the current cycle plan. Skip the `tickets` batch command.
+
+Outside regressing, show the Plan to the user. Edit **User confirmation:** to record their decision and date. After confirmation use ticketing’s `tickets --parent=D001` command once for the discussion. It creates the missing tickets and links them in Related. Use edits for status, results and logs.
 
 **The body is the current state, the log is its history.** When a decision comes up (a new request, a scope or plan change, something dropped), edit the body at once: Intent Anchor, Out of Scope, Constraints, Convergence Criteria or Plan, keeping a replaced value as ~~strike-through~~ with the reason and date; then append a log entry saying what changed ("→ IA-5 added"). Dropping an item or moving it out of scope needs the user's answer. A plan change after tickets exist also changes the tickets it affects.
 

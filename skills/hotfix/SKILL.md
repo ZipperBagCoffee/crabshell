@@ -15,55 +15,69 @@ Larger one-pass work, or any change to hook, guard or gate code, goes through `/
 
 ## Mode A: New hotfix — `/hotfix "description"`
 
-1. **Folder:** with no `.crabshell/hotfix/INDEX.md`, create it:
-   ```
-   # Hotfix Index
+`{NODE_PATH}` is the absolute path in the “Node.js Path” context (use `node` if absent). For `{SCRIPTS_PATH}`, replace `/skills/hotfix` at the end of this skill’s absolute base directory with `/scripts`. Set `{PROJECT_DIR}` to the absolute active project root. In PowerShell put `&` before the quoted executable.
 
-   | ID | Title | Status | Date |
-   |----|-------|--------|------|
-   ```
-2. **ID:** Glob `.crabshell/hotfix/H*.md`; the next ID is the highest number + 1, three digits (H025 → H026).
-3. **Write the document** `.crabshell/hotfix/H{NNN}-{slug}.md` with the Write tool:
-   ```
-   ---
-   type: hotfix
-   id: H{NNN}
-   title: "{title}"
-   status: in-progress
-   created: {YYYY-MM-DD}
-   tags: []
-   ---
+Substitute the actual values and absolute paths, including `--project-dir`. Just before editing, run the command as shown once, with all arguments on one line and no leading `cd`. Separate skills with `;` inside `--skills`. Use Edit for longer text in the generated document. The command assigns the ID, writes the document with `status: in-progress`, adds its INDEX row and prints its path. Keep backticks and `$` out of quoted arguments. Use Edit after creation to insert them.
 
-   # H{NNN} - {title}
+```bash
+"{NODE_PATH}" "{SCRIPTS_PATH}/codex-docs.js" hotfix "Fix label" --problem="Wrong label in the menu" --kind="Stale wording in the menu" --fix="src/menu.js → correct the label" --skills="verifying: open the menu" --check="Read the corrected label in the menu" --project-dir="{PROJECT_DIR}"
+```
 
-   ## Problem
-   {what is wrong or asked, and where it was seen}
+If shell permission is denied, use Write with this template. Choose the next unused three-digit ID after the largest H file (start at H001). Write `.crabshell/hotfix/H{NNN}-{slug}.md` using the title with hyphens for spaces.
 
-   **Goal:** {optional: G1 or independent; delete the line when unknown}
+```markdown
+---
+type: hotfix
+id: H{NNN}
+title: "{title}"
+status: in-progress
+created: {YYYY-MM-DD}
+tags: []
+---
 
-   **Kind:** {the assumption that broke}; same kind elsewhere: {places, or none found: how searched}
+# H{NNN} - {title}
 
-   ## Fix
-   {each file, by its project path → what changes}
+## Problem
+{what is wrong or asked, and where it was seen}
 
-   **Skills:**
-   - {skill}: {how the fix uses it}
+**Goal:** {optional: G1 or independent; delete the line when unknown}
 
-   ## Check
-   {how the fix will be checked the way its user would}
+**Kind:** {the assumption that broke}; same kind elsewhere: {places, or none found: how searched}
 
-   ## Log
+## Fix
+{each file, by its project path → what changes}
 
-   ---
-   ### [{YYYY-MM-DD HH:MM}] Created
-   {one line}
-   ```
-   `**Kind:**` names the assumption that broke, not the one case that showed it, and where else it holds; fix every such place. It is not enforced; when it is filled, the special-case notice stays quiet.
-   `**Goal:**` (optional) names the project goal (`G1`, `S1`) the fix serves, or `independent`; a token is enough, nothing checks it (Goal line section of the discussing skill's pipeline reference).
-   `**Skills:**` lists each installed skill that covers the fix (`- <skill>: <how>`), or `none: <reason>` on the same line when none does. The docs guard blocks a new hotfix without it.
-4. **INDEX row:** append `| [[H{NNN}-{slug}|H{NNN}]] | {title} | in-progress | {YYYY-MM-DD} |` to `.crabshell/hotfix/INDEX.md`.
-5. **Open the listed skills, then fix.** The work gate blocks project file edits until each listed skill is open in this session.
-6. **Check and close:** run the Verify flow on the fix, write what was tried and seen under `## Check`, add there each issue reported and not fixed as work still to do, and set the INDEX status to `done`; a listed item that still fails keeps it `in-progress` until the user answers.
+**Skills:**
+- {skill}: {how the fix uses it}
+
+## Check
+{how the fix will be checked the way its user would}
+
+## Log
+
+---
+### [{YYYY-MM-DD HH:MM}] Created
+{one line}
+```
+
+Add the last row below to `.crabshell/hotfix/INDEX.md`. Include the heading and header only when creating the index.
+
+```markdown
+# Hotfix Index
+
+| ID | Title | Status | Date |
+|----|-------|--------|------|
+| [[H{NNN}-{slug}|H{NNN}]] | {title} | in-progress | {YYYY-MM-DD} |
+```
+
+- **Document-first rule:** Write the hotfix and its INDEX entry before editing project files. Record results before reporting them.
+
+`**Kind:**` names the assumption that broke, not the one case that showed it, and where else it holds; fix every such place. It is not enforced; when it is filled, the special-case notice stays quiet.
+`--goal` for `**Goal:**` (optional) names the project goal (`G1`, `S1`) the fix serves, or `independent`; a token is enough, nothing checks it (Goal line section of the discussing skill's pipeline reference).
+`**Skills:**` lists each installed skill that covers the fix (`- <skill>: <how>`), or `none: <reason>` on the same line when none does. The docs guard blocks a new hotfix without it.
+
+1. **Open the listed skills, then fix.** The work gate blocks project file edits until each listed skill is open in this session.
+2. **Check and close.** Run the Verify flow. Use Edit to record observations and remaining issues in `## Check`, append a log entry and set the INDEX status to `done`. An unresolved failure keeps it `in-progress` until the user answers.
 
 When the fix grows past a small change, stop, set the hotfix to `abandoned` in its INDEX row with a log line, and move to `/discussing`.
 

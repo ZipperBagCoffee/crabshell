@@ -66,6 +66,13 @@ const { checkTicketPlan } = require('./docs-guard');
     && checkTicketPlan(path.join(dir, CRAB, 'ticket', 'D001_T001-t.md').replace(/\\/g, '/'), 'edit', '', dir) === null
     && checkTicketPlan(path.join(dir, CRAB, 'ticket', 'P001_T001-t.md').replace(/\\/g, '/'), 'whole', ticket(''), dir) === null
     && checkTicketPlan(path.join(dir, CRAB, 'ticket', 'D009_T001-t.md').replace(/\\/g, '/'), 'whole', ticket(''), dir) === null);
+  const nested = FILLED_PLAN.replace('## Discussion Log', '**Tickets:**\n- T1: Test\n  - Details: sample\n    **Skills:** verifying: sample\n## Discussion Log');
+  const missing = nested.replace('**Skills:** none: no skill applies\n', '');
+  const real = ticket('- scripts/a.js → check()');
+  report.check('G7 Write rejects placeholder bullets and design fields found only in nested Details',
+    /Implementation Details is empty/.test(guard(okDir, ticket('- pending'))?.reason)
+    && /Skills/.test(guard(project('nested', missing), real)?.reason)
+    && !guard(project('actual', nested.replace('verifying: sample', 'TBD')), real));
   const through = guard(project('hook', EMPTY_PLAN), ticket('- scripts/a.js → check()'));
   report.check('G6 through the guard entry point with the ticketing skill active, the ticket is still blocked',
     Boolean(through) && /no plan yet/.test(through.reason), JSON.stringify(through).slice(0, 200));
@@ -97,7 +104,7 @@ const { checkTicketPlan } = require('./docs-guard');
   const refused = run(['ticket', 'Too early', '--parent=D001', '--details=- a.js → f()', '--ac=- [ ] AC1: works']);
   report.check('X2 a Codex ticket under a discussion with no plan is refused and nothing is written',
     refused.status === 1 && /no plan yet/.test(refused.stderr) && !fs.readdirSync(path.join(dir, CRAB, 'ticket')).some(f => f.startsWith('D001_T')), refused.stderr.slice(0, 160));
-  const planned = run(['discussion', 'With plan', '--how=**Approach:** add a guard; scripts/a.js → check()\n**Reader Structure:** none: no visible result\n**Values:** none: no new names\n**Structure:** one function\n**Start state:** unchanged\n**User burden:** none: nothing\n**Skills:** none: no skill applies\n**Design review:** none: low risk']);
+  const planned = run(['discussion', 'With plan', '--how=**Approach:** add a guard; scripts/a.js → check()\n**Reader Structure:** none: no visible result\n**Values:** none: no new names\n**Structure:** one function\n**Start state:** unchanged\n**User burden:** none: nothing\n**Skills:** none: no skill applies\n**Design review:** none: low risk\n**User confirmation:** approved in fixture']);
   const noDetails = run(['ticket', 'No details', '--parent=D002', '--ac=- [ ] AC1: works']);
   report.check('X3 --how fills the Plan; a ticket without --details is refused', planned.status === 0 && noDetails.status === 1 && /--details/.test(noDetails.stderr), noDetails.stderr.slice(0, 160));
   const made = run(['ticket', 'Made', '--parent=D002', '--details=scripts/a.js → check(): add the guard', '--ac=- [ ] AC1: works']);
@@ -149,9 +156,9 @@ const { checkTicketPlan } = require('./docs-guard');
   run(['discussion', 'No reader', '--how=**Approach:** add a screen']);
   const refused = run(['ticket', 'Too early', '--parent=D001', '--details=a.js → f()', '--ac=- [ ] AC1: works']);
   report.check('R8 Codex refuses a ticket when the plan has no Reader Structure line', refused.status === 1 && /Reader Structure/.test(refused.stderr), refused.stderr.slice(0, 160));
-  run(['discussion', 'Reader', '--how=**Approach:** x\n**Reader Structure:** none: no visible result\n**Values:** none: no new names\n**Structure:** one function\n**Start state:** unchanged\n**User burden:** none: nothing\n**Skills:** none: no skill applies\n**Design review:** none: low risk']);
+  run(['discussion', 'Reader', '--how=**Approach:** x\n**Reader Structure:** none: no visible result\n**Values:** none: no new names\n**Structure:** one function\n**Start state:** unchanged\n**User burden:** none: nothing\n**Skills:** none: no skill applies\n**Design review:** none: low risk\n**User confirmation:** approved in fixture']);
   const made = run(['ticket', 'Made', '--parent=D002', '--details=a.js → f()', '--ac=- [ ] AC1: works']);
-  const viaFlag = run(['discussion', 'Flag', '--how=**Approach:** x\n**Values:** none: no new names\n**Structure:** one function\n**Start state:** unchanged\n**User burden:** none: nothing\n**Skills:** none: no skill applies\n**Design review:** none: low risk', '--reader=none: no visible result']);
+  const viaFlag = run(['discussion', 'Flag', '--how=**Approach:** x\n**Values:** none: no new names\n**Structure:** one function\n**Start state:** unchanged\n**User burden:** none: nothing\n**Skills:** none: no skill applies\n**Design review:** none: low risk\n**User confirmation:** approved in fixture', '--reader=none: no visible result']);
   const flagTicket = run(['ticket', 'Via flag', '--parent=D003', '--details=a.js → f()', '--ac=- [ ] AC1: works']);
   report.check('R10 Codex --reader writes the line and the ticket goes through', viaFlag.status === 0 && flagTicket.status === 0, flagTicket.stderr.slice(0, 160));
   const file = fs.readdirSync(path.join(dir, CRAB, 'ticket')).find(f => f.startsWith('D002_T001-'));

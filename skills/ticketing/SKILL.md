@@ -16,8 +16,7 @@ description: "Create or update execution tickets under a discussion or plan (/ti
 
 ## Create Mode
 
-Use when the arguments are a parent ID (D### or P###) and a title.
-Do the reads (parent INDEX, parent document, ticket glob, template) in one batch and the writes (ticket, both INDEX rows, regressing state) in one batch.
+During regressing, use `ticket` once per ticket from the current cycle plan. Skip the `tickets` batch command. Outside regressing, use `/ticketing D001` for the confirmed Plan’s **Tickets:** block. A parent ID with a title requests one ticket.
 
 ### Step 1: Validate the parent
 
@@ -29,47 +28,40 @@ Do the reads (parent INDEX, parent document, ticket glob, template) in one batch
   Then write the plan with `/discussing D{NNN}`, show it to the user, record their confirmation, and create the ticket. The docs guard also blocks a new ticket when the plan, the Reader Structure line or one of the design lines is missing.
 - **Plan parent (`P{NNN}`, existing plans):** find its row in `.crabshell/plan/INDEX.md`. No row → error: "Plan {ID} does not exist." Status `draft` → warn: "Plan {ID} is not yet approved. Create ticket anyway? (not recommended)". Status `approved` or `in-progress` → proceed.
 
-### Step 2: Ensure ticket folder exists
-
-- **No `.crabshell/ticket/` folder:** create it and `.crabshell/ticket/INDEX.md` with the content below.
-- **Folder without INDEX.md:** create `.crabshell/ticket/backup/`, move all existing files into it, then create INDEX.md. Tell the user: "Moved N existing files to .crabshell/ticket/backup/"
-- **Folder with INDEX.md:** proceed.
-
-INDEX.md content:
-```
-# Ticket Index
-
-| ID | Title | Status | Created | Parent |
-|----|-------|--------|---------|--------|
-```
-
-### Step 3: Determine next ticket ID
-
-Glob `.crabshell/ticket/{PARENT}_T*.md`. The next number is the highest + 1, zero-padded to 3 digits. With no tickets for this parent, start at 001. Numbering continues across the regressing cycles of one discussion.
-
-### Step 4: Create ticket document
+### Step 2: Check coverage
 
 Infer these from the discussion's Plan; ask the user only for anything missing or ambiguous:
 1. **Intent:** What part of the parent plan does this ticket fulfill? What changes after completion? Its `**Goal:**` line (the discussing Pipeline's Goal line section) copies the parent discussion's value, or names another G/S only when this ticket serves a different one; with no value to copy, delete the line. A leftover placeholder replaces the discussion's value, so never keep one.
 2. **Scope:** What to do / not do in this session?
-3. **Acceptance Criteria:** Specific conditions for "done", numbered: `- [ ] AC1: …`, `- [ ] AC2: …` (the docs guard and the Codex ticket command refuse unnumbered criteria). An Intent Anchor item goes under Scope's Excluded only when the discussion puts it Out of Scope by the user's decision or another ticket takes it (name that ticket). Every item of the discussion's current Intent Anchor and Plan is a criterion of some ticket unless the user put it out of scope.
+3. **Acceptance Criteria:** Specific conditions for "done", numbered: `- [ ] AC1: …`, `- [ ] AC2: …` (the docs guard and the ticket command refuse unnumbered criteria). An Intent Anchor item goes under Scope's Excluded only when the discussion puts it Out of Scope by the user's decision or another ticket takes it (name that ticket). Every item of the discussion's current Intent Anchor and Plan is a criterion of some ticket unless the user put it out of scope.
 4. **Verification:** How to verify each acceptance criterion? Rule 5 sets what counts.
 
-Then create `.crabshell/ticket/{PARENT}_T{NNN}-{slug}.md` from `references/ticket-template.md` (next to this file), filling every `{…}` field. Fill `## Implementation Details` with this ticket's part of the discussion's plan: each file → function/section → what changes, formats, order. Name every file the work will touch by project path, including tests and release/doc/version files (work gate, Pipeline stage 3c). A folder entry ending in "/" at least two levels deep (`scripts/core/`, `game/src/ui/`) covers everything under it; git-ignored outputs are not checked. Empty or "TBD" Implementation Details is blocked. The template carries the execution flow (Steps A, B, B.5, C).
+For each `- T1: title` in **Tickets:** check the indented `- Details:` and `- [ ] AC1:` lines. Indent continuation lines further under Details. Optional `- Scope:` and `- Verification:` are peers of Details. Name each project path, function or section and change, including tests and release files. A folder ending in "/" at least two levels deep covers its contents. Include a boundary or error case and a check using the feature. Use `references/ticket-template.md` for execution and verification (Steps A–C).
 
 Before writing a line number (such as `<file>:<line>`) in Scope or Acceptance Criteria, confirm it with `grep -n '<phrase>' <file>` or Read. Without that, name the section or function instead.
 
-### Step 5: Update ticket INDEX.md
+### Step 3: Create with one command
 
-Append row to `.crabshell/ticket/INDEX.md`:
+`{NODE_PATH}` is the absolute path in the “Node.js Path” context (use `node` if absent). For `{SCRIPTS_PATH}`, replace `/skills/ticketing` at the end of this skill’s absolute base directory with `/scripts`. Set `{PROJECT_DIR}` to the absolute active project root. In PowerShell put `&` before the quoted executable.
 
+Choose one command below. Substitute the actual values and absolute paths, including `--project-dir`. Run it as shown once, with all arguments on one line and no leading `cd`. Keep backticks and `$` out of quoted arguments. Use Edit after creation to insert them.
+
+Outside regressing, for a confirmed **Tickets:** block use the actual parent ID. Put long Details and multiple criteria in that block with Edit, one criterion per line. The command reads them from the discussion file.
+
+```bash
+"{NODE_PATH}" "{SCRIPTS_PATH}/codex-docs.js" tickets --parent=D001 --project-dir="{PROJECT_DIR}"
 ```
-| [[{PARENT}_T{NNN}-{slug}|{PARENT}_T{NNN}]] | {title} | todo | {YYYY-MM-DD} | [[{PARENT}-{slug}|{PARENT}]] |
+
+For a single ticket or a parent without a block, pass concrete one-line `--details` and `--ac` values. Use Edit to complete any multiline sections before starting work.
+
+```bash
+"{NODE_PATH}" "{SCRIPTS_PATH}/codex-docs.js" ticket "Export rows" --parent=D001 --intent="Export saved records" --scope="Saved rows" --details="src/export.js → writeRows → export records" --ac="- [ ] AC1: Empty input writes no rows" --verification="Run with an empty list" --project-dir="{PROJECT_DIR}"
 ```
 
-### Step 6: Update the parent
+If shell permission is denied, use Write with `references/ticket-template.md` and update the ticket INDEX and discussion’s Related cell.
 
-- **Discussion parent:** add the ticket ID to the Related column of the discussion's row in `.crabshell/discussion/INDEX.md`, when that column exists. The next `/discussing` log entry lists the tickets; a plan change found while ticketing goes into the discussion body then (discussing, Update Mode Step 2).
+The tool handles folders, IDs, ticket files, ticket INDEX rows and the discussion’s Related cell. Report the printed paths or zero new tickets. A batch rerun skips existing titles under this parent. Use Edit for changes to existing tickets, status, results and log entries. Record a changed plan in the discussion body and log.
+
 - **Plan parent:** append to the **Tickets section** of the plan document:
 
 ```
@@ -78,9 +70,7 @@ Append row to `.crabshell/ticket/INDEX.md`:
 
   and add the ticket ID to the plan's Tickets column in `.crabshell/plan/INDEX.md`.
 
-### Step 7: Confirm
-
-Tell user: "Created {PARENT}_T{NNN}. Status: todo. Ready for execution."
+New tickets start at `todo`. For a regressing cycle follow Rule 10.
 
 ---
 

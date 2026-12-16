@@ -5,21 +5,33 @@ description: Create or update Crabshell tickets (T). After the user confirms the
 
 # Ticketing
 
-For new work, read the parent discussion and check that the user confirmed its `## Plan`. If the plan or confirmation is missing, return to `discussing` on that same discussion. Once confirmed, pass its ID as `--parent`. To update a ticket, open it and append a dated log entry instead of running the creation command.
+During regressing, use `ticket` once per ticket from the current cycle plan. Skip the `tickets` batch command. Keep backticks and `$` out of quoted arguments. Use Edit after creation to insert them.
+
+Outside regressing, read the parent discussion and check that the user confirmed its `## Plan`. If the plan or confirmation is missing, return to `discussing` on that same discussion. Once confirmed, pass its ID as `--parent`. To update a ticket, open it and append a dated log entry instead of running the creation command.
 
 Resolve `{SKILL_DIR}` to the directory containing this `SKILL.md` and
 `{PROJECT_ROOT}` to the absolute active project root. Run the bundled script
 by its absolute path with that project as the explicit target:
 
+Outside regressing, for a confirmed **Tickets:** block run once. Each `- T1: title` has indented `- Details:` (indent continuation lines further) and numbered `- [ ] AC1:` items. Optional `- Scope:` and `- Verification:` have the same indentation as Details.
+
 ```bash
-node "{SKILL_DIR}/scripts/codex-docs.js" ticket "ticket title" --intent="..." --context="..." --details="..." --ac="- [ ] AC1: first criterion" --parent="D001" --project-dir="{PROJECT_ROOT}"
+node "{SKILL_DIR}/scripts/codex-docs.js" tickets --parent=D001 --project-dir="{PROJECT_ROOT}"
 ```
+
+For one ticket or a parent without a block, pass the details and numbered criteria directly.
+
+```bash
+node "{SKILL_DIR}/scripts/codex-docs.js" ticket "Export rows" --parent=D001 --intent="Export saved records" --scope="Saved rows" --details="src/export.js → writeRows → export records" --ac="- [ ] AC1: Empty input writes no rows" --verification="Run with an empty list" --project-dir="{PROJECT_ROOT}"
+```
+
+The tool assigns IDs and writes each document, its INDEX row and the discussion’s Related link. The batch prints new paths or reports zero when the titles already exist. Edit existing tickets, results, status and logs in place.
 
 A discussion `--parent` such as `D001` makes the ticket ID `D001_T001`. A ticket of an existing plan takes `--parent="P001"` or the older `--plan` and gets `P001_T001`.
 
 **Goal line:** leave `--goal` out (or pass it without a value) and the ticket takes its discussion's `**Goal:**` line under `## Intent`. Pass `--goal="S1 — what this ticket adds toward S1"` only when this ticket serves a different G or S; never pass a placeholder or `unset`, because the ticket's own line replaces the discussion's value. A ticket of an existing plan (P###), or of a discussion without a Goal line or with `unset`, gives no line.
 
-A ticket under a discussion needs the discussion's `## Plan` first. The command refuses a discussion with no plan, no `**Reader Structure:**` line, or empty design lines: **Values:**, **Structure:**, **Start state:**, **User burden:**, **Skills:**, **Design review:**. `none: <reason>` counts as filled. It also needs `--details` with this ticket's part of the plan: each file → function/section → what changes, specific enough to build from the ticket alone (name every file by its project path, tests and a release's changelog, docs and version files included: the work gate blocks edits to files it does not name), and `--ac` with numbered criteria (`- [ ] AC1: …`, `- [ ] AC2: …`). Build the ticket from the discussion's current Intent Anchor, Out of Scope and Plan; an IA item is excluded only when it is Out of Scope by the user's decision or another ticket takes it; every item of the current Intent Anchor and Plan is a criterion of some ticket. Change the ticket's INDEX status as soon as its work is done or merged.
+A ticket under a discussion needs the discussion's `## Plan` first. The command refuses a discussion with no plan, no `**Reader Structure:**` line, or empty design lines: **Values:**, **Structure:**, **Start state:**, **User burden:**, **Skills:**, **Design review:**. `none: <reason>` counts as filled. The single-ticket command also needs `--details` with this ticket's part of the plan: each file → function/section → what changes, specific enough to build from the ticket alone (name every file by its project path, tests and a release's changelog, docs and version files included: the work gate blocks edits to files it does not name), and `--ac` with numbered criteria (`- [ ] AC1: …`, `- [ ] AC2: …`). Build the ticket from the discussion's current Intent Anchor, Out of Scope and Plan; an IA item is excluded only when it is Out of Scope by the user's decision or another ticket takes it; every item of the current Intent Anchor and Plan is a criterion of some ticket. Change the ticket's INDEX status as soon as its work is done or merged.
 
 Before setting the ticket to verified, fill:
 - `## Execution Results` and `## Verification Results`: what changed and one line per criterion: `AC1: <what you ran, as its user would> → <what you saw> → pass`, or `→ left: <who takes it>` (an existing ticket ID, `user: <decision>, <YYYY-MM-DD>`, or in regressing `next cycle`). An unchecked criterion is `left`, never `pass`.

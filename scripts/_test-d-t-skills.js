@@ -29,10 +29,11 @@ const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   report.check('TK2 Codex ticketing: --parent with a discussion ID', /--parent=/.test(codex) && /D\d{3}_T\d{3}/.test(codex));
   const rule13 = (claude.match(/^\d+\. \*\*Regressing state update:\*\*[^\n]*/m) || [''])[0];
   report.check('TK3 Claude ticketing Regressing state update rule decides by the ticket parent, not by a session ID the model cannot see', /parent is the state's `discussion` or `planId`/.test(rule13) && !/sessionId/.test(rule13), rule13.slice(0, 200));
-  const header = (claude.match(/^# Ticket Index\s*\n\s*\n(\|[^\n]*)/m) || [])[1] || '';
   const { DOC_TYPES } = require('./core/doc-types');
   const toolHeader = DOC_TYPES.find(type => type.dir === 'ticket').indexColumns;
-  report.check('TK4 a new ticket INDEX names its last column Parent (Claude template and the Codex document tool)', /\| Parent \|\s*$/.test(header) && toolHeader[toolHeader.length - 1] === 'Parent', `${header} / ${toolHeader.join(',')}`);
+  report.check('TK4 Claude delegates the ticket INDEX to the shared tool whose last column is Parent',
+    /codex-docs\.js" tickets --parent=/.test(claude) && /ticket INDEX rows/.test(claude)
+    && toolHeader.at(-1) === 'Parent' && !/Append row to/.test(claude), toolHeader.join(','));
 }
 {
   const claude = read('skills/planning/SKILL.md');
@@ -60,8 +61,14 @@ const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   const dir = h.makeProject(h.makeWorkRoot('d-t-skills'), 'rules');
   syncRulesToClaudeMd(dir);
   const rules = fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8');
-  report.check('RU1 rules: one-pass work is a discussion with one ticket, not a hotfix document', /one-pass[^\n]*one discussion, one ticket/i.test(rules) && !/hotfix for direct one-pass work/.test(rules));
-  report.check('RU2 rules: a discussion with a confirmed Plan, then tickets; a hotfix for a small change; existing P stays readable', /discussion with confirmed Plan → tickets/.test(rules) && /small change[^\n]*hotfix document/.test(rules) && /existing P stay readable/i.test(rules));
+  const hotfix = read('skills/hotfix/SKILL.md');
+  report.check('RU1 rules and hotfix skill: larger one-pass work goes through discussing with one ticket',
+    /file-changing work → discussion with confirmed Plan → tickets/.test(rules)
+    && /larger one-pass work[^\n]*\/discussing[^\n]*with one ticket/i.test(hotfix)
+    && !/hotfix for direct one-pass work/.test(rules));
+  report.check('RU2 rules: a discussion with a confirmed Plan, then tickets; a hotfix for a small change; existing P stays readable',
+    /discussion with confirmed Plan → tickets/.test(rules) && /small change[^\n]*hotfix written right before editing/i.test(rules)
+    && /existing P stay readable/i.test(rules) && /codex-docs\.js" hotfix /.test(hotfix));
 }
 
 report.finish();

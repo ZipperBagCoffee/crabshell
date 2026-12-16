@@ -31,6 +31,29 @@ for (const file of requireClosure('codex-docs.js')) {
   fs.mkdirSync(path.dirname(path.join(installed, 'scripts', file)), { recursive: true });
   fs.copyFileSync(path.join(__dirname, file), path.join(installed, 'scripts', file));
 }
+const templatePath = 'skills/ticketing/references/ticket-template.md';
+fs.mkdirSync(path.dirname(path.join(installed, templatePath)), { recursive: true });
+fs.copyFileSync(path.join(__dirname, '..', templatePath), path.join(installed, templatePath));
+
+function checkHeadings(content, type, cycle = false) {
+  const file = type === 'ticket' ? templatePath : 'skills/' + (type === 'discussion' ? 'discussing' : 'hotfix') + '/SKILL.md';
+  const skill = fs.readFileSync(path.join(__dirname, '..', file), 'utf8').replace(/\r\n/g, '\n');
+  const start = skill.indexOf('\ntype: ' + type + '\n');
+  assert.ok(start > 0, file);
+  const template = skill.slice(start, skill.indexOf('\n```', start));
+  // The first log entry carries a timestamp. Compare its title, too.
+  const headings = text => text.split(/\r?\n/).filter(line => /^#{2,4} /.test(line))
+    .map(line => line.replace(/^### \[[^\]]+\] /, '### '));
+  const expected = headings(template);
+  if (type === 'ticket' && !cycle) {
+    const next = expected.indexOf('### Next Direction');
+    assert.ok(next >= 0);
+    expected.splice(next, 1);
+    while (expected[next]?.startsWith('#### ')) expected.splice(next, 1);
+  }
+  assert.deepStrictEqual(headings(content), expected, type);
+}
+
 // Run the documented creation commands in order. A discussion alone must
 // supply everything the next skill needs to create a ticket.
 const skills = ['discussing', 'ticketing', 'investigating', 'hotfix', 'knowledge', 'regressing'];
@@ -59,15 +82,26 @@ for (const skill of skills) {
         env: { ...process.env, CLAUDE_PROJECT_DIR: installed },
       });
       assert.strictEqual(result.status, 0, `${skill}: ${result.stderr}`);
-      const relative = result.stdout.trim();
+      const [relative, ...hints] = result.stdout.trim().split(/\r?\n/);
+      for (const line of hints) assert.match(line, /^Next: open skills before editing: .+/);
+      if (tokens[1] === 'tickets' && cwd === installed) {
+        assert.match(relative, /^0 tickets created/);
+        assert.ok(!fs.existsSync(path.join(installed, '.crabshell')));
+        continue;
+      }
       const document = path.resolve(consumer, relative);
       assert.ok(document.startsWith(path.join(consumer, '.crabshell') + path.sep), relative);
       const content = fs.readFileSync(document, 'utf8');
       assert.ok(content.includes('type:'), `${skill}: generated document missing`);
       if (skill === 'discussing' && !discussionId) {
         discussionId = /^id: (D\d+)$/m.exec(content)[1];
+        assert.match(content, /## Plan[\s\S]*## Discussion Log/);
+        const block = text.match(/^\*\*Tickets:\*\*$[\s\S]*?(?=\n```)/m)[0];
+        fs.writeFileSync(document, content.replace('## Plan\n', '## Plan\n' + block.replace('pending', 'approved for test') + '\n'));
       }
       if (skill === 'ticketing') {
+        checkHeadings(content, 'ticket');
+        assert.match(fs.readFileSync(path.join(path.dirname(document), 'INDEX.md'), 'utf8'), /^\| ID .*\| Parent \|$/m);
         assert.ok(path.basename(document).startsWith(`${discussionId}_T`), relative);
         assert.ok(content.includes(`- Parent: ${discussionId}\n`), relative);
         assert.ok(!fs.existsSync(path.join(consumer, '.crabshell', 'plan')), 'a discussion ticket needs no P document');
@@ -103,7 +137,7 @@ for (const skill of skills) {
     const content = fs.readFileSync(path.resolve(project, result.stdout.trim()), 'utf8');
     return { content, id: /^id: (\S+)$/m.exec(content)[1] };
   };
-  const plan = ['--how=a.js changes', '--reader=none: no reader', '--values=none: no values', '--structure=a.js only',
+  const plan = ['--how=a.js changes\n**User confirmation:** approved for test', '--reader=none: no reader', '--values=none: no values', '--structure=a.js only',
     '--start-state=unchanged', '--user-burden=none: none', '--skills=none: none', '--design-review=none: low risk'];
   const ticketArgs = parent => ['ticket', 'goal ticket', `--parent=${parent}`, '--details=a.js → f → change', '--ac=- [ ] AC1: works'];
   // The section a Goal line sits under: the text between the heading and the next heading.
@@ -126,6 +160,12 @@ for (const skill of skills) {
   assert.strictEqual(parseDocGoal(bare.content).raw, 'G1 — adds the export', 'a bare --goal flag still inherits');
 
   const noGoal = create(['discussion', 'no goal', ...plan]);
+  const memory = path.join(project, '.crabshell', 'memory');
+  fs.mkdirSync(memory, { recursive: true });
+  fs.writeFileSync(path.join(memory, 'regressing-state.json'), JSON.stringify({ active: true, discussion: withGoal.id }));
+  checkHeadings(create(ticketArgs(withGoal.id)).content, 'ticket', true);
+  checkHeadings(create(ticketArgs(noGoal.id)).content, 'ticket');
+  console.log('PASS: only tickets of the active cycle parent have Next Direction');
   assert.ok(!/Goal:/.test(noGoal.content), 'a discussion without --goal has no Goal line');
   assert.ok(!/Goal:/.test(create(ticketArgs(noGoal.id)).content), 'a discussion without a Goal line gives its ticket none');
 
@@ -159,6 +199,183 @@ for (const skill of skills) {
   assert.ok(!fs.existsSync(path.join(installed, '.crabshell')), 'plugin location must not receive documents');
   passed++;
   console.log('PASS: --goal writes the Goal line on D/H/I; a ticket takes its own --goal or its discussion\'s Goal line, never a plan\'s or a placeholder; refusals still hold');
+}
+// Run the shared skill commands against real projects, from outside the project.
+{
+  const { splitShellWords } = require('./_test-doc-commands');
+  const { splitIndexRow } = require('./core/index-rows');
+  const direct = path.join(installed, 'scripts', 'codex-docs.js');
+  const project = path.join(temp, 'batch project');
+  const storage = path.join(project, '.crabshell');
+  fs.mkdirSync(project);
+  const invoke = (tokens, env = {}) => spawnSync(process.execPath, tokens, {
+    cwd: installed, encoding: 'utf8', windowsHide: true, env: { ...process.env, CLAUDE_PROJECT_DIR: '', ...env },
+  });
+  const run = (...args) => invoke([direct, ...args, '--project-dir=' + project]);
+  function documented(skill, command) {
+    const text = fs.readFileSync(path.join(__dirname, '..', 'skills', skill, 'SKILL.md'), 'utf8');
+    const line = text.split(/\r?\n/).find(s => s.includes('codex-docs.js" ' + command + ' '));
+    const tokens = splitShellWords(line.replace('{SCRIPTS_PATH}', path.dirname(direct)).replace('{PROJECT_DIR}', project));
+    assert.strictEqual(tokens.shift(), '{NODE_PATH}');
+    const result = invoke(tokens);
+    assert.strictEqual(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  }
+  const read = file => fs.readFileSync(path.join(project, file), 'utf8');
+  const discussion = documented('discussing', 'discussion');
+  const base = read(discussion);
+  checkHeadings(base, 'discussion');
+  const dIndex = '.crabshell/discussion/INDEX.md';
+  const tIndex = '.crabshell/ticket/INDEX.md';
+  const plan = [
+    '**Approach:** export',
+    '**Reader Structure:** none: internal',
+    '**Values:** CSV format', '**Structure:** one writer', '**Start state:** unchanged',
+    '**User burden:** none: built in', '**Skills:**', '- verifying: run export', '- structuring: review output',
+    '**Design review:** reviewed',
+    '**Tickets:**',
+    '- T1: Save rows',
+    '  - Scope: saved records',
+    '  - Details: src/a.js → save rows',
+    '    **Kind:** wrong separator', '', '    ### Example', '    tests/a.js → test separators',
+    '  - [ ] AC1: rows saved', '  - [ ] AC2: empty input handled',
+    '  - Verification: run export',
+    '', '- T2: 파일 검사', '  - Details:', '    src/b.js → check files', '  - [ ] AC1: file checked',
+    '**Order:** first save, then check', '- T3: This belongs to Order',
+  ].join('\n');
+  const setPlan = value => fs.writeFileSync(path.join(project, discussion), base.replace(/## Plan\n[\s\S]*?(?=\n## Closing Check)/, '## Plan\n' + value + '\n'));
+  const initial = read(dIndex);
+  const bad = [
+    [plan.split('**Tickets:**')[0], /Tickets/],
+    [plan.replace('AC1: file', 'file'), /AC1/],
+    [plan.replace('src/b.js → check files', 'TBD.'), /details/i],
+    [plan.replace('src/b.js → check files', '{file and function}'), /details/i],
+    [plan.replace('src/b.js → check files', '(placeholder — later)'), /details/i],
+    [plan.replace('one writer', ''), /Structure/],
+    [plan.replace('  - Details: src', '- Details: src'), /T1/],
+    [plan.replace('- T2:', '- T1:'), /duplicate/],
+    [plan.replace('파일 검사', 'SAVE   ROWS'), /duplicate ticket title/i],
+    [plan.replace('Save rows', '파일 검사'.normalize('NFD')), /duplicate ticket title/i],
+    [plan.replace('  - [ ] AC1: file checked', ''), /numbered criteria/],
+  ];
+  for (const [value, reason] of bad) {
+    setPlan(value);
+    const result = run('tickets', '--parent=D001');
+    assert.strictEqual(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, reason);
+    assert.strictEqual(result.stdout, '');
+    assert.deepStrictEqual(fs.readdirSync(storage), ['discussion']);
+    assert.strictEqual(read(dIndex), initial);
+    console.log('  refused:', result.stderr.trim().split('\n')[0].slice(0, 170));
+  }
+  setPlan(plan);
+  for (const args of [['ticket', 'bad', '--parent=D001', '--details={change}', '--ac=- [ ] AC1: ok'],
+    ['hotfix', 'bad', '--skills=TBD'], ['hotfix', 'bad', '--skills={skill}: {how}']]) {
+    const result = run(...args);
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /details|skills/i);
+  }
+  for (const extra of [[], ['--project-dir=relative']]) {
+    const result = invoke([direct, 'tickets', '--parent=D001', ...extra]);
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /requires --project-dir/);
+  }
+  assert.deepStrictEqual(fs.readdirSync(storage), ['discussion']);
+  assert.ok(!fs.existsSync(path.join(installed, '.crabshell')));
+  passed++;
+  console.log('PASS: invalid batch, placeholder, target and single-command refusals leave no partial files or rows');
+
+  // The skill checks approval. The CLI and docs-guard accept the same design without a confirmation field.
+  assert.ok(!read(discussion).includes('**User confirmation:**'));
+  const hint = 'Next: open skills before editing: verifying, structuring';
+  const paths = documented('ticketing', 'tickets').split(/\r?\n/);
+  assert.strictEqual(paths.pop(), hint);
+  assert.strictEqual(paths.length, 2);
+  const korean = 'D001_T002-파일-검사.md';
+  assert.strictEqual(path.basename(paths[1]), korean);
+  const diskName = fs.readdirSync(path.join(storage, 'ticket')).find(name => name.startsWith('D001_T002-'));
+  assert.strictEqual(diskName, diskName.normalize('NFC'));
+  assert.match(fs.readFileSync(path.join(storage, 'ticket', korean), 'utf8'), /title: "파일 검사"/);
+  passed++;
+  console.log('PASS: batch without a confirmation field creates a Korean ticket readable by NFC name and prints one skills hint');
+  assert.match(read(paths[0]), /## Scope\nsaved records\n/);
+  assert.match(read(paths[0]), /src\/a\.js → save rows\n\*\*Kind:\*\* wrong separator\n### Example\ntests\/a.js/);
+  assert.match(read(paths[0]), /AC2: empty input handled\n\n## Verification\nrun export/);
+  assert.match(read(paths[1]), /## Implementation Details\nsrc\/b.js → check files/);
+  assert.ok(!read(paths[1]).includes('belongs to Order'));
+  assert.ok(paths.every(file => !read(file).includes('Created from Codex')));
+  const link = (file, id) => '[[' + path.basename(file, '.md') + '\\|' + id + ']]';
+  for (const [i, file] of paths.entries()) {
+    const id = 'D001_T00' + (i + 1);
+    assert.ok(read(tIndex).includes(link(file, id).replace('\\|', '|')));
+    assert.ok(read(dIndex).includes(link(file, id)));
+  }
+  const snapshot = () => [discussion, dIndex, tIndex, ...paths].map(file => [read(file), fs.statSync(path.join(project, file)).mtimeMs]);
+  setPlan(plan.replace('파일 검사', 'SAVE   ROWS'));
+  const duplicate = snapshot();
+  assert.strictEqual(run('tickets', '--parent=D001').status, 1);
+  assert.deepStrictEqual(snapshot(), duplicate);
+  setPlan(plan);
+  const before = snapshot();
+  assert.strictEqual(documented('ticketing', 'tickets'), '0 tickets created.');
+  assert.deepStrictEqual(snapshot(), before);
+  setPlan(plan.replace('Save rows', 'SAVE    ROWS').replace('파일 검사', '파일 검사'.normalize('NFD')));
+  assert.match(documented('ticketing', 'tickets'), /^0 tickets created/);
+  assert.strictEqual(fs.readdirSync(path.join(storage, 'ticket')).length, 3);
+  passed++;
+  console.log('PASS: batch, nested details, both indexes, unchanged rerun, normalized titles:', paths, read(tIndex), read(dIndex));
+
+  const other = '| D002 | Different | open |  | unchanged |';
+  const related = link(paths[0], 'D001_T001');
+  const row = '| [[D001-주제|D001]] | Name \\| more | open | '.normalize('NFD') + related + ' |  keep  |';
+  const index = ['| ID | Title | Status | Related | Created |', '|---|---|---|---|---|', row, other, ''].join('\r\n');
+  fs.writeFileSync(path.join(project, dIndex), index);
+  const [single, ...singleHints] = documented('ticketing', 'ticket').split(/\r?\n/);
+  assert.deepStrictEqual(singleHints, [hint]);
+  assert.match(read(single), /title: "Export rows"/);
+  const expected = index.replace(related, related + ', ' + link(single, 'D001_T003'));
+  assert.strictEqual(read(dIndex), expected);
+  assert.strictEqual(splitIndexRow(read(dIndex).split('\n')[2]).length, 5);
+  const prelinked = expected.replace(related, related + ', [[other\\|D001_T004]]');
+  fs.writeFileSync(path.join(project, dIndex), prelinked);
+  documented('ticketing', 'ticket');
+  assert.strictEqual(read(dIndex), prelinked);
+  fs.writeFileSync(path.join(project, dIndex), other);
+  documented('ticketing', 'ticket');
+  assert.strictEqual(read(dIndex), other);
+  const [hotfix, ...hotfixHints] = documented('hotfix', 'hotfix').split(/\r?\n/);
+  assert.deepStrictEqual(hotfixHints, ['Next: open skills before editing: verifying']);
+  assert.match(read(hotfix), /status: in-progress/);
+  checkHeadings(read(hotfix), 'hotfix');
+  assert.match(read(hotfix), /## Fix\nsrc\/menu.js/);
+  setPlan(plan.replace('- verifying: run export\n- structuring: review output', 'none: text only')
+    .replace('Save rows', 'New text'));
+  const noHint = documented('ticketing', 'tickets');
+  assert.match(read(noHint), /title: "New text"/);
+  passed++;
+  console.log('PASS: single ticket and hotfix print the listed skills after the path, none prints just the path');
+  const envOnly = invoke([direct, 'discussion', 'from env'], { CLAUDE_PROJECT_DIR: project });
+  assert.strictEqual(envOnly.status, 0, envOnly.stderr);
+  assert.match(read(envOnly.stdout.trim()), /title: "from env"/);
+  passed++;
+  console.log('PASS: single, preserved columns and escapes, duplicate ID, missing row, hotfix, env target:', expected);
+  for (const [kind, ...args] of [
+    ['discussion'], ['hotfix', '--skills=none: text'], ['investigation'], ['knowledge'],
+    ['ticket', '--parent=D001', '--details=src/a.js → save', '--ac=- [ ] AC1: rows saved'],
+  ]) {
+    const file = path.join(storage, kind, 'INDEX.md');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    for (const eol of ['\n', '\r\n']) {
+      const original = '# Existing' + eol + '| old row |';
+      fs.writeFileSync(file, original);
+      const result = run(kind, 'Check newline', ...args);
+      assert.strictEqual(result.status, 0, result.stderr);
+      const current = fs.readFileSync(file, 'utf8');
+      assert.ok(current.startsWith(original + eol + '| [[') && current.endsWith(' |' + eol), current);
+    }
+  }
+  passed++;
+  console.log('PASS: all five document types append a separate INDEX row with the existing LF or CRLF');
 }
 console.log(`RESULT: ${passed} passed, 0 failed`);
 } finally {

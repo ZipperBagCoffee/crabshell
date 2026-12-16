@@ -29,7 +29,8 @@ function discussionHasPlan(content) {
 
 // True when a ticket's "## Implementation Details" holds real specifics.
 function ticketHasDetails(content) {
-  return isFilled(sectionBody(content, 'Implementation Details'));
+  const body = sectionBody(content, 'Implementation Details');
+  return isFilled(body) && body.split(/\r?\n/).some(line => !isPlaceholderEntry(stripBullet(line)));
 }
 
 const PLACEHOLDER_TOKEN = /^(?:\{[^}]*\}(?:\s*:\s*\{[^}]*\})?|(?:TBD|pending)\.?|\((?:pending|placeholder)\b.*)$/i;
@@ -45,7 +46,10 @@ function lastFieldLines(content, label) {
   const lines = String(content || '').split(/\r?\n/);
   let start = -1;
   let inline = '';
+  let inTickets = false;
   for (let i = 0; i < lines.length; i++) {
+    if (PLAN_BOUNDARY.test(lines[i])) inTickets = lines[i].trimEnd() === TICKETS_FIELD;
+    if (inTickets && /^\s/.test(lines[i])) continue;
     const match = lines[i].match(pattern);
     if (match) { start = i; inline = match[1]; }
   }
@@ -209,8 +213,64 @@ function acceptanceCriteria(text) {
 }
 const CRITERIA_FORMAT = 'number each acceptance criterion ("- [ ] AC1: …", "- [ ] AC2: …") so each gets its own pass or left record before the ticket is verified';
 
+// Only the current Plan supplies tickets. A nested heading or bold label in
+// Details belongs to that ticket, even after a blank line.
+const TICKETS_FIELD = '**Tickets:**';
+const PLAN_BOUNDARY = /^(?:\*\*[^*]+:\*\*|#{1,6}(?:\s|$))/;
+const TICKET_HEADER = /^- (T\d+):\s*(.*)$/;
+const TICKET_FIELD = /^- (Details|Scope|Verification):\s*(.*)$/;
+function planTickets(text) {
+  const lines = (sectionBody(text, 'Plan') || '').split(/\r?\n/);
+  const start = lines.findLastIndex(line => line.trimEnd() === TICKETS_FIELD);
+  if (start < 0) throw new Error('Missing ' + TICKETS_FIELD + ' block in ## Plan.');
+  const tickets = [];
+  const labels = new Set();
+  let current, field, indent;
+  for (const line of lines.slice(start + 1)) {
+    if (PLAN_BOUNDARY.test(line)) break;
+    if (!line.trim()) continue;
+    const header = line.match(TICKET_HEADER);
+    if (header) {
+      const [, label, title] = header;
+      if (labels.has(label) || isPlaceholderEntry(title)) throw new Error('Invalid or duplicate ticket header: ' + line);
+      labels.add(label);
+      current = { title: title.trim(), ac: '' };
+      tickets.push(current);
+      field = null;
+      indent = 0;
+      continue;
+    }
+    const depth = line.length - line.trimStart().length;
+    if (!current || !depth) throw new Error('Expected "- T1: title" in ' + TICKETS_FIELD + ', got ' + line);
+    if (!indent) indent = depth;
+    if (depth > indent && field === 'details') {
+      // Keep a nested level-two heading from opening a new ticket section.
+      current.details += (current.details ? '\n' : '') + (/^##\s/.test(line.trim()) ? line : line.trim());
+      continue;
+    }
+    if (depth !== indent) throw new Error('Invalid indentation in ' + current.title + ': ' + line);
+    const item = line.trim();
+    const match = item.match(TICKET_FIELD);
+    if (match) {
+      field = match[1].toLowerCase();
+      if (Object.hasOwn(current, field)) throw new Error('Duplicate ' + match[1] + ' in ' + current.title);
+      if (field !== 'details' && isPlaceholderEntry(match[2])) throw new Error('Empty ' + match[1] + ' in ' + current.title);
+      current[field] = match[2];
+    } else {
+      field = null;
+      const number = item.slice('- [ ] '.length).match(CRITERION_NUMBER);
+      if (!item.startsWith('- [ ] ') || !number || isPlaceholderEntry(item.slice('- [ ] '.length + number[0].length))) {
+        throw new Error(current.title + ': ' + CRITERIA_FORMAT + '. Invalid line: ' + item);
+      }
+      current.ac += (current.ac ? '\n' : '') + item;
+    }
+  }
+  if (!tickets.length) throw new Error('Empty ' + TICKETS_FIELD + ' block in ## Plan.');
+  return tickets;
+}
+
 module.exports = {
-  acceptanceCriteria, CRITERIA_FORMAT,
+  acceptanceCriteria, CRITERIA_FORMAT, planTickets,
   discussionHasPlan, discussionHasReaderStructure, ticketHasDetails, sectionBody,
   planFieldFilled, DESIGN_FIELDS, missingDesignFields, planProblem, planSkills, skillKey,
 };

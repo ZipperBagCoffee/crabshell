@@ -22,27 +22,7 @@ Read `references/pipeline.md` (next to this file) once per session, and again af
 
 Use when the argument is a title, not a D-prefixed ID.
 
-### Step 1: Ensure folder exists
-
-- **No `.crabshell/discussion/` folder:** create it and `.crabshell/discussion/INDEX.md` with the content below.
-- **Folder without INDEX.md:** create `.crabshell/discussion/backup/`, move all existing files into it, then create INDEX.md. Tell the user: "Moved N existing files to .crabshell/discussion/backup/"
-- **Folder with INDEX.md:** proceed.
-
-INDEX.md content:
-```
-# Discussion Index
-
-| ID | Title | Status | Created | Related |
-|----|-------|--------|---------|---------|
-```
-
-### Step 2: Determine next ID
-
-Glob `.crabshell/discussion/D*.md`. The next ID is the highest number + 1, zero-padded to 3 digits (D012 → D013). With no files, start at 001.
-
-### Step 3: Create discussion document
-
-Filename: `.crabshell/discussion/D{NNN}-{slug}.md`. `{slug}` is the title in kebab-case. Keep a non-English title as is, with hyphens for spaces.
+### Step 1: Gather the discussion content
 
 **Before the questions below, present constraints unprompted:**
 
@@ -72,9 +52,35 @@ Infer these from the user's request when clear; ask only for what is missing:
 - **Regressing active:** do not ask the user. Write one measurable criterion per IA item that says how it is verified: recorded evidence in a cycle ticket, a command exit code, or a numeric threshold with its source. Add "Final Report written and D status: concluded". Each item must be checkable by reading documents or running a command; subjective wording such as "no new issues found" is invalid. Tell the user: "Convergence criteria auto-applied (regressing context detected)."
 - **Not regressing:** use the criteria the request already states; otherwise ask: "Convergence Criteria: What observable conditions would indicate the goal is fully achieved? (For non-regressing, write 'Not applicable.')"
 
-Then create the document:
+### Step 2: Create the discussion once
 
+`{NODE_PATH}` is the absolute path in the “Node.js Path” context (use `node` if absent). For `{SCRIPTS_PATH}`, replace `/skills/discussing` at the end of this skill’s absolute base directory with `/scripts`. Set `{PROJECT_DIR}` to the absolute active project root. In PowerShell put `&` before the quoted executable.
+
+Substitute the actual content and absolute paths, including `--project-dir`. Run the command as shown once, with all arguments on one line and no leading `cd`. Separate items within `--constraints`, `--ia` and `--out-of-scope` with `;`. The script creates the document and INDEX row and prints the path. If a `[Project]` rule contains `;`, omit it from `--constraints` and use Edit after creation to insert the entire rule on one line. Keep backticks and `$` out of quoted arguments. Use Edit after creation to insert them.
+
+```bash
+"{NODE_PATH}" "{SCRIPTS_PATH}/codex-docs.js" discussion "topic" --intent="outcome" --context="evidence" --goal="G1 — contribution" --constraints="[Project] none declared" --ia="IA-1: outcome" --out-of-scope="exclusions" --convergence="observable result" --project-dir="{PROJECT_DIR}"
 ```
+
+If shell permission is denied, use Write with the full template in Step 3. Choose the next unused three-digit ID after the largest D file (start at D001). Write `.crabshell/discussion/D{NNN}-{slug}.md` using the title with hyphens for spaces. Add the last row below to `.crabshell/discussion/INDEX.md`. Include the heading and header only when creating the index.
+
+```markdown
+# Discussion Index
+
+| ID | Title | Status | Created | Related |
+|----|-------|--------|---------|---------|
+| [[D{NNN}-{slug}|D{NNN}]] | {title} | open | {YYYY-MM-DD} | |
+```
+
+- **Document-first rule:** Write the discussion and its INDEX entry before reporting to the user.
+
+Keep [Project], [Inferred] and [User] constraints separate. Use Edit to fill IA Source Mapping (IA item, generalized request, direct or confirmed inference). Check that every user goal maps to an IA item. Ask before excluding any.
+
+### Step 3: Fill the Plan
+
+For a long or multiline Plan, omit `--how` and use Edit to replace the generated placeholder with just the `## Plan` section of this template. Use `--how` only for a single line. Give each ticket a unique title. Indent Details and numbered criteria one level, continuation lines under Details one level deeper. Scope and Verification are optional. Repeat with T2, T3 and so on. A new unindented field or heading ends the block.
+
+```markdown
 ---
 type: discussion
 id: D{NNN}
@@ -133,7 +139,15 @@ Mapping Type: `direct` (user explicitly stated) or `inferred` (derived from cont
 **Design review:** {a reviewer of the same or a higher model tier who did not write the plan reads only the plan and its files ("findings → fixes"); focus on one-way doors and heavy paths; "none: reversible internal structure" counts for low-risk two-way doors}
 **Analysis:** {the evidence inspected — files, functions, measurements; for existing branches/constraints being altered or removed, inspect why they exist (`git blame`/`git log`) first (Chesterton's Fence)}
 **Intent Check:** {every IA item maps to a change; at least one risk; approve or reject}
-**User confirmation:** {that the user approved this plan, generalized, with date — or "pending"}
+**Tickets:**
+- T1: Export rows
+  - Scope: Include saved rows only
+  - Details: src/export.js → writeRows → write a row per record
+    tests/export.js → check empty input
+  - [ ] AC1: Exporting two records writes two rows
+  - [ ] AC2: Empty input writes no rows
+  - Verification: Run the export on two records and on an empty list
+**User confirmation:** pending
 
 ## Closing Check
 (placeholder — written before the discussion is concluded or abandoned; see the Pipeline table, stage 6)
@@ -145,20 +159,11 @@ Mapping Type: `direct` (user explicitly stated) or `inferred` (derived from cont
 {Initial discussion topic or opening statement}
 ```
 
-- **Document-first rule:** Write the D document with the Write tool before reporting to the user.
+### Step 4: Confirm before tickets
 
-### Step 4: Update INDEX.md
+During regressing, use `ticket` once per ticket from the current cycle plan. Skip the `tickets` batch command.
 
-Append this row to `.crabshell/discussion/INDEX.md`:
-
-```
-| [[D{NNN}-{slug}|D{NNN}]] | {title} | open | {YYYY-MM-DD} | |
-```
-The link target `D{NNN}-{slug}` is the basename of `.crabshell/discussion/D{NNN}-*.md` without `.md`.
-
-### Step 5: Confirm to user
-
-Tell the user: "Created D{NNN}. Discussion is open." Then name the next steps: settle the `## Plan`, fill its design lines and get the design review. Show the Plan to the user and record their confirmation under **User confirmation**. Only then create tickets with `/ticketing D{NNN} "title"`. When the discussion ran long, suggest building the tickets in a new session: the discussion and its tickets carry what that session needs.
+Outside regressing, report the new discussion ID. Show the Plan and record the user's decision and date under **User confirmation:** with Edit. Keep it pending until confirmed. Then invoke `/ticketing D001` with this discussion’s ID. Its `tickets --parent=D001` command creates all missing tickets and fills Related. A long discussion can hand the confirmed Plan to a new session.
 
 ---
 

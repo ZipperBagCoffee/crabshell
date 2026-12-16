@@ -18,12 +18,10 @@ const cycleVerification = read('skills/regressing/references/cycle-verification.
 const codex = name => read(`codex-skills/${name}/SKILL.md`);
 
 const PLAN_FIELDS = ['Approach', 'Changes (file → what)', 'Order', 'Rejected alternatives', 'Risks', 'Reader Structure', 'Analysis', 'Intent Check', 'User confirmation'];
-const createTemplate = (discussing.match(/```\n---\ntype: discussion[\s\S]*?```/) || [''])[0];
-const planBlock = (createTemplate.match(/## Plan\n[\s\S]*?(?=\n## )/) || [''])[0];
-
-report.check('PF1 the discussion template has a Plan section with every field, before the log',
-  Boolean(planBlock) && PLAN_FIELDS.every(field => planBlock.includes(`**${field}:**`))
-  && createTemplate.indexOf('## Plan') < createTemplate.indexOf('## Discussion Log'),
+const planBlock = (discussing.match(/\n## Plan\n[\s\S]*?(?=\n```)/) || [''])[0];
+report.check('PF1 the Plan example has every field including Tickets; the creation tool puts Plan before the log',
+  Boolean(planBlock) && [...PLAN_FIELDS, 'Tickets'].every(field => planBlock.includes(`**${field}:**`))
+  && /## Plan[\s\S]*## Discussion Log/.test(read('scripts/codex-docs.js')),
   PLAN_FIELDS.filter(field => !planBlock.includes(`**${field}:**`)).join(', '));
 // A regressing cycle plan carries the fields regressing Step 4a lists; the design lines
 // stay once in the discussion's Plan (21.162.0 removed the contradicting "same fields").
@@ -31,7 +29,7 @@ report.check('PF1 the discussion template has a Plan section with every field, b
 report.check('PF2 decisions change the discussion body at once (also after tickets), with the log naming the change; regressing cycle plans use the fields regressing Step 4a lists',
   /The body is the current state, the log is its history\.\*\*[^\n]*before or after tickets exist/.test(discussing) && !/Never modify existing content/.test(discussing) && /Cycle \{n\} plan`[^\n]*fields regressing Step 4a lists/.test(discussing));
 report.check('PF3 creating a discussion ends by asking for the Plan and the user\'s confirmation before tickets',
-  /Step 5[\s\S]*?Plan[\s\S]*?confirm[\s\S]*?\/ticketing/.test(discussing.slice(discussing.indexOf('### Step 5'), discussing.indexOf('## Update Mode'))));
+  /Show the Plan[\s\S]*?User confirmation[\s\S]*?until confirmed[\s\S]*?\/ticketing/.test(discussing.split('## Update Mode')[0]));
 report.check('PF4 ticketing stops when the parent discussion has no filled Plan (or cycle plan) and user confirmation',
   /Step 1[\s\S]*?(STOP|stop)[^\n]*Plan/.test(ticketing.slice(ticketing.indexOf('### Step 1'), ticketing.indexOf('### Step 2'))) && !/should hold the Analysis/.test(ticketing));
 // Headings only: the step text also names these sections in backticks.

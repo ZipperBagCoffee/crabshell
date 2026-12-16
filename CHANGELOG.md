@@ -1,5 +1,16 @@
 # Changelog
 
+## [21.228.0] - 2026-12-16
+
+### Claude document chores moved into the shared document tool (D231)
+
+- **One command per document on every host (`scripts/codex-docs.js`, `skills/{discussing,ticketing,hotfix}`)**: Claude and agy skills now run the shared document tool once (absolute node and script paths, `--project-dir`, no `cd` prefix) to create a discussion, ticket or hotfix: it makes the folder, assigns the ID, writes the body from the same templates as before (ticket body read from `skills/ticketing/references/ticket-template.md`) and adds the INDEX row. When the shell call is denied, the skills still carry the Write templates.
+- **Tickets from the discussion Plan**: a `**Tickets:**` block in the discussion `## Plan` (`- T1: <title>`, indented `- Details:`, optional `- Scope:`/`- Verification:`, numbered `- [ ] AC1:` criteria; parsed by `core/plan-entry.js` `planTickets`) lets `codex-docs.js tickets --parent=D###` create every ticket in one call, after checking every entry first. Duplicate titles in one block are refused; tickets that already exist are skipped. Ticket creation also fills the discussion INDEX `Related` cell, keeping existing escaped links and columns intact.
+- **Hosts record documents made by the command (`core/doc-types.js` `documentCommand`/`documentPathsIn`, `adapters/{claude,codex,agy}/post-tool-use.js`, `adapters/agy/hook-contract.js`)**: a successful `codex-docs.js` call (also behind `cd …&&` or `VAR=val` prefixes) records every path the tool printed on its own line as this session's work document, so the work gate lets the next edit through; output of chained commands and failed calls are not recorded. Claude adds no progress refresh on this path.
+- **Fixes**: file names use NFC, so Korean titles no longer become decomposed names that Read/Edit cannot open (since v21.93.0); `--skills` items lose a leading `- `, which had let edits skip the skill gate; an INDEX without a trailing newline no longer merges rows; the tool prints `Next: open skills before editing: …`; `lint-obsidian.js` reads escaped `[[file\|ID]]` table links. The tool no longer adds a `User confirmation` check that docs-guard does not have; stricter Details placeholder checks shared with docs-guard are recorded in `.crabshell/guard-record.json`.
+- **Measured** (claude -p, sonnet, 3 runs per arm, HEAD 21.227.0 vs this version, same runner): a discussion-led feature task took a median of 250 s → 142 s (cost median $1.97 → $0.89; model turns 44 → 42); a small bug fix took 123 s → 54 s. Single runs vary widely, and the faster arm also made fewer advisor calls.
+- **Checked**: tests for the changed files pass (`_test-single-source` S5a/S5b/S7b and `_test-cross-runtime-workflow-restart` fail the same way on 21.227.0); `_test-codex-native-install` passes against a real Codex binary in an isolated home; real `claude -p` sessions with this copy as the plugin created hotfixes, discussions and tickets through the command with no gate block. Not run: a real agy or Codex session using these skills before release.
+
 ## [21.227.0] - 2026-12-15
 
 ### Prompt cache efficiency improvements across subagents, turns, compaction, and resume (D230, I124)

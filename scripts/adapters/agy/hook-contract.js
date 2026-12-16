@@ -83,12 +83,39 @@ function normalizePreInvocation(payload) {
   };
 }
 
+// Some agy calls omit stdout. Compare only this command's document folder
+// before and after the call. A retry that writes nothing must record nothing.
+function documentSnapshot(projectDir, hookData, command, before) {
+  const { DOC_TYPES, documentArgs, parentIdFromLink } = require('../../core/doc-types');
+  const { readSessionState, writeSessionState, removeSessionState, sessionKey } = require('../../core/session-state');
+  const args = documentArgs(command.args);
+  const [action] = args._;
+  const type = DOC_TYPES.find(t => t.workflow && t.creatable && t.dir === (action === 'tickets' ? 'ticket' : action));
+  if (!type || !hookData.session_id) return [];
+  const key = 'agy-docs-' + sessionKey('tool-call-' + (hookData.tool_use_id || hookData.tool_input.command));
+  const state = [projectDir, hookData.session_id, key];
+  const folder = path.join(projectDir, STORAGE_ROOT, type.dir);
+  const parent = parentIdFromLink(args.parent || (action === 'ticket' && args.plan));
+  const prefix = type.dir === 'ticket' && parent ? parent + '_T' : type.prefix;
+  const files = () => fs.existsSync(folder) ? fs.readdirSync(folder).filter(name => name.startsWith(prefix) && name.endsWith('.md')) : [];
+  if (before) {
+    writeSessionState(...state, files());
+    return [];
+  }
+  const previous = readSessionState(...state);
+  if (!previous) return [];
+  removeSessionState(...state);
+  if (command.stdout || command.failed) return [];
+  const known = new Set(previous);
+  return files().filter(name => !known.has(name)).map(name => path.join(STORAGE_ROOT, type.dir, name));
+}
+
 function normalizePreToolUse(payload) {
   if (!payload || typeof payload !== 'object' || payload.hookEventName !== 'PreToolUse') return null;
   const toolCall = payload.toolCall;
   if (!toolCall || typeof toolCall !== 'object' || typeof toolCall.name !== 'string' || !toolCall.name) return null;
   const common = commonFields(payload);
-  return {
+  const normalized = {
     projectDir: common.projectDir,
     hookData: {
       hook_event_name: 'PreToolUse',
@@ -101,6 +128,11 @@ function normalizePreToolUse(payload) {
       ...(common.model ? { model: common.model } : {}),
     },
   };
+  try {
+    const command = require('../../core/doc-types').documentCommand(normalized.hookData);
+    if (command) documentSnapshot(common.projectDir, normalized.hookData, command, true);
+  } catch {} // Snapshot failure must never skip the pre-tool checks.
+  return normalized;
 }
 
 function normalizePostToolUse(payload) {
@@ -108,7 +140,7 @@ function normalizePostToolUse(payload) {
   const toolCall = payload.toolCall;
   if (!toolCall || typeof toolCall !== 'object' || typeof toolCall.name !== 'string' || !toolCall.name) return null;
   const common = commonFields(payload);
-  const hasError = typeof payload.error === 'string' && payload.error.length > 0;
+  const response = payload.toolResponse ?? payload.toolResult ?? payload.tool_response ?? payload.result ?? payload.output ?? payload.stdout ?? {};
   return {
     projectDir: common.projectDir,
     hookData: {
@@ -119,7 +151,8 @@ function normalizePostToolUse(payload) {
       tool_name: toolCall.name,
       tool_input: normalizeAgyToolInput(toolCall.name, toolCall.args),
       tool_use_id: typeof toolCall.id === 'string' ? toolCall.id : null,
-      tool_response: hasError ? { error: payload.error, is_error: true } : {},
+      tool_response: payload.error ? { error: payload.error, is_error: true }
+        : payload.exitCode != null ? { exitCode: payload.exitCode, result: response } : response,
     },
   };
 }
@@ -182,6 +215,7 @@ function emptyOutput() {
 
 module.exports = {
   commonFields,
+  documentSnapshot,
   emptyOutput,
   findProjectRoot,
   injectSystemMessageOutput,

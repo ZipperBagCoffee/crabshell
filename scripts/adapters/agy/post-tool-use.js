@@ -79,7 +79,17 @@ async function main() {
 
   // D214: a ticket or hotfix written in this session becomes its work document.
   try {
-    if (require('../../core/tool-shape').isFileWrite(hookData)) require('../../doc-watchdog').recordEdit(hookData, projectDir);
+    const { isFileWrite, isShellCall } = require('../../core/tool-shape');
+    if (isFileWrite(hookData)) require('../../doc-watchdog').recordEdit(hookData, projectDir);
+    if (isShellCall(hookData)) {
+      const { documentCommand, documentPathsIn } = require('../../core/doc-types');
+      const command = documentCommand(hookData);
+      if (command) {
+        const added = require('./hook-contract').documentSnapshot(projectDir, hookData, command, false);
+        const paths = command.stdout ? documentPathsIn(command.stdout).map(doc => doc.path) : added;
+        for (const file of paths) require('../../doc-watchdog').recordDocWrite(hookData, projectDir, file);
+      }
+    }
   } catch (error) {
     process.stderr.write(`[AGY DOC RECORD ERROR] ${error.message}\n`);
   }

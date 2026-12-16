@@ -913,6 +913,11 @@
         {
           "case": "Closing a discussion (INDEX row, frontmatter or log entry) is denied while a ticket's ## Worktrees line names a worktree still on disk that is active, kept without the user's dated decision, or marked removed; a gone worktree, a keep: user line or \"none\" passes.",
           "source": "D217_T001 AC3 (predicted before measuring)"
+        },
+        {
+          "case": "A new discussion ticket Write is denied when Implementation Details contains only placeholder entries such as '- pending', or when a required Plan field appears only inside an indented Tickets item. A nested example cannot replace a real design field. Write and CLI use the same checks.",
+          "source": "D231_T003 AC5, _test-plan-first-guards.js G7 (predicted before measuring)",
+          "observed": "D231_T003 (2026-12-16): G7 passed through evaluateDocsGuard with Write payloads. Both incomplete inputs were denied. A real Skills line followed by an indented TBD example passed."
         }
       ],
       "misses": [

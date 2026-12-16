@@ -30,6 +30,17 @@ const POST_CHECKS = [
   { name: 'completion-controller', accepts: isInterrupted, run: controllerResult },
   { name: 'doc-watchdog', accepts: isFileWrite, run: (payload, projectDir) => { require('../../doc-watchdog').recordEdit(payload, projectDir); return null; } },
   {
+    name: 'doc-watchdog-command',
+    accepts: isShellCall,
+    run: (payload, projectDir) => {
+      const { documentCommand, documentPathsIn } = require('../../core/doc-types');
+      const command = documentCommand(payload);
+      if (!command?.stdout) return null;
+      for (const doc of documentPathsIn(command.stdout)) require('../../doc-watchdog').recordDocWrite(payload, projectDir, doc.path);
+      return null;
+    },
+  },
+  {
     // D193: lines added to a rule file, Claude's auto memory or a document's [Project] lines
     // are read as rules later; one notice per file and prompt on where they must come from.
     name: 'rule-source-notice',

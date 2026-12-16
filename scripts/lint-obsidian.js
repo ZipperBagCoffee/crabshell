@@ -66,7 +66,7 @@ function listMdFiles(dir) {
  * Derive bare ID from filename (strip extension, lowercase).
  */
 function fileId(filePath) {
-  return path.basename(filePath, '.md');
+  return path.basename(filePath, '.md').normalize('NFC');
 }
 
 /**
@@ -114,7 +114,8 @@ function extractWikilinks(content) {
   lines.forEach((lineText, idx) => {
     let m;
     while ((m = re.exec(lineText)) !== null) {
-      links.push({ target: m[1].trim(), alias: m[2] || null, line: idx + 1 });
+      const target = m[2] ? m[1].replace(/\\$/, '') : m[1];
+      links.push({ target: target.trim().normalize('NFC'), alias: m[2] || null, line: idx + 1 });
     }
   });
   return links;
@@ -179,7 +180,7 @@ function checkOrphans(crabshellDir) {
     const c = readFileSafe(idxPath);
     if (c) indexContents.push(c);
   }
-  const combinedIndex = indexContents.join('\n');
+  const combinedIndex = indexContents.join('\n').normalize('NFC');
 
   // Collect all wikilink targets from non-excluded docs
   const wikilinkTargets = new Set();
@@ -331,7 +332,7 @@ function checkIndex(crabshellDir) {
       continue;
     }
 
-    const idxLines = idxContent.split(/\r?\n/);
+    const idxLines = idxContent.normalize('NFC').split(/\r?\n/);
 
     // For each .md file, check if any INDEX row contains its bare ID
     for (const f of dirFiles) {

@@ -257,6 +257,63 @@ function runHost(dir, script, payload) {
   const r = spawnSync(process.execPath, [path.join(__dirname, 'adapters', script)], { cwd: dir, env, input: JSON.stringify(payload), encoding: 'utf8', timeout: 30000, windowsHide: true });
   return { status: r.status, stdout: r.stdout || '', stderr: r.stderr || '' };
 }
+// D231: one CLI call can create several work documents. Read the host's
+// actual session state after dispatch, including failed and output-less calls.
+{
+  const { readSessionState } = require('./core/session-state');
+  const { STATE_NAME } = require('./doc-watchdog');
+  const paths = ['.crabshell/ticket/D001_T001-x.md', '.crabshell/ticket/D001_T002-y.md'];
+  const hintOnly = '.crabshell/ticket/D001_T004-hint.md';
+  const output = paths[0].replace(/\//g, '\\') + '\r\n' + paths[1] + '\n'
+    + 'Next: open skills before editing: verifying, ' + hintOnly + '\n'
+    + '| old | .crabshell/ticket/D009_T001-old.md |\nsee .crabshell/ticket/D009_T001-old.md\n';
+  const command = 'cd "C:/project" && MSYS_NO_PATHCONV=1 env LANG=C "C:/Program Files/nodejs/node.exe" '
+    + '"C:/plugin space/scripts/codex-docs.js" --parent="[[D001-topic|D001]]" tickets && cat .crabshell/ticket/INDEX.md';
+  const recorded = dir => Object.keys(readSessionState(dir, SESSION, STATE_NAME)?.docsWritten || {});
+  const agy = { conversationId: SESSION, toolCall: { name: 'run_command', id: 'batch', args: { CommandLine: command } } };
+  for (const host of ['claude', 'codex', 'agy']) {
+    for (const failed of [false, true]) {
+      const dir = project();
+      for (const file of [...paths, hintOnly, '.crabshell/ticket/D009_T001-old.md']) fs.writeFileSync(rel(dir, file), '# Ticket\n');
+      const response = { stdout: output, stderr: '.crabshell/ticket/D001_T003-ignore.md', exitCode: failed ? 1 : 0 };
+      const payload = host === 'agy'
+        ? { ...agy, hookEventName: 'PostToolUse', workspacePaths: [dir], toolResponse: response }
+        : { ...bash(dir, command), hook_event_name: 'PostToolUse', tool_response: host === 'codex'
+          ? { output, exit_code: response.exitCode } : response };
+      const result = h.runHook(root, 'adapters/' + host + '/post-tool-use.js', [], payload, dir);
+      const actual = recorded(dir);
+      report.check(host + ' ' + (failed ? 'failed call records nothing' : 'env and cd prefixes record both path lines only, ignoring table, prose, stderr and hint'),
+        result.status === 0 && JSON.stringify(actual) === JSON.stringify(failed ? [] : paths),
+        JSON.stringify({ result, actual }));
+    }
+  }
+  {
+    const dir = project();
+    const call = { conversationId: SESSION, workspacePaths: [dir],
+      toolCall: { name: 'run_command', id: 'alias', args: { CommandLine: 'env X=1 node codex-docs.js --topic=probe investigating Check' } } };
+    const file = '.crabshell/investigation/I001-check.md';
+    h.runHook(root, 'adapters/agy/pre-tool-use.js', [], { ...call, hookEventName: 'PreToolUse' }, dir);
+    fs.mkdirSync(rel(dir, '.crabshell/investigation'), { recursive: true });
+    fs.writeFileSync(rel(dir, file), '# Check\n');
+    h.runHook(root, 'adapters/agy/post-tool-use.js', [], { ...call, hookEventName: 'PostToolUse' }, dir);
+    report.check('agy without stdout recognizes investigating after flags', recorded(dir).join() === file, JSON.stringify(recorded(dir)));
+  }
+  for (const failed of [false, true]) {
+    const dir = project();
+    const payload = { ...agy, workspacePaths: [dir] };
+    const call = (event, script, extra) => h.runHook(root, 'adapters/agy/' + script + '.js', [],
+      { ...payload, hookEventName: event, ...extra }, dir);
+    fs.writeFileSync(rel(dir, '.crabshell/ticket/D001_T000-old.md'), '# old\n');
+    const start = call('PreToolUse', 'pre-tool-use');
+    for (const file of [...paths, '.crabshell/ticket/D002_T001-other.md']) fs.writeFileSync(rel(dir, file), '# Ticket\n');
+    const end = call('PostToolUse', 'post-tool-use', failed ? { error: 'command failed' } : {});
+    const actual = recorded(dir).sort();
+    report.check('agy without output ' + (failed ? 'ignores failed call' : 'detects only new files of this parent'),
+      start.status === 0 && end.status === 0 && JSON.stringify(actual) === JSON.stringify(failed ? [] : paths),
+      JSON.stringify({ start, end, actual }));
+  }
+}
+
 const hotfixSkills = '\n- structuring: words\n- verifying: run it';
 {
   const dir = project();
@@ -291,6 +348,27 @@ const hotfixSkills = '\n- structuring: words\n- verifying: run it';
   for (const skill of ['structuring', 'verifying']) runHost(dir, 'agy/post-tool-use.js', agyCall('PostToolUse', 'view_file', { Path: path.join(__dirname, '..', 'skills', skill, 'SKILL.md') }));
   const third = runHost(dir, 'agy/pre-tool-use.js', edit);
   report.check('Y3 once agy has read both skills the edit goes to the normal permission flow', !agyDenied(third) && /"decision":"ask"/.test(third.stdout), third.stdout);
+}
+
+// Use actual CLI files and stdout. Both bullet styles must require opening the skills.
+for (const kind of ['hotfix', 'discussion']) {
+  const dir = project();
+  const cli = (...args) => spawnSync(process.execPath, [path.join(__dirname, 'codex-docs.js'), ...args, '--project-dir=' + dir], { encoding: 'utf8' });
+  const skills = '--skills=- verifying: run; * structuring: read';
+  let result = cli(kind, 'Bullet skills', skills, '--fix=src/a.js → change',
+    '--how=change a label', '--reader=menu', '--values=label', '--structure=one file',
+    '--start-state=old', '--user-burden=none: built in', '--design-review=none: reversible');
+  if (kind === 'discussion' && result.status === 0) {
+    result = cli('ticket', 'Label', '--parent=D001', '--details=src/a.js → change', '--ac=- [ ] AC1: label updated');
+  }
+  const action = kind === 'discussion' ? 'ticket' : kind;
+  h.runHook(root, 'adapters/claude/post-tool-use.js', [], {
+    ...bash(dir, 'node codex-docs.js ' + action + ' Label'), hook_event_name: 'PostToolUse', tool_response: { stdout: result.stdout },
+  }, dir);
+  const decision = pre(dir, write(dir, 'src/a.js'));
+  report.check(kind + ' CLI bullet skills are required by work-gate',
+    result.status === 0 && denied(decision) && /not opened in this session: verifying, structuring\./.test(reasonOf(decision)),
+    JSON.stringify([result.stderr, reasonOf(decision)]));
 }
 
 // T001: the hotfix document itself.

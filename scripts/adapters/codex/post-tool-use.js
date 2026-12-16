@@ -38,22 +38,17 @@ function recordProgressChange(payload, projectDir) {
   return null;
 }
 
-const responseText = payload => {
-  const response = payload && payload.tool_response;
-  if (typeof response === 'string') return response;
-  try { return JSON.stringify(response || ''); } catch { return ''; }
-};
-
 const CHECKS = [
   // A document written with apply_patch counts as this session's work document.
   { name: 'doc-watchdog', accepts: isFileWrite, run: (payload, projectDir) => { require('../../doc-watchdog').recordEdit(payload, projectDir); return null; } },
   {
-    // A document made by codex-docs.js (a shell command that prints its path; any document type).
     name: 'doc-watchdog-command',
-    accepts: payload => isShellCall(payload) && /codex-docs\.js/.test(shellCommand(payload) || ''),
+    accepts: isShellCall,
     run: (payload, projectDir) => {
-      const found = require('../../core/doc-types').documentPathIn(responseText(payload));
-      if (found) require('../../doc-watchdog').recordDocWrite(payload, projectDir, found.path);
+      const { documentCommand, documentPathsIn } = require('../../core/doc-types');
+      const command = documentCommand(payload);
+      if (!command?.stdout) return null;
+      for (const doc of documentPathsIn(command.stdout)) require('../../doc-watchdog').recordDocWrite(payload, projectDir, doc.path);
       return null;
     },
   },

@@ -40,6 +40,39 @@ test('both discussing texts carry every design line of the plan', () => {
   assert.deepStrictEqual(missing, []);
 });
 
+test('both hosts describe a parseable Plan block and single-command creation', () => {
+  const { planTickets } = require('./core/plan-entry');
+  for (const base of ['skills', 'codex-skills']) {
+    const discussion = read(base + '/discussing/SKILL.md');
+    const example = discussion.match(/^\*\*Tickets:\*\*$[\s\S]*?(?=\n```)/m);
+    const [item] = planTickets('## Plan\n' + example[0]);
+    assert.ok(item.details.includes('\n') && item.ac.includes('AC1:') && item.scope && item.verification);
+    const ticket = read(base + '/ticketing/SKILL.md');
+    assert.ok(ticket.includes('**Tickets:**') && ticket.includes('codex-docs.js" tickets --parent='));
+    assert.ok(discussion.includes('tickets --parent='));
+  }
+  for (const skill of ['discussing', 'ticketing', 'hotfix']) {
+    const create = read('skills/' + skill + '/SKILL.md').split(/## (?:Mode B: )?Update Mode/)[0];
+    assert.ok(/"\{NODE_PATH\}" "\{SCRIPTS_PATH\}\/codex-docs\.js" .*--project-dir="\{PROJECT_DIR\}"/.test(create), skill);
+    assert.ok(!/highest (?:number|\+ 1)|Append (?:this )?row to|Ensure .*folder exists/.test(create), skill);
+  }
+});
+
+test('manual forms, shell arguments and cycle creation are explicit', () => {
+  for (const [name, prefix] of [['discussing', 'D'], ['hotfix', 'H']]) {
+    const skill = read('skills/' + name + '/SKILL.md');
+    assert.ok(skill.includes('If shell permission is denied, use Write') && skill.includes('**Document-first rule:**'));
+    assert.ok(skill.includes('| [[' + prefix + '{NNN}-{slug}|' + prefix + '{NNN}]] | {title} |'));
+  }
+  for (const file of ['skills/hotfix/SKILL.md', 'skills/discussing/references/pipeline.md',
+    ...['skills', 'codex-skills'].flatMap(base => ['discussing', 'ticketing'].map(name => base + '/' + name + '/SKILL.md'))]) {
+    const text = read(file);
+    assert.match(text, /backticks.*\$.*quoted arguments.*Edit/);
+    if (!file.includes('hotfix')) assert.match(text, /During regressing.*`ticket`.*Skip the `tickets`/);
+    if (file.includes('discussing')) assert.match(text, /\[Project\].*;.*Edit after creation/);
+  }
+});
+
 test('ticketing and regressing texts say a new ticket needs the design lines', () => {
   const missing = ['skills/ticketing/SKILL.md', 'skills/regressing/SKILL.md', 'codex-skills/ticketing/SKILL.md', 'codex-skills/regressing/SKILL.md']
     .filter(file => !/design lines/i.test(read(file)));

@@ -1,5 +1,11 @@
 # Ticketing — ticket document template
 
+During regressing, use `ticket` once per ticket from the current cycle plan. Skip the `tickets` batch command. Keep backticks and `$` out of quoted arguments. Use Edit after creation to insert them.
+
+Run the full command from Step 3 once as shown, with absolute paths including `--project-dir`, all arguments on one line and no leading `cd`. Outside regressing, use `tickets --parent=D001` to read long Details and multiple criteria from the confirmed Plan’s **Tickets:** block, or `ticket` for one title. If shell permission is denied, use Write with the template below and update the ticket INDEX and discussion’s Related cell. Keep `### Next Direction` and its subheadings only for a regressing cycle ticket.
+
+Each `- T1: title` takes indented `- Details:` and `- [ ] AC1:` lines. Indent continuation lines further under Details. Optional `- Scope:` and `- Verification:` fill the matching sections. Use Edit for later status, results and log entries.
+
 ```
 ---
 type: ticket
@@ -13,7 +19,7 @@ tags: []
 # {PARENT}_T{NNN} - {title}
 
 ## Parent
-- Parent: [[{PARENT}-{slug}|{PARENT}]] - {parent title}
+- Parent: {PARENT}
 
 ## Intent
 {user's answer}
