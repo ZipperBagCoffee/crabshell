@@ -33,16 +33,30 @@ const oversized = files => files.filter(file => fs.statSync(file).size > MAX_SKI
   fs.writeFileSync(path.join(root, 'skills', 'big', 'SKILL.md'), 'x'.repeat(MAX_SKILL_BYTES + 1));
   report.check('S2 boundary: a 16,001-byte skill is reported', oversized(skillFiles(path.join(root, 'skills'))).length === 1);
 }
-{
-  // A body that points at references/<file> must point at a file that exists.
+function missingReferences(root) {
   const missing = [];
-  for (const file of skillFiles(path.join(ROOT, 'skills'))) {
+  for (const file of skillFiles(path.join(root, 'skills'))) {
     const text = fs.readFileSync(file, 'utf8');
-    for (const match of text.matchAll(/references\/([\w.-]+\.md)/g)) {
-      if (!fs.existsSync(path.join(path.dirname(file), 'references', match[1]))) missing.push(`${path.relative(ROOT, file)} -> ${match[1]}`);
+    for (const [ref, prefix] of text.matchAll(/((?<![\w./-])skills\/[\w.-]+\/)?references\/[\w.-]+\.md/g)) {
+      const base = prefix ? root : path.dirname(file);
+      if (!fs.existsSync(path.join(base, ref))) missing.push(`${path.relative(root, file)} -> ${ref}`);
     }
   }
+  return missing;
+}
+{
+  const missing = missingReferences(ROOT);
   report.check('S3 every references/ file a skill points at exists', missing.length === 0, missing.join(' | '));
+}
+{
+  const root = h.makeWorkRoot('compaction-references');
+  const dir = path.join(root, 'skills', 'example');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'SKILL.md'), 'skills/other/references/shared.md\nreferences/local.md');
+  const missing = missingReferences(root);
+  report.check('S4 boundary: missing repository and local references are both reported',
+    missing.length === 2 && missing.some(m => m.endsWith(' -> skills/other/references/shared.md')) &&
+    missing.some(m => m.endsWith(' -> references/local.md')), missing.join(' | '));
 }
 {
   // D207 AC4: docs-guard allows writes without a skill flag and keeps content checks.
