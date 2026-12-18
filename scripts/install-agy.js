@@ -5,6 +5,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { normalizePath } = require('./transcript-utils');
 const { spawnSync } = require('child_process');
 const {
   readValidJsonObject,
@@ -84,15 +85,15 @@ function main() {
   const hooksFile = path.join(pluginRoot, 'hooks.json');
   const manifestCheck = readValidJsonObject(manifest);
   if (!manifestCheck.ok || typeof manifestCheck.data.version !== 'string' || !manifestCheck.data.version.trim()) {
-    throw new Error(`Invalid .antigravity-plugin/plugin.json in ${pluginRoot}: ${manifestCheck.ok ? 'missing non-empty string version' : manifestCheck.reason}`);
+    throw new Error(`Invalid .antigravity-plugin/plugin.json in ${normalizePath(pluginRoot)}: ${manifestCheck.ok ? 'missing non-empty string version' : manifestCheck.reason}`);
   }
   const targetVersion = manifestCheck.data.version.trim();
   const hooksCheck = readValidJsonObject(hooksFile);
   if (!hooksCheck.ok) {
-    throw new Error(`Invalid hooks.json in ${pluginRoot}: ${hooksCheck.reason}`);
+    throw new Error(`Invalid hooks.json in ${normalizePath(pluginRoot)}: ${hooksCheck.reason}`);
   }
   const agy = findAgy(args.agy);
-  console.log(`plugin root: ${pluginRoot}`);
+  console.log(`plugin root: ${normalizePath(pluginRoot)}`);
 
   const before = args.dryRun ? null : installedEntry(agy);
   if (before && before.path && isSameOrSubpath(pluginRoot, before.path)) {
@@ -153,11 +154,11 @@ function main() {
       hooksReadErr = err && err.message ? ` (${err.message})` : '';
     }
     if (!same) {
-      failWithRollback(`Installed crabshell at ${after.path} does not carry this copy's agy hooks.json${hooksReadErr}.`, true);
+      failWithRollback(`Installed crabshell at ${normalizePath(String(after.path))} does not carry this copy's agy hooks.json${hooksReadErr}.`, true);
     }
     retireSkillLinks(pluginRoot, path.join(after.path, 'skills'), 'skills');
     const skills = Array.isArray(after.skills) ? after.skills.length : 0;
-    console.log(`installed: crabshell ${after.version} in agy (${skills} skills, agy hooks) at ${after.path}`);
+    console.log(`installed: crabshell ${after.version} in agy (${skills} skills, agy hooks) at ${normalizePath(String(after.path))}`);
     console.log('Start a new agy session to use it. Run this again after each Crabshell update.');
   } finally {
     cleanupAgyBackup(backup);

@@ -1,6 +1,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { normalizePath } = require('./transcript-utils');
 const { STORAGE_ROOT } = require('./constants');
 const { DOC_TYPES } = require('./core/doc-types');
 const { readIndexRows } = require('./core/index-rows');
@@ -36,11 +37,11 @@ function configure(args) {
   crabshellDir = path.join(projectDir, STORAGE_ROOT);
 
   if (!fs.existsSync(crabshellDir)) {
-    console.error(`Error: .crabshell/ not found under ${projectDir}`);
+    console.error(`Error: .crabshell/ not found under ${normalizePath(projectDir)}`);
     process.exit(1);
   }
 
-  console.log(`Project dir   : ${projectDir}`);
+  console.log(`Project dir   : ${normalizePath(projectDir)}`);
   console.log(`Dry-run       : ${dryRun}`);
   console.log(`Backup        : ${backup}`);
   console.log(`Generate MOC  : ${generateMoc}`);
@@ -211,7 +212,7 @@ function processFrontmatter() {
       try {
         content = fs.readFileSync(filePath, 'utf8');
       } catch (e) {
-        console.error(`  ERROR reading ${filePath}: ${e.message}`);
+        console.error(`  ERROR reading ${normalizePath(filePath)}: ${e.message}`);
         totalErrors++;
         continue;
       }
@@ -320,10 +321,10 @@ function processIndexFile(indexPath) {
 
   const newContent = newLines.join('\n');
   if (dryRun) {
-    console.log(`  [dry-run] Would update → ${path.relative(crabshellDir, indexPath)}  (${convertedInThisFile} IDs)`);
+    console.log(`  [dry-run] Would update → ${normalizePath(path.relative(crabshellDir, indexPath))}  (${convertedInThisFile} IDs)`);
   } else {
     writeFile(indexPath, newContent);
-    console.log(`  Updated → ${path.relative(crabshellDir, indexPath)}  (${convertedInThisFile} IDs)`);
+    console.log(`  Updated → ${normalizePath(path.relative(crabshellDir, indexPath))}  (${convertedInThisFile} IDs)`);
   }
 }
 
@@ -456,7 +457,7 @@ function processInlineReferences() {
       try {
         content = fs.readFileSync(filePath, 'utf8');
       } catch (e) {
-        console.error(`  ERROR reading ${filePath}: ${e.message}`);
+        console.error(`  ERROR reading ${normalizePath(filePath)}: ${e.message}`);
         totalErrors++;
         continue;
       }
@@ -518,7 +519,7 @@ function scanDocuments() {
       try {
         content = fs.readFileSync(filePath, 'utf8');
       } catch (e) {
-        console.error(`  MOC ERROR reading ${filePath}: ${e.message}`);
+        console.error(`  MOC ERROR reading ${normalizePath(filePath)}: ${e.message}`);
         continue;
       }
 

@@ -28,6 +28,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { normalizePath } = require('./transcript-utils');
 const { readJsonOrDefault, writeJson } = require('./utils');
 const { recordPath, switchableNames } = require('./guard-record');
 const { loadScenarios } = require('./core/experiment-scenarios');
@@ -222,7 +223,7 @@ async function main(argv = process.argv.slice(2), overrides = {}) {
   } finally {
     if (!args.keep) {
       try { fs.rmSync(workRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (error) {
-        process.stderr.write(`guard-experiment: the work folder was left at ${workRoot} (${error.message})\n`);
+        process.stderr.write(`guard-experiment: the work folder was left at ${normalizePath(workRoot)} (${error.message})\n`);
       }
     }
   }

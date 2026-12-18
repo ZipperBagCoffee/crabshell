@@ -55,8 +55,8 @@ try {
     // Stage 1: list only
     const stage1 = runScript([], cfg);
     assert.strictEqual(stage1.status, 0, stage1.stderr);
-    assert.ok(stage1.stdout.includes(path.join(cfg, 'projects', 'a', 'memory')));
-    assert.ok(stage1.stdout.includes(path.join(cfg, 'projects', 'b', 'memory')));
+    assert.ok(stage1.stdout.includes(path.join(cfg, 'projects', 'a', 'memory').replace(/\\/g, '/')));
+    assert.ok(stage1.stdout.includes(path.join(cfg, 'projects', 'b', 'memory').replace(/\\/g, '/')));
     assert.strictEqual(fs.existsSync(path.join(cfg, 'projects', 'a', 'memory', 'x.md')), true);
     assert.strictEqual(fs.existsSync(path.join(cfg, 'projects', 'b', 'memory', 'y.md')), true);
     assert.strictEqual(fs.existsSync(path.join(cfg, 'crabshell-backup')), false);

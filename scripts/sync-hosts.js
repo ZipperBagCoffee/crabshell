@@ -7,6 +7,7 @@
 
 const os = require('os');
 const path = require('path');
+const { normalizePath } = require('./transcript-utils');
 const {
   DEFAULT_PLUGIN_ROOT,
   globalConfigPath,
@@ -87,8 +88,8 @@ Options:
 }
 
 function printHumanStatus(info) {
-  console.log(`Auto-sync: ${info.autoSyncHosts ? 'enabled' : 'disabled'} (${info.configPath})`);
-  console.log(`Plugin version: ${info.version || 'unknown'} (${info.pluginRoot}${info.devCheckout ? ', dev checkout' : ''})`);
+  console.log(`Auto-sync: ${info.autoSyncHosts ? 'enabled' : 'disabled'} (${normalizePath(String(info.configPath))})`);
+  console.log(`Plugin version: ${info.version || 'unknown'} (${normalizePath(String(info.pluginRoot))}${info.devCheckout ? ', dev checkout' : ''})`);
   const last = info.state || {};
   if (!last.lastAttemptVersion) {
     console.log('Last sync: none recorded yet');
@@ -129,12 +130,12 @@ function runMain(args) {
       const configPath = globalConfigPath(args.home);
       const preview = { dryRun: true, wouldSet: args.enable, current: cur.autoSyncHosts, configPath };
       if (args.json) console.log(JSON.stringify(preview, null, 2));
-      else console.log(`Dry-run: would ${args.enable ? 'enable' : 'disable'} auto-sync in ${configPath} (current: ${cur.autoSyncHosts ? 'enabled' : 'disabled'})`);
+      else console.log(`Dry-run: would ${args.enable ? 'enable' : 'disable'} auto-sync in ${normalizePath(String(configPath))} (current: ${cur.autoSyncHosts ? 'enabled' : 'disabled'})`);
       return;
     }
     const updated = setAutoSyncEnabled(args.enable, args.home);
     if (args.json) console.log(JSON.stringify(updated, null, 2));
-    else console.log(`Auto-sync ${updated.autoSyncHosts ? 'enabled' : 'disabled'} in ${updated.configPath}`);
+    else console.log(`Auto-sync ${updated.autoSyncHosts ? 'enabled' : 'disabled'} in ${normalizePath(String(updated.configPath))}`);
     return;
   }
 

@@ -16,6 +16,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { normalizePath } = require('./transcript-utils');
 const { STORAGE_ROOT } = require('./constants');
 const { DOC_TYPES, TERMINAL_STATUSES } = require('./core/doc-types');
 const { readIndexRows } = require('./core/index-rows');
@@ -438,7 +439,7 @@ function main() {
 
   // Fail-open: if .crabshell/ doesn't exist, print message and exit 0
   if (!fs.existsSync(crabshellDir)) {
-    console.log(`lint-obsidian: .crabshell/ not found in ${projectDir} — nothing to lint.`);
+    console.log(`lint-obsidian: .crabshell/ not found in ${normalizePath(projectDir)} — nothing to lint.`);
     process.exit(0);
   }
 
@@ -489,7 +490,7 @@ function main() {
   const report = buildReport(results, timestamp, crabshellDir);
   try {
     fs.writeFileSync(reportPath, report, 'utf8');
-    console.log(`Report written to: ${reportPath}`);
+    console.log(`Report written to: ${normalizePath(reportPath)}`);
   } catch (err) {
     console.error(`lint-obsidian: could not write report: ${err.message}`);
   }

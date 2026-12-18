@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 const fs = require('fs');
 const path = require('path');
+const { normalizePath } = require('./transcript-utils');
 
 function parseArgs(argv) {
   const args = {};
@@ -63,12 +64,12 @@ function main() {
     return;
   }
   if (fs.existsSync(target) && !args.force) {
-    console.error(`Target already exists: ${target}`);
+    console.error(`Target already exists: ${normalizePath(target)}`);
     console.error('Re-run with --force to overwrite, or use --dry-run to inspect output.');
     process.exit(1);
   }
   fs.writeFileSync(target, output, 'utf8');
-  console.log(`Wrote ${path.relative(projectDir, target)} from ${path.relative(projectDir, source)}`);
+  console.log(`Wrote ${normalizePath(path.relative(projectDir, target))} from ${normalizePath(path.relative(projectDir, source))}`);
 }
 
 if (require.main === module) main();

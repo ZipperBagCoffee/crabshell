@@ -11,6 +11,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { normalizePath } = require('./transcript-utils');
 const { spawnSync } = require('child_process');
 const {
   STORAGE_ROOT,
@@ -490,7 +491,7 @@ function main(argv = process.argv.slice(2), env = process.env) {
     return;
   }
   if (result.missing) {
-    console.log(`이 프로젝트에 .crabshell/memory 폴더가 없습니다: ${result.memoryDir}`);
+    console.log(`이 프로젝트에 .crabshell/memory 폴더가 없습니다: ${normalizePath(String(result.memoryDir))}`);
     return;
   }
   if (result.empty) {

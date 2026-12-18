@@ -1,5 +1,12 @@
 # Changelog
 
+## [21.235.0] - 2026-12-18
+
+### File paths with forward slashes (H041)
+
+- New sentence in the Simple Communication rule: every file path in answers and documents is written with forward slashes, Windows absolute paths included (`C:/work/docs/plan.md`). A backslash path does not open when clicked in a terminal. In real Claude sessions asked for a file's absolute path in the same folder, both sessions without the sentence answered with backslashes and both with it answered with forward slashes.
+- Commands print paths with forward slashes on every OS: `codex-docs.js` (created document paths), `search-docs.js`, `codex-memory.js`, `claude-to-agents.js`, `migrate-obsidian.js`, `lint-obsidian.js`, `clean-memory.js`, `clean-claude.js`, `clear-claude-memory.js`, `install-codex.js`, `install-agy.js`, `sync-hosts.js`, `guard-experiment.js`, and the newer-version notice in `utils.js`. Hook notices already did.
+
 ## [21.234.1] - 2026-12-18
 
 ### The Verify flow runs once per discussion (H040)

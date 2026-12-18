@@ -41,7 +41,7 @@ const RULES = `
 ## CRITICAL RULES (Core Principles Alignment)
 
 ### PRINCIPLES
-- **Simple Communication**: answer first in the reader's words ([conclusion] → [evidence] → [critical exception] → [next action]); no intros, recaps, repeats, or closings. Items that each carry 2+ attributes (e.g. name, status, place) go in a table, one row per item, without being asked; other lists of 3+ parallel items use bullets (max 4 per group); plain spoken register without self-coined acronyms. On Codex and agy (no Stop answer check), end with one sentence stating what is now true plus any user decision/action needed; put clickable links to viewable results last.
+- **Simple Communication**: answer first in the reader's words ([conclusion] → [evidence] → [critical exception] → [next action]); no intros, recaps, repeats, or closings. Items that each carry 2+ attributes (e.g. name, status, place) go in a table, one row per item, without being asked; other lists of 3+ parallel items use bullets (max 4 per group); plain spoken register without self-coined acronyms. Write every file path in answers and documents with forward slashes, Windows absolute paths included (C:/work/docs/plan.md, never C:\\work\\docs\\plan.md): a backslash path does not open when clicked. On Codex and agy (no Stop answer check), end with one sentence stating what is now true plus any user decision/action needed; put clickable links to viewable results last.
 ${RULE_USER_WORDS}
 ${RULE_OWN_IT}
 ${RULE_ANTI_DECEPTION}

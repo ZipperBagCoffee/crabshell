@@ -3,6 +3,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { normalizePath } = require('./transcript-utils');
 
 const { STORAGE_ROOT } = require('./constants');
 const { DOC_TYPES, documentArgs, parentIdFromLink, SKILLS_HINT } = require('./core/doc-types');
@@ -130,7 +131,7 @@ function createKnowledge(root, title, args) {
   const content = `---\ntype: knowledge\nid: ${id}\ncategory: ${category}\ntitle: "${title}"\nsource: ${source}\ncreated: ${t.date}\ntags: ${tagsYaml}\n---\n\n# ${id} - ${title}\n\n## What\n${what}\n\n## When\n${when}\n`;
   fs.writeFileSync(filePath, content, 'utf8');
   appendIndex(indexPath, `| [[${wikiTarget(filename)}|${id}]] | ${title} | ${category} | ${tagsCell} | ${source} |`);
-  console.log(path.relative(root, filePath));
+  console.log(normalizePath(path.relative(root, filePath)));
 }
 
 function createInvestigation(root, title, args) {
@@ -151,7 +152,7 @@ function createInvestigation(root, title, args) {
   const content = `---\ntype: investigation\nid: ${id}\ntitle: "${title}"\nstatus: open\ncreated: ${t.date}\ntags: []\n---\n\n# ${id} - ${title}\n\n## Topic\n${topic}${goalBlock(goalValue(args))}\n\n## Constraints\n${constraints}\n\n## Questions\n${questions}\n\n## Sources\n${sources}\n\n## Investigation Log\n\n### Findings: {source or focus area}\nTBD. Record queries, URLs, files, commands, dates, and observed outputs.\n\n## Cross-Review\nCross-review level used and why (independent reviewer or parent source check): TBD.\n\n## Synthesis\nTBD. Integrate the reviewed evidence into a coherent answer.\n\n## Conclusions\n- Key findings: TBD\n- Confidence level: TBD\n- Gaps/unknowns: TBD\n\n## Log\n### [${t.minute}] Investigation started\nCreated with the investigating skill.\n`;
   fs.writeFileSync(filePath, content, 'utf8');
   appendIndex(indexPath, `| [[${wikiTarget(filename)}|${id}]] | ${title} | open | ${t.date} | ${args.related || ''} |`);
-  console.log(path.relative(root, filePath));
+  console.log(normalizePath(path.relative(root, filePath)));
 }
 
 function printNextSkills(content) {
@@ -175,7 +176,7 @@ function createHotfix(root, title, args) {
   const content = `---\ntype: hotfix\nid: ${id}\ntitle: "${title}"\nstatus: in-progress\ncreated: ${t.date}\ntags: []\n---\n\n# ${id} - ${title}\n\n## Problem\n${args.problem || title}${goalBlock(goalValue(args))}\n${args.kind ? `\n**Kind:** ${args.kind}\n` : ''}\n## Fix\n${args.fix || 'TBD (file → what changes).'}\n\n**Skills:**${skills}\n\n## Check\n${args.check || 'TBD (how the fix is checked, then the result).'}\n\n## Log\n\n---\n### [${t.minute}] Created\nCreated with the hotfix skill.\n`;
   fs.writeFileSync(filePath, content, 'utf8');
   appendIndex(indexPath, `| [[${wikiTarget(filename)}|${id}]] | ${title} | in-progress | ${t.date} |`);
-  console.log(path.relative(root, filePath));
+  console.log(normalizePath(path.relative(root, filePath)));
   printNextSkills(content);
 }
 
@@ -400,7 +401,7 @@ function writeSimple(root, type, title, args, { dir, indexPath }, id, template) 
   const link = `[[${wikiTarget(filename)}|${id}]]`;
   const lastCell = type === 'ticket' ? parentRef : args.related || '';
   appendIndex(indexPath, `| ${link} | ${title.replace(/(?<!\\)\|/g, '\\|')} | ${status} | ${t.date} | ${lastCell} |`);
-  return { id, link, relative: path.relative(root, filePath) };
+  return { id, link, relative: normalizePath(path.relative(root, filePath)) };
 }
 
 function main(argv = process.argv.slice(2), options = {}) {

@@ -12,6 +12,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { normalizePath } = require('./transcript-utils');
 const { claudeConfigDir } = require('./core/claude-config-dir');
 const { backupDirPath, moveDirToBackup } = require('./core/claude-backup');
 
@@ -97,21 +98,21 @@ function main(argv = process.argv.slice(2), env = process.env) {
   const configDir = claudeConfigDir(env);
   const result = clearAutoMemory(configDir, { confirm: args.confirm });
   if (result.empty) {
-    console.log(`None (없음): no Claude Code auto memory folders found under ${path.join(configDir, PROJECTS_DIR)}.`);
+    console.log(`None (없음): no Claude Code auto memory folders found under ${normalizePath(path.join(configDir, PROJECTS_DIR))}.`);
     return;
   }
   const totalFiles = result.targets.reduce((sum, item) => sum + item.fileCount, 0);
   if (!args.confirm) {
     console.log(`Found ${result.targets.length} Claude Code auto memory folder(s) (${totalFiles} file(s) total):`);
     for (const item of result.targets) {
-      console.log(`- ${item.memoryDir} (${item.fileCount} file(s))`);
+      console.log(`- ${normalizePath(String(item.memoryDir))} (${item.fileCount} file(s))`);
     }
     console.log('Nothing moved. Re-run with "확인" (or --confirm) to move them to crabshell-backup.');
     return;
   }
-  console.log(`Moved ${result.moved.length} Claude Code auto memory folder(s) (${totalFiles} file(s)) to ${path.join(result.backupDir, MEMORY_DIR)}:`);
+  console.log(`Moved ${result.moved.length} Claude Code auto memory folder(s) (${totalFiles} file(s)) to ${normalizePath(path.join(result.backupDir, MEMORY_DIR))}:`);
   for (const item of result.moved) {
-    console.log(`- ${item.projectFolder}: ${item.fileCount} file(s) -> ${item.destination}`);
+    console.log(`- ${item.projectFolder}: ${item.fileCount} file(s) -> ${normalizePath(String(item.destination))}`);
   }
 }
 

@@ -4,6 +4,7 @@
 const { getProjectMemoryPath, parseProjectGoal, renderProjectGoal, stripGoalSection } = require('./core/project-memory');
 const fs = require('fs');
 const path = require('path');
+const { normalizePath } = require('./transcript-utils');
 
 const { ensureMemoryStructure } = require('./init');
 const { keepLast, marker } = require('./core/cut');
@@ -103,7 +104,7 @@ function load(args) {
   if (logbook) sections.push(`## Recent Logbook Tail\n${tailLines(logbook, tail)}`);
 
   if (!sections.length) {
-    console.log(`No Crabshell memory found for ${projectDir}`);
+    console.log(`No Crabshell memory found for ${normalizePath(projectDir)}`);
     return;
   }
   console.log(sections.join('\n\n'));
@@ -131,7 +132,7 @@ function save(args) {
     console.error(`Crabshell memory is busy; nothing was written. Retry the save. (${error.message})`);
     process.exit(1);
   }
-  console.log(`Saved Crabshell memory entry to ${path.relative(projectDir, memoryPath)}: ## ${ts.utc} (local ${ts.local})`);
+  console.log(`Saved Crabshell memory entry to ${normalizePath(path.relative(projectDir, memoryPath))}: ## ${ts.utc} (local ${ts.local})`);
   // D222_T004: after the note is saved and the locks are released, the task progress index
   // reads the changed sources again; a failure is named on stderr and the save stands.
   try { require('./core/progress-context').refreshAfterSave(projectDir); } catch {}
@@ -155,7 +156,7 @@ function search(args) {
     const limit = Number(args.limit || CODEX_SEARCH_LIMIT);
     for (const match of group.matches.slice(0, limit)) {
       if (match.line) console.log(`- line ${match.line}: ${match.text}`);
-      else if (match.file) console.log(`- ${match.file}: ${match.content || match.text || JSON.stringify(match.entry)}`);
+      else if (match.file) console.log(`- ${normalizePath(String(match.file))}: ${match.content || match.text || JSON.stringify(match.entry)}`);
       else console.log(`- ${JSON.stringify(match)}`);
     }
     if (group.matches.length > limit) console.log(`- ${marker(group.matches.length - limit, 'more matches')}`);

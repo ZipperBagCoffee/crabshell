@@ -239,7 +239,7 @@ function parseArgs(argv) {
 }
 
 function printListing(info) {
-  console.log(`Config directory: ${info.configDir}`);
+  console.log(`Config directory: ${forward(info.configDir)}`);
   if (info.settings.ok) {
     const autoMem = info.settings.data.autoMemoryEnabled;
     const deny = (info.settings.data.permissions && Array.isArray(info.settings.data.permissions.deny))
@@ -252,18 +252,18 @@ function printListing(info) {
   }
   console.log('');
   if (info.claudeMd === null) {
-    console.log(`CLAUDE.md: not found (${info.claudeMdPath})`);
+    console.log(`CLAUDE.md: not found (${forward(info.claudeMdPath)})`);
   } else {
     const lines = info.claudeMd.replace(/\r\n/g, '\n').split('\n');
-    console.log(`=== CLAUDE.md (${info.claudeMdPath}, ${lines.length} lines, ${info.claudeMd.length} chars) ===`);
+    console.log(`=== CLAUDE.md (${forward(info.claudeMdPath)}, ${lines.length} lines, ${info.claudeMd.length} chars) ===`);
     lines.forEach((line, idx) => console.log(`${idx + 1}: ${line}`));
   }
   if (info.rules.length === 0) {
-    console.log(`\nrules/*.md: none found under ${info.rulesDir}`);
+    console.log(`\nrules/*.md: none found under ${forward(info.rulesDir)}`);
   } else {
     for (const rule of info.rules) {
       const lines = rule.content.replace(/\r\n/g, '\n').split('\n');
-      console.log(`\n=== rules/${rule.rel} (${rule.path}, ${lines.length} lines) ===`);
+      console.log(`\n=== rules/${rule.rel} (${forward(rule.path)}, ${lines.length} lines) ===`);
       lines.forEach((line, idx) => console.log(`${idx + 1}: ${line}`));
     }
   }
@@ -298,8 +298,8 @@ function main(argv = process.argv.slice(2), env = process.env) {
     process.exitCode = 1;
     return;
   }
-  console.log(`Applied clean-claude to ${result.configDir}`);
-  console.log(`Backup: ${result.backupDir} (${result.backedUp.length} file(s), includes settings.json)`);
+  console.log(`Applied clean-claude to ${forward(result.configDir)}`);
+  console.log(`Backup: ${forward(result.backupDir)} (${result.backedUp.length} file(s), includes settings.json)`);
   if (result.written.length) console.log(`Updated: ${result.written.join(', ')}`);
   console.log(`Settings updated: autoMemoryEnabled=false, deny added=${result.addedDeny.length ? result.addedDeny.join(', ') : 'none (already present)'}`);
 }

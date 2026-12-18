@@ -3,6 +3,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { normalizePath } = require('./transcript-utils');
 const {
   readValidJsonObject,
   readPluginVersion,
@@ -67,7 +68,7 @@ function sameTarget(a, b) {
 
 function ensureDir(dir, dryRun) {
   if (fs.existsSync(dir)) return;
-  console.log(`create dir: ${dir}`);
+  console.log(`create dir: ${normalizePath(dir)}`);
   if (!dryRun) fs.mkdirSync(dir, { recursive: true });
 }
 
@@ -76,20 +77,20 @@ function stamp() {
 }
 
 function removeLink(linkPath, dryRun) {
-  console.log(`replace link: ${linkPath}`);
+  console.log(`replace link: ${normalizePath(linkPath)}`);
   if (!dryRun) fs.rmSync(linkPath, { force: true, recursive: false });
 }
 
 function moveAside(linkPath, dryRun) {
   const backup = `${linkPath}.${stamp()}.bak`;
-  console.log(`move existing path aside: ${linkPath} -> ${backup}`);
+  console.log(`move existing path aside: ${normalizePath(linkPath)} -> ${normalizePath(backup)}`);
   if (!dryRun) fs.renameSync(linkPath, backup);
   return backup;
 }
 
 function linkDir(target, linkPath, dryRun, force) {
   if (!fs.existsSync(target)) {
-    throw new Error(`Target does not exist: ${target}`);
+    throw new Error(`Target does not exist: ${normalizePath(target)}`);
   }
 
   // lstat, not existsSync: existsSync follows the link and reports a link to a
@@ -100,11 +101,11 @@ function linkDir(target, linkPath, dryRun, force) {
   let movedBackup = null;
   if (stat) {
     if (sameTarget(linkPath, target)) {
-      console.log(`ok link: ${linkPath} -> ${target}`);
+      console.log(`ok link: ${normalizePath(linkPath)} -> ${normalizePath(target)}`);
       return { changed: false, prevTarget: null, backupPath: null };
     }
     if (!stat.isSymbolicLink() && !force) {
-      throw new Error(`Refusing to replace non-symlink path: ${linkPath}. Re-run with --force if this is intentional.`);
+      throw new Error(`Refusing to replace non-symlink path: ${normalizePath(linkPath)}. Re-run with --force if this is intentional.`);
     }
     if (stat.isSymbolicLink()) {
       if (!dryRun) prevTarget = fs.readlinkSync(linkPath);
@@ -114,7 +115,7 @@ function linkDir(target, linkPath, dryRun, force) {
     }
   }
 
-  console.log(`link: ${linkPath} -> ${target}`);
+  console.log(`link: ${normalizePath(linkPath)} -> ${normalizePath(target)}`);
   if (!dryRun) {
     const type = process.platform === 'win32' ? 'junction' : 'dir';
     try {
@@ -176,14 +177,14 @@ function upsertMarketplace(file, dryRun) {
   const text = `${JSON.stringify(marketplace, null, 2)}\n`;
   const current = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
   if (current === text) {
-    console.log(`ok marketplace: ${file}`);
+    console.log(`ok marketplace: ${normalizePath(file)}`);
     return;
   }
 
-  console.log(`${current ? 'update' : 'create'} marketplace: ${file}`);
+  console.log(`${current ? 'update' : 'create'} marketplace: ${normalizePath(file)}`);
   if (!dryRun) {
     const backup = backupFile(file);
-    if (backup) console.log(`backup: ${backup}`);
+    if (backup) console.log(`backup: ${normalizePath(backup)}`);
     fs.writeFileSync(file, text, 'utf8');
   }
 }
@@ -194,14 +195,14 @@ function ensureCodexSandbox(home, mode, dryRun) {
   const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   const result = ensureSandboxMode(before, mode || DEFAULT_MODE, { override: Boolean(mode) });
   if (!result.changed) {
-    console.log(`sandbox_mode: kept "${result.previous}" in ${file}`);
+    console.log(`sandbox_mode: kept "${result.previous}" in ${normalizePath(file)}`);
     return;
   }
-  console.log(`sandbox_mode: ${result.previous ? `"${result.previous}" -> ` : ''}"${mode || DEFAULT_MODE}" in ${file}`);
+  console.log(`sandbox_mode: ${result.previous ? `"${result.previous}" -> ` : ''}"${mode || DEFAULT_MODE}" in ${normalizePath(file)}`);
   if (dryRun) return;
   ensureDir(path.dirname(file), false);
   const backup = backupFile(file);
-  if (backup) console.log(`backup: ${backup}`);
+  if (backup) console.log(`backup: ${normalizePath(backup)}`);
   fs.writeFileSync(file, result.text, 'utf8');
 }
 
@@ -239,7 +240,7 @@ function formatNativeStatus(native) {
 function installSkills(pluginRoot, home, dryRun, force) {
   const skillsRoot = path.join(pluginRoot, 'codex-skills');
   if (!fs.existsSync(skillsRoot)) {
-    throw new Error(`codex-skills directory does not exist: ${skillsRoot}`);
+    throw new Error(`codex-skills directory does not exist: ${normalizePath(skillsRoot)}`);
   }
 
   const destRoot = path.join(home, '.codex', 'skills');
@@ -250,13 +251,13 @@ function installSkills(pluginRoot, home, dryRun, force) {
     let st = null;
     try { st = fs.lstatSync(destLink); } catch (err) { if (err.code !== 'ENOENT') throw err; }
     if (st && st.isSymbolicLink() && !isCrabshellSkillLink(destLink) && !force) {
-      console.log(`skip third-party skill link: ${destLink} (re-run with --force to replace)`);
+      console.log(`skip third-party skill link: ${normalizePath(destLink)} (re-run with --force to replace)`);
       continue;
     }
     linkDir(path.join(skillsRoot, item.name), destLink, dryRun, force);
   }
   for (const name of retireSkillLinks(pluginRoot, destRoot, 'codex-skills', dryRun)) {
-    console.log(`remove retired skill link: ${path.join(destRoot, name)}`);
+    console.log(`remove retired skill link: ${normalizePath(path.join(destRoot, name))}`);
   }
 }
 
@@ -273,7 +274,7 @@ function main() {
   const codexManifest = path.join(pluginRoot, '.codex-plugin', 'plugin.json');
   const manifestCheck = readValidJsonObject(codexManifest);
   if (!manifestCheck.ok) {
-    throw new Error(`Not a Codex-compatible Crabshell plugin root: ${pluginRoot} (${manifestCheck.reason})`);
+    throw new Error(`Not a Codex-compatible Crabshell plugin root: ${normalizePath(pluginRoot)} (${manifestCheck.reason})`);
   }
   const sourceVersion = (typeof manifestCheck.data.version === 'string' && manifestCheck.data.version.trim())
     ? manifestCheck.data.version.trim()
@@ -284,7 +285,7 @@ function main() {
   const crabshellLink = path.join(localPluginsRoot, 'crabshell');
   const marketplaceFile = path.join(agentsRoot, 'marketplace.json');
 
-  console.log(`plugin root: ${pluginRoot}`);
+  console.log(`plugin root: ${normalizePath(pluginRoot)}`);
   console.log(`home: ${args.home}`);
   if (args.dryRun) console.log('mode: dry-run');
 

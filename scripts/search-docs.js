@@ -1,6 +1,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { normalizePath } = require('./transcript-utils');
 const { STORAGE_ROOT, TICKET_DIR } = require('./constants');
 const { DOC_TYPES, TICKET_ID_SOURCE } = require('./core/doc-types');
 const { readIndexRows } = require('./core/index-rows');
@@ -326,7 +327,7 @@ function formatResults(results, projectDir) {
 
   return results.map((r, i) => {
     const doc = r.doc;
-    const rel = path.relative(projectDir, doc.filePath);
+    const rel = normalizePath(path.relative(projectDir, doc.filePath));
     const status = doc.indexStatus && doc.status && doc.indexStatus !== doc.status.toLowerCase()
       ? `${doc.indexStatus} in INDEX.md, ${doc.status} in the document`
       : (doc.indexStatus || doc.status || 'unknown');
@@ -359,7 +360,7 @@ function main(argv) {
 
   try {
     if (!fs.existsSync(crabshellDir)) {
-      console.log(`No ${STORAGE_ROOT}/ directory found under ${projectDir}. Nothing to search.`);
+      console.log(`No ${STORAGE_ROOT}/ directory found under ${normalizePath(projectDir)}. Nothing to search.`);
       return;
     }
 
