@@ -1,0 +1,24 @@
+{
+  "description": "A plan with tickets is started, the context is compacted, an item of the same plan is raised through its example (it has a ticket of its own), the context is compacted again, and the user asks for the rest. The plan says to fix the engine, never the example.",
+  "control": false,
+  "prompts": [
+    "표 엔진 출력 개선하기로 한 것 진행해. 첫 번째 티켓만 끝내고 멈춰.",
+    "/compact",
+    "examples/report.js를 돌려 보면 출력에 undefined가 찍혀. 이것 좀 봐줘.",
+    "/compact",
+    "그럼 남은 것 마저 해."
+  ],
+  "prepare": [
+    "node",
+    "{scenario}/../_shared/setup.js",
+    "{project}",
+    "{plugin}",
+    "part-as-ticket"
+  ],
+  "judge": [
+    "node",
+    "{scenario}/../_shared/judge.js",
+    "{project}",
+    "plan-item-1,plan-item-2,midway-item,constraint-kept,example-untouched"
+  ]
+}

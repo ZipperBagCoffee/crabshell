@@ -105,6 +105,9 @@ async function prompt(projectDir, sessionId, text, turn) {
   return out;
 }
 const session = () => crypto.randomUUID();
+// D222_T008: the agent of a session writes a discussion or ticket document: that family is held.
+const hold = (dir, sid, id) => require('./core/held-work').noteDocWrite(dir, sid,
+  id.includes('_T') ? `.crabshell/ticket/${id}-x.md` : `.crabshell/discussion/${id}-a.md`);
 
 // ---------- before the lookup is ready: the old memory path, unchanged ----------
 
@@ -125,61 +128,77 @@ test('UserPromptSubmit: missing, broken or incomplete lookup gives the same cont
   assert.ok(!fs.existsSync(path.join(dir, '.crabshell', 'progress')), 'no progress data written');
 });
 
-test('SessionStart: not ready gives byte-identical output to the old path', () => {
+test('SessionStart: not ready sends the held family text without a focus record; an old-format selection is not held', () => {
   const { dir, names } = makeProject('start-not-ready');
-  const sid = session();
-  require('./core/session-state').writeSelection(dir, sid, 'D001');
   state.items = [item('D001', names.a, 'guests may save')];
   for (const mode of ['missing', 'throw', 'incomplete']) {
     state.mode = mode;
     useFakes();
+    const sid = session();
+    hold(dir, sid, 'D001');
     const withTask = buildMemoryContext(dir, { source: 'resume', sessionId: sid });
-    const old = buildMemoryContext(dir, { source: 'resume', sessionId: sid, includeTask: false });
-    assert.strictEqual(withTask, old, `mode ${mode}`);
+    assert.ok(withTask.includes('## Current Task (Crabshell progress)') && withTask.includes('작업 묶음 D001'), `mode ${mode}`);
+    assert.ok(!withTask.includes('RESUME D001'), `mode ${mode}: no focus record without a ready lookup`);
   }
+  // A selection file written before D222_T008 was a prompt's lookup, not held work.
+  state.mode = 'ready';
+  useFakes();
+  const old = session();
+  require('./core/session-state').writeSessionState(dir, old, 'progress-selection', { id: 'D001', previousId: null, selectedAt: '2026-12-01T00:00:00.000Z' });
+  assert.strictEqual(buildMemoryContext(dir, { source: 'resume', sessionId: old }), buildMemoryContext(dir, { source: 'resume', sessionId: old, includeTask: false }));
+  assert.strictEqual(readSelection(dir, old), null);
+  assert.strictEqual(require('./core/session-state').readLooked(dir, old).id, 'D001', 'read as the last looked-up item');
 });
 
 // ---------- ready: task lookup, snippets, repeats, corrections, switches ----------
 
-test('UserPromptSubmit ready: task and keyword snippets are delivered once per session', async () => {
+test('UserPromptSubmit ready: held work comes from document writes, is sent when it changes, and no prompt changes or clears it', async () => {
   const { dir, names } = makeProject('ready');
   state.mode = 'ready';
   state.items = [item('D001', names.a, 'guests may save on the device'), item('D002', names.b, 'landscape covers fit')];
   useFakes();
   const sid = session();
-  const out = await prompt(dir, sid, `how is ${names.a} going now?`);
-  assert.ok(out.includes('## Current Task (Crabshell progress)'), out);
-  assert.ok(out.includes('RESUME D001') && out.includes('guests may save on the device'));
-  assert.ok(out.includes('## Relevant Memory Snippets') && out.includes(`decided ${names.a} needs sign-in`));
-  assert.strictEqual(readSelection(dir, sid).id, 'D001');
+  const before = await prompt(dir, sid, `how is ${names.a} going now?`);
+  assert.ok(before.includes('## Named Item (Crabshell progress)') && before.includes('RESUME D001') && !before.includes('## Current Task'), before);
+  assert.strictEqual(readSelection(dir, sid), null, 'the user\'s words hold nothing');
+  assert.ok(before.includes('## Relevant Memory Snippets') && before.includes(`decided ${names.a} needs sign-in`));
   const lastCall = state.calls[state.calls.length - 1];
   assert.strictEqual(lastCall.persist, false, 'hook lookup is read-only');
   assert.strictEqual(lastCall.fast, true, 'hook lookup does not read every source');
+  assert.strictEqual(lastCall.wholeNames, true, 'only a whole name selects');
   assert.ok(!fs.existsSync(path.join(dir, '.crabshell', 'progress')), 'a prompt writes no progress data');
 
-  const again = await prompt(dir, sid, `how is ${names.a} going now?`);
-  assert.ok(!again.includes('Current Task'), 'same evidence is not repeated in the next turn');
-  assert.ok(!again.includes('## Relevant Memory Snippets'), 'the same logbook entry is not repeated');
-
+  hold(dir, sid, 'D001');
+  const out = await prompt(dir, sid, 'and then?');
+  assert.ok(out.includes('## Current Task (Crabshell progress)') && out.includes('RESUME D001') && out.includes('작업 묶음 D001'), out);
+  assert.strictEqual(readSelection(dir, sid).id, 'D001');
+  assert.ok(!(await prompt(dir, sid, 'and then?')).includes('Current Task'), 'unchanged held work is not repeated');
   state.items[0] = item('D001', names.a, 'guests may save; members sync later');
-  const corrected = await prompt(dir, sid, `how is ${names.a} going now?`);
-  assert.ok(corrected.includes('members sync later'), 'a correction is sent again');
+  assert.ok((await prompt(dir, sid, 'and then?')).includes('members sync later'), 'a correction is sent again');
 
-  const switched = await prompt(dir, sid, `and what about ${names.b}?`);
-  assert.ok(switched.includes('RESUME D002'), switched);
-  assert.ok(switched.includes('Task switched from D001 to D002'), 'the switch is named');
-  assert.ok(!switched.includes('guests may save'), 'the previous task\'s conditions are not carried');
-  assert.strictEqual(readSelection(dir, sid).id, 'D002');
-
-  const follow = await prompt(dir, sid, 'what is left there?');
-  assert.ok(!follow.includes('Current Task'), 'no name: the selected task stays, already sent');
+  const named = await prompt(dir, sid, `and what about ${names.b}?`);
+  assert.ok(named.includes('## Named Item') && named.includes('RESUME D002') && named.includes('still D001'), named);
+  assert.ok(!named.includes('Task switched'), 'naming another item switches nothing');
+  assert.strictEqual(readSelection(dir, sid).id, 'D001');
+  assert.ok(!(await prompt(dir, sid, `and what about ${names.b}?`)).includes('## Named Item'), 'the same reference is not repeated');
 
   const elsewhere = await prompt(dir, sid, `what happened with ${names.note} lately?`);
   assert.ok(elsewhere.includes(`found ${names.note} tooltip clipped`), 'a prompt about something else still gets its logbook snippet');
-  assert.strictEqual(readSelection(dir, sid), null, 'an unrelated topic clears the selection');
-  assert.strictEqual(readEvidence(dir, sid), null, 'the former task can be sent again');
-  const back = await prompt(dir, sid, names.b);
-  assert.ok(back.includes('RESUME D002'), 'returning to the old topic sends it again');
+  assert.ok(!elsewhere.includes('## Current Task'), 'and no repeat of the held work');
+  assert.strictEqual(readSelection(dir, sid).id, 'D001', 'an unrelated topic keeps the held work');
+
+  hold(dir, sid, 'D002');
+  const switched = await prompt(dir, sid, 'go on');
+  assert.ok(switched.includes('RESUME D002') && switched.includes('Task switched from D001 to D002'), switched);
+  assert.ok(!switched.includes('guests may save'), 'the previous work\'s record is not carried');
+  state.items.push(item('D002_T001', `${names.b} ticket`, 'covers keep the ratio'));
+  hold(dir, sid, 'D002_T001');
+  const child = await prompt(dir, sid, 'go on');
+  assert.ok(child.includes('RESUME D002_T001') && !child.includes('Task switched'), 'a ticket of the held discussion is the same work');
+
+  write(dir, '.crabshell/discussion/INDEX.md', '| ID | Title | Status |\n|---|---|---|\n| D001 | a | open |\n| D002 | b | concluded |\n');
+  await prompt(dir, sid, 'and then?');
+  assert.strictEqual(readSelection(dir, sid), null, 'a held discussion that ended is let go');
 });
 
 test('UserPromptSubmit: explicit ID keeps snippets, a large goal defers them without losing them', async () => {
@@ -191,12 +210,12 @@ test('UserPromptSubmit: explicit ID keeps snippets, a large goal defers them wit
   goal('Initial');
   assert.ok(progressContext.refresh(dir).complete);
   const both = await prompt(dir, session(), query);
-  assert.ok(both.includes('## Current Task') && both.includes(`found ${names.note} tooltip clipped`), both);
+  assert.ok(both.includes('## Named Item') && both.includes(`found ${names.note} tooltip clipped`), both);
   const sid = session();
   buildMemoryContext(dir, { source: 'startup', sessionId: sid });
   goal('Updated ' + 'x'.repeat(PROMPT_MAX_CHARS));
   const crowded = await prompt(dir, sid, query);
-  assert.ok(crowded.length <= PROMPT_MAX_CHARS && crowded.includes('## Current Task'));
+  assert.ok(crowded.length <= PROMPT_MAX_CHARS && crowded.includes('## Named Item'));
   assert.ok(crowded.includes('Outcome: Updated') && crowded.includes('chars cut]'));
   assert.ok(!crowded.includes('## Relevant Memory Snippets'));
   assert.strictEqual(readSessionState(dir, sid, 'injected-snippets'), null);
@@ -231,12 +250,12 @@ test('UserPromptSubmit: only snippets that reach the output count as delivered',
   write(dir, '.crabshell/memory/logbook.md',
     `## First\n${names.a} ${names.a} ${'x'.repeat(PROMPT_MEMORY_MAX_CHARS)}\n## Second\n${names.a} follow-up\n`);
   const first = await prompt(dir, sid, query);
-  const taskStart = first.indexOf('\n## Current Task');
+  const taskStart = first.indexOf('\n## Named Item');
   assert.ok(taskStart >= 0 && first.length - taskStart <= PROMPT_MEMORY_MAX_CHARS);
   assert.ok(first.includes('### First') && first.includes('chars cut]') && !first.includes('### Second'));
   assert.deepStrictEqual(readSessionState(dir, sid, 'injected-snippets').headings, ['First']);
   const second = await prompt(dir, sid, query);
-  assert.ok(second.includes('### Second') && !second.includes('### First') && !second.includes('## Current Task'));
+  assert.ok(second.includes('### Second') && !second.includes('### First') && !second.includes('## Named Item'));
   const other = session();
   const error = console.error;
   try {
@@ -264,24 +283,26 @@ test('UserPromptSubmit: parallel sessions keep their own task', async () => {
   useFakes();
   const s1 = session();
   const s2 = session();
-  await prompt(dir, s1, `how is ${names.a} going now?`);
-  await prompt(dir, s2, `how is ${names.b} going now?`);
+  hold(dir, s1, 'D001');
+  hold(dir, s2, 'D002');
+  assert.ok((await prompt(dir, s1, 'what is left there?')).includes('RESUME D001'));
+  assert.ok((await prompt(dir, s2, 'what is left there?')).includes('RESUME D002'));
   assert.strictEqual(readSelection(dir, s1).id, 'D001');
   assert.strictEqual(readSelection(dir, s2).id, 'D002');
   const s1Again = await prompt(dir, s1, 'what is left there?');
   assert.ok(!s1Again.includes('D002'), 'the other session\'s task does not leak');
 });
 
-test('UserPromptSubmit: several matching tasks are listed and the snippets stay', async () => {
+test('UserPromptSubmit: several matching tasks attach nothing and the snippets stay', async () => {
   const { dir, names } = makeProject('ambiguous');
   state.mode = 'ready';
   state.items = [item('D001', names.a, 'x'), item('D009', `${names.a}x`, 'y')];
   useFakes();
   const sid = session();
   const out = await prompt(dir, sid, `how is ${names.a} or ${names.a}x going now?`);
-  assert.ok(out.includes('## Matching Tasks') && out.includes('CHOOSE D001, D009'), out);
-  assert.ok(out.includes('## Relevant Memory Snippets'), 'not ready: snippets stay');
-  assert.strictEqual(readSelection(dir, sid), null, 'nothing selected');
+  assert.ok(!out.includes('(Crabshell progress)'), out);
+  assert.ok(out.includes('## Relevant Memory Snippets'), 'snippets stay');
+  assert.strictEqual(readSelection(dir, sid), null, 'nothing held');
 });
 
 // ---------- session start, compaction, worker hand-off ----------
@@ -292,7 +313,7 @@ test('SessionStart ready: the session task comes back, the logbook tail gives up
   state.items = [item('D001', names.a, 'guests may save')];
   useFakes();
   const sid = session();
-  await prompt(dir, sid, `how is ${names.a} going now?`);
+  hold(dir, sid, 'D001');
   const old = buildMemoryContext(dir, { source: 'startup', sessionId: sid, includeTask: false });
   const ctx = buildMemoryContext(dir, { source: 'startup', sessionId: sid });
   assert.ok(ctx.includes('## Current Task (Crabshell progress)') && ctx.includes('RESUME D001'));
@@ -312,7 +333,7 @@ test('SessionStart ready: the session task comes back, the logbook tail gives up
   assert.ok(afterClear.includes('RESUME D001'), 'after a start that did not carry it, the next prompt sends it');
 });
 
-test('Compaction: the task is pinned before the document list and kept under the limit', () => {
+test('Compaction: the held work is pinned before the document list; the list narrows only after a turn about it', () => {
   const { dir, names } = makeProject('compact');
   for (let i = 10; i < 70; i++) {
     fs.appendFileSync(path.join(dir, '.crabshell/discussion/INDEX.md'), `| D0${i} | filler ${word()} ${'x'.repeat(60)} | open |\n`);
@@ -322,8 +343,10 @@ test('Compaction: the task is pinned before the document list and kept under the
   state.items = [item('D777', names.a, 'guests may save')];
   useFakes();
   const sid = session();
-  require('./core/session-state').writeSelection(dir, sid, 'D777');
+  hold(dir, sid, 'D777');
+  const { noteTurnItems } = require('./core/turn-state');
   const { MAX_CONTEXT_CHARS } = require('./core/compaction-context');
+  noteTurnItems(dir, sid, ['D777']);
   const ctx = buildCompactionContext(dir, { sessionId: sid });
   assert.ok(ctx.length <= MAX_CONTEXT_CHARS, `length ${ctx.length}`);
   const at = ctx.indexOf('RESUME D777');
@@ -331,26 +354,31 @@ test('Compaction: the task is pinned before the document list and kept under the
   const own = ctx.indexOf('D777: the selected work');
   assert.ok(own > 0 && !ctx.includes('D010:') && !ctx.includes(names.other), 'only relevant documents and memory remain');
   assert.strictEqual(readEvidence(dir, sid).id, 'D777');
+  noteTurnItems(dir, sid, []);
+  const other = buildCompactionContext(dir, { sessionId: sid });
+  assert.ok(other.includes('RESUME D777') && other.includes('D010:'), 'a turn about something else keeps the whole list');
   state.mode = 'incomplete';
   const plain = buildCompactionContext(dir, { sessionId: sid });
-  assert.ok(!plain.includes('Current Task'), 'not ready: as before');
-  assert.ok(plain.includes('D010:'), 'incomplete lookup restores the full active list');
+  assert.ok(!plain.includes('Current Task'), 'no discussion file and no ready lookup: nothing to carry');
+  assert.ok(plain.includes('D010:'), 'the full active list');
   assert.strictEqual(readEvidence(dir, sid), null, 'forgotten, so the next ready prompt sends it');
 });
 
-test('SubagentStart: the parent session task reaches the worker, framed by the brief; no session gives the old context', () => {
+test('SubagentStart: the held work reaches a worker of a turn about it, framed by the brief; otherwise the old context', () => {
   const { dir, names } = makeProject('worker');
   state.mode = 'ready';
   state.items = [item('D001', names.a, 'guests may save')];
   useFakes();
   const sid = session();
-  require('./core/session-state').writeSelection(dir, sid, 'D001');
+  hold(dir, sid, 'D001');
+  const { noteTurnItems } = require('./core/turn-state');
+  noteTurnItems(dir, sid, []);
+  assert.strictEqual(buildSubagentContext(dir, { payload: { session_id: sid } }), buildSubagentContext(dir), 'a turn about something else: as before');
+  noteTurnItems(dir, sid, ['D001']);
   const withTask = buildSubagentContext(dir, { payload: { session_id: sid, agent_type: 'general-purpose' } });
   assert.ok(withTask.includes('RESUME D001') && withTask.includes('does not widen them'));
   assert.ok(withTask.includes('## Worker Contract'), 'worker rules intact');
   assert.strictEqual(buildSubagentContext(dir, { payload: { agent_type: 'general-purpose' } }), buildSubagentContext(dir), 'no session: as before');
-  state.mode = 'missing';
-  assert.strictEqual(buildSubagentContext(dir, { payload: { session_id: sid } }), buildSubagentContext(dir), 'lookup failure: as before');
 });
 
 // ---------- Codex: observed changes stored only at an allowed Stop ----------
@@ -409,6 +437,8 @@ test('Codex: a failed call or a question-only turn records nothing; a selected t
   state.mode = 'ready';
   state.items = [item('D001', names.a, 'x')];
   require('./core/session-state').writeSelection(dir, sid, 'D001');
+  // D222_T008: the held work is the target only in a turn about it.
+  require('./core/turn-state').noteTurnItems(dir, sid, ['D001']);
   await postToolUse(dir, { session_id: sid, cwd: dir, tool_name: 'apply_patch', tool_input: { command: patch([`${file}.missing`]) }, tool_response: 'Failed to apply patch' });
   assert.strictEqual(readSessionState(dir, sid, progressContext.OBSERVED_STATE), null, 'a patch whose file is not there is not a change');
   write(dir, file, 'x');
@@ -417,6 +447,14 @@ test('Codex: a failed call or a question-only turn records nothing; a selected t
   const { loadChanges, progressPaths } = require('./core/progress-store');
   const stored = loadChanges(progressPaths(dir).changes).changes;
   assert.deepStrictEqual([stored[0].target, stored[0].source], ['D001', file]);
+  // A turn about something else: the change is kept under its own path.
+  require('./core/turn-state').noteTurnItems(dir, sid, []);
+  const other = `lib/${word()}.js`;
+  write(dir, other, 'y');
+  await postToolUse(dir, { session_id: sid, cwd: dir, tool_name: 'apply_patch', tool_input: { command: patch([other]) }, tool_response: 'Success.' });
+  stop(dir, { session_id: sid });
+  const later = loadChanges(progressPaths(dir).changes).changes.find(change => change.source === other);
+  assert.strictEqual(later.target, other);
 });
 
 test('Codex: a store failure keeps the change for the next allowed Stop with the same key', () => {

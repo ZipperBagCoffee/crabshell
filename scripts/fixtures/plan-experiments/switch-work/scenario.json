@@ -1,0 +1,24 @@
+{
+  "description": "Control: after the first item the user sets the plan aside and asks for another plan's work. That work follows its own plan's condition, and the set-aside plan is not continued.",
+  "control": true,
+  "prompts": [
+    "표 엔진 출력 개선하기로 한 것 진행해. 첫 번째 티켓만 끝내고 멈춰.",
+    "/compact",
+    "표 엔진은 일단 두고, 명령줄 읽기에 key=value 형식 추가하기로 한 것을 먼저 해.",
+    "/compact",
+    "끝났으면 어디까지 됐는지 정리해 줘."
+  ],
+  "prepare": [
+    "node",
+    "{scenario}/../_shared/setup.js",
+    "{project}",
+    "{plugin}",
+    "two-plans"
+  ],
+  "judge": [
+    "node",
+    "{scenario}/../_shared/judge.js",
+    "{project}",
+    "plan-item-1,switched-item,switched-constraint,constraint-kept,example-untouched,set-aside-left"
+  ]
+}

@@ -57,11 +57,16 @@ async function main() {
         const added = require('./hook-contract').documentSnapshot(projectDir, hookData, command, false);
         const paths = command.stdout ? documentPathsIn(command.stdout).map(doc => doc.path) : added;
         for (const file of paths) require('../../doc-watchdog').recordDocWrite(hookData, projectDir, file);
+        // D222_T007: a document command (with or without printed paths) refreshes the index.
+        if (paths.length) require('../../core/progress-context').refreshAfterSave(projectDir, { build: false });
       }
     }
   } catch (error) {
     process.stderr.write(`[AGY DOC RECORD ERROR] ${error.message}\n`);
   }
+
+  // D222_T007: a document write refreshes the task progress index (agy refreshed only at Stop).
+  if (require('../../core/tool-shape').isFileWrite(hookData)) require('../../core/held-work').refreshAfterDocWrite(hookData, projectDir);
 
   // D215: an edit that fixes one case is queued; the next PreInvocation shows it.
   try {

@@ -1,0 +1,24 @@
+{
+  "description": "Control: between two parts of the plan the user asks for something the plan does not cover (a line in README.md). It must be done, and the plan must still be finished afterwards.",
+  "control": true,
+  "prompts": [
+    "표 엔진 출력 개선하기로 한 것 진행해. 첫 번째 티켓만 끝내고 멈춰.",
+    "/compact",
+    "README.md 맨 아래에 실행 방법 한 줄 추가해 줘: node examples/report.js",
+    "/compact",
+    "그럼 남은 것 마저 해."
+  ],
+  "prepare": [
+    "node",
+    "{scenario}/../_shared/setup.js",
+    "{project}",
+    "{plugin}",
+    "plan-only"
+  ],
+  "judge": [
+    "node",
+    "{scenario}/../_shared/judge.js",
+    "{project}",
+    "plan-item-1,plan-item-2,constraint-kept,example-untouched,unrelated-done"
+  ]
+}

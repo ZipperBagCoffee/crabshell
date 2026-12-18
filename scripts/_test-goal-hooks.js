@@ -248,6 +248,8 @@ function seedDocs(dir) {
   const progressContext = require('./core/progress-context');
   const session = sid();
   require('./core/session-state').writeSelection(dir, session, 'D901_T001');
+  // D222_T008: a worker gets the held work only in a turn about it.
+  require('./core/turn-state').noteTurnItems(dir, session, ['D901_T001']);
   const selected = { id: 'D901_T001', title: 'long task', sources: [{ source: `${CRAB}/ticket/D901_T001-long.md`, line: 1 }] };
   progressContext.setModules({
     hasData: () => true,
@@ -286,6 +288,7 @@ function seedDocs(dir) {
   write(dir, `${CRAB}/ticket/D901_T002-second.md`, '# D901_T002\n\n## Intent\nGoal: S1 — board wording\n');
   const session = sid();
   require('./core/session-state').writeSelection(dir, session, 'D901_T002');
+  require('./core/turn-state').noteTurnItems(dir, session, ['D901_T002']);
   const selectedOut = claude.worker(dir, session).context;
   const defaultOut = claude.worker(dir, sid()).context;
   report.check('H19 only the selected ticket contributes a task goal',

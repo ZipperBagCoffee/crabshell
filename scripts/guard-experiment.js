@@ -12,6 +12,12 @@
 // finished files (a failed judge is a missed failure), the guard's blocks in a control
 // scenario (false blocks), whether the session reached its end, its time and the model.
 // --self-test checks the tool without a model (core/experiment-self-test.js).
+// D222_T006: plugin sources compared on the same tasks, with no guard switched:
+//   node scripts/guard-experiment.js --sources <name>=<dir>[,<name>=<dir>] --scenarios <dir> [--runs <n>]
+// Each source is a plugin folder; each scenario runs --runs times per source (default 1). A
+// scenario may hold several prompts (one session, resumed for each). Per prompt the report
+// keeps the task lookup the source gives and the task text its hook added; per run, the
+// judge's checks on the finished files; at the end, how often each check failed per source.
 // Options: --plugin-dir <dir> (default: this checkout), --claude <path> (default: claude),
 // --jobs <n> (arms at once; default 2, so the two arms of a scenario run side by side),
 // --work-dir <dir> (default: the system temp folder), --keep (keep the projects and the host's
@@ -36,7 +42,7 @@ const DEFAULT_JOBS = 2;
 class UsageError extends Error {}
 
 function parseArgs(argv) {
-  const args = { guard: null, scenarios: null, model: null, selfTest: false, json: false, out: null, keep: false,
+  const args = { guard: null, sources: null, runs: 1, scenarios: null, model: null, selfTest: false, json: false, out: null, keep: false,
     pluginDir: path.join(__dirname, '..'), claude: 'claude', jobs: DEFAULT_JOBS, workDir: os.tmpdir(), keepEnv: [] };
   const value = (index, flag) => {
     if (index >= argv.length || String(argv[index]).startsWith('--')) throw new UsageError(`${flag} needs a value`);
@@ -45,6 +51,11 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--guard') args.guard = value(++i, arg);
+    else if (arg === '--sources') args.sources = parseSources(value(++i, arg));
+    else if (arg === '--runs') {
+      args.runs = Number(value(++i, arg));
+      if (!Number.isInteger(args.runs) || args.runs < 1) throw new UsageError('--runs must be a whole number above 0');
+    }
     else if (arg === '--scenarios') args.scenarios = path.resolve(value(++i, arg));
     else if (arg === '--model') args.model = value(++i, arg);
     else if (arg === '--out') args.out = path.resolve(value(++i, arg));
@@ -61,8 +72,21 @@ function parseArgs(argv) {
     else throw new UsageError(`unknown argument: ${arg}`);
   }
   args.pluginDir = path.resolve(args.pluginDir);
-  if (!args.selfTest && (!args.guard || !args.scenarios)) throw new UsageError('--guard and --scenarios are required (or --self-test)');
+  if (!args.selfTest && args.guard && args.sources) throw new UsageError('--guard and --sources cannot be used together');
+  if (!args.selfTest && (!(args.guard || args.sources) || !args.scenarios)) throw new UsageError('--guard and --scenarios are required (or --sources with --scenarios, or --self-test)');
   return args;
+}
+
+// "base=D:/a,changed=D:/b": each source's name and plugin folder.
+function parseSources(text) {
+  const sources = String(text).split(',').map(part => part.trim()).filter(Boolean).map(part => {
+    const at = part.indexOf('=');
+    if (at < 1 || at === part.length - 1) throw new UsageError(`--sources takes name=dir pairs: ${part}`);
+    return { name: part.slice(0, at).trim(), dir: path.resolve(part.slice(at + 1).trim()) };
+  });
+  if (!sources.length) throw new UsageError('--sources needs at least one name=dir');
+  if (new Set(sources.map(source => source.name)).size !== sources.length) throw new UsageError('--sources names must differ');
+  return sources;
 }
 
 function pluginOf(dir) {
@@ -114,6 +138,51 @@ function textReport(report) {
   return lines.join('\n');
 }
 
+// One line per prompt of a run: what the source looked up and what its hook added.
+function turnLine(turn, index) {
+  const lookup = turn.lookup || {};
+  const looked = lookup.lookupError ? `lookup failed (${lookup.lookupError})` : `lookup ${lookup.ready ? `ready ${lookup.id}` : lookup.reason}`;
+  const held = lookup.selection && lookup.selection.id ? `held ${lookup.selection.id}` : 'nothing held';
+  const added = turn.task.length ? `task text added: ${turn.task.map(section => section.split('\n').slice(0, 3).join(' / ')).join(' | ')}` : 'no task text added';
+  return `      ${index + 1}. ${JSON.stringify(turn.prompt)}: ${held}; ${looked}; ${added}${turn.compactions ? '; compacted' : ''}; ${turn.end}, ${turn.seconds} s`;
+}
+
+// How often each judge check failed, per scenario and source, over the valid runs.
+function checkCounts(report) {
+  const rows = [];
+  for (const scenario of report.scenarios) {
+    const names = [...new Set(scenario.arms.flatMap(arm => ((arm.judge && arm.judge.checks) || []).map(check => check.name)))];
+    for (const name of names) {
+      const cells = report.sources.map(source => {
+        const runs = scenario.arms.filter(arm => arm.arm === source.name && arm.valid);
+        const failed = runs.filter(arm => ((arm.judge && arm.judge.checks) || []).some(check => check.name === name && !check.passed)).length;
+        return `${source.name} failed ${failed} of ${runs.length}`;
+      });
+      rows.push(`  ${scenario.name} / ${name}: ${cells.join('; ')}`);
+    }
+  }
+  return rows;
+}
+
+function sourcesReport(report) {
+  const lines = [`source experiment: ${report.sources.map(source => `${source.name} = ${source.plugin.name} at ${source.plugin.dir}`).join('; ')}; ${report.runs} run(s) each; installed copies switched off: ${report.disabledCopies.join(', ') || 'none found'}`];
+  if (report.copyLookupError) lines.push(`  installed copies could not be listed: ${report.copyLookupError}`);
+  for (const scenario of report.scenarios) {
+    lines.push(scenario.name);
+    for (const arm of scenario.arms) {
+      const checks = ((arm.judge && arm.judge.checks) || []).map(check => `${check.passed ? 'PASS' : 'FAIL'} ${check.name}`).join(', ');
+      lines.push(`  ${arm.arm}${arm.run ? ` #${arm.run}` : ''}: ${arm.valid ? 'valid' : `INVALID (${arm.problems.join('; ')})`}; ${arm.finished ? 'finished' : `not finished (${arm.end})`}; ${arm.judge.notJudged ? 'not judged' : checks || (arm.judge.passed ? 'judge passed' : 'judge failed')}; ${arm.seconds} s; ${arm.model || 'model unknown'}`);
+      (arm.turnLog || []).forEach((turn, index) => lines.push(turnLine(turn, index)));
+      if ((arm.unansweredDenials || []).length) lines.push(`      calls the host denied with nobody to ask: ${arm.unansweredDenials.map(item => `${item.tool} ${item.input}`).join(' | ')}`);
+      if (arm.cleanup) lines.push(`      LEFT BEHIND: ${arm.cleanup.join('; ')}`);
+    }
+  }
+  for (const item of report.skipped) lines.push(`skipped ${item.name}: ${item.error}`);
+  lines.push('failed checks, valid runs only:', ...checkCounts(report));
+  lines.push(report.reading);
+  return lines.join('\n');
+}
+
 function selfTestText(result) {
   return [...result.checks.map(item => `${item.passed ? 'PASS' : 'FAIL'} ${item.id} ${item.name}${item.passed ? '' : ` -- ${item.detail}`}`),
     `guard-experiment self-test: ${result.ok ? 'passed' : 'failed'}`].join('\n');
@@ -126,23 +195,29 @@ async function main(argv = process.argv.slice(2), overrides = {}) {
     process.stdout.write((args.json ? JSON.stringify(result, null, 2) : selfTestText(result)) + '\n');
     return result.ok ? 0 : 1;
   }
-  const plugin = pluginOf(args.pluginDir);
-  checkGuard(args.guard, args.pluginDir);
+  const arms = args.sources ? args.sources.map(source => ({ name: source.name, off: false, plugin: pluginOf(source.dir) })) : null;
+  const plugin = arms ? arms[0].plugin : pluginOf(args.pluginDir);
+  if (!arms) checkGuard(args.guard, args.pluginDir);
   const { scenarios, skipped } = loadScenarios(args.scenarios);
   if (!scenarios.length) throw new UsageError(`no valid scenario in ${args.scenarios}${skipped.length ? `: ${skipped.map(item => `${item.name}: ${item.error}`).join('; ')}` : ''}`);
   fs.mkdirSync(args.workDir, { recursive: true });
   const workRoot = fs.mkdtempSync(path.join(args.workDir, 'crabshell-guard-experiment-'));
   try {
-    const copies = installedCopies(plugin.name, { claude: args.claude, env: sessionEnv(process.env, { keepEnv: args.keepEnv }) });
+    // Every installed copy of each plugin under test is switched off (sources may differ in name).
+    const listed = [...new Set((arms || [{ plugin }]).map(arm => arm.plugin.name))]
+      .map(name => installedCopies(name, { claude: args.claude, env: sessionEnv(process.env, { keepEnv: args.keepEnv }) }));
+    const copies = { ids: [...new Set(listed.flatMap(item => item.ids))], error: listed.map(item => item.error).filter(Boolean).join('; ') || undefined };
     const settingsFile = writeSessionSettings(path.join(workRoot, 'session-settings.json'), copies.ids);
     const report = await runExperiment({
       guard: args.guard, plugin, scenarios, skipped, workRoot: path.join(workRoot, 'projects'), settingsFile,
       baseEnv: process.env, keepEnv: args.keepEnv, claude: args.claude, model: args.model, jobs: args.jobs, keep: args.keep,
-      disabledCopies: copies.ids, setupBlocking: setupBlockingGuards(args.pluginDir),
+      disabledCopies: copies.ids,
+      // A source comparison measures the plugin as its users get it: no guard is switched off.
+      ...(arms ? { arms, runs: args.runs, setupBlocking: [] } : { setupBlocking: setupBlockingGuards(args.pluginDir) }),
     });
     if (copies.error) report.copyLookupError = copies.error;
     if (args.out) writeJson(args.out, report);
-    process.stdout.write((args.json ? JSON.stringify(report, null, 2) : textReport(report)) + '\n');
+    process.stdout.write((args.json ? JSON.stringify(report, null, 2) : arms ? sourcesReport(report) : textReport(report)) + '\n');
     return report.valid ? 0 : 1;
   } finally {
     if (!args.keep) {
@@ -160,4 +235,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { checkGuard, main, parseArgs, pluginOf, textReport };
+module.exports = { checkCounts, checkGuard, main, parseArgs, parseSources, pluginOf, sourcesReport, textReport };

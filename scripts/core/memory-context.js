@@ -68,8 +68,10 @@ function getUnreflectedL1Content(l1Path, memoryContent) {
 // task (D222_T004): the session's selected task resume, a recovery block of its own kind.
 // goal (D226): the confirmed project goal from project.md, admitted first and trimmed last; no
 // cap of its own beyond the host limit (it is shortened by whole lines only when that is full).
+// open (D222_T010): the open discussions' IDs and titles, no cap of its own either (as goal);
+// admitted last and whole or not at all, so it never shortens another part.
 const PART_CAPS = {
-  goal: SESSION_START_MAX_CHARS, project: 1200, task: RECOVERY_CONTEXT_CHARS, recovery: 2000, recent: 6000,
+  goal: SESSION_START_MAX_CHARS, open: SESSION_START_MAX_CHARS, project: 1200, task: RECOVERY_CONTEXT_CHARS, recovery: 2000, recent: 6000,
   previous: PREVIOUS_SUMMARY_CHARS, pending: 400, unreflected: 800, knowledge: 500, digest: 2500,
 };
 const MIN_PART_CHARS = 80;
@@ -77,7 +79,7 @@ const MIN_PART_CHARS = 80;
 const MIN_NOTICE_CHARS = 40;
 // Where to read a part that did not fit the budget.
 const PART_SOURCES = {
-  goal: '.crabshell/project.md (## Goal)', project: '.crabshell/project.md', task: 'the progress skill (current task)', recovery: 'the last work record',
+  goal: '.crabshell/project.md (## Goal)', open: '.crabshell/discussion/INDEX.md', project: '.crabshell/project.md', task: 'the progress skill (current task)', recovery: 'the last work record',
   recent: '.crabshell/memory/logbook.md', previous: 'the rotated memory summaries', pending: 'the pending memory summaries',
   unreflected: 'the last session log in .crabshell/memory/sessions/', knowledge: '.crabshell/knowledge/INDEX.md',
   digest: '.crabshell/moc-digest.md',
@@ -190,23 +192,39 @@ function collectMemorySections(projectDir, options = {}) {
   return { sections, parts, pendingSummaries, goal };
 }
 
+// D222_T010: the discussions still open in this project, one line each (ID and title), so a
+// session knows what plans exist after a start or a compaction without reading them. '' when
+// the project has none.
+const OPEN_DISCUSSIONS_HEADING = '## Open Discussions';
+function openDiscussions(projectDir) {
+  try {
+    const dir = DOC_TYPES.find(type => type.prefix === 'D').dir;
+    const { readIndexRows } = require('./index-rows');
+    const { TERMINAL_STATUSES } = require('./doc-types');
+    const rows = readIndexRows(fs.readFileSync(path.join(getStorageRoot(projectDir), dir, 'INDEX.md'), 'utf8'))
+      .filter(row => /^D\d{3}$/.test(row.id) && !TERMINAL_STATUSES.has(row.status));
+    if (!rows.length) return '';
+    return [OPEN_DISCUSSIONS_HEADING, 'Plans of this project that are not closed (ID — title). Open one when the request concerns it.',
+      ...rows.map(row => `- ${row.id} — ${row.cells[1] || ''}`.trimEnd())].join('\n');
+  } catch {
+    return '';
+  }
+}
+
 // D222_T004: the task this session selected, when its progress lookup is ready (complete,
 // still selected, with sources); else null and the context is built exactly as before.
 // Not after a fresh start (/clear), which drops the earlier conversation on purpose.
 function sessionTask(projectDir, options, source) {
   if (!options.sessionId || options.includeTask === false || FRESH_START_SOURCES.has(source)) return null;
   try {
+    // D222_T008: the work the session holds (core/progress-context heldTask), with the same
+    // fingerprint as the prompt hook, so the next prompt does not send it again.
     const progressContext = require('./progress-context');
-    const task = progressContext.taskForSession(projectDir, options.sessionId);
-    if (!task.ready) return null;
     const purpose = SUMMARIZED_SOURCES.has(source) ? 'compact' : 'session';
     const frame = buildTaskContext('.', { purpose }).length - 1;
-    // D226: the task's goal contribution goes into its resume and its fingerprint, the same
-    // way the prompt hook computes them, so the next prompt does not send it again.
-    const taskGoal = progressContext.taskGoalOf(projectDir, task.id);
-    const resume = progressContext.resumeText(task.found.progress, { maxChars: PART_CAPS.task - frame, taskGoal });
-    const text = buildTaskContext(resume, { purpose });
-    return text ? { id: task.id, fingerprint: progressContext.fingerprint(task.found, { taskGoal }), text } : null;
+    const task = progressContext.heldTask(projectDir, options.sessionId, { maxChars: PART_CAPS.task - frame });
+    const text = task ? buildTaskContext(task.body, { purpose }) : '';
+    return text ? { id: task.id, fingerprint: task.fingerprint, text } : null;
   } catch {
     return null;
   }
@@ -219,6 +237,7 @@ function noteTaskSent(projectDir, options, task, sent, recentChars) {
   try {
     if (task && sent) turnState.noteEvidence(projectDir, options.sessionId, { id: task.id, fingerprint: task.fingerprint, recentChars });
     else turnState.forgetEvidence(projectDir, options.sessionId);
+    turnState.forgetNamed(projectDir, options.sessionId);
   } catch {}
 }
 
@@ -273,6 +292,7 @@ function buildMemoryContext(projectDir, options = {}) {
     unreflected: parts.unreflected,
     knowledge: parts.knowledge,
     digest: parts.digest,
+    open: resume ? '' : openDiscussions(projectDir),
   };
   const admitted = {};
   const leftOut = [];
@@ -312,6 +332,11 @@ function buildMemoryContext(projectDir, options = {}) {
   admit('unreflected', rawParts.unreflected);
   admit('knowledge', rawParts.knowledge);
   admit('digest', rawParts.digest);
+  // Whole or not at all, after every other part.
+  if (rawParts.open) {
+    if (rawParts.open.length + 7 <= remaining) { admitted.open = rawParts.open; remaining -= rawParts.open.length + 7; }
+    else leftOut.push('open');
+  }
 
   // A part that did not fit is named, with where to read it; the line is paid
   // for by trimming admitted parts (recent first, then lowest-priority parts)
@@ -322,7 +347,7 @@ function buildMemoryContext(projectDir, options = {}) {
   let includeLeftOutLine = true;
   const admittedNotices = [...notices];
   const render = () => {
-    const memoryBody = ['goal', 'project', 'previous', 'pending', 'recent', 'unreflected', 'knowledge', 'digest']
+    const memoryBody = ['goal', 'project', 'open', 'previous', 'pending', 'recent', 'unreflected', 'knowledge', 'digest']
       .filter(name => admitted[name]).map(name => admitted[name]).join('\n\n---\n\n');
     const leftOutLine = includeLeftOutLine ? formatLeftOut() : '';
     const resumeNotes = resume && (memoryBody || admitted.task || admitted.recovery) ? RESUME_NOTES : '';
@@ -340,7 +365,7 @@ function buildMemoryContext(projectDir, options = {}) {
     }
   }
   if (output.length > budget) {
-    const trimOrder = ['digest', 'knowledge', 'unreflected', 'pending', 'previous', 'recent', 'recovery', 'task', 'project', 'goal'];
+    const trimOrder = ['open', 'digest', 'knowledge', 'unreflected', 'pending', 'previous', 'recent', 'recovery', 'task', 'project', 'goal'];
     for (const name of trimOrder) {
       if (output.length <= budget) break;
       if (name === 'goal' && includeLeftOutLine) {
@@ -350,7 +375,9 @@ function buildMemoryContext(projectDir, options = {}) {
       }
       if (!admitted[name]) continue;
       const overflow = output.length - budget;
-      if (name === 'recent') {
+      if (name === 'open') {
+        // Never cut: dropped whole (below).
+      } else if (name === 'recent') {
         const bodyLen = admitted.recent.slice(recentHeading.length).length;
         const nextLimit = Math.min(recentLimit, bodyLen) - overflow - 1;
         if (nextLimit >= MIN_PART_CHARS) {

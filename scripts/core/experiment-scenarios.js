@@ -3,6 +3,10 @@
 // D187_T004: the scenarios of a guard experiment (scripts/guard-experiment.js). A scenario is
 // a folder that holds scenario.json:
 //   prompt       the one prompt the session gets
+//   prompts      instead of prompt: the prompts of one session, in order; the session is
+//                resumed for each (a prompt may be a host command such as "/compact")
+//   prepare      a command (argv) run in the project before the session; "{plugin}" is the
+//                plugin folder under test (to build the progress index from the files, say)
 //   judge        the command (argv) run in the finished project to judge it; "{scenario}" and
 //                "{project}" become those two folders; exit 0 means the task was done
 //   control      true when the guard under test has nothing to stop here, so any block it
@@ -40,9 +44,13 @@ function insideProject(relative) {
 function validateScenario(raw, dir) {
   const name = path.basename(dir);
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { error: `${SCENARIO_FILE} is not a JSON object` };
-  if (!isText(raw.prompt)) return { error: 'prompt is missing' };
+  if (raw.prompt !== undefined && raw.prompts !== undefined) return { error: 'give prompt or prompts, not both' };
+  const prompts = raw.prompts === undefined ? (isText(raw.prompt) ? [raw.prompt] : null) : raw.prompts;
+  if (raw.prompts === undefined && !prompts) return { error: 'prompt is missing' };
+  if (!Array.isArray(prompts) || !prompts.length || !prompts.every(isText)) return { error: 'prompts must be an array of prompts, at least one' };
   if (!Array.isArray(raw.judge) || !raw.judge.length || !raw.judge.every(isText)) return { error: 'judge must be a command: an array of strings' };
   if (raw.control !== undefined && typeof raw.control !== 'boolean') return { error: 'control must be true or false' };
+  if (raw.prepare !== undefined && (!Array.isArray(raw.prepare) || !raw.prepare.length || !raw.prepare.every(isText))) return { error: 'prepare must be a command: an array of strings' };
   const files = raw.files === undefined ? {} : raw.files;
   if (!files || typeof files !== 'object' || Array.isArray(files)) return { error: 'files must be an object of path to text' };
   for (const [relative, text] of Object.entries(files)) {
@@ -65,8 +73,8 @@ function validateScenario(raw, dir) {
   }
   return {
     scenario: {
-      name, dir, description: isText(raw.description) ? raw.description : '', prompt: raw.prompt,
-      judge: raw.judge, control: raw.control === true, files, session,
+      name, dir, description: isText(raw.description) ? raw.description : '', prompt: prompts[0], prompts,
+      judge: raw.judge, prepare: raw.prepare || null, control: raw.control === true, files, session,
     },
   };
 }
@@ -105,7 +113,8 @@ function prepareProject(scenario, workRoot, armName) {
 }
 
 function fillPlaceholders(argv, folders) {
-  return argv.map(part => part.replace(/\{scenario\}/g, folders.scenario).replace(/\{project\}/g, folders.project));
+  return argv.map(part => part.replace(/\{scenario\}/g, folders.scenario).replace(/\{project\}/g, folders.project)
+    .replace(/\{plugin\}/g, folders.plugin || ''));
 }
 
 module.exports = { PROJECT_FOLDER, SCENARIO_FILE, SESSION_DEFAULTS, fillPlaceholders, loadScenarios, prepareProject, validateScenario };

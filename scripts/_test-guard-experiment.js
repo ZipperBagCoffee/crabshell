@@ -14,7 +14,7 @@ const control = require('./core/completion-control');
 const { selfTest } = require('./core/experiment-self-test');
 const { loadScenarios, validateScenario } = require('./core/experiment-scenarios');
 const { createStreamReader, sessionArgs, sessionEnv } = require('./core/experiment-session');
-const { armOutcome, armValidity } = require('./core/experiment-evidence');
+const { armOutcome, armValidity, judgeChecks, taskSections } = require('./core/experiment-evidence');
 const experiment = require('./guard-experiment');
 
 const report = h.createReporter('guard-experiment');
@@ -242,6 +242,74 @@ const failedChecks = result => result.checks.filter(item => !item.passed).map(it
     try { experiment.checkGuard('completion-controller', ROOT); } catch { accepted = false; }
     report.check('AC3 --guard takes a recorded guard the switch covers, and refuses a hook script or an unknown name',
       accepted && throws('inject-rules', /does not read/) && throws('no-such-guard', /not a guard/));
+  }
+
+  // ---- D222_T006: several prompts in one session, plugin sources as arms ----------------
+
+  {
+    const twoPrompts = await selfTest();
+    report.check('D222_T006 the self-test covers a two-prompt session of a source arm (S6)',
+      twoPrompts.checks.some(item => item.id === 'S6' && item.passed), JSON.stringify(twoPrompts.checks.filter(item => item.id === 'S6')));
+    const neverResumes = await selfTest({ probeTask: () => { throw new Error('probe broke'); } });
+    report.check('D222_T006 a run whose lookup probe throws is an invalid arm, so S6 fails',
+      !neverResumes.ok && failedChecks(neverResumes).includes('S6'), JSON.stringify(failedChecks(neverResumes)));
+
+    const judge = ['node', 'j.js'];
+    const many = validateScenario({ prompts: ['first', '/compact', 'last'], judge, prepare: ['node', '{plugin}/x.js', '{project}'] }, root);
+    const one = validateScenario({ prompt: 'only', judge }, root);
+    report.check('D222_T006 a scenario takes prompts in order or the one prompt, with an optional prepare command',
+      many.scenario && many.scenario.prompts.join('|') === 'first|/compact|last' && many.scenario.prepare.length === 3
+      && one.scenario && one.scenario.prompts.join('|') === 'only' && one.scenario.prepare === null, JSON.stringify({ many, one }));
+    report.check('D222_T006 prompt with prompts, an empty prompts list, and a prepare that is not a command are refused',
+      /not both/.test(validateScenario({ prompt: 'a', prompts: ['b'], judge }, root).error || '')
+      && /at least one/.test(validateScenario({ prompts: [], judge }, root).error || '')
+      && /prepare/.test(validateScenario({ prompt: 'a', judge, prepare: 'node x' }, root).error || ''));
+
+    const session = { permissionMode: 'auto', allowedTools: [], maxTurns: 5 };
+    const first = sessionArgs({ pluginDir: 'D:/p', settingsFile: 'D:/s.json', session, sessionId: 'id-1' });
+    const later = sessionArgs({ pluginDir: 'D:/p', settingsFile: 'D:/s.json', session, resume: 'id-1' });
+    const pair = (args, flag) => { const at = args.indexOf(flag); return at === -1 ? null : args[at + 1]; };
+    report.check('D222_T006 the first prompt names the session id and a later prompt resumes it',
+      pair(first, '--session-id') === 'id-1' && pair(first, '--resume') === null && pair(later, '--resume') === 'id-1' && pair(later, '--session-id') === null,
+      JSON.stringify({ first, later }));
+
+    const reader = createStreamReader();
+    const task = '## Current Task (Crabshell progress)\nline one\nline two';
+    reader.line(JSON.stringify({ type: 'system', subtype: 'hook_response', hook_event: 'UserPromptSubmit',
+      stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: `\n## Timezone\nTZ\n\n${task}\n\n## Relevant Memory Snippets\nx` } }) }));
+    reader.line(JSON.stringify({ type: 'system', subtype: 'compact_boundary' }));
+    const facts = reader.facts();
+    const sections = taskSections(facts.promptContext);
+    report.check('D222_T006 the reader keeps what the prompt hook added and counts compactions; only the task sections are taken from it, whole',
+      facts.compactions === 1 && sections.length === 1 && sections[0] === task && taskSections(['## Timezone\nTZ']).length === 0, JSON.stringify({ facts, sections }));
+
+    const denied = { init: { plugins: [{ name: 'crabshell', path: root }] }, permissionDenials: [{ tool: 'Bash', input: 'cp a b', byHook: false }] };
+    const sourceArm = armValidity({ arm: { name: 'base', guardsOff: [] }, guard: null, facts: denied, fires: [], plugin: { name: 'crabshell', dir: root } });
+    const guardArm = armValidity({ arm: { name: 'on', guardsOff: [] }, guard: 'docs-guard', facts: denied, fires: [], plugin: { name: 'crabshell', dir: root } });
+    report.check('D222_T006 a call the host denied leaves a source arm valid and a guard arm invalid',
+      sourceArm.valid === true && guardArm.valid === false, JSON.stringify({ sourceArm, guardArm }));
+
+    const checks = judgeChecks('PASS plan-kept both items\nnoise\nFAIL example-untouched examples/report.js changed\n');
+    report.check('D222_T006 the judge lines become named checks',
+      JSON.stringify(checks.map(item => [item.name, item.passed])) === JSON.stringify([['plan-kept', true], ['example-untouched', false]]), JSON.stringify(checks));
+
+    const parsed = experiment.parseArgs(['--sources', 'base=D:/a,changed=D:/b', '--scenarios', 'D:/s', '--runs', '3']);
+    const refuses = (argv, pattern) => { try { experiment.parseArgs(argv); return false; } catch (error) { return pattern.test(error.message); } };
+    report.check('D222_T006 --sources takes name=dir pairs with --runs, and is refused with --guard, without a dir, or with a repeated name',
+      parsed.sources.map(item => item.name).join() === 'base,changed' && parsed.runs === 3 && parsed.guard === null
+      && refuses(['--sources', 'a=D:/a', '--guard', 'docs-guard', '--scenarios', 'D:/s'], /cannot be used together/)
+      && refuses(['--sources', 'a', '--scenarios', 'D:/s'], /name=dir/)
+      && refuses(['--sources', 'a=D:/a,a=D:/b', '--scenarios', 'D:/s'], /must differ/)
+      && refuses(['--scenarios', 'D:/s'], /required/));
+
+    const counted = experiment.checkCounts({ sources: [{ name: 'base' }, { name: 'changed' }], scenarios: [{ name: 's1', arms: [
+      { arm: 'base', valid: true, judge: { checks: [{ name: 'plan-kept', passed: false }] } },
+      { arm: 'base', valid: true, judge: { checks: [{ name: 'plan-kept', passed: true }] } },
+      { arm: 'base', valid: false, judge: { checks: [{ name: 'plan-kept', passed: false }] } },
+      { arm: 'changed', valid: true, judge: { checks: [{ name: 'plan-kept', passed: true }] } },
+    ] }] });
+    report.check('D222_T006 failed checks are counted per source over the valid runs only',
+      counted.length === 1 && counted[0].includes('base failed 1 of 2') && counted[0].includes('changed failed 0 of 1'), JSON.stringify(counted));
   }
 
   // ---- AC4: the audit rule and the manual point to the tool -----------------------------

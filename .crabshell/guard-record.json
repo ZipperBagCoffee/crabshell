@@ -1359,6 +1359,11 @@
           "version": "v21.229.0",
           "change": "kind guard -> recorder: D232_T002 removed its regressing gateEdit/stopReason; only recordEdit/recordDocWrite remain",
           "ref": "D232"
+        },
+        {
+          "version": "v21.233.0",
+          "change": "recordEdit/recordDocWrite also note the held work of the session (core/held-work noteDocWrite: the discussion family of a written discussion or ticket); a failed call or a document that does not exist after the call is not recorded as a document write; every document of one call is recorded. The edit and document record the work gate reads is otherwise unchanged",
+          "ref": "D222_T008"
         }
       ],
       "userDecisions": [
@@ -3356,6 +3361,42 @@
           "version": "v21.226.0",
           "change": "registered in guard-record.json to restore --check exit 0",
           "ref": "D229_T002"
+        }
+      ]
+    },
+    {
+      "guard": "progress-refresh",
+      "kind": "recorder",
+      "why": [
+        {
+          "version": "v21.233.0",
+          "ref": "D222 IA-11",
+          "text": "On Claude, editing one Crabshell document left the progress index stale until the next memory save, so the current-work lookup was off for every prompt in between (all 12 baseline sessions: no task text after turn 1). agy had the same gap until its Stop."
+        }
+      ],
+      "predicts": [
+        {
+          "case": "After a main-agent write of a .crabshell document on Claude or agy, the next lookup is complete again (index refreshed with build:false).",
+          "source": "adapters/claude/post-tool-use.js POST_CHECKS progress-refresh, core/held-work.js refreshAfterDocWrite"
+        },
+        {
+          "case": "A code write, a failed call or a project without an index triggers no refresh; a refresh error never blocks the tool call.",
+          "source": "core/held-work.js refreshAfterDocWrite"
+        }
+      ],
+      "misses": [],
+      "userDecisions": [
+        {
+          "ref": "D222 IA-11",
+          "line": ".crabshell/discussion/D222-작업별-기억과-진행-보드-도입-및-기존-프로젝트-전ᄒ.md:59,387",
+          "decision": "IA-11: 문서를 고친 직후에도 현재 작업 조회가 켜져 있다. 지금 Claude에서는 문서 하나를 고치면 다음 기억 저장 때까지 모든 작업의 현재 작업 전달이 꺼진다. / **User confirmation:** 2026-12-18 사용자가 이 계획대로 진행하라고 했다."
+        }
+      ],
+      "history": [
+        {
+          "version": "v21.233.0",
+          "change": "added; observed: lookup incomplete → ready after the hook on this repository, 0.4–0.5 s added per document write; a document-write call 1106–1191 ms against 647–875 ms for other calls",
+          "ref": "D222_T007"
         }
       ]
     }

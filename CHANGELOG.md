@@ -1,5 +1,21 @@
 # Changelog
 
+## [21.233.0] - 2026-12-18
+
+### The session keeps hold of the plan it is working on (D222)
+
+- The work a session holds is now the discussion (and its tickets) its main agent writes, on Claude, Codex and agy. Before, each prompt picked the work again from the user's words: an unrelated topic cleared it at once, and a few shared title words or a pasted document number switched it, sometimes to a finished record from an old logbook.
+- The user's words no longer clear or switch the held work. It moves when the agent writes a document of another discussion and ends when the discussion is concluded or abandoned. A worker's writes, a failed write and a deleted document hold nothing.
+- The held text is read from the discussion itself: the user's constraints first, then the current record, the Intent Anchor, the unfinished tickets and Out of Scope, so a ticket carries its discussion's conditions. Lines that do not fit are left out whole, with a count and the source. It is sent once and again only when it changed.
+- Only an ID or a whole title (whole words) names an item, added once as **Named Item** for reference. Part of a title, a file path or an ID inside a path names nothing. The **Matching Tasks** list is gone; such prompts get the logbook snippets.
+- A logbook line is no longer read as a decision change because of words inside a code span or a command option (such as `--changed`).
+- The lookup stays on right after a document is edited: Claude and agy refresh the index after a document write, as Codex did. Measured on this repository: about 0.4 to 0.5 s per document write.
+- Session start lists the open discussions (ID and title) once, and again after compaction; the list is left out whole when it does not fit.
+- A worker gets the held work, and a compaction narrows its document list to it, only in a turn about it (a continuation, an item of the same work named, or one of its documents written).
+- `progress resume` shows the same family text and never exceeds `--max-chars`.
+- Development tool: `guard-experiment.js --sources name=dir` runs multi-prompt real sessions (with compactions) against one or two plugin sources and reports each turn's held work and added text; `fixtures/plan-experiments` holds four scenarios.
+- First start after the update re-reads every record file once (the reader version changed).
+
 ## [21.232.0] - 2026-12-18
 
 ### Expected results for documents, goals, judgment and notes (H039)

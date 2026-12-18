@@ -76,47 +76,74 @@ function pruneSessionStates(projectDir, now = Date.now()) {
   return removed;
 }
 
-// D222_T004: the task this session works on (a progress item id, core/progress-context).
-// Kept per session, so two sessions in one project can work on different tasks; a prompt
-// that names another task switches it, and the session's start, compaction and worker
-// context read it back to resume that task.
+// D222_T004 / T008: the work this session holds (core/held-work): { id, family, previousId,
+// selectedAt, held: true }. id is the focus item (a progress item id) and family its
+// discussion, so two sessions in one project can hold different work; the session's start,
+// compaction and worker context read it back to resume that work. It is set when the
+// session's agent writes a discussion or ticket document, never by the user's words.
+// A file of the format before T008 (no held mark) was a prompt's lookup, not held work:
+// it reads as the last looked-up item (readLooked).
 const SELECTION_STATE = 'progress-selection';
+// The last item a prompt named (ID or whole title): a "continue" with nothing held holds it.
+const LOOKED_STATE = 'progress-looked';
 
 function readSelection(projectDir, sessionId) {
   try {
     const stored = readSessionState(projectDir, sessionId, SELECTION_STATE, null);
-    return stored && typeof stored.id === 'string' && stored.id ? stored : null;
+    return stored && stored.held === true && typeof stored.id === 'string' && stored.id ? stored : null;
   } catch {
     return null;
   }
 }
 
-// Returns true when the stored selection changed. The same id is not written again.
-function writeSelection(projectDir, sessionId, id) {
+// Returns true when the stored selection changed. The same id and family are not written again.
+function writeSelection(projectDir, sessionId, id, { family = null } = {}) {
   if (id === null) return removeSessionState(projectDir, sessionId, SELECTION_STATE);
   if (typeof id !== 'string' || !id) return false;
   try {
     const current = readSelection(projectDir, sessionId);
-    if (current && current.id === id) return false;
+    if (current && current.id === id && (current.family || null) === family) return false;
     return writeSessionState(projectDir, sessionId, SELECTION_STATE, {
       id,
+      family,
       previousId: current ? current.id : null,
+      previousFamily: current ? current.family || null : null,
       selectedAt: new Date().toISOString(),
+      held: true,
     });
   } catch {
     return false;
   }
 }
 
+function readLooked(projectDir, sessionId) {
+  try {
+    const looked = readSessionState(projectDir, sessionId, LOOKED_STATE, null);
+    if (looked && typeof looked.id === 'string' && looked.id) return looked;
+    const old = readSessionState(projectDir, sessionId, SELECTION_STATE, null);
+    return old && old.held !== true && typeof old.id === 'string' && old.id ? { id: old.id, at: old.selectedAt || null } : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLooked(projectDir, sessionId, id) {
+  if (typeof id !== 'string' || !id) return false;
+  try { return writeSessionState(projectDir, sessionId, LOOKED_STATE, { id, at: new Date().toISOString() }); } catch { return false; }
+}
+
 module.exports = {
+  LOOKED_STATE,
   SELECTION_STATE,
   legacySessionKey,
   pruneSessionStates,
+  readLooked,
   readSelection,
   readSessionState,
   removeSessionState,
   sessionKey,
   stateFile,
+  writeLooked,
   writeSelection,
   writeSessionState,
 };

@@ -75,23 +75,30 @@ function parentTask(projectDir, payload) {
   const sessionId = payload && typeof payload === 'object' ? payload.session_id : null;
   if (!sessionId) return '';
   try {
-    const progressContext = require('./progress-context');
-    const found = progressContext.taskForSession(projectDir, sessionId);
-    if (!found.ready) return '';
+    // D222_T008: the held work, only when the parent's current turn is about it (core/held-work
+    // heldInTurn), so a worker for something else gets no old conditions.
+    const heldWork = require('./held-work');
+    const held = heldWork.readHeld(projectDir, sessionId);
+    if (!heldWork.heldInTurn(projectDir, sessionId, held)) return '';
     const { buildTaskContext } = require('./workflow-context');
     const { RECOVERY_CONTEXT_CHARS } = require('./memory-budgets');
     const frame = buildTaskContext('.', { purpose: 'worker' }).length - 1;
-    return buildTaskContext(progressContext.resumeText(found.found.progress, { maxChars: RECOVERY_CONTEXT_CHARS - frame }), { purpose: 'worker' });
+    const task = require('./progress-context').heldTask(projectDir, sessionId, { maxChars: RECOVERY_CONTEXT_CHARS - frame });
+    return task ? buildTaskContext(task.body, { purpose: 'worker' }) : '';
   } catch {
     return '';
   }
 }
 
-// Only the parent session's selection identifies the worker's task.
+// Only the parent session's held work, in a turn about it, identifies the worker's task.
 function workerTaskId(projectDir, payload) {
   const sessionId = payload && typeof payload === 'object' ? payload.session_id : null;
-  try { return sessionId ? require('./session-state').readSelection(projectDir, sessionId)?.id || '' : ''; }
-  catch { return ''; }
+  try {
+    if (!sessionId) return '';
+    const heldWork = require('./held-work');
+    const held = heldWork.readHeld(projectDir, sessionId);
+    return heldWork.heldInTurn(projectDir, sessionId, held) ? held.id : '';
+  } catch { return ''; }
 }
 
 // D226: the confirmed project goal as a worker part (outcome, this task's line and Now, whole).

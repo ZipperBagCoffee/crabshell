@@ -41,6 +41,15 @@ const POST_CHECKS = [
     },
   },
   {
+    // D222_T007: a Crabshell document written by this call refreshes the task progress index,
+    // so the next prompt's lookup is complete; it was refreshed only at a memory save, and one
+    // edited document turned every task lookup off until then. Codex does the same in its
+    // own PostToolUse (adapters/codex/post-tool-use.js).
+    name: 'progress-refresh',
+    accepts: shellOrWrite,
+    run: (payload, projectDir) => { require('../../core/held-work').refreshAfterDocWrite(payload, projectDir); return null; },
+  },
+  {
     // D193: lines added to a rule file, Claude's auto memory or a document's [Project] lines
     // are read as rules later; one notice per file and prompt on where they must come from.
     name: 'rule-source-notice',

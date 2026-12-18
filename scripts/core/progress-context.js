@@ -64,7 +64,7 @@ function lookup(projectDir, { query = '', activeId = '', modules: override } = {
     const m = modules({ modules: override });
     if (!m.hasData(projectDir)) return { ready: false, reason: 'no-data', progress: null, selected: null, candidates: [] };
     progress = m.getProgress(projectDir, {
-      query: String(query || ''), activeId: String(activeId || ''), persist: false, fast: true,
+      query: String(query || ''), activeId: String(activeId || ''), persist: false, fast: true, wholeNames: true,
     });
   } catch (error) {
     return { ready: false, ...failure(error), progress: null, selected: null, candidates: [] };
@@ -95,10 +95,13 @@ function resumeText(progress, { maxChars, taskGoal, modules: override } = {}) {
 // D226: the session start, the compaction and the prompt hook all call this with the same
 // taskGoal (taskGoalOf), so a resume carried at the start is not repeated by the next prompt.
 // Without a contribution (none, or 'unset') the hash is the one it always was.
-function fingerprint(found, { taskGoal } = {}) {
+// extra (D222_T008): text sent with the record that is read elsewhere (the held family's
+// discussion body), so a change there is sent again too.
+function fingerprint(found, { taskGoal, extra } = {}) {
   const subject = found && found.selected
     ? { selected: found.selected, complete: Boolean(found.progress && found.progress.complete === true) }
     : { candidates: ((found && found.candidates) || []).map(item => item.id) };
+  if (extra) subject.extra = String(extra);
   if (taskGoal && taskGoal.kind && taskGoal.kind !== 'unset') {
     subject.goal = { kind: taskGoal.kind, target: taskGoal.target || '', note: taskGoal.note || '', from: taskGoal.from || '' };
   }
@@ -125,6 +128,28 @@ function taskForSession(projectDir, sessionId, options = {}) {
   const found = lookup(projectDir, { activeId: selection.id, modules: options.modules });
   if (!found.ready || found.selected.id !== selection.id) return { ready: false, reason: found.ready ? 'moved' : found.reason, found };
   return { ready: true, id: selection.id, previousId: selection.previousId || null, found };
+}
+
+// D222_T008: the work a session holds (core/held-work), looked up once with the prompt's
+// query: { held, found, id, family, body, fingerprint } or null when nothing is held.
+// body: the held family's discussion text with the focus record in its place, within
+// maxChars. The focus record needs a complete lookup; the family text is read from the
+// discussion file either way. The fingerprint does not depend on maxChars, so the session
+// start, a compaction and a prompt agree on what was already sent.
+function heldTask(projectDir, sessionId, { query = '', maxChars, modules: override } = {}) {
+  const heldWork = require('./held-work');
+  const held = heldWork.readHeld(projectDir, sessionId);
+  if (!held) return null;
+  const found = lookup(projectDir, { query, activeId: held.id, modules: override });
+  const items = found.progress && found.progress.complete === true && Array.isArray(found.progress.items) ? found.progress.items : [];
+  const focusItem = items.find(item => item.id === held.id) || null;
+  const focusProgress = focusItem ? { ...found.progress, selected: focusItem, candidates: [focusItem] } : null;
+  const taskGoal = taskGoalOf(projectDir, held.id);
+  const focus = room => (focusProgress ? resumeText(focusProgress, { maxChars: room, taskGoal, modules: override }) : '');
+  const body = held.family ? heldWork.familyBrief(projectDir, held.family, { focus, maxChars }) : focus(maxChars);
+  const whole = held.family ? heldWork.familyBrief(projectDir, held.family, {}) : '';
+  const print = fingerprint(focusProgress ? { selected: focusItem, progress: focusProgress } : { selected: { id: held.id } }, { taskGoal, extra: whole });
+  return { held, found, id: held.id, family: held.family, body, fingerprint: print };
 }
 
 // After a committed save. build=false skips a project that has no index yet.
@@ -177,7 +202,13 @@ function noteObserved(projectDir, sessionId, filePaths, { baseDir, now = new Dat
   const stored = readSessionState(projectDir, sessionId, OBSERVED_STATE, null);
   const at = now.toISOString();
   const kept = stored && Array.isArray(stored.files) ? stored.files : [];
-  const selection = readSelection(projectDir, sessionId);
+  // D222_T008: the held work is the target only in a turn about it (core/held-work heldInTurn).
+  let selection = null;
+  try {
+    const heldWork = require('./held-work');
+    const held = heldWork.readHeld(projectDir, sessionId);
+    selection = heldWork.heldInTurn(projectDir, sessionId, held) ? held : null;
+  } catch { selection = null; }
   const entries = stored?.entries || kept.map(file => ({ file, target: file, date: stored.lastAt }));
   for (const file of files) {
     const target = selection?.id || file;
@@ -199,7 +230,7 @@ function pendingObserved(projectDir, sessionId) {
   return stored && Array.isArray(stored.files) && stored.files.length ? stored : null;
 }
 
-// Stores each kept path as one observed change (target: the session's selected task, else the
+// Stores each kept path as one observed change (target: the held work when the turn was about it, else the
 // path; source and value: the path) and clears the list. The key names the session, the path
 // and when the list started, so a retried Stop after a partial flush stores nothing twice.
 // { stored, failed, reason }. Never throws; what failed stays kept for the next allowed Stop.
@@ -249,6 +280,7 @@ module.exports = {
   refresh,
   refreshAfterSave,
   resumeText,
+  heldTask,
   setModules,
   taskForSession,
   taskGoalOf,

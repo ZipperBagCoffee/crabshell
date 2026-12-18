@@ -121,6 +121,9 @@ test('record: doc file edit → editsSinceDocUpdate resets to 0', () => {
   try {
     // Seed state with 3 edits
     writeWatchdogState(memDir, { editsSinceDocUpdate: 3, lastCodeEditAt: new Date().toISOString(), lastCodeEditFile: 'scripts/bar.js' });
+    // D222_T008: a document counts when it exists after the edit, as after a real Edit.
+    fs.mkdirSync(path.join(tmpDir, '.crabshell', 'ticket'), { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, '.crabshell', 'ticket', 'P001_T001-some-ticket.md'), 'new\n');
 
     const hookData = {
       tool_name: 'Edit',

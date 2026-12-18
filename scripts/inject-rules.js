@@ -29,13 +29,14 @@ const { classifyUserIntent, isStopRequest, userAuthoredText } = require('./core/
 const { OTHER, TYPED, promptOrigin } = require('./core/prompt-origin');
 const {
   notePrompt, latestUserIntent, filterAnchor, filterRepeatedSections,
-  readEvidence, noteEvidence, forgetEvidence, readGoalSent, noteGoalSent,
+  readEvidence, noteEvidence, forgetEvidence, readGoalSent, noteGoalSent, noteTurnItems,
+  readNamed, noteNamed, forgetNamed,
 } = require('./core/turn-state');
 const { goalSnapshot, readProjectGoal, renderProjectGoal } = require('./core/project-memory');
 const { readSessionState, writeSessionState, sessionKey, readSelection, writeSelection } = require('./core/session-state');
 const { memoryNotices, checkDeltaPending, checkRotationPending } = require('./core/memory-notice');
 const { runExecutionLifecycle } = require('./core/execution-lifecycle');
-const { buildTaskContext } = require('./core/workflow-context');
+const { buildReferenceContext, buildTaskContext } = require('./core/workflow-context');
 const { noteExecutionAuthorization, interruptWork } = require('./core/completion-control');
 const { MARKER_START, MARKER_END, removeLegacySection, claudeInstructionFile } = require('./core/claude-md-rules');
 const { RULES, syncClaudeMdRules } = require('./core/rules-text');
@@ -270,50 +271,75 @@ function selectRelevantMemorySnippets(projectDir, userPrompt, excludeHeadings, r
   return built.included.length ? { text: built.out, headings: built.included } : null;
 }
 
-// D222_T004: the task this prompt is about, from the progress lookup (core/progress-context).
-// A new topic clears the previous selection. Returns null when the lookup is not ready (no progress modules,
-// records not yet read, no task, a task without sources): the prompt then gets the logbook
-// snippets exactly as before. When ready, the selected task is kept for this session and its
-// resume is sent unless this session already received the same evidence; a correction or a
-// switch to another task changes the evidence and is sent again. Snippet lookup
-// is independent of the task, including an explicit ID or a repeated selection.
+// D222_T004 / T008: the work this prompt carries, from one progress lookup
+// (core/progress-context heldTask). The work the session holds is set by the discussion and
+// ticket documents its agent writes (core/held-work), never by the user's words; a prompt
+// does not clear it. Its text (the family's discussion body with the focus record) is sent
+// when it changed since this session last received it. An item the prompt names by ID or
+// whole title is added as a reference and changes nothing held; with nothing held it is
+// remembered, so a "continue" holds it. Returns null when there is nothing to send: the
+// prompt then gets the logbook snippets exactly as before.
 function selectTaskProgress(projectDir, hookData, userPrompt, intent) {
   try {
     const session = hookData && hookData.session_id ? hookData.session_id : null;
     const query = userAuthoredText(String(userPrompt || '')).trim();
-    const selection = readSelection(projectDir, session);
-    if (!query && !selection) return null;
+    const sessionState = require('./core/session-state');
+    const heldWork = require('./core/held-work');
     const progressContext = require('./core/progress-context');
-    const continuing = require('./core/progress').isContinuation(query);
-    const found = progressContext.lookup(projectDir, { query, activeId: selection ? selection.id : '' });
-    if (selection && query && !continuing && (!found.ready || found.selected.id !== selection.id)) {
-      forgetEvidence(projectDir, session);
-      if (!found.ready) writeSelection(projectDir, session, null);
+    const continuing = Boolean(query) && require('./core/progress').isContinuation(query);
+    if (continuing && !heldWork.readHeld(projectDir, session)) {
+      const looked = sessionState.readLooked(projectDir, session);
+      if (looked) sessionState.writeSelection(projectDir, session, looked.id, { family: heldWork.familyOf(looked.id) });
     }
     const purpose = intent === 'execution' ? 'execution' : 'session';
-    if (found.ready) {
-      const id = found.selected.id;
-      const previous = selection && selection.id !== id ? selection.id : null;
-      writeSelection(projectDir, session, id);
-      // D226: the same contribution and fingerprint the session start and the compaction use.
-      const taskGoal = progressContext.taskGoalOf(projectDir, id);
-      const print = progressContext.fingerprint(found, { taskGoal });
-      const prior = readEvidence(projectDir, session);
-      if (prior && prior.id === id && prior.fingerprint === print) return { ready: true, text: '' };
-      const previousId = previous || (prior && prior.id && prior.id !== id ? prior.id : null);
-      // The heading, authority and switch lines around the resume, and the two line ends.
-      const frame = buildTaskContext('.', { purpose, previousId, id }).length - 1 + 2;
-      if (frame >= SNIPPET_CAP_CHARS) return null;
-      const resume = progressContext.resumeText(found.progress, { maxChars: SNIPPET_CAP_CHARS - frame, taskGoal });
-      if (!resume) return null;
-      return { ready: true, evidence: { id, fingerprint: print }, text: `\n${buildTaskContext(resume, { purpose, previousId, id })}\n` };
+    // A switch line is added when the held work is another family than the one last sent.
+    const familyKey = heldWork.workKey;
+    const holding = heldWork.readHeld(projectDir, session);
+    const prior = readEvidence(projectDir, session);
+    const previousId = holding && prior && prior.id && familyKey(prior.id) !== familyKey(holding.id) ? prior.id : null;
+    const frame = buildTaskContext('.', { purpose, previousId, id: holding ? holding.id : '' }).length - 1 + 2;
+    if (frame >= SNIPPET_CAP_CHARS) return null;
+    const held = holding ? progressContext.heldTask(projectDir, session, { query, maxChars: SNIPPET_CAP_CHARS - frame }) : null;
+    const found = held ? held.found : (query ? progressContext.lookup(projectDir, { query }) : null);
+    if (!held && !found) return null;
+    const turnIds = [];
+    let text = '';
+    let evidence = null;
+    if (held && held.body && !(prior && prior.id === held.id && prior.fingerprint === held.fingerprint)) {
+      text = `\n${buildTaskContext(held.body, { purpose, previousId, id: held.id })}\n`;
+      evidence = { id: held.id, fingerprint: held.fingerprint };
     }
-    if (found.reason === 'ambiguous' && query) {
-      const heading = '\n## Matching Tasks (Crabshell progress)\n';
-      const list = progressContext.resumeText(found.progress, { maxChars: SNIPPET_CAP_CHARS - heading.length - 1 });
-      return list ? { ready: false, text: `${heading}${list}\n` } : null;
+    // The item the prompt named, when it is not the held focus.
+    const named = found && found.ready && !continuing && (!held || found.selected.id !== held.id) ? found.selected : null;
+    // This turn is about the held work when the prompt continues it or names (by ID or whole
+    // name) an item of its family; resending changed text does not make it so, and a document
+    // write of the family counts through heldInTurn; workers and the compaction
+    // document list follow this (core/held-work heldInTurn). Items are compared by the work
+    // they belong to (familyKey: a ticket's parent, any other document itself).
+    const inHeldFamily = item => Boolean(held && item && familyKey(item.id) === familyKey(held.id));
+    const namesHeld = Boolean(held && found && found.ready && found.selected && found.selected.id === held.id);
+    if (held && (continuing || namesHeld || inHeldFamily(named))) turnIds.push(held.id);
+    if (named) {
+      turnIds.push(named.id);
+      if (!held) sessionState.writeLooked(projectDir, session, named.id);
+    } else forgetNamed(projectDir, session);
+    // The same named record is not sent again in a row (as the held work's evidence).
+    const namedPrint = named ? progressContext.fingerprint({ selected: named, progress: found.progress }) : null;
+    const lastNamed = readNamed(projectDir, session);
+    if (named && !(lastNamed && lastNamed.id === named.id && lastNamed.fingerprint === namedPrint)) {
+      const inFamily = Boolean(held && held.family && heldWork.familyOf(named.id) === held.family);
+      const refFrame = buildReferenceContext('.', { heldId: held ? held.id : '', heldFamily: held ? held.family : '', inFamily }).length - 1 + 2;
+      const room = SNIPPET_CAP_CHARS - text.length - refFrame;
+      const namedProgress = { ...found.progress, selected: named, candidates: [named] };
+      const resume = room > 0 ? progressContext.resumeText(namedProgress, { maxChars: room, taskGoal: progressContext.taskGoalOf(projectDir, named.id) }) : '';
+      if (resume) {
+        text += `\n${buildReferenceContext(resume, { heldId: held ? held.id : '', heldFamily: held ? held.family : '', inFamily })}\n`;
+        noteNamed(projectDir, session, { id: named.id, fingerprint: namedPrint });
+      }
     }
-    return null;
+    noteTurnItems(projectDir, session, turnIds);
+    if (text) return { ready: true, evidence, text };
+    return held ? { ready: true, text: '' } : null;
   } catch (e) {
     return null;
   }

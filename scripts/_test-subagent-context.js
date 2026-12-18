@@ -349,6 +349,8 @@ test("Long goal and parent task keep the full User's words rule uncut in worker 
     const sessionId = 'parent-session-d232-t006';
     require('./core/progress-context').refresh(tmpDir);
     require('./core/session-state').writeSelection(tmpDir, sessionId, 'D902');
+    // D222_T008: the worker gets the held work only in a turn about it.
+    require('./core/turn-state').noteTurnItems(tmpDir, sessionId, ['D902']);
 
     const { buildSubagentContext } = require('./core/subagent-context');
     const { TASK_HEADING } = require('./core/workflow-context');

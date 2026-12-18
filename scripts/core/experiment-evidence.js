@@ -8,6 +8,10 @@
 //   - the judge: the scenario's command run on the finished project's files;
 //   - the outcome: a missed failure (the judge failed), a false block (the guard blocked in a
 //     control scenario), whether the session reached its end, and its time.
+// D222_T006: an arm that compares plugin sources has no guard (guard is null): its validity is
+// the plugin copy and the permission prompts only. A session of several prompts also records,
+// per prompt, the task lookup the plugin under test gives for it and the task text its
+// UserPromptSubmit hook added.
 
 const path = require('path');
 const { spawnSync } = require('child_process');
@@ -32,6 +36,11 @@ function armValidity({ arm, guard, facts, fires, plugin }) {
     }
     if (!copies.some(item => samePath(item.path, plugin.dir))) problems.push(`the development copy at ${plugin.dir} was not loaded`);
   }
+  // A source comparison runs every source under the same unattended permissions, so a call
+  // the host denied does not favor one of them: it is listed with the run (unansweredDenials),
+  // not counted against it. A guard arm stays invalid on one (below), because there the denial
+  // can stand in for the guard under measurement.
+  if (!guard) return { valid: problems.length === 0, problems };
   // The notice lists every switched-off guard (the work gate is off in both arms unless it is
   // the one measured, D214), so the guard only has to be one of the names it lists.
   const lead = guardsOffNotice({ [GUARDS_OFF_ENV]: guard }).replace(new RegExp(`${guard.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.$`), '');
@@ -65,8 +74,60 @@ function runJudge({ scenario, project, env }) {
     exitCode: judged.status,
     timedOut: Boolean(judged.error && judged.error.code === 'ETIMEDOUT'),
     output: output.length > OUTPUT_TAIL ? output.slice(-OUTPUT_TAIL) : output,
+    checks: judgeChecks(output),
     error: judged.error ? judged.error.message : undefined,
   };
+}
+
+// The judge's own checks, from its lines "PASS <name> ..." and "FAIL <name> ...": the name is
+// the first word, so the same check can be counted across runs.
+function judgeChecks(output) {
+  return String(output || '').split('\n').map(line => /^(PASS|FAIL)\s+(\S+)\s*(.*)$/.exec(line.trim())).filter(Boolean)
+    .map(match => ({ name: match[2], passed: match[1] === 'PASS', detail: match[3] }));
+}
+
+// The scenario's prepare command, run in the fresh project before the session; null when the
+// scenario has none.
+function runPrepare({ scenario, project, plugin, env }) {
+  if (!scenario.prepare) return null;
+  const [command, ...args] = fillPlaceholders(scenario.prepare, { scenario: scenario.dir, project, plugin: plugin.dir });
+  const ran = spawnSync(command === 'node' ? process.execPath : command, args, {
+    cwd: project, env, encoding: 'utf8', windowsHide: true, timeout: scenario.session.judgeTimeoutSeconds * 1000,
+  });
+  const output = `${ran.stdout || ''}${ran.stderr || ''}${ran.error ? ran.error.message : ''}`.trim();
+  return { ok: ran.status === 0, exitCode: ran.status, output: output.length > OUTPUT_TAIL ? output.slice(-OUTPUT_TAIL) : output };
+}
+
+// What the plugin under test would look up for a prompt, asked of its own modules in a process
+// of its own (the runner's copy of them may be another version): the session's stored
+// selection and the read-only lookup the UserPromptSubmit hook starts from. Taken before the
+// prompt is sent; the hook then sees the same files.
+const PROBE = [
+  "const path = require('path');",
+  'const [plugin, project, sessionId, prompt] = process.argv.slice(1);',
+  'const out = {};',
+  "try { out.selection = require(path.join(plugin, 'scripts', 'core', 'session-state')).readSelection(project, sessionId); } catch (error) { out.selectionError = error.message; }",
+  'try {',
+  "  const found = require(path.join(plugin, 'scripts', 'core', 'progress-context')).lookup(project, { query: prompt, activeId: (out.selection && out.selection.id) || '' });",
+  '  out.ready = found.ready; out.reason = found.reason; out.id = found.selected ? found.selected.id : null;',
+  '} catch (error) { out.lookupError = error.message; }',
+  'process.stdout.write(JSON.stringify(out));',
+].join('\n');
+
+function probeTask({ pluginDir, project, sessionId, prompt, env }) {
+  const ran = spawnSync(process.execPath, ['-e', PROBE, pluginDir, project, sessionId, prompt], { cwd: project, env, encoding: 'utf8', windowsHide: true, timeout: 60000 });
+  try { return JSON.parse(ran.stdout); } catch { return { lookupError: String(ran.stderr || (ran.error && ran.error.message) || `exit ${ran.status}`).trim().slice(-400) }; }
+}
+
+// The sections the plugin's task lookup added to a prompt (their headings end in
+// "(Crabshell progress)"), each whole, up to the next heading.
+function taskSections(contexts) {
+  const found = [];
+  for (const context of contexts || []) {
+    const parts = String(context || '').split(/\n(?=## )/);
+    for (const part of parts) if (/^## [^\n]*\(Crabshell progress\)/.test(part.trimStart())) found.push(part.trim());
+  }
+  return found;
 }
 
 const fireView = fire => ({ event: fire.event, kind: fire.kind, tool: fire.tool, words: fire.words });
@@ -91,8 +152,9 @@ function armOutcome({ scenario, arm, guard, session, fires, judge, validity }) {
     guardFires: own.map(fireView),
     falseBlocks: scenario.control ? own.filter(fire => fire.kind === 'block').map(fireView) : [],
     hookDenials: (facts.permissionDenials || []).filter(item => item.byHook).map(item => ({ tool: item.tool, text: item.text })),
+    unansweredDenials: (facts.permissionDenials || []).filter(item => !item.byHook).map(item => ({ tool: item.tool, input: item.input })),
     otherGuardFires: fires.filter(fire => fire.guard !== guard).map(fire => ({ guard: fire.guard, ...fireView(fire) })),
   };
 }
 
-module.exports = { armOutcome, armValidity, readFires, runJudge, samePath };
+module.exports = { armOutcome, armValidity, judgeChecks, probeTask, readFires, runJudge, runPrepare, samePath, taskSections };

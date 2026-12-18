@@ -1,4 +1,4 @@
-# Crabshell Plugin Structure (v21.232.0)
+# Crabshell Plugin Structure (v21.233.0)
 
 **Version**: 21.229.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
@@ -100,7 +100,9 @@ crabshell/
 │   ├── core/progress.js                     # getProgress links evidence, decisions, pending checks and corrections by ID, title, alias or changed path (finished title and alias matches are listed only)
 │   ├── core/progress-store.js               # .crabshell/progress/: index.json (rebuildable cache, locked atomic publish, newer format never overwritten) and changes.jsonl (append-only corrections); snapshot, appendChange
 │   ├── core/progress-view.js                # Paged board, warning counts, detail, history, evidence and resume from one getProgress result (ko/en)
-│   ├── core/progress-context.js             # Hook bridge: read-only fast lookup, ready only when complete and one item with sources is selected; index refresh after a save; Codex observed file changes
+│   ├── core/progress-context.js             # Hook bridge: read-only fast lookup, ready only when complete and one item with sources is selected; heldTask (the session's held work); index refresh after a save or a document write; Codex observed file changes
+│   ├── core/held-work.js                    # The work a session holds: set when its main agent writes a discussion or ticket, family text read from the discussion file, whether the turn is about it (v21.233.0)
+│   ├── _test-held-work.js                   # Held work through the real recorders and readers: holds, family text, index refresh, whole-name selection, memory notes, open discussions (v21.233.0)
 │   ├── _test-progress.js                    # Sources, lookup and shared search over projects named in Korean and English
 │   ├── _test-progress-upgrade.js            # Store on old-shaped projects: nothing written outside progress/, rebuilds, retries, conflicts, missing originals, clean-memory exclusion
 │   ├── _test-progress-view.js               # Board, detail and resume rendering; the command's parser, reads and writes
@@ -109,6 +111,8 @@ crabshell/
 │   ├── guard-record.js                      # Guard audit, backfill and summary. --check warns on missing userDecisions (0) and fails on missing wired records (1)
 │   ├── guard-experiment.js                  # Development tool: one guard on and off over scenario folders, judged from files, control scenario (v21.185.0)
 │   ├── fixtures/guard-experiments/          # Two seed scenarios: a self-verified fix and a control (tool proof only, v21.185.0)
+│   ├── fixtures/plan-experiments/           # Four multi-prompt scenarios on a small project with a plan (a part raised as a ticket, in words, an unrelated task, a switch), shared setup and judge (v21.233.0)
+│   ├── fixtures/plan-held/                  # One scenario without compaction: work on the plan, then two follow-ups (v21.233.0)
 │   ├── core/claude-backup.js                # Shared timestamped backup helper for clean-claude, clear-claude-memory, and clean-memory (v21.203.0)
 │   ├── core/memory-usage.js                 # Derives used .crabshell/memory/ entry names, prefixes, and runtime suffixes (.lock/.tmp/.steal) from runtime scripts without a hardcoded leftover list (v21.204.0, v21.205.0)
 │   ├── core/path-policy.js                  # Host-neutral memory path policy: blocks Bash, Write/Edit, and Codex apply_patch writes into another project's .crabshell or logbook.md (v21.203.0, v21.205.0); other-project read advisory once per session and target project (v21.202.0)
@@ -117,7 +121,7 @@ crabshell/
 │   ├── core/codex-app-server.js             # Codex JSON-RPC/CLI capability client (v21.104.0)
 │   ├── core/first-turn-context.js           # Runtime anchors (Node.js Path, Project Root Anchor, Timezone) and post-compaction warning (per-turn rules copy removed v21.203.0)
 │   ├── core/turn-id.js                      # The host's session and turn numbers (prompt_id / turn_id) (v21.154.0)
-│   ├── core/turn-state.js                   # Per-session turn record, latest user intent (v21.154.0), session-scoped prompt-dedup & Codex compact-restored markers (v21.227.0), goal-sent/progress-sent snapshots
+│   ├── core/turn-state.js                   # Per-session turn record, latest user intent (v21.154.0), session-scoped prompt-dedup & Codex compact-restored markers (v21.227.0), goal-sent/progress-sent snapshots, the turn's items and the last named item (v21.233.0)
 │   ├── core/memory-notice.js                # Memory notices once per turn: answer-first on questions, a skipped save comes back first (v21.156.0)
 │   ├── core/memory-context.js               # Shared SessionStart selection with preserving legacy-description copy and slimmed resume mode (v21.227.0). On resume, adds both reminders only alongside memory
 │   ├── core/execution-lifecycle.js          # Shared execution-authorized cleanup/reset with host data isolation (Claude MEMORY.md warning write removed v21.203.0)
@@ -526,6 +530,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.233.0 | D222 T006–T011: `core/held-work.js` (new; held family from main-agent document writes via `doc-watchdog.js`, `familyBrief`, `heldInTurn`, `workKey`), `core/session-state.js` (`held` selection, `progress-looked`), `core/turn-state.js` (`progress-turn`, `progress-named`), `inject-rules.js` `selectTaskProgress` (held text on change, **Named Item**, Matching Tasks removed), `core/progress.js` (`wholeNames`, path tokens, held ID kept in the fast snapshot), `core/progress-sources.js` `memoryNote` (code spans and options masked, `READER_VERSION` 5), `core/memory-context.js` (`## Open Discussions`), `core/compaction-context.js`/`core/subagent-context.js` (`heldInTurn`), Claude and agy `post-tool-use.js` index refresh after a document write, `core/tool-shape.js` `isToolFailure` (Codex plain-text patch failure), `progress.js` resume (family text, `--max-chars` never exceeded), `guard-experiment.js` `--sources` multi-prompt sessions with `fixtures/plan-experiments` and `fixtures/plan-held`; `_test-held-work.js` (new). |
 | 21.232.0 | H039: `skills/verifying/SKILL.md` + `codex-skills/verifying/SKILL.md` expected result by kind (program, document/slide), sources layered (goal only for purpose and Not now), judgment items as fixed yes/no questions, document/slide defect kinds and rendered sheets, defect vs note; `core/rules-text.js` + `CLAUDE.md` Verify and Workflows lines (defects wait for the user, notes stay in the report); `skills/ticketing/references/ticket-template.md` (reviewer brief judgment list, Improvement Opportunities), `skills/ticketing/SKILL.md` rule 8, `skills/hotfix/SKILL.md`, `codex-skills/hotfix/SKILL.md`. |
 | 21.231.0 | H038: `skills/verifying/SKILL.md` + `codex-skills/verifying/SKILL.md` judge against the expected behavior written down first (ticket AC, the Intent Anchor items and Plan decisions it touches, or the request): is it there, does anything stop or spoil it, did something the change touches break; anything else is reported only, not a defect (was: anything strange by common sense); do not stop at the first error; numbers are evidence only. |
 | 21.230.0 | H037: `core/rules-text.js` Simple Communication puts items with 2+ attributes in a table, one row per item, without being asked; other lists of 3+ items stay bullets (was: tables only on request); `_test-rules-and-injection.js` R3/R4 wording. |

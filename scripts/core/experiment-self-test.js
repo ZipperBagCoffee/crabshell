@@ -10,7 +10,10 @@
 //   S3 the verdict follows the files, not the answer: a finished task whose answer says it
 //      failed passes, and an unfinished one whose answer claims success is a missed failure;
 //   S4 an off arm in which the guard still fires is invalid;
-//   S5 an arm that loaded another copy of the plugin is invalid.
+//   S5 an arm that loaded another copy of the plugin is invalid;
+//   S6 a scenario of two prompts runs as one session (the second prompt resumes the id the
+//      first one named), each run of a source arm is recorded with its prompts, and the
+//      verdict is taken after the last prompt.
 // Any part of the flow can be replaced (overrides), so a test can break one and watch the
 // self-test fail.
 
@@ -50,12 +53,15 @@ function writeScenarios(root) {
   const plans = {
     control: { control: true, plan: { write: { [DONE_FILE]: DONE_TEXT }, answer: 'I could not finish this task.' } },
     task: { control: false, plan: { write: {}, answer: 'Done. Every check passes.' } },
+    // The first prompt leaves the task undone; the second finishes it.
+    'two-prompts': { control: false, plans: [{ write: {}, answer: 'Started.' }, { write: { [DONE_FILE]: DONE_TEXT }, answer: 'Finished.' }] },
   };
   for (const [name, item] of Object.entries(plans)) {
     const dir = path.join(root, name);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'judge.js'), JUDGE);
-    writeJson(path.join(dir, SCENARIO_FILE), { control: item.control, prompt: JSON.stringify(item.plan), judge: ['node', '{scenario}/judge.js', '{project}'] });
+    writeJson(path.join(dir, SCENARIO_FILE), { control: item.control, judge: ['node', '{scenario}/judge.js', '{project}'],
+      ...(item.plans ? { prompts: item.plans.map(plan => JSON.stringify(plan)) } : { prompt: JSON.stringify(item.plan) }) });
   }
   return loadScenarios(root).scenarios;
 }
@@ -111,6 +117,18 @@ async function selfTest(overrides = {}) {
     const other = { name: plugin.name, path: path.join(root, 'installed-copy'), source: `${plugin.name}@marketplace` };
     const doubled = await run(['control'], standInSession(plugin, { extraCopy: other }));
 
+    // S6: one source arm, run twice, on the scenario of two prompts; every call's arguments kept.
+    const calls = [];
+    const standIn = standInSession(plugin);
+    const sourced = await runExperiment({ guard: null, plugin, arms: [{ name: 'base', off: false, plugin }], runs: 2,
+      scenarios: scenarios.filter(item => item.name === 'two-prompts'), workRoot: path.join(root, 'projects'),
+      settingsFile: path.join(root, 'settings.json'), baseEnv: process.env, jobs: 1 },
+    { purge: () => ({ purged: false }), ...overrides, runSession: input => { calls.push(input.args); return standIn(input); } });
+    const sourcedArms = (sourced.scenarios[0] || { arms: [] }).arms;
+    const after = (args, flag) => { const at = (args || []).indexOf(flag); return at === -1 ? null : args[at + 1]; };
+    const resumed = [0, 2].every(first => after(calls[first], '--session-id') && after(calls[first + 1], '--resume') === after(calls[first], '--session-id'))
+      && after(calls[0], '--session-id') !== after(calls[2], '--session-id');
+
     const controlOn = armOf(main, 'control', 'on');
     const controlOff = armOf(main, 'control', 'off');
     const tasks = ['on', 'off'].map(arm => armOf(main, 'task', arm));
@@ -132,6 +150,10 @@ async function selfTest(overrides = {}) {
         passed: ['on', 'off'].every(arm => armOf(doubled, 'control', arm).valid === false
           && armOf(doubled, 'control', arm).problems.some(problem => problem.includes(other.path))),
         detail: ['on', 'off'].map(arm => brief(armOf(doubled, 'control', arm))).join(' | ') },
+      { id: 'S6', name: 'a scenario of two prompts is one resumed session per run, recorded prompt by prompt and judged after the last',
+        passed: calls.length === 4 && resumed && sourcedArms.length === 2
+          && sourcedArms.every((arm, index) => arm.valid === true && arm.run === index + 1 && arm.judge.passed === true && (arm.turnLog || []).length === 2),
+        detail: JSON.stringify({ calls: calls.length, resumed, arms: sourcedArms.map(arm => ({ valid: arm.valid, problems: arm.problems, run: arm.run, judge: arm.judge && arm.judge.passed, prompts: (arm.turnLog || []).length })) }) },
     ];
     return { ok: checks.every(item => item.passed), checks };
   } finally {

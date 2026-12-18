@@ -5,7 +5,9 @@
 // (--plugin-dir) and every installed copy with the same name is switched off for the session
 // (--settings enabledPlugins), so the session runs the development copy only. The stream
 // (--output-format stream-json --include-hook-events) is read line by line and only the
-// facts the experiment uses are kept; the prompt goes in on stdin.
+// facts the experiment uses are kept; the prompt goes in on stdin. A session of several prompts
+// (D222_T006) is one `claude -p` run per prompt: the first names the session id
+// (--session-id), the others resume it (--resume).
 
 const path = require('path');
 const readline = require('readline');
@@ -49,7 +51,7 @@ function writeSessionSettings(file, disabledIds) {
   return file;
 }
 
-function sessionArgs({ pluginDir, settingsFile, model, session }) {
+function sessionArgs({ pluginDir, settingsFile, model, session, sessionId = null, resume = null }) {
   return [
     '-p', '--output-format', 'stream-json', '--verbose', '--include-hook-events',
     '--plugin-dir', pluginDir, '--settings', settingsFile,
@@ -57,12 +59,23 @@ function sessionArgs({ pluginDir, settingsFile, model, session }) {
     '--max-turns', String(session.maxTurns),
     ...(session.allowedTools.length ? ['--allowedTools', session.allowedTools.join(',')] : []),
     ...(model ? ['--model', model] : []),
+    ...(resume ? ['--resume', resume] : sessionId ? ['--session-id', sessionId] : []),
   ];
 }
 
 const head = (value, size = TEXT_HEAD) => String(value === undefined || value === null ? '' : value).slice(0, size);
 const textOf = content => (typeof content === 'string' ? content
   : Array.isArray(content) ? content.map(part => (part && typeof part.text === 'string' ? part.text : '')).join('\n') : '');
+
+// The context a hook added for the model, from its stdout; the stdout itself when it is not
+// the JSON form.
+function hookContext(stdout) {
+  const text = String(stdout || '');
+  try {
+    const specific = JSON.parse(text.trim()).hookSpecificOutput;
+    return specific && typeof specific.additionalContext === 'string' ? specific.additionalContext : '';
+  } catch { return text; }
+}
 
 // The deny reason a PreToolUse hook sent, from its stdout.
 function hookDenyReason(stdout) {
@@ -79,6 +92,8 @@ function createStreamReader() {
   let init = null;
   let result = null;
   const sessionStart = [];
+  const promptContext = [];
+  let compactions = 0;
   const hookDenies = [];
   const errorResults = new Map();
   const models = new Set();
@@ -93,7 +108,10 @@ function createStreamReader() {
           plugins: (Array.isArray(event.plugins) ? event.plugins : []).map(plugin => ({ name: plugin.name, path: plugin.path, source: plugin.source, version: plugin.version })) };
       } else if (event.type === 'system' && event.subtype === 'hook_response') {
         if (event.hook_event === 'SessionStart') sessionStart.push(String(event.stdout || ''));
+        if (event.hook_event === 'UserPromptSubmit') promptContext.push(hookContext(event.stdout));
         if (event.hook_event === 'PreToolUse') { const reason = hookDenyReason(event.stdout); if (reason) hookDenies.push(reason); }
+      } else if (event.type === 'system' && event.subtype === 'compact_boundary') {
+        compactions += 1;
       } else if (event.type === 'assistant' && event.message) {
         if (typeof event.message.model === 'string' && event.message.model && event.message.model !== '<synthetic>') models.add(event.message.model);
       } else if (event.type === 'user' && event.message && Array.isArray(event.message.content)) {
@@ -112,7 +130,7 @@ function createStreamReader() {
         const text = errorResults.get(denial.id) || '';
         return { tool: denial.tool, input: denial.input, byHook: hookDenies.some(reason => sameStart(reason, text)), text: head(text, 200) };
       });
-      return { init, sessionStart, answeringModels: [...models].sort(), result, permissionDenials };
+      return { init, sessionStart, promptContext, compactions, answeringModels: [...models].sort(), result, permissionDenials };
     },
   };
 }
@@ -160,6 +178,6 @@ function purgeSessionData({ claude = 'claude', project, workRoot, env }) {
 }
 
 module.exports = {
-  SESSION_BOUND_ENV, createStreamReader, hookDenyReason, installedCopies, killTree, purgeSessionData, runSession,
+  SESSION_BOUND_ENV, createStreamReader, hookContext, hookDenyReason, installedCopies, killTree, purgeSessionData, runSession,
   sessionArgs, sessionEnv, writeSessionSettings,
 };

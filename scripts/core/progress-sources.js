@@ -37,7 +37,7 @@ const { idsIn, parseFrontmatter, documentBody } = require('../search-docs');
 const { listMemoryFiles } = require('../search');
 
 const INDEX_NAME = 'INDEX.md';
-const READER_VERSION = 4;
+const READER_VERSION = 5;
 
 // Section headings and line labels of the Crabshell document templates (English and the
 // Korean wording documents use), mapped to evidence kinds.
@@ -324,16 +324,31 @@ function headingTitle(words) {
 // Keep the original line intact. A title or an explicit subject can name the work.
 // Free prose stays an excerpt. Only explicit decisions can displace a previous condition.
 function memoryNote(title, text) {
-  const sentences = text.split(/(?<=[.!?。])\s+|(?=(?:Next(?: step)?|다음 확인|다음 행동):)/i);
-  const pending = sentences.findIndex(s => /^(?:next(?: step)?|todo|다음 확인|다음 행동)\s*:|(?:확인|검증|테스트)(?:이|은|을|해|해야|할|이 아직|은 아직)?\s*(?:해야|필요|남|예정|대기|한다|할 것)|\b(?:need(?:s)? to check|still to (?:test|check)|pending check)\b/i.test(s));
-  const next = pending < 0 ? '' : sentences.slice(pending).join(' ').replace(/^(?:next(?: step)?|다음 확인|다음 행동)\s*:\s*/i, '');
-  const body = (pending < 0 ? sentences : sentences.slice(0, pending)).join(' ').trim();
-  const change = /(?:결정|조건|방침|정책)(?:을|를)?\s*(?:변경|번복|대체|취소|바꾸|바꿨)|\b(?:replaced|changed|reversed|supersedes?)\b/i.test(body);
-  const explicit = /(?:결정|확정|승인|(?:^|\s)정)(?:했다|함|됐다|됨)|기로 (?:했|함)|(?:결정|확정)\s*:|\b(?:decided|decision:|confirmed)\b/i.test(body);
-  const uncertain = /\?|미확정|보류|논의 중|(?:변경|결정|확정)(?:할|하지|될)|검토 중|예정|\b(?:uncertain|proposed|not yet|pending|might)\b/i.test(body);
-  const subject = body.match(/^(.+?)\s+(?:결정|조건|방침|정책)(?:을|를)?\s*(?:변경|번복|대체|취소|바꾸|바꿨)/)
-    || body.match(/^([^.!?。]+?)(?:은|는|을|를|의)\s+/);
-  const topic = title || (subject && (change || explicit || (next && /^(?:[^.!?]+?)(?:은|는|의)\s+/.test(body))) ? subject[1].trim() : '');
+  // D222_T009: the words of a code span or a command option ("--changed") say nothing about a
+  // decision or a next step. Spans are held aside while the text is split and judged (a "." in
+  // a span splits nothing) and come back in what is shown.
+  const spans = [];
+  const masked = text.replace(/`[^`]*`/g, span => { spans.push(span); return `\x01${spans.length - 1}\x01`; });
+  const shown = value => value.replace(/\x01(\d+)\x01/g, (_, index) => spans[Number(index)]);
+  // An option's value ends before trailing sentence punctuation, so "--mode=fast?" keeps its
+  // question mark while "--file=src.changed" stays one value.
+  const withoutOptions = value => value.replace(/(^|[\s(\[{"'])--?[A-Za-z][\w-]*(?:=\S*?(?=[?!.,;:)\]}"']*(?:\s|$)))?/g, '$1');
+  const judged = value => withoutOptions(value.replace(/\x01\d+\x01/g, ' '));
+  const sentences = masked.split(/(?<=[.!?。])\s+|(?=(?:Next(?: step)?|다음 확인|다음 행동):)/i);
+  const pending = sentences.findIndex(s => /^(?:next(?: step)?|todo|다음 확인|다음 행동)\s*:|(?:확인|검증|테스트)(?:이|은|을|해|해야|할|이 아직|은 아직)?\s*(?:해야|필요|남|예정|대기|한다|할 것)|\b(?:need(?:s)? to check|still to (?:test|check)|pending check)\b/i.test(judged(s)));
+  const next = pending < 0 ? '' : shown(sentences.slice(pending).join(' ').replace(/^(?:next(?: step)?|다음 확인|다음 행동)\s*:\s*/i, ''));
+  const maskedBody = (pending < 0 ? sentences : sentences.slice(0, pending)).join(' ').trim();
+  const body = shown(maskedBody);
+  const prose = judged(maskedBody);
+  // The subject may be a code span ("`cache` 정책 변경"): it is found on the text with spans
+  // still held aside (a "." in a span ends nothing) and shown with them back.
+  const readable = withoutOptions(maskedBody);
+  const change = /(?:결정|조건|방침|정책)(?:을|를)?\s*(?:변경|번복|대체|취소|바꾸|바꿨)|\b(?:replaced|changed|reversed|supersedes?)\b/i.test(prose);
+  const explicit = /(?:결정|확정|승인|(?:^|\s)정)(?:했다|함|됐다|됨)|기로 (?:했|함)|(?:결정|확정)\s*:|\b(?:decided|decision:|confirmed)\b/i.test(prose);
+  const uncertain = /\?|미확정|보류|논의 중|(?:변경|결정|확정)(?:할|하지|될)|검토 중|예정|\b(?:uncertain|proposed|not yet|pending|might)\b/i.test(prose);
+  const subject = readable.match(/^(.+?)\s+(?:결정|조건|방침|정책)(?:을|를)?\s*(?:변경|번복|대체|취소|바꾸|바꿨)/)
+    || readable.match(/^([^.!?。]+?)(?:은|는|을|를|의)\s+/);
+  const topic = title || (subject && (change || explicit || (next && /^(?:[^.!?]+?)(?:은|는|의)\s+/.test(readable))) ? shown(subject[1]).trim() : '');
   const decision = topic && !uncertain && (change || explicit) ? body : '';
   return { topic, decision, next, change: Boolean(decision && change) };
 }
@@ -396,4 +411,4 @@ function readMemory(rel, content) {
   return out;
 }
 
-module.exports = { listSources, readSource, isoDate, filesIn, statusClaim, memoryCopyKey, isMemorySource, READER_VERSION };
+module.exports = { listSources, readSource, isoDate, filesIn, statusClaim, memoryCopyKey, isMemorySource, memoryNote, READER_VERSION };

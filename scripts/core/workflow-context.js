@@ -22,8 +22,26 @@ function buildTaskContext(resume, { purpose = 'session', previousId = null, id =
   return lines.join('\n');
 }
 
+// D222_T008: an item the user's prompt names (by ID or whole title) is a reference: it does
+// not change the work the session holds, which is set by the documents the session writes.
+const REFERENCE_HEADING = '## Named Item (Crabshell progress)';
+const REFERENCE_LINE = {
+  inFamily: family => `The prompt names this item of the work this session holds (${family}); the held work's conditions apply to it.`,
+  otherWork: id => `The prompt names this item. The work this session holds is still ${id}; this record is for reference and does not change that.`,
+  none: 'The prompt names this item. This record is for reference; it becomes the work this session holds only when this session writes its discussion or ticket document.',
+};
+
+function buildReferenceContext(resume, { heldId = '', heldFamily = '', inFamily = false } = {}) {
+  const body = String(resume || '').trim();
+  if (!body) return '';
+  const line = inFamily ? REFERENCE_LINE.inFamily(heldFamily || heldId) : heldId ? REFERENCE_LINE.otherWork(heldFamily || heldId) : REFERENCE_LINE.none;
+  return [REFERENCE_HEADING, line, body].join('\n');
+}
+
 module.exports = {
+  REFERENCE_HEADING,
   TASK_AUTHORITY,
   TASK_HEADING,
+  buildReferenceContext,
   buildTaskContext,
 };

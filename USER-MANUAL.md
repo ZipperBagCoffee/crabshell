@@ -1,4 +1,4 @@
-# Crabshell User Manual (v21.232.0)
+# Crabshell User Manual (v21.233.0)
 
 ## Why Do You Need This?
 
@@ -190,11 +190,13 @@ There is nothing to register or convert. Update the plugin the usual way for you
 
 - The first board reads the existing documents and logbooks directly and writes nothing. It shows the past results it can find with their sources and says what it has not read.
 - The first lookup preserves memory, pending saves, settings and original documents.
-- Each session remembers the selected work. A follow-up continues it, a different item switches the selection and an unrelated topic clears it. The prompt receives the resume text once until a correction or switch changes it. Ambiguous requests keep the matching logbook snippets and offer candidate names.
-- A title or alias match alone cannot put a document marked `done`, `verified`, `concluded`, `abandoned` or `closed` in **Current Task**. It can still appear under **Matching Tasks**. Name its ID to select it, or ask to continue if it is already selected. You can also look up finished work by title with `progress show`.
-- Even when you name a task, the prompt hook searches for relevant logbook entries. Task text or candidate names and the snippets each get up to 2,000 characters, with 3,500 characters shared. For example, a 1,900-character task leaves at most 1,600 for up to three snippets. The hook adds at most 32,768 characters overall. Entries that did not fit remain available for later prompts.
-- Session start, compaction and worker start use the selected item when its sources are available and all records are current. Session start and compaction keep project constraints and recovery context while leaving out unrelated history. A start after `/clear` skips the selection.
-- The index is updated after memory is saved (see Hosts below). Until the index exists, and whenever a record file changed after the last update, every one of these hooks stays as before.
+- Each session holds the work its agent is writing (v21.233.0). When the main agent writes a discussion or ticket document, the session holds that discussion and its tickets. Your words do not change it: a follow-up, an unrelated topic or a document number in a pasted text leaves it held. It moves when the agent writes a document of another discussion and ends when that discussion is concluded or abandoned. A worker's writes hold nothing.
+- The held work arrives as **Current Task**: your constraints from the discussion first, then the current record, the Intent Anchor, the unfinished tickets and Out of Scope. Text that does not fit is left out by whole lines, with the number of lines left out and where to read them. It is sent once and again only when it changed.
+- An item you name by its ID or its whole title (whole words; a title may be spaced differently) is added once as **Named Item**, for reference only. Part of a title, a file path, or an ID inside a path names nothing; those prompts get the logbook snippets alone. With nothing held, asking to continue holds the item you last named. A document marked `done`, `verified`, `concluded`, `abandoned` or `closed` is not selected by its title; name its ID, or look it up with `progress show`.
+- Even when you name a task, the prompt hook searches for relevant logbook entries. Task text and the snippets each get up to 2,000 characters, with 3,500 characters shared. For example, a 1,900-character task leaves at most 1,600 for up to three snippets. The hook adds at most 32,768 characters overall. Entries that did not fit remain available for later prompts.
+- Session start and compaction carry the held work. A worker gets it, and the compaction's document list narrows to it, only in a turn about it: you asked to continue, you named one of its items, or the agent wrote one of its documents. Session start and compaction keep project constraints and recovery context while leaving out unrelated history. A start after `/clear` skips the held work.
+- Session start lists the open discussions (ID and title) once, and again after compaction, never on a prompt. When the list does not fit it is left out whole, with where to read it.
+- The index is updated after memory is saved and right after a document is written (see Hosts below), so the lookup stays on after the agent edits a discussion or ticket. Until the index exists, every one of these hooks stays as before.
 
 ### Going back to an older version and updating again
 
@@ -206,11 +208,11 @@ When two corrections disagree or an original decision changes after a correction
 
 | Host | Board | Index updated | Work with no documents |
 |------|-------|---------------|------------------------|
-| Claude Code | `/crabshell:progress` | After each memory save is finalized | Dated notes can identify work by title or explicit subject. The board shows recorded decisions, changes and pending checks. Other excerpts remain unconfirmed |
+| Claude Code | `/crabshell:progress` | After each memory save is finalized, and after a Crabshell document is written once the project has an index (v21.233.0) | Dated notes can identify work by title or explicit subject. The board shows recorded decisions, changes and pending checks. Other excerpts remain unconfirmed |
 | Codex | `crabshell:progress`, which runs the copy bundled with the installed plugin (`codex-skills/progress/scripts/progress.js`) against the active project | After `crabshell:save-memory`, and after a Crabshell document is written once the project has an index | Files a successful tool call changed are kept per session and stored as **Change seen** only when that turn's Stop is allowed; an interrupted or blocked turn stores nothing |
-| Antigravity CLI (agy) | The same `skills/progress/SKILL.md` that Claude Code uses | After its Stop writes a session record | As on Claude Code, from the Stop record in the logbook |
+| Antigravity CLI (agy) | The same `skills/progress/SKILL.md` that Claude Code uses | After its Stop writes a session record, and after a Crabshell document is written once the project has an index (v21.233.0) | As on Claude Code, from the Stop record in the logbook |
 
-On every host the prompt and session start draw on the same records as the board, so the board and the AI read the same evidence. Claude Code and Codex also add the picked work after compaction and when a worker (subagent) starts; agy has neither hook.
+On every host the prompt and session start draw on the same records as the board, so the board and the AI read the same evidence. Claude Code and Codex also add the held work after compaction and, in a turn about it, when a worker (subagent) starts; agy has neither hook.
 
 ---
 

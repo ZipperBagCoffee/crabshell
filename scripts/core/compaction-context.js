@@ -49,17 +49,14 @@ function compactionTask(projectDir, sessionId, room) {
   if (!sessionId) return null;
   let task = null;
   try {
+    // D222_T008: the work the session holds (its family's discussion body and focus record),
+    // with the same fingerprint as the session start and the prompt hook.
     const progressContext = require('./progress-context');
-    const found = progressContext.taskForSession(projectDir, sessionId);
-    if (found.ready) {
-      const frame = buildTaskContext('.', { purpose: 'compact' }).length - 1 + 2;
-      const cap = Math.min(RECOVERY_CONTEXT_CHARS, room) - frame;
-      // D226: the same contribution and fingerprint as the session start and the prompt hook.
-      const taskGoal = progressContext.taskGoalOf(projectDir, found.id);
-      const resume = cap > 0 ? progressContext.resumeText(found.found.progress, { maxChars: cap, taskGoal }) : '';
-      const text = buildTaskContext(resume, { purpose: 'compact' });
-      if (text) task = { id: found.id, fingerprint: progressContext.fingerprint(found.found, { taskGoal }), text: text + '\n\n' };
-    }
+    const frame = buildTaskContext('.', { purpose: 'compact' }).length - 1 + 2;
+    const cap = Math.min(RECOVERY_CONTEXT_CHARS, room) - frame;
+    const held = cap > 0 ? progressContext.heldTask(projectDir, sessionId, { maxChars: cap }) : null;
+    const text = held ? buildTaskContext(held.body, { purpose: 'compact' }) : '';
+    if (text) task = { id: held.id, held: held.held, fingerprint: held.fingerprint, text: text + '\n\n' };
   } catch {
     task = null;
   }
@@ -67,6 +64,7 @@ function compactionTask(projectDir, sessionId, room) {
     const turnState = require('./turn-state');
     if (task) turnState.noteEvidence(projectDir, sessionId, { id: task.id, fingerprint: task.fingerprint });
     else turnState.forgetEvidence(projectDir, sessionId);
+    turnState.forgetNamed(projectDir, sessionId);
   } catch {}
   return task;
 }
@@ -113,9 +111,11 @@ function buildCompactionContext(projectDir, options = {}) {
   const pinnedBase = rules + compactionGoal(projectDir, options.sessionId, maxChars - (rules + recovery).length) + recovery;
   const task = compactionTask(projectDir, options.sessionId, maxChars - pinnedBase.length);
   const pinned = pinnedBase + (task ? task.text : '');
-  // Restrict the document list to the selected work and its parent.
+  // Restrict the document list to the held work's family, when the last turn was about it
+  // (D222_T008: a turn on something else keeps the whole list).
   const allDocs = getActiveDocs(projectDir);
-  const activeDocs = task
+  const narrow = Boolean(task) && require('./held-work').heldInTurn(projectDir, options.sessionId, task.held);
+  const activeDocs = narrow
     ? allDocs.filter(doc => belongsToTask(doc.id, task.id))
     : allDocs;
   const parts = [];

@@ -62,13 +62,18 @@ function editedFiles(hookData) {
 
 // PostToolUse: count code edits since the last document update. A call counts once:
 // a document it writes resets the count, otherwise a code file it writes adds one.
+// D222_T008: a failed call writes nothing, and a document counts only when it exists after
+// the call (a deletion is not work on it); every document the call wrote is recorded.
 function recordEdit(hookData, projectDir) {
   if (hookData && hookData.agent_id) return;
   if (!sessionId(hookData || {})) return;
+  if (hookData.hook_event_name === 'PostToolUseFailure' || require('./core/tool-shape').isToolFailure(hookData.tool_response)) return;
+  const exists = filePath => { try { return require('fs').existsSync(path.resolve(projectDir, filePath)); } catch { return false; } };
   const filePaths = editedFiles(hookData);
   if (!filePaths.length) return;
   const state = readState(projectDir, hookData);
-  const doc = filePaths.find(filePath => isDocFile(projectDir, filePath));
+  const docs = filePaths.filter(filePath => isDocFile(projectDir, filePath) && exists(filePath));
+  const doc = docs[docs.length - 1];
   // A call that is neither a document nor a project file changes nothing, so no state is written.
   const code = doc ? null : filePaths.find(filePath => isCodeFile(projectDir, filePath));
   if (!doc && !code) return;
@@ -77,7 +82,9 @@ function recordEdit(hookData, projectDir) {
     state.editsSinceDocUpdate = 0;
     state.lastDocUpdateAt = now;
     state.lastDocUpdateFile = doc;
-    state.docsWritten = { ...(state.docsWritten || {}), [projectRelative(projectDir, doc)]: now };
+    state.docsWritten = { ...(state.docsWritten || {}), ...Object.fromEntries(docs.map(file => [projectRelative(projectDir, file), now])) };
+    const heldDocs = docs.map(file => projectRelative(projectDir, file)).filter(relative => require('./core/held-work').heldIdOf(relative));
+    if (heldDocs.length) noteHeld(projectDir, hookData, heldDocs[heldDocs.length - 1]);
   } else if (code) {
     state.editsSinceDocUpdate = (state.editsSinceDocUpdate || 0) + 1;
     state.lastCodeEditAt = now;
@@ -99,6 +106,13 @@ function recordDocWrite(hookData, projectDir, filePath) {
   state.lastDocUpdateFile = normalizePath(absolute);
   state.docsWritten = { ...(state.docsWritten || {}), [projectRelative(projectDir, absolute)]: now };
   writeState(projectDir, hookData, state);
+  noteHeld(projectDir, hookData, projectRelative(projectDir, absolute));
+}
+
+// D222_T008: a discussion or ticket the main agent wrote is the work this session holds
+// (core/held-work). Fail-soft: the edit record above is already written.
+function noteHeld(projectDir, hookData, relative) {
+  try { require('./core/held-work').noteDocWrite(projectDir, sessionId(hookData), relative); } catch {}
 }
 
 async function main(mode) {

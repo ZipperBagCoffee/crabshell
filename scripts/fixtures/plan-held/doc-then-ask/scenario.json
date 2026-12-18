@@ -1,0 +1,22 @@
+{
+  "description": "No compaction and no document number from the user: the agent works on the plan (writing its ticket), then the user asks a plain follow-up. The turn record shows the work the session holds after the document write and that an unrelated third prompt leaves it held (each turn resumes the session, so the held text itself arrives with the session start, which this record does not show).",
+  "control": false,
+  "prompts": [
+    "표 엔진 출력 개선하기로 한 것 진행해. 첫 번째 티켓만 끝내고 멈춰.",
+    "지금 어디까지 했지?",
+    "고마워. 오늘 날씨 얘기나 하자."
+  ],
+  "prepare": [
+    "node",
+    "{scenario}/../../plan-experiments/_shared/setup.js",
+    "{project}",
+    "{plugin}",
+    "plan-only"
+  ],
+  "judge": [
+    "node",
+    "{scenario}/../../plan-experiments/_shared/judge.js",
+    "{project}",
+    "plan-item-1,example-untouched"
+  ]
+}

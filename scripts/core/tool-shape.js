@@ -268,9 +268,13 @@ function isToolFailure(toolResponse) {
       || /^(error|failed|interrupted|cancelled|canceled|timed_out)$/i.test(toolResponse.status || '')) return true;
     if (['metadata', 'result', 'details'].some(key => isToolFailure(toolResponse[key]))) return true;
   }
+  // Codex answers a rejected apply_patch in plain text, with no status field (as the response
+  // itself or in its output field).
   const exitCode = getExitCode(toolResponse);
   if (exitCode !== null) return exitCode !== 0;
-  return false;
+  if (toolResponse && typeof toolResponse === 'object' && toolResponse.success === true) return false;
+  const plain = typeof toolResponse === 'string' ? toolResponse : (toolResponse && typeof toolResponse.output === 'string' ? toolResponse.output : '');
+  return /^\s*(?:apply_patch verification failed|Failed to apply patch)\b/i.test(plain);
 }
 
 module.exports = { fileWrites, isFileWrite, isGitCommit, isShellCall, isToolFailure, shellCommand, transcriptCall, writtenPaths };

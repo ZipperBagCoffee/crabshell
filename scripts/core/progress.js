@@ -150,24 +150,42 @@ function takeSnapshot(projectDir, { persist, fast, ids }) {
   return readSnapshot(projectDir, { fast, ids });
 }
 
-function getProgress(projectDir, { query = '', activeId = '', persist = false, fast = false, includeTerminal = false } = {}) {
+// wholeNames (D222_T009, the hooks): a title or alias match selects an item only when the query
+// holds the whole name; a partial match stays a candidate.
+// A file path in a prompt (a word with a file extension, with or without folders).
+const FILE_TOKEN = /(?:[\p{L}\p{N}@_.-]+\/)*[\p{L}\p{N}@_-][\p{L}\p{N}@_.-]*\.[a-z][a-z0-9]*/giu;
+// On the hook path any word with a slash is a path too (docs/D001/Makefile).
+const PATH_TOKEN = /\S*\/\S*|(?:[\p{L}\p{N}@_.-]+\/)*[\p{L}\p{N}@_-][\p{L}\p{N}@_.-]*\.[a-z][a-z0-9]*/giu;
+
+function getProgress(projectDir, { query = '', activeId = '', persist = false, fast = false, includeTerminal = false, wholeNames = false } = {}) {
+  // wholeNames (the hook path): a file path names no work item, not even through the ID in a
+  // document's file name; paths are taken out once, before the snapshot is narrowed by IDs.
+  // Names are still matched on the prompt as given (a title may hold "Node.js"), where a path
+  // between two words keeps them apart.
+  const given = text(query).trim();
+  let pathOnly = false;
+  if (wholeNames) {
+    query = given.replace(/\\/g, '/').replace(PATH_TOKEN, ' ').replace(/\s+/g, ' ').trim();
+    pathOnly = Boolean(given) && !/[\p{L}\p{N}]/u.test(query);
+  }
   const ids = [...idsIn(query), ...idsIn(activeId)];
   const snapshot = takeSnapshot(projectDir, { persist, fast, ids });
   // A hook resuming by ID needs only this work. Keep the complete snapshot
   // for name matching and cross-work links, which need the other candidates.
   const exact = idsIn(query);
-  const wanted = new Set(exact.length ? exact : (!query || isContinuation(query)) && activeId ? [workId(activeId)] : []);
+  // The held work (activeId) stays in the snapshot when the query names other IDs (D222_T008).
+  const wanted = new Set(exact.length ? [...exact, ...(activeId ? [workId(activeId)] : [])] : (!query || isContinuation(query)) && activeId ? [workId(activeId)] : []);
   if (fast && wanted.size && !snapshot.changes.some(c => c.type === 'alias')) {
     snapshot.records = snapshot.records.filter(r => wanted.has(r.id) || (!r.id && r.note?.topic && wanted.has(`note:${r.note.topic}`)));
     snapshot.changes = snapshot.changes.filter(c => wanted.has(c.target));
   }
-  return assembleProgress(snapshot, { query, activeId, includeTerminal });
+  return assembleProgress(snapshot, { query, activeId, includeTerminal, wholeNames, pathOnly, nameQuery: given });
 }
 
 // ---------------------------------------------------------------------------
 // Assembly
 // ---------------------------------------------------------------------------
-function assembleProgress(snapshot = {}, { query = '', activeId = '', includeTerminal = false } = {}) {
+function assembleProgress(snapshot = {}, { query = '', activeId = '', includeTerminal = false, wholeNames = false, pathOnly = false, nameQuery = query } = {}) {
   const snap = snapshot || {};
   const complete = snap.complete !== false;
   const warnings = list(snap.warnings).slice();
@@ -264,7 +282,7 @@ function assembleProgress(snapshot = {}, { query = '', activeId = '', includeTer
       complete, folderIndexed, storeConflicts, warnings,
     }));
   }
-  const pick = select(items, loose, { query, activeId: workId(activeId), merged, warnings, includeTerminal });
+  const pick = select(items, loose, { query, nameQuery, pathOnly, activeId: workId(activeId), merged, warnings, includeTerminal, wholeNames });
   // Group loose lines for browsing only. A shared file is not a work identity.
   if (!query && !activeId) for (const [title, evidence] of excerpts) items.push(unconfirmed(title, evidence));
   items.sort((a, b) => text(b.updatedAt).localeCompare(text(a.updatedAt)) || a.id.localeCompare(b.id));
@@ -420,22 +438,54 @@ function isContinuation(query) {
   return !words || /^(?:(?:please\s+)?(?:continue|resume|keep going|go on|proceed|what(?:'s| is) (?:left|next)(?: there)?)(?:\s+please)?|(?:그거|그 작업|아까 하던 거|이어서|계속|다음|남은 일|어디까지 했어)(?:\s*(?:계속|진행|해|할까|하자|해줘|줘|해 줘|해 주세요|보여줘|알려줘|뭐야|하던 거))*)$/i.test(words);
 }
 
-function select(items, loose, { query, activeId, merged, warnings, includeTerminal }) {
+function select(items, loose, { query, nameQuery = query, pathOnly = false, activeId, merged, warnings, includeTerminal, wholeNames = false }) {
   const byId = new Map(items.map(item => [item.id, item]));
   const resolve = id => byId.get(id) || byId.get(merged.get(id)) || null;
   const active = activeId ? resolve(activeId) : null;
 
+  // wholeNames: getProgress has already taken the paths out of the query.
   const raw = text(query).trim().replace(/\\/g, '/').replace(/^\.\//, '');
-  const exact = resolve(workId(raw));
+  const exact = wholeNames ? null : resolve(workId(raw));
   if (exact) return { selected: exact, candidates: [exact] };
   const ids = idsIn(raw);
   const named = [...new Set(ids.map(resolve).filter(Boolean))];
   if (ids.length) return { selected: named.length === 1 && ids.every(resolve) ? named[0] : null, candidates: named };
-  if (isContinuation(raw)) return { selected: active, candidates: [] };
-  const paths = raw.match(/(?:[\p{L}\p{N}@_.-]+\/)*[\p{L}\p{N}@_-][\p{L}\p{N}@_.-]*\.[a-z][a-z0-9]*/giu) || [];
+  // A prompt that is only a path is not a continuation (its words were taken out).
+  if (!pathOnly && isContinuation(raw)) return { selected: active, candidates: [] };
+  const paths = wholeNames ? [] : raw.match(FILE_TOKEN) || [];
   if (paths.length) {
     const matches = items.filter(item => item.files.some(file => paths.some(p => file === p || (!p.includes('/') && path.posix.basename(file) === p))));
     return { selected: matches.length === 1 ? matches[0] : null, candidates: matches };
+  }
+
+  // wholeNames: the item one of whose names (the title or one alias, spacing ignored) the query
+  // holds whole; the longest such name wins, and a tie selects nothing. Ranking below only
+  // gives candidates then.
+  const whole = compactText(query);
+  if (wholeNames) {
+    // A name is whole words ("portable outputs" and "Table outputs" do not hold "Table output");
+    // spacing or punctuation inside it, and a Korean particle after a Korean name ("표 출력을"),
+    // are allowed.
+    // Names are read on the prompt as given, paths included, but a name inside a path
+    // ("src/Reader.js") or before a file extension does not count.
+    const spaced = text(nameQuery).toLowerCase();
+    const bare = value => compactText(value).replace(/[^\p{L}\p{N}]/gu, '');
+    const bareGiven = bare(nameQuery);
+    const holds = name => {
+      const letters = bare(name);
+      // A cheap containment test first; only the few names it keeps get the word check.
+      if (!letters || !bareGiven.includes(letters)) return 0;
+      const pattern = [...letters].map(ch => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^\\p{L}\\p{N}]*');
+      return new RegExp(`(?<![\\p{L}\\p{N}/\\\\.])${pattern}(?:(?![\\p{L}\\p{N}/]|\\.[\\p{L}\\p{N}])|(?<=\\p{Script=Hangul})(?=\\p{Script=Hangul}))`, 'u').test(spaced) ? letters.length : 0;
+    };
+    // The longest name wins among all items, so naming a finished item never selects a shorter
+    // open one; a finished winner stays a candidate unless finished items were asked for.
+    const fits = items.map(item => ({ item, length: Math.max(0, ...[item.title, ...item.aliases].filter(Boolean).map(holds)) })).filter(fit => fit.length);
+    const longest = Math.max(0, ...fits.map(fit => fit.length));
+    const winners = fits.filter(fit => fit.length === longest).map(fit => fit.item);
+    const finished = item => TERMINAL_STATUSES.has(item.status.toLowerCase());
+    if (winners.length === 1) return { selected: includeTerminal || !finished(winners[0]) ? winners[0] : null, candidates: winners };
+    if (winners.length > 1) return { selected: null, candidates: winners };
   }
 
   const stems = queryStems(query).map(compactText);
@@ -444,7 +494,6 @@ function select(items, loose, { query, activeId, merged, warnings, includeTermin
   // titleHits: query words found in the item's title or aliases (any spacing). coverage: the
   // share of the name's own words the query holds, so "A B" picks the item named "A B" over
   // "C A B D", while "A" alone leaves "A B" and "A E" as separate candidates.
-  const whole = compactText(query);
   const scored = items.map(item => {
     const names = [item.title, ...item.aliases].filter(Boolean);
     const compactNames = names.map(compactText);
@@ -462,8 +511,9 @@ function select(items, loose, { query, activeId, merged, warnings, includeTermin
   // Keep historical matches as candidates. A weaker match must not become
   // the current task just because the best match is already finished.
   const eligible = includeTerminal ? top : top.filter(item => !TERMINAL_STATUSES.has(item.status.toLowerCase()));
-  if (eligible.length === 1) selected = eligible[0];
-  else if (active && eligible.includes(active)) selected = active;
+  // wholeNames: a partial match never selects, not even the held item.
+  if (eligible.length === 1 && !wholeNames) selected = eligible[0];
+  else if (!wholeNames && active && eligible.includes(active)) selected = active;
   if (top.length) return { selected, candidates: top };
   const candidates = [];
 

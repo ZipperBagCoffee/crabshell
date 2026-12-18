@@ -207,6 +207,43 @@ function forgetEvidence(projectDir, from) {
   }
 }
 
+// D222_T008: the last item a prompt named and sent as a reference, so the same record is not
+// repeated in a row. Forgotten on a prompt that names nothing, and wherever the task evidence is
+// recorded or forgotten (session start, compaction), since the conversation may have lost it.
+const NAMED_STATE = 'progress-named';
+function readNamed(projectDir, from) {
+  try { const session = sessionOf(from); return session ? readSessionState(projectDir, session, NAMED_STATE, null) : null; } catch { return null; }
+}
+function noteNamed(projectDir, from, value) {
+  try { const session = sessionOf(from); return session ? writeSessionState(projectDir, session, NAMED_STATE, value) : false; } catch { return false; }
+}
+function forgetNamed(projectDir, from) {
+  try { const session = sessionOf(from); return session ? removeSessionState(projectDir, session, NAMED_STATE) : false; } catch { return false; }
+}
+
+// D222_T008: the work items the latest prompt put in its context (held work it sent or kept,
+// an item it named). A worker started in that turn gets the held work only when it is listed,
+// and a compaction narrows its document list to the held work only then.
+const TURN_ITEMS_STATE = 'progress-turn';
+function noteTurnItems(projectDir, from, ids) {
+  try {
+    const session = sessionOf(from);
+    if (!session) return false;
+    return writeSessionState(projectDir, session, TURN_ITEMS_STATE, { ids: [...new Set((ids || []).filter(Boolean))], at: new Date().toISOString() });
+  } catch {
+    return false;
+  }
+}
+function readTurnItems(projectDir, from) {
+  try {
+    const session = sessionOf(from);
+    const stored = session ? readSessionState(projectDir, session, TURN_ITEMS_STATE, null) : null;
+    return stored && Array.isArray(stored.ids) ? stored.ids : [];
+  } catch {
+    return [];
+  }
+}
+
 // D226: the confirmed project goal this session last received (session start, compaction or a
 // prompt that carried "## Project Goal Updated"). A prompt sends the goal again only when its
 // hash differs from this record. Written only with a goal hash, so a project without a
@@ -268,5 +305,7 @@ module.exports = {
   PROMPT_DEDUP_STATE, filterAnchor, forgetPromptDedup,
   COMPACT_RESTORED_STATE, COMPACT_RESTORE_WINDOW_MS, noteCompactionRestored, wasCompactionRecentlyRestored, forgetCompactionRestored,
   EVIDENCE_STATE, readEvidence, noteEvidence, forgetEvidence,
+  TURN_ITEMS_STATE, noteTurnItems, readTurnItems,
+  NAMED_STATE, readNamed, noteNamed, forgetNamed,
   GOAL_STATE, readGoalSent, sameGoalSnapshot, noteGoalSent, forgetGoalSent,
 };

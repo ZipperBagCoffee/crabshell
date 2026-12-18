@@ -42,6 +42,7 @@ const MESSAGES = {
     needFlag: (cmd, flag) => `${cmd}에는 --${flag}가 필요합니다.`,
     badDate: (flag, value) => `--${flag} 날짜를 읽을 수 없습니다: ${value} (YYYY-MM-DD 형식)`,
     noRelease: version => `배포 기록에서 ${version}을(를) 찾지 못했습니다. 날짜 기준(--since)으로 볼 수 있습니다.`,
+    tooSmall: chars => `--max-chars=${chars}에는 어떤 내용도 들어가지 않습니다. 더 큰 값을 주세요.`,
     releaseBasis: version => `${version} 배포 이후`,
     notUnique: '바꿀 작업을 하나로 정하지 못해 저장하지 않았습니다.',
     types: { correct: '정정', alias: '다른 이름', unlink: '연결 해제' },
@@ -58,6 +59,7 @@ const MESSAGES = {
     needFlag: (cmd, flag) => `${cmd} needs --${flag}.`,
     badDate: (flag, value) => `Cannot read the --${flag} date: ${value} (use YYYY-MM-DD)`,
     noRelease: version => `No release record names ${version}. Use a date basis (--since) instead.`,
+    tooSmall: chars => `Nothing fits in --max-chars=${chars}. Give a larger value.`,
     releaseBasis: version => `since release ${version}`,
     notUnique: 'Could not settle on one work item to change, so nothing was saved.',
     types: { correct: 'correction', alias: 'other-name', unlink: 'unlink' },
@@ -211,8 +213,20 @@ function main(argv = process.argv.slice(2), deps = {}) {
     const goals = goalModule();
     const taskGoal = goals && progress && progress.selected && progress.selected.id ? goals.readDocGoal(projectDir, progress.selected.id) : null;
     const resume = view.renderResume(progress, { lang, maxChars: Number(flags['max-chars']) || undefined, linkBase: viewOptions.linkBase, taskGoal });
-    say(resume || view.renderDetail(progress, viewOptions));
-    return resume ? 0 : 1;
+    // D222_T008: a discussion or its ticket resumes inside its family's text (core/held-work),
+    // the same text a session holding that work receives.
+    const heldWork = require('./core/held-work');
+    const family = resume && progress && progress.selected ? heldWork.familyOf(progress.selected.id) : null;
+    const maxChars = Number(flags['max-chars']) || undefined;
+    const focus = room => (room === Infinity || !maxChars ? resume : view.renderResume(progress, { lang, maxChars: room, linkBase: viewOptions.linkBase, taskGoal }));
+    const resumed = (family ? heldWork.familyBrief(projectDir, family, { focus, maxChars }) : '') || resume;
+    // A --max-chars limit is never exceeded: when nothing fits, say so instead of the full view.
+    if (!resumed && maxChars && progress && progress.selected) {
+      fail(m.tooSmall(maxChars));
+      return 1;
+    }
+    say(resumed || view.renderDetail(progress, viewOptions));
+    return resumed ? 0 : 1;
   }
 
   // Writes: correct, alias, unlink.
