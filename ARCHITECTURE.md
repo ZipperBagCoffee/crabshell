@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.230.0)
+# Crabshell Architecture (v21.231.0)
 
 ## Overview
 
@@ -13,6 +13,7 @@ Before changing code, identify the user's scope and inspect named references. Ne
 Verification is using what you built the way its user would (`skills/verifying/SKILL.md`):
 - Try everything the request says must work, the way its user would use it (app or web page, game, command-line tool/hook/script, library/module, document/message).
 - When the request is to fix a problem, make the problem happen yourself before reading the code.
+- Write down the expected behavior first (the ticket's numbered criteria and the Intent Anchor items and Plan decisions it touches, or what the request says must work), then check three things: is it there end to end, does anything stop or spoil it when used as its user would, and did something the change touches that used to work break. Anything else is mentioned in the report, not treated as a defect; do not stop at the first error, and numbers are evidence for these three questions only (v21.231.0).
 - Review the requested changes once and list every issue before fixing anything. The advisor decides how to address the list. The parent keeps related fixes together and can assign independent groups in parallel when that saves time overall. A separate reviewer checks the combined result once across the original scope. The parent reads the evidence and reports.
 - No second round: an item that still fails is reported with its cause; newly found issues are reported and recorded as work still to do, not fixed. A small fix, or a host that cannot start workers, is fixed and re-checked once by the parent, which says so (v21.221.0).
 - Report what you tried and what you saw (screenshots, output, and what only a person can judge).
@@ -339,7 +340,7 @@ Each document type has an `INDEX.md` for tracking. For iterative improvements, r
 | hotfix | A small change (a few lines in one or two files, no hook, guard or gate code): an H document with Problem, Fix, Skills and Check (and an optional Kind line naming the broken assumption, v21.213.0) written right before the edit, its skills opened, the fix, then the check and status done (H creation came back in v21.212.0 after a pause since v21.130.0). Replaced light-workflow in v21.112.0 (D113). |
 | lint | Obsidian document linter — 5 checks (orphans, broken wikilinks, stale status, missing frontmatter, INDEX inconsistencies). |
 | search-docs | BM25 full-text search across D/P/T/I/W documents with field boosting (title 3x, tags 2x, id 1.5x). |
-| verifying | Direct-use verification and the Verify flow: one review lists every issue, the advisor decides the fixes, workers apply them in one round, a separate reviewer checks the combined result, and the parent reports (rewritten v21.193.0; one-pass flow v21.221.0). |
+| verifying | Direct-use verification and the Verify flow: one review lists every issue, the advisor decides the fixes, workers apply them in one round, a separate reviewer checks the combined result, and the parent reports (rewritten v21.193.0; one-pass flow v21.221.0; expected-behavior criteria v21.231.0). |
 | finding-special-cases | List edits that fix only one case (`scripts/special-cases.js --diff/--all`) and judge each: the broken assumption, every place it holds, fix or keep (v21.213.0) |
 | finding-dead-code | Find code nothing reaches from the project's declared entry points (check code and docs included), any language, with evidence per item (v21.194.0) |
 | structuring | Reader-first structure for anything a person will see or read (v21.144.0) |
@@ -578,6 +579,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.231.0 | H038: `skills/verifying/SKILL.md` + `codex-skills/verifying/SKILL.md` judge against the expected behavior written down first (ticket AC, the Intent Anchor items and Plan decisions it touches, or the request): is it there, does anything stop or spoil it, did something the change touches break; anything else is reported only, not a defect (was: anything strange by common sense); do not stop at the first error; numbers are evidence only. |
 | 21.230.0 | H037: `core/rules-text.js` Simple Communication puts items with 2+ attributes in a table, one row per item, without being asked; other lists of 3+ items stay bullets (was: tables only on request); `_test-rules-and-injection.js` R3/R4 wording. |
 | 21.229.1 | D232 separates skills opened in the session from skills loaded since compaction. Claude preserves AGENTS-only projects. The work gate excludes parent folders from file entries and the log guard requires a final verdict. Guard predictions and decision citations updated. |
 | 21.229.0 | D232 removes phase tracking, automatic continuation and document watchdog warnings. Discussion plans and tickets handle further improvements. Interactive Claude reviews every user-started answer by default. Restored rules and guard decision audits, independent task and snippet selection within shared limits, conditional resume reminders and more precise work gate path checks. |

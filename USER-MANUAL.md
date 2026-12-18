@@ -1,4 +1,4 @@
-# Crabshell User Manual (v21.230.0)
+# Crabshell User Manual (v21.231.0)
 
 ## Why Do You Need This?
 
@@ -253,7 +253,7 @@ All available skills (slash commands):
 
 | Command | What It Does |
 |---------|-------------|
-| `/crabshell:verifying` | Direct-use verification and the Verify flow: one review lists every issue, the advisor decides the fixes, workers apply them in one round, a separate reviewer checks the combined result, and the parent reports (rewritten v21.193.0; one-pass flow v21.221.0) |
+| `/crabshell:verifying` | Direct-use verification and the Verify flow: one review lists every issue, the advisor decides the fixes, workers apply them in one round, a separate reviewer checks the combined result, and the parent reports (rewritten v21.193.0; one-pass flow v21.221.0; expected-behavior criteria v21.231.0) |
 | `/crabshell:finding-special-cases` | List edits that fix only the case that showed a problem — a literal appended to a condition, a branch that returns the name it tested, an item added to an exception list, a two- or three-name path pattern — in the working tree (`--diff`) or under a path (`--all`), then judge each: the assumption that broke, every place it holds, fix or keep (v21.213.0) |
 | `/crabshell:finding-dead-code` | Find what the project no longer uses — files, functions, exports, branches, fields, config keys, tests, check scripts, fixtures, CI steps and docs — from the entry points it declares, in any language, with evidence per item; removes them with their tests and doc mentions when you say so (v21.194.0) |
 | `/crabshell:codex-delegation` | Guidelines for delegating tasks from Claude Code to Codex via `/codex:rescue` (relocated from per-turn injection in v21.203.0) |
@@ -332,6 +332,7 @@ Claude builds an internal five-field task contract before implementation (v21.20
 Verification is using what you built the way its user would (`skills/verifying/SKILL.md`):
 - Try everything the request says must work, the way its user would use it — start the app or web page, play the game, run the command-line tool/hook/script with real input, call the library, or read the rendered document.
 - When the request is to fix a problem, make the problem happen yourself before reading the code.
+- Write down the expected behavior first (the ticket's numbered criteria and the Intent Anchor items and Plan decisions it touches, or what the request says must work), then check three things: is it there end to end, does anything stop or spoil it when used as its user would, and did something the change touches that used to work break. Anything else is mentioned in the report, not treated as a defect; do not stop at the first error, and numbers are evidence for these three questions only (v21.231.0).
 - Review the requested changes once and list every issue before fixing anything. The advisor decides how to address the list. The parent keeps related fixes together and can assign independent groups in parallel when that saves time overall. A separate reviewer checks the combined result once across the original scope. The parent reads the evidence and reports.
 - No second round: an item that still fails is reported with its cause; newly found issues are reported and recorded as work still to do, not fixed. A small fix, or a host that cannot start workers, is fixed and re-checked once by the parent, which says so (v21.221.0).
 - Report what you tried and what you saw, with screenshots or output, and name what only a person can judge.

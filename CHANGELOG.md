@@ -1,5 +1,13 @@
 # Changelog
 
+## [21.231.0] - 2026-12-18
+
+### Verification judged against the expected behavior (H038)
+
+- The verifying skill (Claude and Codex) first writes down the expected behavior: the ticket's numbered criteria and the Intent Anchor items and Plan decisions it touches, or, with no ticket, what the request says must work.
+- A defect is the expected behavior missing, something that stops or spoils it when used as its user would, or something the change touches that used to work and now fails. Anything else is mentioned in the report only. Before, anything that looked strange by common sense was a defect, so each review could find new issues.
+- The check goes on past the first error; a part it could not reach is reported as not checked. Numbers collected are evidence for these questions, not a test of their own.
+
 ## [21.230.0] - 2026-12-16
 
 ### Tables for items with several attributes (H037)
