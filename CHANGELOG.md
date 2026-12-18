@@ -1,5 +1,14 @@
 # Changelog
 
+## [21.232.0] - 2026-12-18
+
+### Expected results for documents, goals, judgment and notes (H039)
+
+- The verifying skill (Claude and Codex) writes down the expected result: for a program what it must do, for a document or slide what its reader must get and which facts and numbers must be right. The project goal only tells what the result is for and what is left out; when the request and the goal disagree, Claude asks.
+- Expected results that need judgment become yes/no questions, each from an item of the expected result, with the passing answer and evidence, before the review; the re-check uses the same list and the reviewer adds none. A judgment already made is raised again only when the result or its evidence changed.
+- Documents and slides get their own defects: a number or fact that differs from its source, a chart comparing the wrong things, a sentence whose fact or conclusion changes with how it is read, a missing item, overflow, cut text or overlap. Slides are rendered to images and checked as one sheet.
+- Defects and notes are separate: a defect found after the review is recorded as work waiting for the user's decision; a note stays in the report and is not offered as work. The rules (Verify and Workflows lines), the ticket template, the ticketing skill and both hotfix skills say the same.
+
 ## [21.231.0] - 2026-12-18
 
 ### Verification judged against the expected behavior (H038)

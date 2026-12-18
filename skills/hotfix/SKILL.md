@@ -7,7 +7,7 @@ description: "Write a hotfix (H) document for a small change (a few lines in 1-2
 
 ## Purpose
 
-A small change (a few lines in 1–2 files, no hook/guard/gate code) or unplanned work gets one hotfix document right before editing — stating problem, fix, skills, and check — and starts immediately without waiting for confirmation. Fixes from one Verify list share one hotfix; issues found *after* Verify review are recorded as work still to do, not hotfixed in the same run. Work-gate file-path matching follows `skills/discussing/references/pipeline.md` (stage 3c); if a file belongs to an active ticket, add it to that discussion's Plan and ticket instead.
+A small change (a few lines in 1–2 files, no hook/guard/gate code) or unplanned work gets one hotfix document right before editing — stating problem, fix, skills, and check — and starts immediately without waiting for confirmation. Fixes from one Verify list share one hotfix; defects found *after* Verify review are recorded as work waiting for the user's decision, not hotfixed in the same run; notes stay in the report. Work-gate file-path matching follows `skills/discussing/references/pipeline.md` (stage 3c); if a file belongs to an active ticket, add it to that discussion's Plan and ticket instead.
 
 Larger one-pass work, or any change to hook, guard or gate code, goes through `/discussing` with one ticket instead.
 
@@ -77,7 +77,7 @@ Add the last row below to `.crabshell/hotfix/INDEX.md`. Include the heading and 
 `**Skills:**` lists each installed skill that covers the fix (`- <skill>: <how>`), or `none: <reason>` on the same line when none does. The docs guard blocks a new hotfix without it.
 
 1. **Open the listed skills, then fix.** The work gate blocks project file edits until each listed skill is open in this session.
-2. **Check and close.** Run the Verify flow. Use Edit to record observations and remaining issues in `## Check`, append a log entry and set the INDEX status to `done`. An unresolved failure keeps it `in-progress` until the user answers.
+2. **Check and close.** Run the Verify flow. Use Edit to record observations and remaining defects in `## Check`, append a log entry and set the INDEX status to `done`. An unresolved failure keeps it `in-progress` until the user answers.
 
 When the fix grows past a small change, stop, set the hotfix to `abandoned` in its INDEX row with a log line, and move to `/discussing`.
 

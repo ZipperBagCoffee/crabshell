@@ -8,35 +8,42 @@ description: "Verify work by running and using it as its user would across apps,
 The check is using what you built the way its user would and looking at what happened.
 
 ## What to try
-First write down the expected behavior: the ticket's numbered criteria (AC) and the Intent Anchor items and Plan decisions it touches, or, with no ticket, what the request says must work. Then use it the way its user would. The request sets the range: not only the line you changed, and not the whole product.
+First write down the expected result, for this request only:
+- Sources: the ticket's numbered criteria (AC) and the Intent Anchor items and Plan decisions it touches; with no ticket, what the request says must be there. The project goal (`## Goal` in `.crabshell/project.md`, or the project's own goal document) only tells what the result is for and what is left out (Not now); it adds no items of its own. When the request and the goal disagree, ask the user.
+- By kind: for a program, what it must do; for a document or slide, what its reader must get from it (understand, decide, find) and which facts and numbers must be right.
+- An expected result that needs judgment is written, before the review, as yes/no questions, each taken from an item of the expected result, with the answer that passes and the evidence that shows it (for example: Does slide 1 name the region to fund? Pass: yes, by name. Does each chart compare one measure across the same regions? Pass: yes). For these judgment items the review and the re-check use only this list; the reviewer adds no questions of its own.
+
+Then use it the way its user would. The request sets the range: not only the line you changed, and not the whole product.
 - When the request is to fix a problem, make the problem happen yourself first, then read the code.
 - When it is something new, there is nothing to try before it exists.
-- Do not stop at the first error: go on through the rest of the expected behavior. A part you could not reach is reported as not checked.
+- Do not stop at the first error: go on through the rest of the expected result. A part you could not reach is reported as not checked.
 
 ## When
 When the requested changes are all done. Not after each edit.
 
 ## How, by kind
-Measurements and numbers are evidence for the three questions under What to look for, not a test of their own.
+Measurements and numbers are evidence for the questions under What to look for and the judgment list, not a test of their own.
 - App or web page: go through what the request covers in one scripted run and collect state, layout numbers and errors from that run first. Take screenshots only where a look is still needed, combine them into one sheet and open that sheet.
 - Game: run it once through what the request covers with real input and collect measurements in that run (state, positions, visual diffs, audio output/levels when sound is involved, errors). Capture frames or plots of what the request covers and look at them as one combined sheet; while a worker is editing code, give image inspection to a separate short-lived worker.
 - Command-line tool, hook or script: run it with the real input its caller sends (a real payload, real files in a scratch copy); read the whole output and the files it changed.
 - Library or module: call it from a short script the way calling code would.
 - Rules, skills or prompts given to a model: run a real session with them loaded and read the transcript.
 - Data pipeline: run it on real input and open the output.
-- Document or message: read the rendered result as its reader would.
+- Document, slide or message: read the rendered result as its reader would. Render slides and laid-out pages to images and look at them as one combined sheet; check each number and fact against its source.
 
 ## What to look for
-- Is the expected behavior there, end to end?
-- Used the way its user would, does anything stop or spoil it: an error, a stall, a silent failure, a wrong state or exit code; on a screen, anything that breaks the requested layout, makes text unreadable or a control unusable?
+- Is the expected result there, end to end?
+- Used the way its user would, does anything stop or spoil it?
+  - Program or screen: an error, a stall, a silent failure, a wrong state or exit code; on a screen, anything that breaks the requested layout, makes text unreadable or a control unusable.
+  - Document or slide: a number or fact that differs from its source; a chart that compares the wrong things; a sentence whose fact or conclusion changes with how it is read; an item of the expected result that is missing; overflow, cut text or overlap.
 - Does something the change touches that used to work now fail?
-Anything outside these three questions and the ticket's own checks (Step B of the ticket template) is not a defect: mention it in the report only.
+A defect is: the expected result missing (first question), anything the second or third question finds, a failing answer on the judgment list, or a failed check of the ticket's own (Step B of the ticket template). Everything else is a note, for the report only. A judgment already made is raised again only when the result or its evidence changed.
 
 ## When the review lists issues
-Fix nothing during the review. Then, once: (1) the advisor decides how to fix the whole list, naming for each item the broken assumption and every place it holds (no advisor tool on this host: the parent asks the strongest model it can start, as a subagent on that model, and does not decide alone); (2) the parent assigns the fixes to a worker or splits independent fixes among workers when faster overall, keeps changes with a shared cause together and integrates the fixes once; (3) a separate reviewer checks each listed item on the combined result, uses the requested feature once over the same range, fixes nothing, and hands over its outputs, screens and logs; (4) the parent reads them. No second round: a listed item that still fails is reported with its cause. Anything newly found is reported and written into the ticket or hotfix as work still to do, not fixed. A list whose whole fix the advisor judges a small change (a few lines in one or two files, no hook, guard or gate code), or any list on a host that cannot start workers, is fixed by the parent itself and re-checked once as in (3), and the report says so; the no-second-round rule still applies. The parent runs this flow; a worker does not.
+Fix nothing during the review. Then, once: (1) the advisor decides how to fix the whole list, naming for each item the broken assumption and every place it holds (no advisor tool on this host: the parent asks the strongest model it can start, as a subagent on that model, and does not decide alone); (2) the parent assigns the fixes to a worker or splits independent fixes among workers when faster overall, keeps changes with a shared cause together and integrates the fixes once; (3) a separate reviewer checks each listed item on the combined result, uses the requested feature once over the same range, fixes nothing, and hands over its outputs, screens and logs; (4) the parent reads them. No second round: a listed item that still fails is reported with its cause. Anything newly found that is a defect is reported and written into the ticket or hotfix as a missed defect waiting for the user's decision, not fixed. A note stays in the report only: it is not written as work still to do, and the report does not offer to fix it; it becomes work only when the user picks it. A list whose whole fix the advisor judges a small change (a few lines in one or two files, no hook, guard or gate code), or any list on a host that cannot start workers, is fixed by the parent itself and re-checked once as in (3), and the report says so; the no-second-round rule still applies. The parent runs this flow; a worker does not.
 
 ## When to stop
 After the review when its list is empty; otherwise after the reviewer's one check. Do not fine-tune what nobody asked for.
 
 ## Report
-What was done and seen, in plain words, with the screenshots or output that show it: what works, each listed item fixed or still failing, and each issue noticed and not fixed. If nobody but you has used it, say so.
+What was done and seen, in plain words, with the screenshots or output that show it: what works, each listed item fixed or still failing, each missed defect waiting for the user's decision, and the notes, listed apart as notes. If nobody but you has used it, say so.

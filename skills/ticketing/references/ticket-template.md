@@ -66,7 +66,7 @@ AC2: {how to verify}
 - **Skill check:** open every result named in `## Skill Use` in one batch, compare each with its skill, and write all `Check:` lines in one edit. The log guard blocks `done` without a Result and `verified` until each skill's last Check is `match`.
 - Verify each work item's runtime behavior (trigger → path → result), that existing functionality still works, and edge-case and exception handling.
 - After a fix worker ran, the Verify flow's separate reviewer always checks. Use other independent review when change risk, shared contracts, security, data loss or user-visible behavior calls for it. Reviewer count never follows worker count.
-- **Independence Protocol:** A reviewer's brief holds the ticket's Acceptance Criteria and Verification sections and, in the Verify flow, the issue list, never the implementation's conclusions. Ask for the same record per criterion. The reviewer fixes nothing and returns its outputs, screens and logs. The parent records each finding; a new one is recorded as work still to do, not fixed.
+- **Independence Protocol:** A reviewer's brief holds the ticket's Acceptance Criteria and Verification sections and, in the Verify flow, the issue list and the judgment list, never the implementation's conclusions. Ask for the same record per criterion. The reviewer fixes nothing and returns its outputs, screens and logs. The parent records each finding; a new defect is recorded as a missed defect waiting for the user's decision, not fixed, and a note stays in the report (defect and note as the verifying skill defines them).
 
 ### Step B.5: Multiple Independent Reviews (when useful)
 - Give each reviewer a different material risk, not a copy of one checklist.
@@ -87,7 +87,7 @@ AC2: {how to verify}
   2. **Coherence**: Do the changes work together as a whole? The parent must check the combined result, not just that each AC passes alone. With a single AC, write "Single AC — coherence N/A" and a brief reason.
      **Pipeline contradiction scan:** Check whether this change contradicts logic in related pipelines, at three levels: within the changed files; in files that interact with them through imports, callers or shared state; and against project rules and philosophy (CLAUDE.md, SKILL.md principles). A change that works locally but contradicts a related pipeline is not coherent.
      Name the method used. A one-line "Coherent" verdict with no method is not a check.
-  3. **Improvement Opportunities**: each listed item still failing and each issue the reviewer newly found, as work still to do (reported, not fixed); "none" when the review's list was empty and the reviewer found nothing new.
+  3. **Improvement Opportunities**: each listed item still failing, and each newly found defect, both waiting for the user's decision (reported, not fixed); notes stay in the report and do not go here; "none" when there are neither.
 
 ## Execution Results
 (placeholder — parent writes implementation evidence here)

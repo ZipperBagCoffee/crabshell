@@ -1,4 +1,4 @@
-# Crabshell Plugin Structure (v21.231.0)
+# Crabshell Plugin Structure (v21.232.0)
 
 **Version**: 21.229.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
@@ -526,6 +526,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.232.0 | H039: `skills/verifying/SKILL.md` + `codex-skills/verifying/SKILL.md` expected result by kind (program, document/slide), sources layered (goal only for purpose and Not now), judgment items as fixed yes/no questions, document/slide defect kinds and rendered sheets, defect vs note; `core/rules-text.js` + `CLAUDE.md` Verify and Workflows lines (defects wait for the user, notes stay in the report); `skills/ticketing/references/ticket-template.md` (reviewer brief judgment list, Improvement Opportunities), `skills/ticketing/SKILL.md` rule 8, `skills/hotfix/SKILL.md`, `codex-skills/hotfix/SKILL.md`. |
 | 21.231.0 | H038: `skills/verifying/SKILL.md` + `codex-skills/verifying/SKILL.md` judge against the expected behavior written down first (ticket AC, the Intent Anchor items and Plan decisions it touches, or the request): is it there, does anything stop or spoil it, did something the change touches break; anything else is reported only, not a defect (was: anything strange by common sense); do not stop at the first error; numbers are evidence only. |
 | 21.230.0 | H037: `core/rules-text.js` Simple Communication puts items with 2+ attributes in a table, one row per item, without being asked; other lists of 3+ items stay bullets (was: tables only on request); `_test-rules-and-injection.js` R3/R4 wording. |
 | 21.229.1 | D232 updates guard predictions and citations. `claude-md-rules.js` selects an existing AGENTS.md when CLAUDE.md is absent. `skill-flag.js` retains session history for `work-gate.js`, which checks parent paths. `log-guard.js` checks the final verdict. |

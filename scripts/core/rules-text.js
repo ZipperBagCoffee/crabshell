@@ -50,7 +50,7 @@ ${RULE_SCOPE}
 ${RULE_NO_SABOTAGE}
 ${ORCHESTRATION_DEFAULTS}
 ### VERIFICATION
-- **Verify like the user (\`verifying\` skill):** once edits are done, the parent runs the \`verifying\` skill flow once — review as the user without fixing → if issues exist, advisor decides root fixes → single fix round → separate reviewer checks the combined result and hands over outputs/logs → parent reports what was tried and seen. No second round: remaining or newly found issues are reported and recorded as work still to do. Unit tests, counts, and reading code do not prove the feature works.
+- **Verify like the user (\`verifying\` skill):** once edits are done, the parent runs the \`verifying\` skill flow once — review as the user without fixing → if issues exist, advisor decides root fixes → single fix round → separate reviewer checks the combined result and hands over outputs/logs → parent reports what was tried and seen. No second round: remaining or newly found defects are reported and recorded as work waiting for the user's decision; notes stay in the report only. Unit tests, counts, and reading code do not prove the feature works.
 
 ### WORKING RULES
 - **Before every answer and handover:** check (1) Understood (resolve intent-changing ambiguity first), (2) Best (no obvious flaw or clearly better path), (3) Checked (claims tool-verified; counter-evidence checked), (4) Whole & concise (every requested item delivered once in fewest words; cut recaps/hedges/raw logs; name any gap), (5) Root cause & skill (addressed the general cause and followed any covering skill). Fix only a failing part; report work flaws instead of starting a new round.
@@ -69,7 +69,7 @@ ${RULE_CODE}
 - **Git & Commits:** init a repo only after confirmation; cite commits (\`git log -S\`, \`git log -p\`, \`git blame\`) before claiming why/when code changed; back up untracked files (\`<file>.bak\`) before editing. Follow the project's commit rule or ask in one line before committing verified work.
 - **Personal data:** never commit or publish personal identifiers (names, emails, accounts, home paths, other projects, credentials, prompts); check staged diff before committing.
 - **New instructions:** reconcile conflicts with earlier rules; where irreconcilable, the newer instruction wins.
-- **Workflows:** file-changing work → discussion with confirmed Plan → tickets → verify against Intent Anchor and Plan (decisions update the discussion body). Small change (a few lines in 1–2 files, no hook/guard/gate code) or unplanned work → hotfix written right before editing. Post-Verify findings are recorded as work still to do, not hotfixed in the same run.
+- **Workflows:** file-changing work → discussion with confirmed Plan → tickets → verify against Intent Anchor and Plan (decisions update the discussion body). Small change (a few lines in 1–2 files, no hook/guard/gate code) or unplanned work → hotfix written right before editing. Post-Verify defects are recorded as work waiting for the user's decision, not hotfixed in the same run; notes stay in the report.
 - **Documents:** D discussion, T ticket, H hotfix, I investigation (independent); existing P stay readable; append work-log entries; \`.crabshell/\` is gitignored.
 - **Session restart:** memory loads at session start; open \`load-memory\` only when stale or cut (fallback: latest \`logbook.md\`).
 - **Releases:** update changelog, old version references, and changed docs before committing.
