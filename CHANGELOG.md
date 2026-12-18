@@ -1,5 +1,11 @@
 # Changelog
 
+## [21.234.1] - 2026-12-18
+
+### The Verify flow runs once per discussion (H040)
+
+- The ticket template's Step B read as one Verify flow per ticket: two fresh sessions given only that section answered that a discussion with three tickets runs it three times. It now says the flow runs once for the whole discussion, when the work of all its tickets is done, and that each ticket records what that one run showed for its own criteria — what the pipeline table (stage 3d) and the ticketing skill (Rule 12) already said. Asked again, both sessions answered once, after all three tickets.
+
 ## [21.234.0] - 2026-12-18
 
 ### One discussion open at a time, closed after one round (D233)
