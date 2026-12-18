@@ -1,5 +1,19 @@
 # Changelog
 
+## [21.234.0] - 2026-12-18
+
+### One discussion open at a time, closed after one round (D233)
+
+- Only one discussion is open at a time. A new discussion (the `discussion` command, or a discussion file written with a file-write tool) and reopening a closed one are refused while another is open; the message names the open one and how to go on. Claude, Codex and agy. As with the other document checks, a shell command that writes the file (a heredoc, `sed -i`) is not judged.
+- A discussion is closed after one round, finished or not. Once every ticket is done, verified or abandoned and each has its verification recorded, the discussion takes no new ticket; a closed discussion takes none either, and its tickets no longer count as active work for file edits.
+- Closing no longer waits for a decision per unfinished item. The Closing Check table is now `| Item | Where it went | Result | State | Why not done | Next time | User decision |`: a row left undone says why it was not done and how to do it next time; User decision is optional. A table in the older five columns with rows left is told which columns to add.
+- A ticket criterion left undone, or an Intent Fidelity row marked partial or departed, can be handed on with `why: <reason>; next: <how to do it next time>` as well as with a ticket ID or a dated user decision.
+- What is left starts in a new discussion: `discussion "title" --from=D001` (several: `--from=D001,D002`) writes a `**Carried from:**` line and a `## Carried Over` table (C1, C2, … with why and next) and copies the closed discussion's [User] constraints. Each carried item needs its own row when that discussion closes, so it is taken up or handed on again with a reason.
+- When nothing is open, session start names the closed discussions whose leftovers no discussion has taken up (ID and number of items), instead of the open-discussion list.
+- Rule line (Workflows), the discussing and ticketing skills, the pipeline table and the ticket template say the same.
+- Existing projects: discussions already open stay open and can be worked and closed as before; a new discussion is refused until they are closed. A Closing Check table in the older columns still passes when no row is left.
+- Development: `fixtures/one-discussion` holds two real-session scenarios (a new discussion asked after the round, and in the middle of one); `fixtures/plan-experiments` two-plans setup marks the first plan closed while the second is created.
+
 ## [21.233.0] - 2026-12-18
 
 ### The session keeps hold of the plan it is working on (D222)

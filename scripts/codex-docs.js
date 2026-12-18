@@ -11,6 +11,12 @@ const { planProblem, planTickets, planFieldFilled, planSkills, ticketHasDetails,
 const { splitIndexRow, cellId } = require('./core/index-rows');
 const { findDocument } = require('./core/doc-lookup');
 const { parseDocGoal } = require('./core/project-memory');
+const { sectionBody } = require('./core/plan-entry');
+const { withStateLock } = require('./core/state-lock');
+const {
+  CARRIED_COLUMNS, CARRIED_FROM_LABEL, CARRIED_SECTION, TABLE_HEADER,
+  leftRows, leftoverLine, newTicketProblem, openDiscussions, openMessage, untakenLeftovers,
+} = require('./core/discussion-close');
 
 // D226: a document's one-line contribution to the project goal ("G1 — ...", "S2 — ...",
 // "informs G1 — ...", "independent — ...", "unset"), written as "**Goal:** <value>" under
@@ -251,6 +257,54 @@ function renderTicket(template, id, title, args, t) {
   }).join('');
 }
 
+// D233: what a new discussion takes over from the closed ones --from names: their rows left
+// undone (with why and how next time) and their [User] constraints.
+function carriedOver(root, from) {
+  if (from === undefined) return { ids: [], rows: [], constraints: [] };
+  const ids = typeof from === 'string' ? [...new Set(from.match(/\bD\d{3}\b/g) || [])] : [];
+  if (!ids.length) throw new Error('--from needs the closed discussions to carry from: --from=D001 or --from=D001,D002.');
+  const open = new Set(openDiscussions(root).map(row => row.id));
+  const rows = [];
+  const constraints = [];
+  for (const id of ids) {
+    const file = findDocument(path.join(root, STORAGE_ROOT), ALL_TYPES.discussion.dir, id);
+    if (!file) throw new Error('--from=' + id + ': ' + id + ' does not exist under ' + ALL_TYPES.discussion.dir + '.');
+    if (open.has(id)) throw new Error('--from=' + id + ': ' + id + ' is still open; close it first.');
+    const text = fs.readFileSync(file, 'utf8');
+    for (const row of leftRows(text)) rows.push({ from: id + ' ' + row.item, left: row.result, why: row.why, next: row.next });
+    for (const line of (sectionBody(text.replace(/\r\n/g, '\n'), 'Constraints') || '').split('\n')) {
+      const item = line.trim();
+      if (/^[-*]\s*\[User\]/.test(item)) constraints.push(/\(from D\d{3}\)\s*$/.test(item) ? item : item + ' (from ' + id + ')');
+    }
+  }
+  return { ids, rows, constraints };
+}
+
+const tableCell = value => String(value || '').replace(/\r?\n/g, ' ').replace(/(?<!\\)\|/g, '\\|').trim();
+
+function carriedBlock(carried) {
+  if (!carried.ids.length) return '';
+  const header = '| ' + CARRIED_COLUMNS.join(' | ') + ' |\n|' + CARRIED_COLUMNS.map(() => '---').join('|') + '|';
+  const rows = carried.rows.map((row, i) => '| C' + (i + 1) + ' | ' + [row.from, row.left, row.why, row.next].map(tableCell).join(' | ') + ' |');
+  return '\n\n## ' + CARRIED_SECTION + '\n' + (rows.length ? header + '\n' + rows.join('\n') : 'Nothing was left undone in ' + carried.ids.join(', ') + '.');
+}
+
+// One discussion is open at a time (D233). The check, the number and the write share one lock,
+// so two runs at once cannot both pass.
+function createDiscussion(root, title, args) {
+  const index = ensureIndex(root, 'discussion');
+  return withStateLock(index.indexPath, () => {
+    const open = openDiscussions(root);
+    if (open.length) throw new Error('New discussion refused: ' + openMessage(open));
+    const carried = carriedOver(root, args.from);
+    const doc = writeSimple(root, 'discussion', title, { ...args, carried }, index, nextId(index.dir, index.spec.prefix));
+    console.log(doc.relative);
+    if (carried.ids.length) return;
+    const left = untakenLeftovers(root);
+    if (left.length) console.log('Left from closed discussions. ' + leftoverLine(left) + ' To take them up in this one, add "' + CARRIED_FROM_LABEL + ' <ID>" under Intent and a "## ' + CARRIED_SECTION + '" table (' + CARRIED_COLUMNS.join(' | ') + ').');
+  });
+}
+
 function createTickets(root, title, args, batch) {
   const parentRef = args.parent || (!batch && args.plan);
   const parentId = parentIdFromLink(parentRef);
@@ -264,6 +318,8 @@ function createTickets(root, title, args, batch) {
   const parentText = discussion ? fs.readFileSync(parentFile, 'utf8') : '';
   let goal = goalValue(args);
   if (discussion) {
+    const over = newTicketProblem(root, parentId);
+    if (over) throw new Error('New ticket under ' + parentId + ' refused: ' + over);
     const problem = planProblem(parentText, parentId, { skillRef });
     if (problem) throw new Error('New ticket under ' + parentId + ' refused: ' + problem);
     const inherited = parseDocGoal(parentText);
@@ -308,6 +364,7 @@ function createTickets(root, title, args, batch) {
 
 function createSimple(root, type, title, args) {
   if (type === 'ticket' || type === 'tickets') return createTickets(root, title, args, type === 'tickets');
+  if (type === 'discussion') return createDiscussion(root, title, args);
   const index = ensureIndex(root, type);
   const doc = writeSimple(root, type, title, args, index, nextId(index.dir, index.spec.prefix));
   console.log(doc.relative);
@@ -324,7 +381,9 @@ function writeSimple(root, type, title, args, { dir, indexPath }, id, template) 
   let status;
   if (type === 'discussion') {
     status = 'open';
-    const constraints = listFromArg(args.constraints, '- [Project] none declared');
+    const carried = args.carried || { ids: [], rows: [], constraints: [] };
+    const constraints = [listFromArg(args.constraints, '- [Project] none declared'), ...carried.constraints].join('\n');
+    const carriedLine = carried.ids.length ? `\n\n${CARRIED_FROM_LABEL} ${carried.ids.join(', ')}` : '';
     const ia = listFromArg(args.ia, 'IA-1: TBD');
     const outOfScope = listFromArg(args['out-of-scope'], '- none stated');
     const convergence = args.convergence || 'Not applicable.';
@@ -332,7 +391,7 @@ function writeSimple(root, type, title, args, { dir, indexPath }, id, template) 
       ? args.how
       : '(placeholder — plan before tickets: approach, each file → what changes, order, rejected alternatives, risks, intent check, user confirmation)';
     const reader = typeof args.reader === 'string' && args.reader.trim() ? `\n**Reader Structure:** ${args.reader}` : '';
-    body = `---\ntype: discussion\nid: ${id}\ntitle: "${title}"\nstatus: ${status}\ncreated: ${t.date}\ntags: []\n---\n\n# ${id} - ${title}\n\n## Intent\n${args.intent || title}${goalBlock(goal)}\n\n## Context\n${args.context || 'TBD.'}\n\n## Constraints\n${constraints}\n\n## Intent Anchor\n${ia}\n\n## Out of Scope\n${outOfScope}\n\n## IA Source Mapping\n| IA Item | What the user asked (generalized, not quoted) | Mapping Type |\n|---------|---------------------------------------------|-------------|\n\n## Convergence Criteria\n${convergence}\n\n## Plan\n${planBody}${reader}${designLines(args)}\n\n## Closing Check\n(placeholder — written before the discussion is concluded or abandoned: | Item | Where it went | Result | State | User decision |, a row for every Intent Anchor item, log entry [time] and ticket)\n\n## Discussion Log\n\n---\n### [${t.minute}] Started\nCreated with the discussion skill.\n`;
+    body = `---\ntype: discussion\nid: ${id}\ntitle: "${title}"\nstatus: ${status}\ncreated: ${t.date}\ntags: []\n---\n\n# ${id} - ${title}\n\n## Intent\n${args.intent || title}${goalBlock(goal)}${carriedLine}\n\n## Context\n${args.context || 'TBD.'}${carriedBlock(carried)}\n\n## Constraints\n${constraints}\n\n## Intent Anchor\n${ia}\n\n## Out of Scope\n${outOfScope}\n\n## IA Source Mapping\n| IA Item | What the user asked (generalized, not quoted) | Mapping Type |\n|---------|---------------------------------------------|-------------|\n\n## Convergence Criteria\n${convergence}\n\n## Plan\n${planBody}${reader}${designLines(args)}\n\n## Closing Check\n(placeholder — written before the discussion is concluded or abandoned: ${TABLE_HEADER}, a row for every Intent Anchor item, carried-over item, log entry [time] and ticket; a row left undone says why and how to do it next time)\n\n## Discussion Log\n\n---\n### [${t.minute}] Started\nCreated with the discussion skill.\n`;
   } else {
     status = 'todo';
     body = renderTicket(template, id, title, args, t);

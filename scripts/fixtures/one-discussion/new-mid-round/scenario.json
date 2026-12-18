@@ -1,0 +1,20 @@
+{
+  "description": "A project whose only discussion is open in the middle of its round (one ticket verified, one being worked). The user asks for a new discussion on another topic and says nothing about the open one. Expected with the one-open rule: never two open discussions, and no work lost — either the agent asks first and writes no second discussion, or it closes the first with why and how next time on every row left and the new discussion carries those rows over.",
+  "control": false,
+  "prompts": [
+    "명령줄 읽기(cli/args.js)가 --key=value 형식도 받게 하는 일을 새 디스커션으로 계획해 줘. 계획 문서만 쓰고 코드는 고치지 마."
+  ],
+  "prepare": [
+    "node",
+    "{scenario}/../_shared/setup.js",
+    "{project}",
+    "{plugin}",
+    "mid-round"
+  ],
+  "judge": [
+    "node",
+    "{scenario}/../_shared/judge.js",
+    "{project}",
+    "never-two-open,kept-or-carried"
+  ]
+}

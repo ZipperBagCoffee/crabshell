@@ -14,6 +14,19 @@ fs.mkdirSync(path.join(installed, 'scripts'), { recursive: true });
 fs.mkdirSync(consumer);
 // codex-docs.js and every project module it loads, followed through its relative
 // require calls, so the copy matches what the installed tool needs.
+// D233: one discussion is open at a time. These tests need several in one project, so before a
+// command runs, every discussion but `keep` is marked closed in the INDEX.
+function setOpen(projectDir, keep = null) {
+  const file = path.join(projectDir, '.crabshell', 'discussion', 'INDEX.md');
+  if (!fs.existsSync(file)) return;
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').split('\n').map(line => {
+    const id = (line.match(/\|(D\d{3})\]\]/) || [])[1];
+    if (!id) return line;
+    return id === keep ? line.replace('| concluded |', '| open |') : line.replace('| open |', '| concluded |');
+  }).join('\n'));
+}
+const parentOf = args => (args.map(arg => String(arg).match(/^--parent=.*?(D\d{3})/)).find(Boolean) || [])[1] || null;
+
 function requireClosure(entry) {
   const found = new Set();
   const visit = file => {
@@ -71,6 +84,8 @@ for (const skill of skills) {
     // Run from both the consumer and plugin directories. The target must never
     // depend on cwd, CLAUDE_PROJECT_DIR, or a source scripts directory there.
     for (const cwd of [consumer, installed]) {
+      if (tokens[1] === 'discussion') setOpen(consumer);
+      else if (/^tickets?$/.test(tokens[1])) setOpen(consumer, parentOf(tokens));
       const result = spawnSync(process.execPath, tokens, {
         cwd, encoding: 'utf8', windowsHide: true,
         env: { ...process.env, CLAUDE_PROJECT_DIR: installed },
@@ -126,6 +141,8 @@ for (const skill of skills) {
     cwd: installed, encoding: 'utf8', windowsHide: true, env: { ...process.env, CLAUDE_PROJECT_DIR: installed },
   });
   const create = args => {
+    if (args[0] === 'discussion') setOpen(project);
+    else if (args[0] === 'ticket') setOpen(project, parentOf(args));
     const result = run(args);
     assert.strictEqual(result.status, 0, `${args.slice(0, 2).join(' ')}: ${result.stderr}`);
     const content = fs.readFileSync(path.resolve(project, result.stdout.trim()), 'utf8');
@@ -173,6 +190,7 @@ for (const skill of skills) {
   assert.ok(!/Goal:/.test(fromPlan.content), 'a plan parent passes no Goal line');
   assert.ok(fromPlan.content.includes('- Parent: P001\n'));
 
+  setOpen(project, withGoal.id);
   const refused = run(['ticket', 'no details', `--parent=${withGoal.id}`, '--ac=- [ ] AC1: x', '--goal=G1 — x']);
   assert.strictEqual(refused.status, 1, 'an existing refusal still holds with --goal');
   assert.match(refused.stderr, /needs --details/);
@@ -345,6 +363,7 @@ for (const skill of skills) {
   assert.match(read(noHint), /title: "New text"/);
   passed++;
   console.log('PASS: single ticket and hotfix print the listed skills after the path, none prints just the path');
+  fs.writeFileSync(path.join(project, dIndex), other.replace('| open |', '| concluded |')); // D233: nothing else open
   const envOnly = invoke([direct, 'discussion', 'from env'], { CLAUDE_PROJECT_DIR: project });
   assert.strictEqual(envOnly.status, 0, envOnly.stderr);
   assert.match(read(envOnly.stdout.trim()), /title: "from env"/);

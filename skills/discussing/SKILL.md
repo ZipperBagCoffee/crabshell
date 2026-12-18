@@ -54,6 +54,8 @@ Infer these from the user's request when clear; ask only for what is missing:
 
 `{NODE_PATH}` is the absolute path in the “Node.js Path” context (use `node` if absent). For `{SCRIPTS_PATH}`, replace `/skills/discussing` at the end of this skill’s absolute base directory with `/scripts`. Set `{PROJECT_DIR}` to the absolute active project root. In PowerShell put `&` before the quoted executable.
 
+One discussion is open at a time: close the open one first (Step 2b); the command refuses otherwise. `--from=D001` (or `--from=D001,D002`) takes over what closed discussions left: their rows left undone become `## Carried Over` items C1, C2, … and their [User] constraints are copied.
+
 Substitute the actual content and absolute paths, including `--project-dir`. Run the command as shown once, with all arguments on one line and no leading `cd`. Separate items within `--constraints`, `--ia` and `--out-of-scope` with `;`. The script creates the document and INDEX row and prints the path. If a `[Project]` rule contains `;`, omit it from `--constraints` and use Edit after creation to insert the entire rule on one line. Keep backticks and `$` out of quoted arguments. Use Edit after creation to insert them.
 
 ```bash
@@ -190,7 +192,7 @@ Append to the end of the document:
 
 ### Step 2b: Before closing
 
-Before `concluded` or `abandoned`, fill `## Closing Check` (Pipeline, stage 6): read the whole log once, then write the table in one edit. The docs guard blocks the status change until every IA item, log entry and ticket has its row.
+Before `concluded` or `abandoned`, fill `## Closing Check` (Pipeline, stage 6): read the whole log once, then write the table in one edit. The docs guard blocks the status change until every IA item, carried-over item, log entry and ticket has its row and every row left undone says why and how to do it next time. Close after one round (every ticket worked, its verification recorded), finished or not: it takes no new ticket, and what is left starts in a new discussion (`--from`).
 
 ### Step 3: Update INDEX.md if status changed
 
@@ -208,7 +210,8 @@ On a status change, update this ID's status column in `.crabshell/discussion/IND
 1. **The body is the current state, the log is its history.** Intent and Context stay as written. Intent Anchor, Out of Scope, Constraints, Convergence Criteria, IA Source Mapping, Plan and Closing Check are changed whenever a decision changes them, before or after tickets exist; a replaced value stays as ~~strike-through~~ with the reason and date, and the log entry says what changed. A plan change after tickets exist also changes the tickets it affects.
 2. **Timestamps** use local time: `[YYYY-MM-DD HH:MM]`
 3. **The discussion carries the plan.** The user confirms the `## Plan` before any ticket. The docs guard blocks a new ticket while a design line is empty. Each ticket's `## Implementation Details` carries the plan's specifics for its part, and its `## Intent Fidelity` compares the result with this discussion. Tickets name this discussion as parent (`D{NNN}_T{NNN}`, created with `/ticketing D{NNN} "title"`) and are listed in INDEX.md's Related column. A discussion linked to an existing plan keeps its "→ See [[P{NNN}-{slug}|P{NNN}]]" entries.
-4. **Closing needs the Closing Check:** a D becomes `concluded` or `abandoned` only after its `## Closing Check` (Pipeline, stage 6) accounts for every IA item, log entry and ticket; a ticket that is not `verified` is listed as `left` with the user's decision. A related existing plan must be `done`.
+4. **Closing needs the Closing Check:** a D becomes `concluded` or `abandoned` only after its `## Closing Check` (Pipeline, stage 6) accounts for every IA item, carried-over item, log entry and ticket; a row left undone (unfinished item, ticket not `verified`, carried-over item not taken) says why and how to do it next time. A related existing plan must be `done`.
 5. **Concluding:** A discussion that is its tickets' parent is never concluded by the ticketing cascade; it concludes with an explicit status change entry. Only a discussion linked to an existing plan auto-concludes when that plan becomes `done`.
 6. **Intent Anchor reference:** The parent works from the current Intent Anchor and Plan when writing tickets and while executing them. IA items change only by the user's request or answer: a new request becomes a new IA item at once (stage 2); an item is dropped or moved out of scope only with the user's answer, never on the parent's or a worker's own judgment.
 7. **Items that conflict:** when two items of the discussion conflict during the work, first look for a way that keeps both; only when none works, weigh which matters more. Dropping or shrinking an item still needs the user's answer (Rule 6).
+8. **One at a time, one round:** one discussion is open at a time. After one round it is closed, finished or not; what is left starts in a new discussion that carries it over.

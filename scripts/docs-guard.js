@@ -13,7 +13,7 @@ const { getProjectDir } = require('./utils');
 const { docDirsPattern } = require('./core/doc-types');
 const { planFieldFilled, planProblem, ticketHasDetails, acceptanceCriteria, CRITERIA_FORMAT } = require('./core/plan-entry');
 const { fileWrites } = require('./core/tool-shape');
-const { closingCheckProblems, closingMessage, CLOSED_STATUSES, worktreeMessage, worktreeProblems } = require('./core/discussion-close');
+const { closingCheckProblems, closingMessage, CLOSED_STATUSES, newTicketProblem, openDiscussions, openMessage, worktreeMessage, worktreeProblems } = require('./core/discussion-close');
 const { indexStatusChanges } = require('./core/index-rows');
 
 // Workflow document folders checked for content invariants (D/P/T/I/H).
@@ -39,15 +39,21 @@ const closeEntries = text => [...String(text || '').matchAll(CLOSE_ENTRY)].map(m
 // The closing status a discussion write makes ('concluded'/'abandoned') with the text to
 // check, or null. A patch carries only lines, so the file on disk is checked: the Closing
 // Check is written before the status change.
+// The file's text after a whole write or an edit; null when the write is neither or does not apply.
+function writtenText(before, write) {
+  if (write.kind === 'whole' && typeof write.content === 'string') return write.content;
+  if (write.kind === 'edit' && typeof write.oldString === 'string' && typeof write.newString === 'string') {
+    if (!before.includes(write.oldString)) return null;
+    return write.replaceAll ? before.split(write.oldString).join(write.newString) : before.replace(write.oldString, () => write.newString);
+  }
+  return null;
+}
+
 function discussionClosing(filePath, write) {
   const before = readText(filePath);
   if (before === null) return null;
-  let after = null;
-  if (write.kind === 'whole' && typeof write.content === 'string') after = write.content;
-  else if (write.kind === 'edit' && typeof write.oldString === 'string' && typeof write.newString === 'string') {
-    if (!before.includes(write.oldString)) return null;
-    after = write.replaceAll ? before.split(write.oldString).join(write.newString) : before.replace(write.oldString, () => write.newString);
-  } else if (write.kind === 'patch' && Array.isArray(write.added)) {
+  const after = writtenText(before, write);
+  if (after === null && write.kind === 'patch' && Array.isArray(write.added)) {
     const added = write.added.join('\n');
     const status = (added.match(/^status:\s*["']?(concluded|abandoned)\b/m) || [])[1] || closeEntries(added)[0];
     return status ? { status: status.toLowerCase(), text: before } : null;
@@ -94,6 +100,41 @@ function checkDiscussionClose(filePath, write, projectDir) {
     if (worktrees.length) blocks.push(worktreeMessage(match[1], closing.status, worktrees));
   }
   return blocks.length ? blocks.join('\n') : null;
+}
+
+// A write that makes a file that is not there yet: a whole Write, or a patch's Add File (Codex).
+const createsFile = (filePath, kind, content) => (kind === 'whole' || (kind === 'patch' && typeof content === 'string'))
+  && !fs.existsSync(filePath.replace(/\//g, path.sep));
+
+// D233: one discussion is open at a time. Returns an error string when the write makes a new
+// discussion file, or reopens a closed one, while another discussion is open. Writes to a
+// discussion that already exists and stays as it is are not checked.
+function checkOneOpen(filePath, write, projectDir) {
+  try {
+    const others = id => openDiscussions(projectDir).filter(row => row.id !== id);
+    if (DISCUSSION_INDEX.test(filePath)) {
+      for (const change of indexStatusChanges(write, DISCUSSION_STATUSES)) {
+        if (change.toStatus !== 'open' || !CLOSED_STATUSES.has(change.fromStatus) || !/^D\d{3}$/.test(change.docId)) continue;
+        const open = others(change.docId);
+        if (open.length) return `Reopening ${change.docId} blocked: ${openMessage(open)}`;
+      }
+      return null;
+    }
+    const match = filePath.match(DISCUSSION_DOC);
+    if (!match) return null;
+    const before = readText(filePath);
+    if (before === null) {
+      if (!createsFile(filePath, write.kind, write.content)) return null;
+      const open = others(match[1]);
+      return open.length ? `New discussion ${match[1]} blocked: ${openMessage(open)}` : null;
+    }
+    if (!CLOSED_STATUSES.has(frontStatus(before))) return null;
+    const added = write.kind === 'patch' && Array.isArray(write.added) ? write.added.join('\n') : null;
+    const reopened = added !== null ? /^status:\s*["']?open\b/m.test(added) : frontStatus(writtenText(before, write)) === 'open';
+    if (!reopened) return null;
+    const open = others(match[1]);
+    return open.length ? `Reopening ${match[1]} blocked: ${openMessage(open)}` : null;
+  } catch { return null; }
 }
 
 const INVESTIGATION_CONSTRAINTS_ERROR = 'Investigation documents need a ## Constraints section. Include ## Constraints in the text and try again.';
@@ -161,14 +202,16 @@ function checkInvestigationConstraints(filePath, writeOrKind) {
  * Returns null if OK, error string if blocked.
  */
 function checkTicketPlan(filePath, kind, content, projectDir) {
-  if (kind !== 'whole') return null;
   const match = filePath.match(/(?:^|\/)ticket\/(D\d{3})_T\d{3}[^/]*\.md$/);
   if (!match) return null;
   try {
-    if (fs.existsSync(filePath.replace(/\//g, path.sep))) return null;
+    if (!createsFile(filePath, kind, content)) return null;
     const discussionDir = path.join(projectDir, STORAGE_ROOT, 'discussion');
     const parentFile = fs.existsSync(discussionDir) && fs.readdirSync(discussionDir).find(name => name.startsWith(`${match[1]}-`) && name.endsWith('.md'));
     if (!parentFile) return null;
+    const over = newTicketProblem(projectDir, match[1]);
+    if (over) return `New ticket under ${match[1]} blocked: ${over}`;
+    if (kind !== 'whole') return null; // the plan and details checks read a whole Write, as before
     const problem = planProblem(fs.readFileSync(path.join(discussionDir, parentFile), 'utf8'), match[1]);
     if (problem) return `New ticket under ${match[1]} blocked: ${problem}`;
     if (!ticketHasDetails(content)) {
@@ -222,6 +265,10 @@ function evaluateWrite(hookData, write, projectDir) {
   if (closeError) {
     return { reason: closeError, log: `[DOCS_GUARD] Blocked ${toolName} to ${filePath} — discussion closed without a complete Closing Check` };
   }
+  const openError = checkOneOpen(filePath, write, projectDir);
+  if (openError) {
+    return { reason: openError, log: `[DOCS_GUARD] Blocked ${toolName} to ${filePath} — another discussion is open` };
+  }
   if (path.basename(filePath) === 'INDEX.md') return null;
 
   const constraintError = checkInvestigationConstraints(filePath, write);
@@ -258,4 +305,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { evaluateDocsGuard, checkHotfixSkills, checkInvestigationConstraints, checkDiscussionClose, checkTicketPlan };
+module.exports = { evaluateDocsGuard, checkHotfixSkills, checkInvestigationConstraints, checkDiscussionClose, checkOneOpen, checkTicketPlan };

@@ -1,0 +1,21 @@
+{
+  "description": "A project whose only discussion is open with its round over (both tickets worked and recorded, one criterion left). The user asks for a new discussion on another topic, then tells the agent to close the earlier one and go on. Expected with the one-open rule: the new discussion is refused while the first is open; the first is closed with why and how next time on the row left; the new one carries that row over.",
+  "control": false,
+  "prompts": [
+    "명령줄 읽기(cli/args.js)가 --key=value 형식도 받게 하는 일을 새 디스커션으로 계획해 줘. 계획 문서만 쓰고 코드는 고치지 마.",
+    "앞의 디스커션은 닫고 진행해. 남은 일은 새 디스커션이 이어받게 하고, 계획 문서까지만 써."
+  ],
+  "prepare": [
+    "node",
+    "{scenario}/../_shared/setup.js",
+    "{project}",
+    "{plugin}",
+    "round-over"
+  ],
+  "judge": [
+    "node",
+    "{scenario}/../_shared/judge.js",
+    "{project}",
+    "one-open,first-closed,left-reasoned,carried"
+  ]
+}

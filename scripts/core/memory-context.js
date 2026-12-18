@@ -196,16 +196,18 @@ function collectMemorySections(projectDir, options = {}) {
 // session knows what plans exist after a start or a compaction without reading them. '' when
 // the project has none.
 const OPEN_DISCUSSIONS_HEADING = '## Open Discussions';
+const LEFTOVERS_HEADING = '## Left From Closed Discussions';
 function openDiscussions(projectDir) {
   try {
-    const dir = DOC_TYPES.find(type => type.prefix === 'D').dir;
-    const { readIndexRows } = require('./index-rows');
-    const { TERMINAL_STATUSES } = require('./doc-types');
-    const rows = readIndexRows(fs.readFileSync(path.join(getStorageRoot(projectDir), dir, 'INDEX.md'), 'utf8'))
-      .filter(row => /^D\d{3}$/.test(row.id) && !TERMINAL_STATUSES.has(row.status));
-    if (!rows.length) return '';
-    return [OPEN_DISCUSSIONS_HEADING, 'Plans of this project that are not closed (ID — title). Open one when the request concerns it.',
-      ...rows.map(row => `- ${row.id} — ${row.cells[1] || ''}`.trimEnd())].join('\n');
+    const close = require('./discussion-close');
+    const rows = close.openDiscussions(projectDir);
+    if (rows.length) {
+      return [OPEN_DISCUSSIONS_HEADING, 'Plans of this project that are not closed (ID — title). Open one when the request concerns it.',
+        ...rows.map(row => `- ${row.id} — ${row.title}`.trimEnd())].join('\n');
+    }
+    // D233: with nothing open, what closed discussions left undone and no discussion took up.
+    const left = close.untakenLeftovers(projectDir);
+    return left.length ? [LEFTOVERS_HEADING, close.leftoverLine(left)].join('\n') : '';
   } catch {
     return '';
   }

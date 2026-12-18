@@ -209,10 +209,13 @@ function skillUseProblem(content, skills, docId, toStatus) {
 // record per criterion and every gap handed on. Older tickets (no numbers) are not checked.
 const RESULT_SECTIONS = ['Execution Results', 'Verification Results', 'Reader Check', 'Intent Fidelity', 'Final Verification'];
 const HANDOFF_USER = /\buser:\s*\S[^|]*\d{4}-\d{2}-\d{2}/i;
+// D233: or the reason it was not done and how to do it next time.
+const HANDOFF_REASON = /\bwhy:\s*\S.*\bnext:\s*\S/i;
+const HANDOFF_WAYS = 'an existing ticket ID, "user: <decision>, <YYYY-MM-DD>", or "why: <reason>; next: <how to do it next time>"';
 
-// A gap needs an existing ticket or a dated user decision.
+// A gap needs an existing ticket, a dated user decision, or why it was left and what to do next.
 function handedOn(text, projectDir) {
-  if (HANDOFF_USER.test(text)) return true;
+  if (HANDOFF_USER.test(text) || HANDOFF_REASON.test(text)) return true;
   return (String(text).match(/\b[DP]\d{3}_T\d{3}\b/g) || []).some(id => findDocumentFile(projectDir, 'ticket', id, null));
 }
 
@@ -241,7 +244,7 @@ function numberedTicketProblems(content, docId, projectDir) {
     else if (!left.some(line => handedOn(line, projectDir))) notHanded.push(number);
   }
   if (noRecord.length) problems.push(`## Verification Results has no "pass" or "left" line for ${noRecord.join(', ')}`);
-  if (notHanded.length) problems.push(`${notHanded.join(', ')} ${notHanded.length > 1 ? 'are' : 'is'} left without saying who takes it (an existing ticket ID or "user: <decision>, <YYYY-MM-DD>")`);
+  if (notHanded.length) problems.push(`${notHanded.join(', ')} ${notHanded.length > 1 ? 'are' : 'is'} left without saying who takes it (${HANDOFF_WAYS})`);
 
   const fidelity = tableRows(sectionBody(content, 'Intent Fidelity'));
   if (!fidelity.length) problems.push('## Intent Fidelity is not a table with a row per Intent Anchor item and Plan decision it touches');

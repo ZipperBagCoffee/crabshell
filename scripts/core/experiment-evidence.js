@@ -106,7 +106,7 @@ const PROBE = [
   "const path = require('path');",
   'const [plugin, project, sessionId, prompt] = process.argv.slice(1);',
   'const out = {};',
-  "try { out.selection = require(path.join(plugin, 'scripts', 'core', 'session-state')).readSelection(project, sessionId); } catch (error) { out.selectionError = error.message; }",
+  "try { out.selection = require(path.join(plugin, 'scripts', 'core', 'session-state.js')).readSelection(project, sessionId); } catch (error) { out.selectionError = error.message; }",
   'try {',
   "  const found = require(path.join(plugin, 'scripts', 'core', 'progress-context')).lookup(project, { query: prompt, activeId: (out.selection && out.selection.id) || '' });",
   '  out.ready = found.ready; out.reason = found.reason; out.id = found.selected ? found.selected.id : null;',

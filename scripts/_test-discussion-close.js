@@ -52,7 +52,15 @@ x
 ### [2026-12-08 10:30] Scope change
 → IA-2 struck
 `;
-const FULL_TABLE = `| Item | Where it went | Result | State | User decision |
+// D233: a row left undone says why and how next time; the user decision is optional.
+const FULL_TABLE = `| Item | Where it went | Result | State | Why not done | Next time | User decision |
+|---|---|---|---|---|---|---|
+| IA-1 | D001_T001 | built | done | | | |
+| IA-2 | dropped | — | left | not needed after the scope change | bring it back only if asked | user: not needed, 2026-12-08 |
+| [2026-12-08 10:30] | IA-2 struck | recorded | done | | | |
+| D001_T001 | ticket | verified | done | | | |
+| D001_T002 | ticket | not built | left | ran out of the round | build it in a new discussion | |`;
+const OLD_TABLE = `| Item | Where it went | Result | State | User decision |
 |---|---|---|---|---|
 | IA-1 | D001_T001 | built | done | |
 | IA-2 | dropped | — | left | user: not needed, 2026-12-08 |
@@ -87,7 +95,7 @@ const INDEX_CLOSE = ['| [[D001-x|D001]] | x | open |', '| [[D001-x|D001]] | x | 
   fs.writeFileSync(doc(dir), DISCUSSION());
   const byIndex = claude(dir, edit(index(dir), ...INDEX_CLOSE));
   report.check('C1 the INDEX row changed to concluded with no Closing Check table is denied, naming the section and columns',
-    denied(byIndex) && /D001 cannot become "concluded"/.test(reasonOf(byIndex)) && /\| Item \| Where it went \| Result \| State \| User decision \|/.test(reasonOf(byIndex)), reasonOf(byIndex).slice(0, 300));
+    denied(byIndex) && /D001 cannot become "concluded"/.test(reasonOf(byIndex)) && /\| Item \| Where it went \| Result \| State \| Why not done \| Next time \| User decision \|/.test(reasonOf(byIndex)), reasonOf(byIndex).slice(0, 300));
   const byFront = claude(dir, edit(doc(dir), 'status: open', 'status: abandoned'));
   report.check('C2 the frontmatter status changed to abandoned is denied too', denied(byFront) && /"abandoned"/.test(reasonOf(byFront)), reasonOf(byFront).slice(0, 200));
   const byLog = claude(dir, edit(doc(dir), '→ IA-2 struck\n', '→ IA-2 struck\n\n---\n### [2026-12-08 11:00] Status change: open → Concluded\ndone\n'));
@@ -101,12 +109,23 @@ const INDEX_CLOSE = ['| [[D001-x|D001]] | x | open |', '| [[D001-x|D001]] | x | 
   fs.writeFileSync(doc(dir), DISCUSSION(FULL_TABLE));
   report.check('C4 a complete Closing Check lets the INDEX row become concluded', !denied(claude(dir, edit(index(dir), ...INDEX_CLOSE))));
   const text = DISCUSSION(FULL_TABLE);
-  const problems = closingCheckProblems(dir, 'D001', text.replace('| IA-2 | dropped | — | left | user: not needed, 2026-12-08 |\n', '').replace('| [2026-12-08 10:30] | IA-2 struck | recorded | done | |\n', ''));
+  const problems = closingCheckProblems(dir, 'D001', text.replace('| IA-2 | dropped | — | left | not needed after the scope change | bring it back only if asked | user: not needed, 2026-12-08 |\n', '').replace('| [2026-12-08 10:30] | IA-2 struck | recorded | done | | | |\n', ''));
   report.check('C5 a struck-through IA item and a log entry without rows are named', problems.some(p => /IA-2/.test(p) && /\[2026-12-08 10:30\]/.test(p)), problems.join(' / '));
-  const undecided = closingCheckProblems(dir, 'D001', text.replace('user: later, 2026-12-08', ''));
-  report.check('C6 a ticket that is not verified needs "left" with the user\'s decision and date', undecided.some(p => /D001_T002 \(todo\)/.test(p)), undecided.join(' / '));
-  const cap = closingCheckProblems(dir, 'D001', text.replace('user: later, 2026-12-08', 'cap: 5'));
-  report.check('C7 a cycle cap cannot stand in for a user decision', cap.some(p => p.includes('D001_T002')), cap.join(' / '));
+  const undecided = closingCheckProblems(dir, 'D001', text.replace('| ran out of the round | build it in a new discussion |', '| | |'));
+  report.check('C6 (D233) a ticket that is not verified needs "left" with why and how next time', undecided.some(p => /D001_T002 \(todo\)/.test(p)) && undecided.some(p => /rows left undone need Why not done and Next time: D001_T002/.test(p)), undecided.join(' / '));
+  const half = closingCheckProblems(dir, 'D001', text.replace('| ran out of the round | build it in a new discussion | |', '| ran out of the round | | user: later, 2026-12-08 |'));
+  report.check('C7 (D233) a reason without the next step, even with a user decision, does not hand the row on', half.some(p => /Next time: D001_T002/.test(p)), half.join(' / '));
+  const old = closingCheckProblems(dir, 'D001', DISCUSSION(OLD_TABLE));
+  report.check('C7b (D233) a table in the older shape with rows left is told which columns it needs', old.some(p => /IA-2, D001_T002 \(the table needs these columns: \| Item \| Where it went \| Result \| State \| Why not done \| Next time \| User decision \|\)/.test(p)), old.join(' / '));
+  const noLeft = OLD_TABLE.replace('| left | user: not needed, 2026-12-08 |', '| done | |').replace('| not built | left | user: later, 2026-12-08 |', '| built | done | |');
+  const verifiedDir = project({ t2: 'verified' });
+  report.check('C7c (D233) a table with nothing left needs neither the reason columns nor a user decision', closingCheckProblems(verifiedDir, 'D001', DISCUSSION(noLeft)).length === 0, closingCheckProblems(verifiedDir, 'D001', DISCUSSION(noLeft)).join(' / '));
+  const CARRIED = '## Carried Over\n| ID | From | Left | Why not done | Next time |\n|---|---|---|---|---|\n| C1 | D000 IA-3 | a check | no host | run it there |\n| C2 | D000 D000_T002 | a fix | late | first thing |\n\n## Plan';
+  const carriedText = text.replace('## Plan', CARRIED);
+  const noCarried = closingCheckProblems(dir, 'D001', carriedText);
+  report.check('C7d (D233) every carried-over item needs its own row', noCarried.some(p => /no row for C1, C2/.test(p)), noCarried.join(' / '));
+  const withCarried = carriedText.replace('| D001_T001 | ticket | verified | done | | | |', '| D001_T001 | ticket | verified | done | | | |\n| C1 | D001_T001 | checked | done | | | |\n| C2 | not taken | — | left | outside this plan | a new discussion | |');
+  report.check('C7e (D233) carried-over items done or left again with why and next let it close', closingCheckProblems(dir, 'D001', withCarried).length === 0, closingCheckProblems(dir, 'D001', withCarried).join(' / '));
   const noRow = project({ t2Row: false });
   fs.writeFileSync(doc(noRow), text);
   const missingIndex = closingCheckProblems(noRow, 'D001', text);
@@ -160,6 +179,10 @@ const INDEX_CLOSE = ['| [[D001-x|D001]] | x | open |', '| [[D001-x|D001]] | x | 
     numberedTicketProblems(ticket('AC1: pass\nAC2: left → D001_T001'), 'D001_T002', dir) === null
     && numberedTicketProblems(ticket('AC1: pass\nAC2: left → user: later, 2026-12-08'), 'D001_T002', dir) === null
     && /AC2/.test(numberedTicketProblems(ticket('AC1: pass\nAC2: left → D001_T009'), 'D001_T002', dir) || ''));
+  report.check('N4b (D233) left with why and next passes; why alone does not; a partial row is handed on the same way',
+    numberedTicketProblems(ticket('AC1: pass\nAC2: ran once → left: why: no Codex host here; next: run it after install'), 'D001_T002', dir) === null
+    && /AC2 is left without saying who takes it \(an existing ticket ID, "user: <decision>, <YYYY-MM-DD>", or "why: <reason>; next: <how to do it next time>"\)/.test(numberedTicketProblems(ticket('AC1: pass\nAC2: left: why: no host'), 'D001_T002', dir) || '')
+    && numberedTicketProblems(ticket('AC1: pass\nAC2: pass', '| IA-1 | half | partial | test | why: one host only; next: the other two |'), 'D001_T002', dir) === null);
   const drift = numberedTicketProblems(ticket('AC1: pass\nAC2: pass', '| IA-1 | half | partial | test | — |'), 'D001_T002', dir) || '';
   report.check('N5 a partial Intent Fidelity row without a taker, prose instead of a table, and an empty sub-heading are named',
     /partial or departed/.test(drift)

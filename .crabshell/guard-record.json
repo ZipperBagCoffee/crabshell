@@ -928,6 +928,11 @@
           "version": "v21.214.0",
           "ref": "D216",
           "text": "Discussions were concluded with decisions that never reached a ticket (seen in discussions of other projects: a planned step never applied, items recorded only in the log) and tickets left todo after their work merged; nothing compared the discussion with its tickets before closing. New tickets had unnumbered criteria, so a criterion could pass without its own record."
+        },
+        {
+          "version": "v21.234.0",
+          "ref": "D233",
+          "text": "Open discussions piled up (11 open in this repository, 10 of them with no ticket being worked) and unfinished work stayed scattered across them, so the agent lost which plan was current; a discussion could be closed only by collecting a user decision per unfinished row, so it stayed open instead."
         }
       ],
       "predicts": [
@@ -962,6 +967,21 @@
           "case": "A new discussion ticket Write is denied when Implementation Details contains only placeholder entries such as '- pending', or when a required Plan field appears only inside an indented Tickets item. A nested example cannot replace a real design field. Write and CLI use the same checks.",
           "source": "D231_T003 AC5, _test-plan-first-guards.js G7 (predicted before measuring)",
           "observed": "D231_T003 (2026-12-16): G7 passed through evaluateDocsGuard with Write payloads. Both incomplete inputs were denied. A real Skills line followed by an indented TBD example passed."
+        },
+        {
+          "case": "A Write (or a Codex Add File, or an agy write_file) of a new discussion file, and a status change that reopens a closed discussion (INDEX row or frontmatter), is denied while another discussion is open, naming the open one and the way out; edits of the open discussion itself and of closed ones pass.",
+          "source": "D233_T001 AC2-AC4 (predicted before measuring)",
+          "observed": "D233_T001 (2026-12-18): _test-one-discussion.js A3-A6, C14 through the real Claude, Codex and agy hook processes: denied on all three hosts; an edit and a whole rewrite of the open discussion and a log entry on a closed one passed. Found while measuring: a Codex Add File arrives as kind \"patch\" with content, which the first version did not treat as a new file. Real sessions (D233_T006, claude -p with this checkout as the plugin, 7 sessions over two scenarios): no finished project had two open discussions and no hook refusal fired; the sessions stopped on the skill text or closed the open discussion first, so the refusal itself was seen only in the test processes and a run by hand."
+        },
+        {
+          "case": "A new ticket file under a discussion that is closed, or whose round is over (every ticket done, verified or abandoned and each Verification Results filled), is denied; while one ticket is still to do or its verification is a placeholder, it passes.",
+          "source": "D233_T002 AC1, AC2, AC4 (predicted before measuring)",
+          "observed": "D233_T002 (2026-12-18): _test-one-discussion.js B0-B4: denied for Claude Write and Codex Add File once both tickets were recorded; roundDone false with no ticket and with one placeholder left."
+        },
+        {
+          "case": "Closing is denied when a row left undone lacks Why not done or Next time (a user decision alone does not pass), and when a carried-over item (C1…) has no row; with both cells filled it closes without a user decision. A table in the older shape with rows left is told which columns it needs.",
+          "source": "D233_T003 AC1, AC2, AC6 (predicted before measuring)",
+          "observed": "D233_T003 (2026-12-18): _test-one-discussion.js C1, C2, C8, C11, C12 and _test-discussion-close.js C6-C7e: as predicted. On this repository, D222 was converted by hand to the new columns and passes closingCheckProblems. Real documents (D233_T005, 2026-12-18): the ten open discussions of this repository were closed with the new table (178 rows, 58 left, each with Why not done and Next time); closingCheckProblems returned no problem for each, and each real closing Write passed through the Claude PreToolUse process of this checkout."
         }
       ],
       "misses": [
@@ -979,6 +999,11 @@
           "date": "2026-12-08",
           "text": "The Closing Check is matched by IA number, log time and ticket ID, not by content: a row can name an item and say nothing true about it. Edits made through shell commands (sed, node -e) are not seen.",
           "source": "D216 Plan Risks"
+        },
+        {
+          "date": "2026-12-18",
+          "text": "The one-open, new-ticket and closing checks read file-write tools only (Write, Edit, Codex apply_patch, agy write_file). In real sessions (D233_T006) two of the four kept sessions (the second and third runs) set the discussion to concluded with sed -i on the file and the INDEX after writing the Closing Check with Edit: the guard did not judge those status changes; the other two used Edit and were judged. Run by hand through the Claude PreToolUse process: a shell heredoc creating a second discussion file while one was open passed. Same limit as the 2026-12-08 entry; nothing new was built for it.",
+          "source": "D233_T006 Verification Results"
         }
       ],
       "history": [
@@ -1061,6 +1086,11 @@
           "version": "v21.215.0",
           "change": "discussion close also blocked while a git worktree its tickets record is on disk without removed or a keep: user decision",
           "ref": "D217"
+        },
+        {
+          "version": "v21.234.0",
+          "change": "one discussion open at a time (new file and reopening denied while another is open); no new ticket once the round is over or the discussion is closed; rows left undone need Why not done and Next time instead of a user decision; carried-over items need their own row",
+          "ref": "D233"
         }
       ],
       "userDecisions": [
@@ -1098,6 +1128,12 @@
           "ref": "D217 IA-3",
           "line": ".crabshell/discussion/D217-작업이-끝나면-작업-사본-정리를-묻고-기록하게.md:44,108",
           "decision": "IA-3: 디스커션을 마칠 때, 기록된 작업 사본이 지워졌거나 사용자 결정으로 남긴 것이 아니면 마칠 수 없다. Claude·Codex·agy 모두. / **User confirmation:** 2026-12-08 사용자가 이 Plan(Order·Structure 보강 뒤)으로 진행하라고 함. Convergence Criteria 제안과 Constraint Check도 추가 없이 그대로. 설계 검토 반영분은 승인한 범위 안의 수단 변경(같은 IA, 새 범위 없음)이라 따로 묻지 않음; rules-text.js 미수정은 사용자에게 알림."
+        },
+        {
+          "ref": "D233 IA-1, IA-2, IA-3, IA-4",
+          "line": ".crabshell/discussion/D233-디스커션은-하나만-열고-한-바퀴-돌면-닫기.md:51-54,186",
+          "decision": "IA-1: 열린 디스커션이 있으면 새 디스커션을 만들 수 없다(생성 명령, 새 문서 직접 쓰기, 닫힌 것을 다시 열기 모두). 막을 때 어떤 디스커션이 열려 있는지와 닫는 방법을 알려 준다. Claude·Codex·agy 모두. / IA-2: 한 바퀴(계획한 티켓 작업과 검증 한 번)가 끝나 기록된 디스커션과 닫힌 디스커션에는 새 티켓을 만들 수 없다. / IA-3: 디스커션을 닫을 때 못 끝낸 항목마다 왜 못 끝냈는지와 다음에는 어떻게 할지가 적혀 있어야 닫힌다. 그 둘이 있으면 항목마다 사용자 결정을 따로 받지 않아도 닫힌다. 티켓의 남김 줄(Verification Results의 left, Intent Fidelity의 partial·departed)도 같다: 맡을 티켓이나 사용자 결정이 없어도 이유와 다음 방법이 있으면 넘긴 것으로 친다. / IA-4: 새 디스커션은 앞 디스커션을 가리키며 그 못 끝낸 항목과 사용자 제약을 가져온다. 가져온 항목은 그 디스커션을 닫을 때 하나하나 줄이 있어야 한다(끝냄, 또는 이유와 다음 방법과 함께 다시 남김) — 한 번 넘겼다고 사라지지 않는다. 열린 디스커션이 없을 때는 닫힌 디스커션에 남은 일이 있다는 것을 세션 시작과 새 디스커션을 만들 때 알려 준다. / **User confirmation:** 2026-12-18 사용자가 디스커션을 만들어 진행하라고 했고, 네 가지(순서, 열린 10개를 한 번에 정리, 한 바퀴의 끝은 검증까지, 이유와 다음 방법으로 닫기)를 추천대로 승인했다. IA-4의 세션 시작 안내와 IA-5는 내가 더한 것이라 표시해 두었다(IA Source Mapping). 2026-12-18 결과 보고 뒤: 사용자가 내가 더한 다섯 가지(한 바퀴 끝난 디스커션에 새 티켓 거절, 닫힌 디스커션의 티켓으로는 파일 수정 불가, 세션 시작 때 아무도 이어받지 않은 남은 일 안내, 가져온 항목마다 닫는 줄, 티켓의 남김 줄에 이유와 다음 방법)를 그대로 두기로 했고, 더 문제가 없으면 v21.234.0으로 커밋하고 푸시하라고 했다. 같은 답으로 열린 디스커션 10개를 이유와 다음 방법과 함께 닫는 것과 D220 작업 사본 둘을 지우는 것도 승인했다.",
+          "note": "Refusing a new ticket once the round is over, a closing row per carried-over item, the session-start line for leftovers nobody took up, and why/next on ticket left lines began as Claude's inference (D233 IA Source Mapping); the user approved keeping them on 2026-12-18 (the User confirmation line quoted above)."
         }
       ]
     },
@@ -1129,6 +1165,11 @@
           "version": "v21.214.0",
           "ref": "D216",
           "text": "Tickets were verified with empty Final Verification sub-headings (D215_T004) and Intent Fidelity left as prose or a placeholder; log-guard ran on Claude only."
+        },
+        {
+          "version": "v21.234.0",
+          "ref": "D233",
+          "text": "A ticket criterion left undone could be handed on only to an existing ticket or a dated user decision; with one discussion closed after one round, what is left goes to a new discussion, and a user decision was sometimes written that the user had not given (D222_T011 AC4, corrected). Applying D233 IA-3 to ticket left lines began as Claude's inference; the user approved keeping it on 2026-12-18 (userDecisions)."
         }
       ],
       "predicts": [
@@ -1166,6 +1207,11 @@
           "case": "For a numbered criterion, only a final pass verdict (→ pass or AC1: pass) counts as success. A negated or superseded pass does not permit verification.",
           "source": "D232_T011, _test-log-guard.js",
           "observed": "D232_T011: Claude PreToolUse denied verified for did not pass and passed before, failed now. A final → pass allowed the same INDEX edit."
+        },
+        {
+          "case": "A left line, and an Intent Fidelity row marked partial or departed, passes with \"why: <reason>; next: <how>\" as well as with an existing ticket ID or a dated user decision; why without next is still named.",
+          "source": "D233_T003 AC7 (predicted before measuring)",
+          "observed": "D233_T003 (2026-12-18): _test-discussion-close.js N4b through numberedTicketProblems: as predicted; N3, N4 unchanged."
         }
       ],
       "misses": [
@@ -1250,6 +1296,11 @@
           "version": "v21.221.0",
           "change": "message text: a skill-check mismatch joins the Verify list; after its fix a new Check line; one that remains is reported to the user (was: stop after three mismatches). Predicted: same blocks as before (no verified until the last Check is match); the model no longer re-checks a mismatch three times.",
           "ref": "D221"
+        },
+        {
+          "version": "v21.234.0",
+          "change": "a gap is also handed on by \"why: … next: …\"",
+          "ref": "D233"
         }
       ],
       "userDecisions": [
@@ -1272,6 +1323,11 @@
           "ref": "D221 IA-4",
           "line": ".crabshell/discussion/D221-검사-흐름을-한-번만-돌게-하고-상식·Depth·unverified-규칙-정리.md:36,91,128",
           "decision": "IA-4: 같은 반복 구조(즉시 고치기, 3번 반복, 이상한 게 없을 때까지)를 가진 다른 규칙, 스킬, 훅 문구, 양식, 문서, 시험이 새 흐름과 맞는다. / `scripts/codex-docs.js` 240행, `codex-skills/ticketing/SKILL.md` 23행, `scripts/log-guard.js` 202행 → \"after three mismatches on one skill, stop and report\" → \"a mismatch joins the Verify list; after its fix add a new Check line; one that remains is reported to the user\". / **User confirmation:** 사용자가 통합 수정 목록 18줄과 정할 것 4가지(모두 예)를 승인하고 디스커션으로 진행하라고 했다, 2026-12-11."
+        },
+        {
+          "ref": "D233 IA-3",
+          "line": ".crabshell/discussion/D233-디스커션은-하나만-열고-한-바퀴-돌면-닫기.md:53,186",
+          "decision": "IA-3: 디스커션을 닫을 때 못 끝낸 항목마다 왜 못 끝냈는지와 다음에는 어떻게 할지가 적혀 있어야 닫힌다. 그 둘이 있으면 항목마다 사용자 결정을 따로 받지 않아도 닫힌다. 티켓의 남김 줄(Verification Results의 left, Intent Fidelity의 partial·departed)도 같다: 맡을 티켓이나 사용자 결정이 없어도 이유와 다음 방법이 있으면 넘긴 것으로 친다. / **User confirmation:** 2026-12-18 사용자가 디스커션을 만들어 진행하라고 했고, 네 가지(순서, 열린 10개를 한 번에 정리, 한 바퀴의 끝은 검증까지, 이유와 다음 방법으로 닫기)를 추천대로 승인했다. IA-4의 세션 시작 안내와 IA-5는 내가 더한 것이라 표시해 두었다(IA Source Mapping). 2026-12-18 결과 보고 뒤: 사용자가 내가 더한 다섯 가지(한 바퀴 끝난 디스커션에 새 티켓 거절, 닫힌 디스커션의 티켓으로는 파일 수정 불가, 세션 시작 때 아무도 이어받지 않은 남은 일 안내, 가져온 항목마다 닫는 줄, 티켓의 남김 줄에 이유와 다음 방법)를 그대로 두기로 했고, 더 문제가 없으면 v21.234.0으로 커밋하고 푸시하라고 했다. 같은 답으로 열린 디스커션 10개를 이유와 다음 방법과 함께 닫는 것과 D220 작업 사본 둘을 지우는 것도 승인했다."
         }
       ]
     },
@@ -2925,6 +2981,11 @@
           "version": "v21.220.0",
           "ref": "D220",
           "text": "The gate blocked planned work: One project logged 371 work-gate blocks in four days (180 writes in nested git worktrees whose tickets named repo paths, 79 skill demands from whichever document was written last, about 70 shell option values or braces taken as files, folder entries that covered only direct children). Parallel workers stopped about 7 times in 20 minutes waiting for the parent to add paths. Another project wrote outputs to a scratchpad to get past it."
+        },
+        {
+          "version": "v21.234.0",
+          "ref": "D233",
+          "text": "A ticket of a closed discussion still counted as active work, so files could be edited under a discussion that was already closed (found by the design reviewers of D233). D233 IA-5 began as Claude's inference; the user approved keeping it on 2026-12-18 (userDecisions)."
         }
       ],
       "predicts": [
@@ -3002,6 +3063,11 @@
           "case": "Planning a file does not authorize removing or moving a parent directory. Writes to that file and descendants of a listed two-level folder ending in / still pass.",
           "source": "D232_T010, _test-work-gate.js",
           "observed": "D232_T010: Claude PreToolUse denied rm -rf src with only src/main.js or src/src.js planned and denied mv src/lib archive with only a file under src/lib planned and archive named. The planned file and a nested write under src/generated/ passed."
+        },
+        {
+          "case": "With only a ticket of a closed discussion written in the session, a Write to the file that ticket names is denied as \"no ticket or hotfix is active\"; while the discussion is open the same Write passes. Hotfixes and tickets of existing plans are unchanged.",
+          "source": "D233_T002 AC3 (predicted before measuring)",
+          "observed": "D233_T002 (2026-12-18): _test-one-discussion.js B5 (passes while open) and C3 (denied after closing) through the real Claude PreToolUse process; _test-work-gate.js 96 unchanged."
         }
       ],
       "misses": [
@@ -3061,6 +3127,11 @@
           "version": "v21.229.0",
           "change": "grep pattern and option values in a pipeline feeding a writing xargs are no longer read as paths; a standalone literal rm/rmdir of an untracked dot-folder ending in tmp/temp directly under a worktree an active ticket records counts as that ticket's work (the name pattern is a worker's choice in D232_T005, not a user decision)",
           "ref": "D232_T005"
+        },
+        {
+          "version": "v21.234.0",
+          "change": "tickets whose discussion is closed are not active work",
+          "ref": "D233"
         }
       ],
       "setupBlocking": true,
@@ -3091,6 +3162,11 @@
           "ref": "D232 IA-4 & Out of Scope",
           "line": ".crabshell/discussion/D232-best-answer-목적-회복과-훅-이유-왜곡-방지·판단-흐림-수정.md:51,68,224",
           "decision": "IA-4: 대화 기록에서 재현된 work-gate 오탐 경로가 더는 막히지 않고, 원래 막아야 할 즉흥 수정은 계속 막힌다 / 사용자가 지금대로 두기로 한 것(2026-12-16): 작업자 스킬 확인 면제(work-gate agent_id), Own it plainly의 지적 뒤 제안 조건, 현재 사실 조회 문장, 작업자 지시 형식(원래 요청·근거·기대 동작), Speed and batching 문장, discussing 인터뷰 절차 / **User confirmation:** 2026-12-16 사용자가 계획대로 진행하라고 함 — 작업은 Astra·Neon 작업자로 하고 끝나면 커밋·푸시까지"
+        },
+        {
+          "ref": "D233 IA-5",
+          "line": ".crabshell/discussion/D233-디스커션은-하나만-열고-한-바퀴-돌면-닫기.md:55,186",
+          "decision": "IA-5: 닫힌 디스커션의 티켓으로는 파일 수정이 허용되지 않는다. / **User confirmation:** 2026-12-18 사용자가 디스커션을 만들어 진행하라고 했고, 네 가지(순서, 열린 10개를 한 번에 정리, 한 바퀴의 끝은 검증까지, 이유와 다음 방법으로 닫기)를 추천대로 승인했다. IA-4의 세션 시작 안내와 IA-5는 내가 더한 것이라 표시해 두었다(IA Source Mapping). 2026-12-18 결과 보고 뒤: 사용자가 내가 더한 다섯 가지(한 바퀴 끝난 디스커션에 새 티켓 거절, 닫힌 디스커션의 티켓으로는 파일 수정 불가, 세션 시작 때 아무도 이어받지 않은 남은 일 안내, 가져온 항목마다 닫는 줄, 티켓의 남김 줄에 이유와 다음 방법)를 그대로 두기로 했고, 더 문제가 없으면 v21.234.0으로 커밋하고 푸시하라고 했다. 같은 답으로 열린 디스커션 10개를 이유와 다음 방법과 함께 닫는 것과 D220 작업 사본 둘을 지우는 것도 승인했다."
         }
       ]
     },

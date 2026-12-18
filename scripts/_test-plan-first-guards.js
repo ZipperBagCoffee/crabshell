@@ -12,6 +12,11 @@ const report = h.createReporter('plan-first-guards');
 // The harness work root is removed on exit, with every project made under it.
 const base = h.makeWorkRoot('plan-first-guards');
 const CRAB = '.crabshell';
+// D233: one discussion is open at a time. A test that needs several marks the earlier ones closed.
+function closeAll(dir) {
+  const file = path.join(dir, CRAB, 'discussion', 'INDEX.md');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/\| open \|/g, '| concluded |'));
+}
 
 function project(name, discussion) {
   const dir = fs.mkdtempSync(path.join(base, `${name}-`));
@@ -104,6 +109,7 @@ const { checkTicketPlan } = require('./docs-guard');
   const refused = run(['ticket', 'Too early', '--parent=D001', '--details=- a.js → f()', '--ac=- [ ] AC1: works']);
   report.check('X2 a Codex ticket under a discussion with no plan is refused and nothing is written',
     refused.status === 1 && /no plan yet/.test(refused.stderr) && !fs.readdirSync(path.join(dir, CRAB, 'ticket')).some(f => f.startsWith('D001_T')), refused.stderr.slice(0, 160));
+  closeAll(dir);
   const planned = run(['discussion', 'With plan', '--how=**Approach:** add a guard; scripts/a.js → check()\n**Reader Structure:** none: no visible result\n**Values:** none: no new names\n**Structure:** one function\n**Start state:** unchanged\n**User burden:** none: nothing\n**Skills:** none: no skill applies\n**Design review:** none: low risk\n**User confirmation:** approved in fixture']);
   const noDetails = run(['ticket', 'No details', '--parent=D002', '--ac=- [ ] AC1: works']);
   report.check('X3 --how fills the Plan; a ticket without --details is refused', planned.status === 0 && noDetails.status === 1 && /--details/.test(noDetails.stderr), noDetails.stderr.slice(0, 160));
@@ -116,12 +122,14 @@ const { checkTicketPlan } = require('./docs-guard');
   const { DESIGN_FIELDS, missingDesignFields } = require('./core/plan-entry');
   const argName = field => field.toLowerCase().replace(/\s+/g, '-');
   const designArgs = DESIGN_FIELDS.map(field => `--${argName(field)}=${field} line`);
+  const unnumbered = run(['ticket', 'Unnumbered', '--parent=D002', '--details=scripts/a.js → check()', '--ac=- [ ] works']);
+  closeAll(dir);
   run(['discussion', 'Design by arguments', '--how=**Approach:** one function', '--reader=none: no visible result', ...designArgs]);
+  closeAll(dir);
   run(['discussion', 'One line short', '--how=**Approach:** one function', '--reader=none: no visible result', ...designArgs.slice(0, -1)]);
   const docOf = id => { const name = fs.readdirSync(path.join(dir, CRAB, 'discussion')).find(f => f.startsWith(`${id}-`)); return name ? fs.readFileSync(path.join(dir, CRAB, 'discussion', name), 'utf8') : ''; };
   const full = missingDesignFields(docOf('D003'));
   const short = missingDesignFields(docOf('D004'));
-  const unnumbered = run(['ticket', 'Unnumbered', '--parent=D002', '--details=scripts/a.js → check()', '--ac=- [ ] works']);
   report.check('X6 (D216) a Codex ticket with unnumbered criteria is refused', unnumbered.status === 1 && /numbered criteria/.test(unnumbered.stderr), unnumbered.stderr.slice(0, 160));
   report.check('X7 (D216) a Codex discussion carries a Closing Check placeholder before its log', /## Closing Check\n\(placeholder[\s\S]*## Discussion Log/.test(discussionText));
   report.check('X5 the Codex discussion command writes each design line from its own argument; leaving one out leaves only that one missing',
@@ -156,8 +164,10 @@ const { checkTicketPlan } = require('./docs-guard');
   run(['discussion', 'No reader', '--how=**Approach:** add a screen']);
   const refused = run(['ticket', 'Too early', '--parent=D001', '--details=a.js → f()', '--ac=- [ ] AC1: works']);
   report.check('R8 Codex refuses a ticket when the plan has no Reader Structure line', refused.status === 1 && /Reader Structure/.test(refused.stderr), refused.stderr.slice(0, 160));
+  closeAll(dir);
   run(['discussion', 'Reader', '--how=**Approach:** x\n**Reader Structure:** none: no visible result\n**Values:** none: no new names\n**Structure:** one function\n**Start state:** unchanged\n**User burden:** none: nothing\n**Skills:** none: no skill applies\n**Design review:** none: low risk\n**User confirmation:** approved in fixture']);
   const made = run(['ticket', 'Made', '--parent=D002', '--details=a.js → f()', '--ac=- [ ] AC1: works']);
+  closeAll(dir);
   const viaFlag = run(['discussion', 'Flag', '--how=**Approach:** x\n**Values:** none: no new names\n**Structure:** one function\n**Start state:** unchanged\n**User burden:** none: nothing\n**Skills:** none: no skill applies\n**Design review:** none: low risk\n**User confirmation:** approved in fixture', '--reader=none: no visible result']);
   const flagTicket = run(['ticket', 'Via flag', '--parent=D003', '--details=a.js → f()', '--ac=- [ ] AC1: works']);
   report.check('R10 Codex --reader writes the line and the ticket goes through', viaFlag.status === 0 && flagTicket.status === 0, flagTicket.stderr.slice(0, 160));
@@ -199,6 +209,7 @@ const { checkTicketPlan } = require('./docs-guard');
   const bothReason = check(missingBothDoc) || '';
   report.check('D8 (D206) missing Reader Structure and missing Skills return both in one block message',
     bothReason.includes('**Reader Structure:**') && bothReason.includes('**Skills:**') && /args="D001"/.test(bothReason), bothReason.slice(0, 240));
+  closeAll(dir);
   run(['discussion', 'No reader or skills', '--how=**Approach:** x\n**Values:** none: x\n**Structure:** x\n**Start state:** x\n**User burden:** none: x\n**Design review:** none: x']);
   const bothCodex = run(['ticket', 'Too early both', '--parent=D002', '--details=a.js → f()', '--ac=- [ ] AC1: works']);
   report.check('D9 (D206) Codex refuses with both Reader Structure and Skills in one stderr message',

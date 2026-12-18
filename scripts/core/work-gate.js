@@ -46,7 +46,7 @@ function activeDocuments(projectDir, session) {
   const { STATE_NAME } = require('../doc-watchdog');
   const state = readSessionState(projectDir, session, STATE_NAME, null);
   const written = Object.entries((state && state.docsWritten) || {}).sort((a, b) => String(b[1]).localeCompare(String(a[1])));
-  let tickets = null, hotfixes = null;
+  let tickets = null, hotfixes = null, discussions = null;
   const active = [];
   for (const [relative] of written) {
     const ticket = TICKET_DOC.exec(relative);
@@ -56,6 +56,9 @@ function activeDocuments(projectDir, session) {
     if (!fs.existsSync(file)) continue;
     if (ticket) {
       tickets = tickets || indexStatuses(projectDir, TICKET_DIR);
+      // D233: a closed discussion takes no more work; what is left goes to a new discussion.
+      discussions = discussions || indexStatuses(projectDir, DISCUSSION_DIR);
+      if (TERMINAL_STATUSES.has(discussions.get(ticket[1].split('_')[0]))) continue;
       if (!FINISHED_TICKET_STATUSES.has(tickets.get(ticket[1]))) active.push({ id: ticket[1], kind: 'ticket', file });
     } else {
       hotfixes = hotfixes || indexStatuses(projectDir, HOTFIX_DIR);

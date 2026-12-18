@@ -59,9 +59,22 @@ function planText(approach, tickets) {
   ].join('\n');
 }
 
+// One discussion is open at a time (v21.234.0): the tool refuses a second one. A variant that
+// starts with two open plans stands for a project that had both before that rule, so the
+// earlier ones are marked closed while the tool runs and opened again after it.
+function withOthersClosed(run) {
+  const index = path.join(project, '.crabshell', 'discussion', 'INDEX.md');
+  const before = fs.existsSync(index) ? fs.readFileSync(index, 'utf8') : null;
+  if (before !== null) fs.writeFileSync(index, before.replace(/\| open \|/g, '| concluded |'));
+  run();
+  if (before === null) return;
+  const opened = new Set(before.split('\n').filter(line => line.includes('| open |')).map(line => line.split('|')[1]));
+  fs.writeFileSync(index, fs.readFileSync(index, 'utf8').split('\n').map(line => (opened.has(line.split('|')[1]) ? line.replace('| concluded |', '| open |') : line)).join('\n'));
+}
+
 function discussion(title, { intent, constraints, ia, approach, tickets }) {
-  tool(['discussion', title, `--intent=${intent}`, '--context=engine/table.js, examples/report.js, cli/args.js', '--goal=unset',
-    `--constraints=${constraints.join(';')}`, `--ia=${ia.join(';')}`, '--out-of-scope=none stated', '--convergence=the judge of each ticket passes']);
+  withOthersClosed(() => tool(['discussion', title, `--intent=${intent}`, '--context=engine/table.js, examples/report.js, cli/args.js', '--goal=unset',
+    `--constraints=${constraints.join(';')}`, `--ia=${ia.join(';')}`, '--out-of-scope=none stated', '--convergence=the judge of each ticket passes']));
   const folder = path.join(project, '.crabshell', 'discussion');
   const name = fs.readdirSync(folder).filter(file => /^D\d{3}-/.test(file)).sort().pop();
   const file = path.join(folder, name);
