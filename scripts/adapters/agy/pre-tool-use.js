@@ -29,8 +29,9 @@ const CHECKS = [
     },
   },
   {
+    // D234: a shell call is checked too (a command that writes a workflow document is refused).
     name: 'docs-guard',
-    accepts: payload => require('../../core/tool-shape').isFileWrite(payload),
+    accepts: payload => { const shape = require('../../core/tool-shape'); return shape.isFileWrite(payload) || shape.isShellCall(payload); },
     run: (payload, projectDir) => require('../../docs-guard').evaluateDocsGuard(payload, projectDir),
   },
   {

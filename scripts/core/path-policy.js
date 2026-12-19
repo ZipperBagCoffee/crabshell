@@ -35,19 +35,19 @@ function hasShellVariable(value) {
   return /^\$|\/\$|^~\/|^~$|\$\{|\$\(|`/.test(value);
 }
 
+// Folder variables whose value is known when a command or path is read: { NAME: path }.
+// The current folder ($PWD) is not here: it moves with cd, so the shell reader places it.
+function knownFolders(projectDir) {
+  const home = normalizePath(os.homedir());
+  return { CLAUDE_PROJECT_DIR: projectDir, PROJECT_DIR: projectDir, HOME: home, USERPROFILE: home };
+}
+
 function resolveShellVariables(normalizedPath, projectDir) {
   let resolved = normalizedPath;
-  const home = normalizePath(os.homedir());
-  resolved = resolved.replace(/^~(?=\/|$)/, home);
+  const folders = knownFolders(projectDir);
+  resolved = resolved.replace(/^~(?=\/|$)/, folders.HOME);
 
-  const knownVars = {
-    CLAUDE_PROJECT_DIR: projectDir,
-    PROJECT_DIR: projectDir,
-    HOME: home,
-    USERPROFILE: home,
-  };
-
-  for (const [varName, value] of Object.entries(knownVars)) {
+  for (const [varName, value] of Object.entries(folders)) {
     resolved = resolved.split('${' + varName + '}').join(value);
     resolved = resolved.replace(new RegExp('\\$' + varName + '(?=/|$)', 'g'), value);
   }
@@ -268,6 +268,7 @@ module.exports = {
   evaluatePathPolicy,
   hasShellVariable,
   hasUnresolvedVariables,
+  knownFolders,
   resolveDotsInPath,
   resolveShellVariables,
 };

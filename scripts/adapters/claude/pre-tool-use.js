@@ -31,7 +31,8 @@ const CHECKS = [
       return result && { reason: result.block, context: result.warn };
     },
   },
-  { name: 'docs-guard', accepts: isFileWrite, run: (payload, projectDir) => require('../../docs-guard').evaluateDocsGuard(payload, projectDir) },
+  // D234: a shell call is checked too (a command that writes a workflow document is refused).
+  { name: 'docs-guard', accepts: shellOrWrite, run: (payload, projectDir) => require('../../docs-guard').evaluateDocsGuard(payload, projectDir) },
   { name: 'log-guard', accepts: isFileWrite, run: (payload, projectDir) => require('../../log-guard').evaluateLogGuard(payload, projectDir) },
   // D214 / D229: a project file edit needs an active ticket or hotfix and its skills open
   // (subagents stay inside planned file scope without repeating skill-reopen loops).

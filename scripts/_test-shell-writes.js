@@ -159,4 +159,205 @@ same('mkdir -p dist', []);
     JSON.stringify(writtenShellPaths(psVerbatimNoExec)) === '[]', JSON.stringify(writtenShellPaths(psVerbatimNoExec)));
 }
 
+// D235: one long word is read fast; each write is placed in the folder the command was in at
+// that point; removals are marked; forms not read before are read; data text is not a command.
+{
+  const sw = require('./core/shell-writes');
+  const slow = [];
+  for (const [name, command] of [['200,000 characters', 'x'.repeat(200000)], ['1.1 MB', 'x'.repeat(1100000)], ['$x= and 200,000 characters', '$x=' + 'y'.repeat(200000)]]) {
+    for (const [label, fn] of [['detectDialect', () => sw.detectDialect(command)], ['writtenShellPaths', () => sw.writtenShellPaths(command)],
+      ['isLiteralRemoval', () => sw.isLiteralRemoval(command)], ['shellWriteTargets', () => sw.shellWriteTargets(command)], ['parsePowerShell', () => sw.parsePowerShell(command)]]) {
+      const started = Date.now();
+      fn();
+      if (Date.now() - started > 1000) slow.push(label + ' on ' + name + ': ' + (Date.now() - started) + ' ms');
+    }
+  }
+  report.check('D235 AC1: one long word is read in under 1 s by every entry', slow.length === 0, slow.join(', '));
+
+  // "rm:" marks a removal, "?:" a relative path named after a move that cannot be read.
+  const targets = (command, options) => [...new Set(sw.shellWriteTargets(command, options).map(item => (item.remove ? 'rm:' : '') + (item.unknownFolder ? '?:' : '') + item.path))];
+  const gives = (command, expected, options) => {
+    const got = targets(command, options);
+    report.check('D235 targets: ' + command.replace(/\n/g, '\\n') + ' -> ' + JSON.stringify(expected), JSON.stringify(got.slice().sort()) === JSON.stringify(expected.slice().sort()), JSON.stringify(got));
+  };
+  const PS = { dialect: 'powershell' };
+  const doc = '.crabshell/discussion/D001-a.md';
+  // AC2: the folder at the time of the write.
+  gives('echo x > docs/a.md; cd /tmp', ['docs/a.md']);
+  gives('cd /tmp/x && echo y > a.md', ['/tmp/x/a.md']);
+  gives('pushd /o && echo x > a.md && popd && echo y > b.md', ['/o/a.md', 'b.md']);
+  gives('(cd /o && echo x > a.md); echo y > b.md', ['/o/a.md', 'b.md']);
+  gives('cd "$(git rev-parse --show-toplevel)" && sed -i s/a/b/ docs/a.md', ['?:docs/a.md']);
+  gives('cd - && echo x > docs/a.md', ['?:docs/a.md']);
+  gives('pushd "$SOMEWHERE"; echo x > docs/a.md; popd; echo y > docs/b.md', ['?:docs/a.md', 'docs/b.md']);
+  same('cd "$(git rev-parse --show-toplevel)" && sed -i s/a/b/ docs/a.md', []);
+  gives("node -e \"require('fs').writeFileSync('" + doc + "','x')\"; cd /tmp", [doc]);
+  gives("cd /o && node -e \"require('fs').writeFileSync('" + doc + "','x')\"", ['/o/' + doc]);
+  gives("pushd /o && python -c \"open('" + doc + "','w').write('x')\" && popd", ['/o/' + doc]);
+  gives('F=' + doc + '; sed -i s/a/b/ "$F"; cd /tmp', [doc]);
+  // AC3: removals are marked; another write in the same command is not.
+  gives('cd /o && rm a.md', ['rm:/o/a.md']);
+  gives('rm a.md && sed -i s/a/b/ b.md', ['rm:a.md', 'b.md']);
+  gives('unlink ' + doc, ['rm:' + doc]);
+  gives('rmdir old', ['rm:old']);
+  gives('Remove-Item -Path a.md -Force', ['rm:a.md']);
+  gives('rm a.md', ['rm:a.md'], PS);
+  gives('del a.md, b.md', ['rm:a.md', 'rm:b.md'], PS);
+  gives("find docs -name '*.bak' -delete", ['rm:docs']);
+  gives('find docs -type f -exec rm {} +', ['rm:docs']);
+  gives('ls docs/*.md | xargs rm', ['rm:docs/*.md']);
+  gives("node -e \"require('fs').unlinkSync('" + doc + "')\"", ['rm:' + doc]);
+  gives("python -c \"import os; os.remove('" + doc + "')\"", ['rm:' + doc]);
+  gives("python -c \"from pathlib import Path; Path('" + doc + "').unlink()\"", ['rm:' + doc]);
+  gives('rm ' + doc + ' && echo x > ' + doc, ['rm:' + doc, doc]);
+  gives('mkdir -p .crabshell/discussion', []);
+  // AC4: forms read now.
+  gives("find docs -name '*.md' -exec sed -i 's/a/b/' {} +", ['docs']);
+  gives("find docs -name '*.md' -exec sed 's/a/b/' {} +", []);
+  gives("find docs -name '*.md' -exec perl -pi -e 's/a/b/' {} \\;", ['docs']);
+  gives("ls docs/*.md | xargs sed -i 's/a/b/'", ['docs/*.md']);
+  gives("ls docs/*.md | xargs sed -n 1p", []);
+  gives("xargs -I{} sed -i 's/a/b/' {} <<< \"docs/a.md\"", ['docs/a.md']);
+  gives("ed -s docs/a.md <<'EOF'\n1d\nw\nEOF", ['docs/a.md']);
+  gives('patch docs/a.md < x.patch', ['docs/a.md']);
+  gives('patch -p1 -o out.md docs/a.md x.patch', ['out.md']);
+  gives('patch -p1 < x.patch', []);
+  gives("$f = 'docs/a.md'; Set-Content $f 'x'", ['docs/a.md']);
+  gives('$f = "docs/a.md"\nAdd-Content -Path $f -Value x', ['docs/a.md']);
+  gives("$f = 'docs/a.md'; $f = Get-Item x; Set-Content $f 'x'", []);
+  gives("$d = 'docs'; Set-Content \"$d/a.md\" 'x'", ['docs/a.md']);
+  gives("[IO.File]::WriteAllText('docs/a.md', 'x')", ['docs/a.md'], PS);
+  gives('[System.IO.File]::AppendAllText("docs\\a.md", $text)', ['docs\\a.md'], PS);
+  gives("[IO.File]::Copy('a.md', 'docs/b.md')", ['docs/b.md'], PS);
+  gives('[IO.File]::Delete("docs/a.md")', ['rm:docs/a.md'], PS);
+  gives("[IO.File]::ReadAllText('docs/a.md').Length", [], PS);
+  gives("$f = 'docs/a.md'; [IO.File]::WriteAllText($f, 'x')", ['docs/a.md'], PS);
+  // Text that only looks like a command is data unless the code runs commands; comments are not code.
+  gives("node -e \"console.log('echo x > .crabshell/discussion/INDEX.md')\"", []);
+  gives("node -e \"require('child_process').execSync('echo x > .crabshell/discussion/INDEX.md')\"", ['.crabshell/discussion/INDEX.md']);
+  gives("python - <<'PY'\n# never do open('.crabshell/discussion/INDEX.md','w') here\nprint(1)\nPY", []);
+  gives("node -e \"// fs.writeFileSync('.crabshell/discussion/INDEX.md','x')\nconsole.log(1)\"", []);
+  gives("python -c \"open('.crabshell/discussion/INDEX.md','w').write('# not a comment')\"", ['.crabshell/discussion/INDEX.md']);
+  gives("python -c \"u = 'http://x/#a'; open('.crabshell/discussion/INDEX.md','w').write(u)\"", ['.crabshell/discussion/INDEX.md']);
+  // Folder variables the caller knows, "~" and the current folder.
+  const folders = { folders: { CLAUDE_PROJECT_DIR: '/proj', PROJECT_DIR: '/proj', HOME: '/home/u', USERPROFILE: '/home/u' } };
+  gives('cd "$CLAUDE_PROJECT_DIR" && sed -i s/a/b/ docs/a.md', ['/proj/docs/a.md'], folders);
+  gives('sed -i s/a/b/ "${PROJECT_DIR}/docs/a.md"', ['/proj/docs/a.md'], folders);
+  gives('echo x > "$PWD/docs/a.md"', ['./docs/a.md'], folders);
+  gives('echo x > "$(pwd)/docs/a.md"', ['./docs/a.md'], folders);
+  gives('cd /o && echo x > "$PWD/docs/a.md"', ['/o/docs/a.md'], folders);
+  gives('echo x > ~/docs/a.md', ['/home/u/docs/a.md'], folders);
+  gives('echo x > "$HOME/docs/a.md"; echo y > "$HOMEDIR/b.md"', ['/home/u/docs/a.md'], folders);
+  gives('Set-Content -Path "$env:CLAUDE_PROJECT_DIR\\docs\\a.md" -Value x', ['/proj\\docs\\a.md'], folders);
+  gives('Set-Content -Path ~\\docs\\a.md -Value x', ['/home/u\\docs\\a.md'], { ...folders, ...PS });
+  gives('cd "$OTHER" && echo x > docs/a.md', ['?:docs/a.md'], folders);
+  // Callers that pass no folders get what they got before.
+  same('echo x > "$PWD/docs/a.md"', []);
+  same('echo x > ~/docs/a.md', ['~/docs/a.md']);
+  // The .crabshell analysis keeps its answers and adds the folder and the removal mark.
+  const marks = command => JSON.stringify(analyzeBashCommand(command).map(item => [item.path, item.write, item.base, Boolean(item.remove)]));
+  report.check('D235 analyzeBashCommand: a write after pushd carries that folder, the one after popd the start folder',
+    marks('pushd /o && echo x > .crabshell/a.md && popd && rm .crabshell/b.md') === JSON.stringify([['.crabshell/a.md', true, '/o', false], ['.crabshell/b.md', true, '', true]]),
+    marks('pushd /o && echo x > .crabshell/a.md && popd && rm .crabshell/b.md'));
+  report.check('D235 analyzeBashCommand: grep piped to xargs sed -i changes the files grep names',
+    analyzeBashCommand("grep -l word .crabshell/example.txt | xargs sed -i 's/a/b/'").some(item => item.write)
+    && !analyzeBashCommand("grep -l word .crabshell/example.txt | xargs sed -n 1p").some(item => item.write));
+}
+
+// D235 fix round: options are read by each tool's own grammar; names upstream of a writing
+// xargs come from the listing command's syntax; code is read by its interpreter's syntax; a
+// PowerShell statement may start with an assignment; the dialect is read from blocks too.
+{
+  const sw = require('./core/shell-writes');
+  const targets = (command, options) => [...new Set(sw.shellWriteTargets(command, options).map(item => (item.remove ? 'rm:' : '') + (item.unknownFolder ? '?:' : '') + item.path))];
+  const gives = (command, expected, options) => {
+    const got = targets(command, options);
+    report.check('D235 fix: ' + command.replace(/\n/g, '\\n') + ' -> ' + JSON.stringify(expected), JSON.stringify(got.slice().sort()) === JSON.stringify(expected.slice().sort()), JSON.stringify(got));
+  };
+  const PS = { dialect: 'powershell' };
+  const INDEX = '.crabshell/discussion/INDEX.md';
+  // sed and perl: the in-place option inside any cluster, never a letter of another option's value.
+  for (const flags of ['-i.bak', '-Ei.bak', '-ni', '--in-place=.b']) gives('sed ' + flags + " 's/a/b/' f.md", ['f.md']);
+  gives('sed -n -e 1p -i f.md g.md', ['f.md', 'g.md']);
+  gives("sed -e 's/-i/x/' f.md", []);
+  for (const flags of ['-0pi', '-0777pi', '-l012pi', '-0x1Fpi', '-Mstrict -pi', '-i.bak -p']) gives('perl ' + flags + " -e 's/a/b/' f.md", ['f.md']);
+  for (const flags of ['-Mi18n -n', '-Ilib -n', '-I lib -n', '-F: -lan', '-CSD -n', '-Mstrict -n']) gives('perl ' + flags + "e 'print' f.md", []);
+  gives("perl -pie 's/a/b/' f.md", ['f.md']);
+  gives('perl -' + 'l'.repeat(200000) + "pi -e 's/a/b/' f.md", ['f.md']);
+  // Commands that run the next command: their own options are not the command.
+  for (const options of ['-I {}', '-n 1', '-P 4 -n 1', "-d '\\n'", '-L 1', '--max-args 1', '-0 -n 1', '-r -t']) {
+    gives('ls docs/*.md | xargs ' + options + " sed -i 's/a/b/'" + (options === '-I {}' ? ' {}' : ''), ['docs/*.md']);
+  }
+  gives("ls a.md b.md | xargs -I FILE sed -i 's/a/b/' FILE", ['a.md', 'b.md']);
+  gives('ls docs/*.md | xargs -I {} cp {} out/', ['out/']);
+  gives('sudo -u build rm src/a.js', ['rm:src/a.js']);
+  gives('nice -n 10 sed -i s/a/b/ f.md', ['f.md']);
+  gives('env -u A sed -i s/a/b/ f.md', ['f.md']);
+  gives('exec -a x sed -i s/a/b/ f.md', ['f.md']);
+  gives('command -v sed', []);
+  // Upstream of a writing xargs: only the names the listing command's syntax gives.
+  gives("find /o -name '*.txt' -print0 | xargs -0 sed -i 's/a/b/'", ['/o']);
+  gives("find /o -maxdepth 1 -newer /o/x.md -type f -print | xargs sed -i 's/a/b/'", ['/o']);
+  gives("printf '%s\\n' /o/x.md /o/y.md | xargs sed -i 's/a/b/'", ['/o/x.md', '/o/y.md']);
+  gives("git -C /p2 ls-files '*.txt' | xargs -I{} sed -i 's/a/b/' \"/p2/{}\"", ['/p2/{}']);
+  gives('cat list.txt | xargs rm -f', []);
+  gives("grep -l word src/a.js src/b.js | xargs sed -i 's/a/b/'", ['src/a.js', 'src/b.js']);
+  // cd and pushd by their own options.
+  gives('cd -- /o && echo x > a.md', ['/o/a.md']);
+  gives('cd -P /o && echo x > a.md', ['/o/a.md']);
+  gives('pushd -n /o; echo x > a.md', ['a.md']);
+  gives('cd - && echo x > a.md', ['?:a.md']);
+  gives('pushd +1 && echo x > a.md', ['?:a.md']);
+  // tar: a member lands under the -C folder (both readers).
+  gives('tar -xzf a.tgz -C /other/restore .crabshell/discussion', ['/other/restore', '/other/restore/.crabshell/discussion']);
+  // Code, by its interpreter.
+  gives("node -e \"/* fs.writeFileSync('" + INDEX + "','x') */ console.log(1)\"", []);
+  gives("node -e 'console.log(" + '\x60' + 'echo x > ' + INDEX + '\x60' + ")'", []);
+  gives("bun -e 'const cmd = " + '\x60' + 'sed -i s/a/b/ ' + INDEX + '\x60' + "; console.log(cmd)'", []);
+  gives("ruby -e 'puts " + '\x60' + 'echo x > ' + INDEX + '\x60' + "'", [INDEX]);
+  gives("node -e 'require(\"child_process\").execSync(" + '\x60' + 'echo x > ' + INDEX + '\x60' + ")'", [INDEX]);
+  gives("node -e \"require('fs').mkdirSync('.crabshell/discussion', {recursive:true})\"", []);
+  gives("python -c \"import os; os.makedirs('.crabshell/ticket', exist_ok=True)\"", []);
+  gives("python -c \"from pathlib import Path; Path('.crabshell/discussion').mkdir(parents=True, exist_ok=True)\"", []);
+  gives("ruby -e \"File.write('" + INDEX + "', 'x')\"", [INDEX]);
+  gives("ruby -e \"puts File.read('" + INDEX + "')\"", []);
+  gives("php -r \"file_put_contents('" + INDEX + "', 'x');\"", [INDEX]);
+  gives("deno eval \"Deno.writeTextFileSync('" + INDEX + "', 'x')\"", [INDEX]);
+  gives("perl -e 'open(my $fh, \">\", \"" + INDEX + "\"); print $fh \"x\"'", [INDEX]);
+  gives("perl -e 'open(my $fh, \"<\", \"" + INDEX + "\"); print <$fh>'", []);
+  // PowerShell: a statement may start with an assignment; the command comes after it.
+  gives("$null = New-Item -ItemType File -Path 'docs\\a.md' -Force", ['docs\\a.md']);
+  gives("$r = Copy-Item src.md 'docs/a.md' -PassThru", ['docs/a.md']);
+  gives("$f='docs/a.md';Set-Content $f 'x'", ['docs/a.md']);
+  gives("[string]$f = 'docs/a.md'; Set-Content $f 'x'", ['docs/a.md']);
+  gives("$" + "{f} = 'docs/a.md'; Set-Content $" + "{f} x", ['docs/a.md']);
+  gives("$f = 'docs/a.md'; $f += '.bak'; Set-Content $f 'x'", []);
+  gives('$x.y = 1; $n = 5 -eq 5; Write-Host $n', []);
+  // The dialect, when the tool does not name the shell.
+  const dialect = (command, expected) => report.check('D235 fix dialect: ' + command.replace(/\n/g, '\\n') + ' -> ' + expected, sw.detectDialect(command) === expected, sw.detectDialect(command));
+  dialect("$f = 'a.md'; if (Test-Path $f) { Set-Content $f 'x' }", 'powershell');
+  dialect("try { Set-Content 'a.md' 'x' } catch { Write-Host $_ }", 'powershell');
+  dialect("function w { Set-Content 'a.md' 'x' }; w", 'powershell');
+  dialect("cat > notes.md <<'EOF'\nRun Set-Content to write it\nGet-Content x\nEOF", 'bash');
+  dialect('echo "(Get-Content x)"', 'bash');
+  dialect("sed -i 's/a/b/' f.md", 'bash');
+  gives("$f = 'a.md'; if (Test-Path $f) { Set-Content $f 'x' }", ['a.md']);
+  gives("try { Set-Content 'a.md' 'x' } catch { Write-Host $_ }", ['a.md']);
+  // .NET: File's write methods (also …Async) and a StreamWriter made from a path.
+  gives("$w = [IO.StreamWriter]::new('docs/a.md'); $w.Write('x'); $w.Close()", ['docs/a.md'], PS);
+  gives("$w = New-Object System.IO.StreamWriter 'docs/a.md'; $w.Write('x')", ['docs/a.md']);
+  gives("$w = New-Object -TypeName IO.StreamWriter -ArgumentList 'docs/a.md'", ['docs/a.md']);
+  gives("[System.IO.File]::WriteAllTextAsync('docs/a.md', 'x').Wait()", ['docs/a.md'], PS);
+  gives("$r = [IO.StreamReader]::new('docs/a.md'); $r.ReadToEnd()", [], PS);
+  gives("[IO.File]::ReadAllTextAsync('docs/a.md').Result", [], PS);
+  // Heavy shapes are read in time that grows with their size, not faster (each under 2 s, the IA-1 bar).
+  const timed = (name, fn) => { const started = Date.now(); let threw = ''; try { fn(); } catch (error) { threw = String(error && error.message); } const ms = Date.now() - started; report.check('D235 fix speed: ' + name + ' under 2 s, no error', ms < 2000 && !threw, ms + ' ms ' + threw); };
+  const pipes = 'cat .crabshell/memory/a.txt ' + '| cat '.repeat(30000);
+  timed('30000 pipeline stages', () => { sw.shellWriteTargets(pipes); sw.analyzeBashCommand(pipes); });
+  const nested = 'powershell -NoProfile -Command "Write-Host ' + '('.repeat(20000) + 'Get-Content .crabshell/memory/a.txt' + ')'.repeat(20000) + '"';
+  timed('20000 nested parentheses', () => { sw.shellWriteTargets(nested); sw.analyzeBashCommand(nested); });
+  const names = 'grep -l foo ' + Array.from({ length: 30000 }, (_, i) => 'src/f' + i + '.txt').join(' ') + " | xargs sed -i 's/a/b/'";
+  timed('30000 names handed to xargs', () => sw.shellWriteTargets(names));
+}
+
 report.finish();

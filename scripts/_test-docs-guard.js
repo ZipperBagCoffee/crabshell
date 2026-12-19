@@ -450,6 +450,28 @@ unitTest('TC7h: unreadable file (non-existent) on Edit → null (fail-open)', ()
   assert(result === null, `expected null (fail-open) for unreadable file, got ${result}`);
 });
 
+// D235 fix round: a glob is matched part by part without backtracking; a document is a .md
+// file directly inside its type's folder.
+unitTest('D235: a glob in a shell write is compared with the documents on disk', () => {
+  const { checkShellWrite } = require('./docs-guard.js');
+  const proj = createDiscussionProject();
+  try {
+    fs.mkdirSync(path.join(proj.dir, '.crabshell', 'discussion', 'archive'), { recursive: true });
+    fs.writeFileSync(path.join(proj.dir, '.crabshell', 'discussion', 'archive', 'D000-old.md'), '# old\n');
+    const judged = target => checkShellWrite({ tool_name: 'Bash', tool_input: { command: "sed -i 's/a/b/' " + target }, cwd: proj.dir }, proj.dir);
+    const hits = ['.crabshell/discussion/D00?-test.md', '.crabshell/discussion/D001-[st]est.md', '.crabshell/discussion/**', '.crabshell/discussion/*test*',
+      '.crabshell/disc*/D001-test.md', '.crabshell/discussion/*', '.crabshell/discussion/D001-test.md'];
+    if (process.platform === 'win32') hits.push('.CRABSHELL/DISCUSSION/d001*');
+    for (const glob of hits) assert(judged(glob) && /D001-test\.md/.test(judged(glob).reason), 'expected a refusal naming D001-test.md for ' + glob);
+    const misses = ['.crabshell/*.md', '.crabshell/discussion/*/x.md', '.crabshell/discussion/D002*', '.crabshell/discussion/D001-[xy]est.md', '.crabshell/discussion/D00?',
+      '.crabshell/discussion/archive/*.md', '.crabshell/discussion/archive/D000-old.md', '.crabshell/memory/*'];
+    for (const glob of misses) assert(judged(glob) === null, 'expected no refusal for ' + glob + ', got ' + JSON.stringify(judged(glob)));
+    const started = Date.now();
+    assert(judged('.crabshell/discussion/' + '*'.repeat(25) + 'z') === null, 'a glob of 25 stars that matches nothing is not refused');
+    assert(Date.now() - started < 1000, 'a glob of 25 stars took ' + (Date.now() - started) + ' ms');
+  } finally { proj.cleanup(); }
+});
+
 // ============================================================
 // Summary
 // ============================================================

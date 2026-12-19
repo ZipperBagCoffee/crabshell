@@ -54,7 +54,7 @@ Infer these from the user's request when clear; ask only for what is missing:
 
 `{NODE_PATH}` is the absolute path in the “Node.js Path” context (use `node` if absent). For `{SCRIPTS_PATH}`, replace `/skills/discussing` at the end of this skill’s absolute base directory with `/scripts`. Set `{PROJECT_DIR}` to the absolute active project root. In PowerShell put `&` before the quoted executable.
 
-One discussion is open at a time: close the open one first (Step 2b); the command refuses otherwise. `--from=D001` (or `--from=D001,D002`) takes over what closed discussions left: their rows left undone become `## Carried Over` items C1, C2, … and their [User] constraints are copied.
+One discussion is open at a time: close the open one first (Step 2b); the command refuses otherwise. `--from=D001` (or `--from=D001,D002`) takes over what closed discussions left: their rows left undone become `## Carried Over` items C1, C2, … and their [User] constraints are copied (from a discussion made before 2026-12-06: one line pointing to them).
 
 Substitute the actual content and absolute paths, including `--project-dir`. Run the command as shown once, with all arguments on one line and no leading `cd`. Separate items within `--constraints`, `--ia` and `--out-of-scope` with `;`. The script creates the document and INDEX row and prints the path. If a `[Project]` rule contains `;`, omit it from `--constraints` and use Edit after creation to insert the entire rule on one line. Keep backticks and `$` out of quoted arguments. Use Edit after creation to insert them.
 

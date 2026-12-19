@@ -15,7 +15,7 @@ const { parseDocGoal } = require('./core/project-memory');
 const { sectionBody } = require('./core/plan-entry');
 const { withStateLock } = require('./core/state-lock');
 const {
-  CARRIED_COLUMNS, CARRIED_FROM_LABEL, CARRIED_SECTION, TABLE_HEADER,
+  CARRIED_COLUMNS, CARRIED_FROM_LABEL, CARRIED_SECTION, TABLE_HEADER, USER_WORDS_SINCE,
   leftRows, leftoverLine, newTicketProblem, openDiscussions, openMessage, untakenLeftovers,
 } = require('./core/discussion-close');
 
@@ -259,7 +259,9 @@ function renderTicket(template, id, title, args, t) {
 }
 
 // D233: what a new discussion takes over from the closed ones --from names: their rows left
-// undone (with why and how next time) and their [User] constraints.
+// undone (with why and how next time) and their [User] constraints. D234: the [User] lines of a
+// discussion made before the rule against quoting the user (USER_WORDS_SINCE) may hold the
+// user's words as said, so one line points to them instead; no created date counts as before.
 function carriedOver(root, from) {
   if (from === undefined) return { ids: [], rows: [], constraints: [] };
   const ids = typeof from === 'string' ? [...new Set(from.match(/\bD\d{3}\b/g) || [])] : [];
@@ -273,10 +275,12 @@ function carriedOver(root, from) {
     if (open.has(id)) throw new Error('--from=' + id + ': ' + id + ' is still open; close it first.');
     const text = fs.readFileSync(file, 'utf8');
     for (const row of leftRows(text)) rows.push({ from: id + ' ' + row.item, left: row.result, why: row.why, next: row.next });
-    for (const line of (sectionBody(text.replace(/\r\n/g, '\n'), 'Constraints') || '').split('\n')) {
-      const item = line.trim();
-      if (/^[-*]\s*\[User\]/.test(item)) constraints.push(/\(from D\d{3}\)\s*$/.test(item) ? item : item + ' (from ' + id + ')');
-    }
+    const body = text.replace(/\r\n/g, '\n');
+    const userLines = (sectionBody(body, 'Constraints') || '').split('\n').map(line => line.trim()).filter(item => /^[-*]\s*\[User\]/.test(item));
+    if (!userLines.length) continue;
+    const created = ((body.match(/^---\n([\s\S]*?)\n---/) || [])[1] || '').match(/^created:\s*["']?(\d{4}-\d{2}-\d{2})/m);
+    if (created && created[1] >= USER_WORDS_SINCE) constraints.push(...userLines.map(item => (/\(from D\d{3}\)\s*$/.test(item) ? item : item + ' (from ' + id + ')')));
+    else constraints.push('- [User] ' + userLines.length + ' constraint line(s) in ' + id + "'s ## Constraints were written before " + USER_WORDS_SINCE + ", when the user's words were copied as said; they are not copied here. Read them there; write one here only as a plain restatement the user confirmed. (from " + id + ')');
   }
   return { ids, rows, constraints };
 }

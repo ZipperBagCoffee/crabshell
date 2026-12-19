@@ -22,8 +22,15 @@ function inputOf(payload) {
   return input && typeof input === 'object' && !Array.isArray(input) ? input : null;
 }
 
+// The same patch handed to apply_patch through a shell tool: the whole command is
+// "apply_patch <<'MARK' … MARK" and the heredoc body is the patch.
+const SHELL_PATCH = /^\s*apply_patch[ \t]+<<-?[ \t]*(['"]?)([A-Za-z_][\w.-]*)\1[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*\2\s*$/;
+
 function patchText(input) {
-  return typeof input.command === 'string' && PATCH_START.test(input.command) ? input.command : null;
+  if (typeof input.command !== 'string') return null;
+  if (PATCH_START.test(input.command)) return input.command;
+  const shell = SHELL_PATCH.exec(input.command);
+  return shell && PATCH_START.test(shell[3]) ? shell[3] : null;
 }
 
 function isToolContentResult(response) {

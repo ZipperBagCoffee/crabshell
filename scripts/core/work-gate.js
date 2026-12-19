@@ -124,22 +124,26 @@ function entryCovers(entry, target) {
 
 // The git work tree a project file lives in: the nearest folder below the project root
 // that holds a .git entry (a linked worktree or a nested repository), else the project root.
-function workTree(projectDir, target) {
+// trees: Map(folder -> its work tree) kept for one call, so the files of one folder cost one lookup.
+function workTree(projectDir, target, trees = null) {
   const top = path.resolve(projectDir);
-  let dir = path.dirname(path.resolve(target));
+  const start = path.dirname(path.resolve(target));
+  if (trees && trees.has(start)) return trees.get(start);
+  let dir = start, found = top;
   while (dir.length > top.length && dir.toLowerCase().startsWith(top.toLowerCase())) {
-    try { if (fs.existsSync(path.join(dir, '.git'))) return dir; } catch {}
+    try { if (fs.existsSync(path.join(dir, '.git'))) { found = dir; break; } } catch {}
     const up = path.dirname(dir);
     if (up === dir) break;
     dir = up;
   }
-  return top;
+  if (trees) trees.set(start, found);
+  return found;
 }
 const slashes = value => value.split(path.sep).join('/');
 // How a target is matched: { repo: path inside its work tree, prefix: the work tree's path
 // from the project root plus "/" (lowercase) } or null when the work tree is the project.
-function targetView(projectDir, target) {
-  const tree = workTree(projectDir, target);
+function targetView(projectDir, target, trees = null) {
+  const tree = workTree(projectDir, target, trees);
   if (path.resolve(tree) === path.resolve(projectDir)) return null;
   return { repo: slashes(path.relative(tree, target)), prefix: `${slashes(path.relative(projectDir, tree)).toLowerCase()}/`, tree };
 }
@@ -148,10 +152,10 @@ function targetView(projectDir, target) {
 // logs): asked of that work tree's own repository, since the project's repository may ignore
 // a whole worktree folder. A tracked file is never reported. No git, an error or a timeout
 // counts as not ignored.
-function ignoredOutputs(projectDir, targets, timeoutMs = IGNORE_TIMEOUT_MS) {
+function ignoredOutputs(projectDir, targets, timeoutMs = IGNORE_TIMEOUT_MS, trees = null) {
   const byTree = new Map();
   for (const target of targets) {
-    const tree = workTree(projectDir, target);
+    const tree = workTree(projectDir, target, trees);
     if (!byTree.has(tree)) byTree.set(tree, []);
     byTree.get(tree).push(target);
   }
@@ -294,13 +298,14 @@ function evaluateWorkGate(payload, projectDir, options = {}) {
   const docs = activeDocuments(projectDir, session);
   const texts = docs.map(plannedText);
   const relative = target => slashes(path.relative(projectDir, target));
+  const trees = new Map();
   const owned = allTargets.map(target => {
-    const view = targetView(projectDir, target);
+    const view = targetView(projectDir, target, trees);
     return { target, view, owners: docs.filter((doc, i) => namesFile(texts[i], relative(target), view)) };
   });
   // A target no document plans: an output git ignores passes; anything else waits.
   const unowned = owned.filter(entry => !entry.owners.length).map(entry => entry.target);
-  const ignored = unowned.length ? ignoredOutputs(projectDir, unowned, options.ignoreTimeoutMs) : new Set();
+  const ignored = unowned.length ? ignoredOutputs(projectDir, unowned, options.ignoreTimeoutMs, trees) : new Set();
   // Keep the existing exemption for ignored outputs, even before skills open.
   if (owned.length === 1 && unowned.length && !ignored.size && docs.length && !fileWrites && shell) {
     owned[0].owners = scratchOwners(projectDir, owned[0].view, docs, shell, toolName, options.ignoreTimeoutMs);

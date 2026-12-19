@@ -131,8 +131,9 @@ function routed(checks, payload) {
 test('Claude PreToolUse routes PowerShell to the shell checks and NotebookEdit to the write checks', () => {
   const { CHECKS } = require('./adapters/claude/pre-tool-use');
   const shellChecks = routed(CHECKS, call(transcript['powershell-success'], { hook_event_name: 'PreToolUse' }));
-  assert.ok(shellChecks.includes('path-guard'), `path-guard in ${shellChecks}`);
-  assert.ok(!shellChecks.includes('docs-guard'), shellChecks.join(','));
+  // D234: a shell call goes to docs-guard too (a command that writes a workflow document is refused).
+  for (const name of ['path-guard', 'docs-guard', 'work-gate']) assert.ok(shellChecks.includes(name), `${name} in ${shellChecks}`);
+  assert.ok(!shellChecks.includes('log-guard'), shellChecks.join(','));
   const writeChecks = routed(CHECKS, call(transcript['notebook-edit'], { hook_event_name: 'PreToolUse' }));
   for (const name of ['path-guard', 'docs-guard', 'log-guard', 'work-gate']) assert.ok(writeChecks.includes(name), `${name} in ${writeChecks}`);
     assert.ok(!writeChecks.includes('doc-watchdog'));
@@ -275,6 +276,22 @@ test('raw log refinement summarizes a PowerShell command and a renamed write by 
   assert.strictEqual(shell && shell.cmd, transcript['powershell-success'].tool_use.input.command);
   const write = processLine(JSON.stringify({ type: 'assistant', timestamp: 't', message: { content: [{ type: 'tool_use', id: 'w', name: 'mcp__fs__write_file', input: { path: 'notes.txt', content: 'abc' } }] } }));
   assert.ok(write && write.target === 'notes.txt' && write.size === 3, JSON.stringify(write));
+});
+
+test('apply_patch run through a shell heredoc is read as the same patch (D235)', () => {
+  need('fileWrites'); need('shellCommand');
+  const patch = '*** Begin Patch\n*** Add File: notes/a.md\n+hello\n*** End Patch';
+  const call = command => ({ tool_name: 'Bash', tool_input: { command } });
+  for (const command of ["apply_patch <<'EOF'\n" + patch + '\nEOF', 'apply_patch <<PATCH\n' + patch + '\nPATCH\n', 'apply_patch <<"EOF"\r\n' + patch.replace(/\n/g, '\r\n') + '\r\nEOF']) {
+    assert.deepStrictEqual(shape.fileWrites(call(command)).map(write => [write.path, write.kind, write.content]), [['notes/a.md', 'patch', 'hello']], command);
+    assert.strictEqual(shape.shellCommand(call(command)), null, command);
+  }
+  // Any other shell command stays a shell command, apply_patch inside a longer command included.
+  for (const command of ['echo apply_patch', "cat <<'EOF'\n*** Begin Patch\nEOF", "apply_patch <<'EOF'\nnot a patch\nEOF", "cd x && apply_patch <<'EOF'\n" + patch + '\nEOF']) {
+    assert.strictEqual(shape.shellCommand(call(command)), command, command);
+    assert.deepStrictEqual(shape.fileWrites(call(command)), [], command);
+  }
+  assert.strictEqual(shape.fileWrites({ tool_name: 'apply_patch', tool_input: { command: patch } }).length, 1);
 });
 
 for (const dir of temps) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} }

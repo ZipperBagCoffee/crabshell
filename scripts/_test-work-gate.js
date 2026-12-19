@@ -451,4 +451,34 @@ for (const kind of ['hotfix', 'discussion']) {
     /New hotfix blocked/.test((newH('# H002\n## Problem\nx\n') || {}).reason || '') && newH('# H002\n**Skills:** none: tiny\n') === null);
 }
 
+// D235 fix round: the shared shell reader reads options by each tool's grammar, so an option
+// value or a word of another command is not taken for a project file, and more real writes are seen.
+{
+  const dir = project();
+  const outside = path.join(root, 'outside-d235').replace(/\\/g, '/');
+  const judged = command => { const result = pre(dir, bash(dir, command)); return denied(result) ? reasonOf(result) : ''; };
+  const passes = {
+    'find outside | xargs sed -i': 'find "' + outside + "\" -name '*.txt' -print0 | xargs -0 sed -i 's/a/b/'",
+    'printf of outside names | xargs sed -i': "printf '%s\\n' \"" + outside + '/x.md" "' + outside + "/notes.md\" | xargs sed -i 's/a/b/'",
+    'git ls-files of another repository | xargs': 'git -C "' + outside + "\" ls-files '*.txt' | xargs -I{} sed -i 's/a/b/' \"" + outside + '/{}"',
+    'perl -Mstrict reading a code file': "perl -Mstrict -ne 'print if /a/' src/a.js",
+    'cd -- outside, then a write there': 'cd -- "' + outside + "\" && sed -i 's/a/b/' x.js",
+  };
+  const wrong = Object.entries(passes).map(([name, command]) => [name, judged(command)]).filter(([, reason]) => reason).map(([name, reason]) => name + ': ' + reason.slice(0, 90));
+  report.check('R1 not denied: writes outside the project named through find, printf or git before xargs, perl -M reading, cd -- outside', wrong.length === 0, wrong.join('; '));
+  const denies = {
+    'perl -0pi on a code file': ["perl -0pi -e 's/a/b/' src/a.js", /on src\/a\.js blocked/],
+    'ls | xargs -n 1 sed -i': ["ls src/a.js | xargs -n 1 sed -i 's/a/b/'", /on src\/a\.js blocked/],
+    'sudo -u x rm': ['sudo -u build rm src/a.js', /on src\/a\.js blocked/],
+    'a cmdlet after an assignment': ["$null = New-Item -ItemType File -Path 'src\\b.js' -Force", /on src\/b\.js blocked/],
+    'rm (control)': ['rm src/a.js', /on src\/a\.js blocked/],
+  };
+  const missed = Object.entries(denies).map(([name, [command, names]]) => [name, judged(command), names]).filter(([, reason, names]) => !names.test(reason)).map(([name, reason]) => name + ': ' + (reason.slice(0, 90) || 'not denied'));
+  report.check('R2 denied without a ticket, naming the file: perl -0pi, xargs with its own options, sudo -u, a cmdlet after an assignment, rm', missed.length === 0, missed.join('; '));
+  const many = 'grep -l foo ' + Array.from({ length: 30000 }, (_, i) => 'src/f' + i + '.txt').join(' ') + " | xargs sed -i 's/a/b/'";
+  const started = Date.now();
+  const result = pre(dir, bash(dir, many));
+  report.check('R3 30000 names handed to a writing xargs end the hook within 2 s, exit 0', Date.now() - started < 2000 && result.status === 0, (Date.now() - started) + ' ms, exit ' + result.status);
+}
+
 report.finish();

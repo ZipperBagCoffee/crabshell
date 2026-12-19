@@ -294,6 +294,13 @@ console.log('\n--- Unit: Bash write analysis (P178_T002 independent review cases
     ['OS temp folder', 'allow', `echo x > ${TMP}/fx/${D}/memory/logbook.md`],
     ['commit message heredoc naming a path', 'allow', `git commit -m "$(cat <<'EOF'\nfix: rm ${OC}/memory no longer blocked\nEOF\n)"`],
     ['grep pattern with an escaped dot', 'allow', `grep -rn "\\${D}/" scripts`],
+    // D235 fix round: a tar member lands under the -C folder; perl -e code is read as code.
+    ['tar member extracted under -C in another project', 'block', `tar -xzf a.tgz -C ${OC.replace(/\/[^/]+$/, '')} ${D}/memory`],
+    ['tar member extracted under -C in a scratch folder', 'allow', `tar -xzf a.tgz -C ${TMP}/restore-d235 notes`],
+    ['perl -e opening a file there for writing', 'block', `perl -e 'open(my $fh, ">", "${OC}/memory/x.md"); print $fh "x"'`],
+    ['perl -e opening a file there for reading', 'advise', `perl -e 'open(my $fh, "<", "${OC}/memory/x.md"); print <$fh>'`],
+    ['two nested parentheses are still read', 'advise', `powershell -NoProfile -Command "Write-Host ((Get-Content ${OC}/memory/a.txt))"`],
+    ['20000 nested parentheses: deeper than three levels is not read, and nothing throws', 'allow', 'powershell -NoProfile -Command "Write-Host ' + '('.repeat(20000) + `Get-Content ${OC}/memory/a.txt` + ')'.repeat(20000) + '"'],
   ];
   if (process.platform === 'win32') {
     cases.push(['upper-case folder name on Windows', 'block', `rm -rf ${OC.replace(D, '.CRABSHELL')}/memory`]);

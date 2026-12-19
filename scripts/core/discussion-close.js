@@ -26,6 +26,10 @@ const CARRIED_SECTION = 'Carried Over';
 const CARRIED_FROM_LABEL = '**Carried from:**';
 const CARRIED_COLUMNS = ['ID', 'From', 'Left', COLUMNS.why, COLUMNS.next];
 const CARRIED_ID = /^C\d+$/;
+// D234: [User] constraint lines of a discussion made before this day may hold the user's words as
+// said, so --from does not copy them. The day the rule against quoting the user came in
+// (v21.206.0, commit f6a5e02).
+const USER_WORDS_SINCE = '2026-12-06';
 const DISCUSSION_DIR = DOC_TYPES.find(type => type.prefix === 'D').dir;
 const CLOSED_STATUSES = new Set(['concluded', 'abandoned']);
 // Log entries that need no row: the opening entry and the entry that closes the discussion.
@@ -259,7 +263,7 @@ function closingMessage(discussionId, status, problems) {
 }
 
 module.exports = {
-  CARRIED_COLUMNS, CARRIED_FROM_LABEL, CARRIED_SECTION, CLOSING_SECTION, COLUMNS, CLOSED_STATUSES, TABLE_HEADER,
+  CARRIED_COLUMNS, CARRIED_FROM_LABEL, CARRIED_SECTION, CLOSING_SECTION, COLUMNS, CLOSED_STATUSES, TABLE_HEADER, USER_WORDS_SINCE,
   carriedFrom, carriedRows, closingCheckProblems, closingMessage, closingRows, intentIds, leftRows, leftoverLine, logEntries,
   newTicketProblem, openDiscussions, openMessage, roundDone, untakenLeftovers, worktreeMessage, worktreeProblems,
 };

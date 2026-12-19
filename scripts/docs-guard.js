@@ -10,9 +10,9 @@ const { readStdin, normalizePath } = require('./transcript-utils');
 if (process.env.CRABSHELL_BACKGROUND === '1') { process.exit(0); }
 
 const { getProjectDir } = require('./utils');
-const { docDirsPattern } = require('./core/doc-types');
+const { DOC_TYPES, docDirsPattern } = require('./core/doc-types');
 const { planFieldFilled, planProblem, ticketHasDetails, acceptanceCriteria, CRITERIA_FORMAT } = require('./core/plan-entry');
-const { fileWrites } = require('./core/tool-shape');
+const { fileWrites, shellCommand } = require('./core/tool-shape');
 const { closingCheckProblems, closingMessage, CLOSED_STATUSES, newTicketProblem, openDiscussions, openMessage, worktreeMessage, worktreeProblems } = require('./core/discussion-close');
 const { indexStatusChanges } = require('./core/index-rows');
 
@@ -197,7 +197,8 @@ function checkInvestigationConstraints(filePath, writeOrKind) {
 /**
  * A new discussion-parent ticket needs its discussion's plan and its own part of
  * it (D123): written without them, the ticket was made before anyone settled how
- * to build. Only the first Write of a D###_T### file is checked; a missing parent
+ * to build. Only the write that makes a D###_T### file is checked (a whole Write or a
+ * Codex Add File, D234); a missing parent
  * or unreadable file passes (the ticketing skill reports a missing parent).
  * Returns null if OK, error string if blocked.
  */
@@ -211,7 +212,6 @@ function checkTicketPlan(filePath, kind, content, projectDir) {
     if (!parentFile) return null;
     const over = newTicketProblem(projectDir, match[1]);
     if (over) return `New ticket under ${match[1]} blocked: ${over}`;
-    if (kind !== 'whole') return null; // the plan and details checks read a whole Write, as before
     const problem = planProblem(fs.readFileSync(path.join(discussionDir, parentFile), 'utf8'), match[1]);
     if (problem) return `New ticket under ${match[1]} blocked: ${problem}`;
     if (!ticketHasDetails(content)) {
@@ -242,10 +242,131 @@ function checkHotfixSkills(filePath, kind, content) {
   return planFieldFilled(content, 'Skills') || /^\s*\*\*Skills:\*\*\s*none\s*:\s*\S/im.test(content) ? null : HOTFIX_SKILLS_ERROR;
 }
 
-// Returns { reason, log } when a write of the call must be blocked, otherwise null.
-// Every file the call writes is checked, whatever the tool is named (core/tool-shape).
+// --- D234, D235: shell commands do not write workflow documents ---
+
+// A workflow document is a .md file directly inside its type's folder (doc-watchdog DOC_PATTERN);
+// a subfolder there (evidence, an archive) holds no document the checks read.
+const WORKFLOW_DOC_FILE = new RegExp('^' + docDirsPattern(type => type.workflow) + '/[^/]+\\.md$', 'i');
+const WORKFLOW_DOC_DIR = new RegExp('^' + docDirsPattern(type => type.workflow) + '/?$', 'i');
+const WORKFLOW_DOC_DIRS = DOC_TYPES.filter(type => type.workflow).map(type => STORAGE_ROOT + '/' + type.dir);
+const shellWriteMessage = (toolName, what) => '[CRABSHELL] ' + toolName + ' blocked: the command writes ' + what + '. The document checks read the file-writing tools, not shell commands. Make this change with the file-writing tool (Write or Edit; apply_patch on Codex) or the document command (codex-docs.js). Reading a document, and removing documents, are not blocked.';
+// The most document files a glob is compared with (a project's documents number in the
+// hundreds; the cap only bounds a broken folder).
+const MAX_LISTED_DOCUMENTS = 20000;
+
+// The workflow document files on disk, as project-relative paths with forward slashes.
+function listedDocuments(projectDir) {
+  const found = [];
+  for (const dir of WORKFLOW_DOC_DIRS) {
+    let names = [];
+    try { names = fs.readdirSync(path.join(projectDir, dir)); } catch { continue; }
+    for (const name of names) {
+      if (found.length >= MAX_LISTED_DOCUMENTS) return found;
+      if (WORKFLOW_DOC_FILE.test(dir + '/' + name)) found.push(dir + '/' + name);
+    }
+  }
+  return found;
+}
+
+// A shell glob as a regular expression over a whole path: "*" and "?" stay inside one
+// path part, "[...]" is a character set.
+const GLOB = /[*?]|\[[^\]/]+\]/;
+// One path part of a glob as tokens: '*', '?', a character set, or a literal character.
+function globTokens(part) {
+  const tokens = [];
+  for (let i = 0; i < part.length; i++) {
+    const c = part[i];
+    const close = c === '[' ? part.indexOf(']', i + 2) : -1;
+    if (c === '*') { if (tokens[tokens.length - 1] !== '*') tokens.push('*'); }
+    else if (c === '?') tokens.push('?');
+    else if (close > 0) { tokens.push(new RegExp('^[' + part.slice(i + 1, close).replace(/^!/, '^').replace(/\\/g, '\\\\') + ']$', FOLD ? 'i' : '')); i = close; }
+    else tokens.push({ char: FOLD ? c.toLowerCase() : c });
+  }
+  return tokens;
+}
+const FOLD = process.platform === 'win32';
+// Whether a name matches the tokens: one pass that returns to the last "*" on a mismatch,
+// so the work is at most tokens × characters (a regular expression backtracks without bound
+// on "****…z").
+function partMatches(tokens, name) {
+  let t = 0, n = 0, star = -1, mark = 0;
+  while (n < name.length) {
+    const token = tokens[t];
+    const hit = token !== undefined && token !== '*' && (token === '?' || (token instanceof RegExp ? token.test(name[n]) : token.char === (FOLD ? name[n].toLowerCase() : name[n])));
+    if (hit) { t++; n++; }
+    else if (token === '*') { star = t++; mark = n; }
+    else if (star >= 0) { t = star + 1; n = ++mark; }
+    else return false;
+  }
+  while (tokens[t] === '*') t++;
+  return t === tokens.length;
+}
+// A matcher for whole paths: the same number of parts, each part matched on its own ("*"
+// and "?" do not cross "/").
+function globPattern(glob) {
+  const parts = glob.split('/').map(globTokens);
+  return { test: value => { const names = value.split('/'); return names.length === parts.length && names.every((name, i) => partMatches(parts[i], name)); } };
+}
+
+// What a path written by a shell command is among this project's workflow documents: the
+// words for the refusal, or null. relative: the path below the project root; folder: it was
+// written with a trailing separator. A glob is compared with the documents on disk; a
+// document folder as the target means a file is written into it.
+function writtenDocument(projectDir, relative, folder, documents) {
+  if (GLOB.test(relative)) {
+    const pattern = globPattern(relative);
+    const file = documents().find(name => pattern.test(name));
+    if (file) return file + ' (matched by ' + relative + '), a Crabshell document';
+    const dir = WORKFLOW_DOC_DIRS.find(name => pattern.test(name));
+    return dir ? 'into ' + dir + '/ (matched by ' + relative + '), a Crabshell document folder' : null;
+  }
+  if (!folder && WORKFLOW_DOC_FILE.test(relative)) return relative + ', a Crabshell document';
+  return WORKFLOW_DOC_DIR.test(relative) ? 'into ' + relative.replace(/\/$/, '') + '/, a Crabshell document folder' : null;
+}
+
+// Returns { reason, log } when a shell call would create or change a workflow document of
+// this project (INDEX.md included), otherwise null. What a command will write cannot be read
+// before it runs (sed -i, a heredoc, code), so the change is sent to the tools the checks
+// in this file and in log-guard read. The shell reader (core/shell-writes shellWriteTargets)
+// gives every written path, placed in the folder the command was in at that point; a path
+// the command only removes passes (the file tools cannot delete); a relative path named
+// after a move that cannot be read is taken as below the folder the call started in (D235).
+// Best effort: see the limits in CHANGELOG 21.236.0.
+function checkShellWrite(hookData, projectDir) {
+  try {
+    const command = shellCommand(hookData);
+    if (!command) return null;
+    const { shellWriteTargets, toolDialect } = require('./core/shell-writes');
+    const { canonicalPath, knownFolders } = require('./core/path-policy');
+    const base = typeof hookData.cwd === 'string' && hookData.cwd ? hookData.cwd : projectDir;
+    const fold = value => (process.platform === 'win32' ? value.toLowerCase() : value);
+    const project = normalizePath(path.resolve(projectDir)) + '/';
+    const targets = shellWriteTargets(command, { dialect: toolDialect(hookData.tool_name), folders: knownFolders(normalizePath(path.resolve(projectDir))) });
+    // The documents on disk are listed once, and only when a glob is judged.
+    let listed = null;
+    const documents = () => listed || (listed = listedDocuments(projectDir));
+    const judged = new Set();
+    for (const target of targets) {
+      if (target.remove || judged.has(target.path)) continue;
+      judged.add(target.path);
+      const absolute = normalizePath(path.resolve(base, canonicalPath(target.path)));
+      if (!fold(absolute).startsWith(fold(project))) continue;
+      const what = writtenDocument(projectDir, absolute.slice(project.length), /[\\/]$/.test(target.path), documents);
+      if (!what) continue;
+      const toolName = hookData.tool_name || 'Shell';
+      return { reason: shellWriteMessage(toolName, what), log: '[DOCS_GUARD] Blocked ' + toolName + ' — the command writes ' + what };
+    }
+    return null;
+  } catch { return null; }
+}
+
+// Returns { reason, log } when the call must be blocked, otherwise null. A shell call is
+// checked for document writes; every file a file-writing call writes is checked, whatever the
+// tool is named (core/tool-shape).
 function evaluateDocsGuard(hookData, projectDir) {
   if (!hookData) return null;
+  const shellWrite = checkShellWrite(hookData, projectDir);
+  if (shellWrite) return shellWrite;
   for (const write of fileWrites(hookData)) {
     const result = evaluateWrite(hookData, write, projectDir);
     if (result) return result;
@@ -305,4 +426,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { evaluateDocsGuard, checkHotfixSkills, checkInvestigationConstraints, checkDiscussionClose, checkOneOpen, checkTicketPlan };
+module.exports = { evaluateDocsGuard, checkShellWrite, checkHotfixSkills, checkInvestigationConstraints, checkDiscussionClose, checkOneOpen, checkTicketPlan };
