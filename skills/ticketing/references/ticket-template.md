@@ -40,10 +40,10 @@ none
 ## Acceptance Criteria
 - [ ] AC1: {criterion 1}
 - [ ] AC2: {criterion 2}
-(Numbered, one item each; at least one should test an error path, a boundary or a negative case, such as "invalid input returns error"; at least one is checked by running the feature as its user would.)
+(Numbered, one item each: a result its user gets. Results that can fail separately are separate items, such as "the export finishes" and "the reopened file holds the requested records". A passing test or a count is a criterion only when the request asks for it; at least one should test an error path, a boundary or a negative case, such as "invalid input returns error"; at least one is checked by running the feature as its user would.)
 
 ## Verification
-AC1: {how to verify — command to run, behavior to observe}
+AC1: {what its user does on the finished result → what they should end up seeing}
 AC2: {how to verify}
 
 ## Ticket Execution
@@ -62,11 +62,11 @@ AC2: {how to verify}
 ### Step B: Verify flow (run by the parent, once per discussion)
 - The `verifying` skill flow runs once for the whole discussion, when the work of all its tickets is done (Pipeline stage 3d; under an existing plan, all of that plan's tickets) — not once per ticket. This ticket records what that one run showed for every criterion, Intent Anchor item, and Plan decision it touches (empty list goes straight to the record).
 - **Deletion check:** Run `git diff` on all modified files in the same batch as the other checks; read the deleted lines before deciding pass or fail. Use `git diff HEAD` when changes are staged or committed. Scan the deleted lines: a function, class or export deleted without mention in the Acceptance Criteria is a finding, and an unintended deletion of existing code fails the check. If the diff is empty, as with new files only or already-committed changes, use an available baseline diff. With no diff available, write "Deletion Check: N/A — {reason}" and proceed.
-- **Record in `## Verification Results`:** one line per numbered criterion: `AC1: <what you ran, as its user would> → <what you saw> → pass`, or `→ left: <who takes it>` — an existing ticket ID, `user: <decision>, <YYYY-MM-DD>`, or `why: <reason>; next: <how to do it next time>`. An unchecked criterion is `left`, never `pass`. A behavior claim is backed by an execution result, a structure claim by what was read; a file read or unit-test result alone is not a pass for a behavior criterion. Also record what you tried the way its user would, and what you saw. A listed item still failing after the one fix is `AC1: … → fail: <cause>` until the user decides; then `→ left: user: <decision>, <YYYY-MM-DD>`. The ticket stays done meanwhile.
+- **Record in `## Verification Results`:** one line per numbered criterion: `AC1: <what you ran, as its user would> → <what you saw> → pass`, `→ fail: <cause>`, or `→ left: <who takes it>` — an existing ticket ID, `user: <decision>, <YYYY-MM-DD>`, or `why: <reason>; next: <how to do it next time>`. The last verdict of a criterion counts. A pass says both what was done and what was seen; a verdict or a count alone does not, and a number passes only a criterion that asks for that number. An unchecked criterion is `left`, never `pass`. A behavior claim is backed by an execution result, a structure claim by what was read; a file read or unit-test result alone is not a pass for a behavior criterion. Also record what you tried the way its user would, and what you saw. A listed item still failing after the one fix is `AC1: … → fail: <cause>` until the user decides; then `→ left: user: <decision>, <YYYY-MM-DD>`. While any criterion's last verdict is `fail` or `left` the ticket stays `done`; the discussion's Closing Check hands it on (State `left`, Why not done, Next time).
 - **Skill check:** open every result named in `## Skill Use` in one batch, compare each with its skill, and write all `Check:` lines in one edit. The log guard blocks `done` without a Result and `verified` until each skill's last Check is `match`.
 - Verify each work item's runtime behavior (trigger → path → result), that existing functionality still works, and edge-case and exception handling.
 - After a fix worker ran, the Verify flow's separate reviewer always checks. Use other independent review when change risk, shared contracts, security, data loss or user-visible behavior calls for it. Reviewer count never follows worker count.
-- **Independence Protocol:** A reviewer's brief holds the ticket's Acceptance Criteria and Verification sections and, in the Verify flow, the issue list and the judgment list, never the implementation's conclusions. Ask for the same record per criterion. The reviewer fixes nothing and returns its outputs, screens and logs. The parent records each finding; a new defect is recorded as a missed defect waiting for the user's decision, not fixed, and a note stays in the report (defect and note as the verifying skill defines them).
+- **Independence Protocol:** A reviewer's brief holds the ticket's Acceptance Criteria and Verification sections and, in the Verify flow, the issue list and the judgment list, never the implementation's conclusions. Ask for the same record per criterion, not-checked parts included. The reviewer fixes nothing and returns its outputs, screens and logs. The parent records each finding; a new defect is recorded as a missed defect waiting for the user's decision, not fixed, and a note stays in the report (defect and note as the verifying skill defines them).
 
 ### Step B.5: Multiple Independent Reviews (when useful)
 - Give each reviewer a different material risk, not a copy of one checklist.
@@ -80,7 +80,7 @@ AC2: {how to verify}
   | Discussion item (IA-n / Plan decision) | Result | Deviation (none/partial/departed) | Evidence | Reason / user approval |
   |---|---|---|---|---|
   ```
-  Evidence is tool output or a file and line. A row marked partial or departed names who takes the gap in its last cell: an existing ticket ID, `user: <decision>, <YYYY-MM-DD>`, or `why: <reason>; next: <how to do it next time>`; the log guard blocks `verified` otherwise. A row marked departed without the user's approval means the ticket is not verified: it belongs on the Verify list; one found after the fix is reported to the user, whose answer is recorded. The log guard (Claude, Codex and agy) blocks transitions to `verified` on `INDEX.md` while this section holds its placeholder or is not a table.
+  Evidence is tool output or a file and line. A row marked partial or departed names who takes the gap in its last cell: an existing ticket ID, `user: <decision>, <YYYY-MM-DD>`, or `why: <reason>; next: <how to do it next time>`; the log guard blocks `verified` otherwise. A row marked departed without the user's approval (`user: <decision>, <YYYY-MM-DD>`; another handoff is no approval) means the ticket is not verified: it belongs on the Verify list; one found after the fix is reported to the user, whose answer is recorded. The log guard (Claude, Codex and agy) blocks transitions to `verified` on `INDEX.md` while this section holds its placeholder or is not a table.
 - **Evidence (before evaluating content):** Each criterion needs its Step B record, whether the parent or a worker did it. A criterion without one is observed once before it counts: run it, or read its saved result.
 - Evaluate the result:
   1. **Correctness**: Was it done correctly? Cite specific evidence: command output or observed behavior.
@@ -96,7 +96,7 @@ AC2: {how to verify}
 (placeholder — one "### <skill>" per skill on the discussion's **Skills:** line; when that line is "none", write "none" here. After the work: "Result: <what the skill produced and where>". At verification: "Check: <what you opened> → match", or "→ mismatch: <where>"; a mismatch joins the Verify list; after its fix add a new Check line, the last one counts; a mismatch that remains is reported to the user.)
 
 ## Verification Results
-(placeholder — one line per criterion: "AC1: <what you ran, as its user would> → <what you saw> → pass", or "→ left: <ticket ID that takes it, user: <decision>, <YYYY-MM-DD>, or why: <reason>; next: <how to do it next time>>"; append optional independent findings when used)
+(placeholder — one line per criterion: "AC1: <what you ran, as its user would> → <what you saw> → pass", "→ fail: <cause>", or "→ left: <ticket ID that takes it, user: <decision>, <YYYY-MM-DD>, or why: <reason>; next: <how to do it next time>>"; append optional independent findings when used)
 
 ## Reader Check
 (placeholder — person check: who used or read the result and what they did, or "not confirmed"; correction sweep: what the user corrected (generalized), defect type, same defect in N places, fixed, left, or "none")

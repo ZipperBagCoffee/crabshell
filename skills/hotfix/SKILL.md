@@ -51,7 +51,7 @@ tags: []
 - {skill}: {how the fix uses it}
 
 ## Check
-{how the fix will be checked the way its user would}
+{what its user does on the finished result → what they should end up seeing}
 
 ## Log
 
@@ -77,7 +77,7 @@ Add the last row below to `.crabshell/hotfix/INDEX.md`. Include the heading and 
 `**Skills:**` lists each installed skill that covers the fix (`- <skill>: <how>`), or `none: <reason>` on the same line when none does. The docs guard blocks a new hotfix without it.
 
 1. **Open the listed skills, then fix.** The work gate blocks project file edits until each listed skill is open in this session.
-2. **Check and close.** Run the Verify flow. Use Edit to record observations and remaining defects in `## Check`, append a log entry and set the INDEX status to `done`. An unresolved failure keeps it `in-progress` until the user answers.
+2. **Check and close.** Run the Verify flow. Use Edit to record in `## Check` what was done and seen, remaining defects, and each part not checked with why and how to check it next (never as passed), append a log entry and set the INDEX status to `done`. An unresolved failure keeps it `in-progress` until the user answers.
 
 When the fix grows past a small change, stop, set the hotfix to `abandoned` in its INDEX row with a log line, and move to `/discussing`.
 

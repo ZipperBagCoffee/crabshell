@@ -211,7 +211,59 @@ function acceptanceCriteria(text) {
   }
   return { numbers, unnumbered };
 }
-const CRITERIA_FORMAT = 'number each acceptance criterion ("- [ ] AC1: …", "- [ ] AC2: …") so each gets its own pass or left record before the ticket is verified';
+
+// D236: the current verdict of each criterion in "## Verification Results", read by position,
+// never from wording or numbers. A record line opens with its criterion ("AC1: …", also
+// "AC1, AC2: …"); indented or arrow lines under it continue it. Arrows split it into fields. A
+// verdict is a field that is "pass" and ends its line, or "fail" or "left" alone or before a
+// delimiter or a handoff ("Left menu opened" is something seen). On a line that ends in pass, a
+// "left: …" or "failed: …" field with detail is what was seen; alone it still ends the evidence.
+// A line under the record needs no arrow to open with fail or left. The last verdict counts, so a
+// later note or another criterion's result changes nothing. A pass is evidenced when its own
+// record says before it what was done (in words) and what was seen (a number will do); a fail or
+// left ends the evidence before it. Map: 'AC1' → { verdict: 'pass' | 'fail' | 'left', evidenced, text }.
+const RECORD_HEAD = /^((?:AC\d+\b(?:\s*(?:,|·|\/|&|and|및)\s*(?=AC\d))?)+)([^:]*?)(:|→|->)(.*)$/;
+const FIELD_ARROW = /→|->/;
+const OPEN_VERDICT = /^(?:(fail)(?:ed)?(?=$|\s*[:;,.(—–]|\s+-\s)|(left)(?=$|\s*[:;,.(—–]|\s+-\s|\s+(?:user:|why:|[DP]\d{3}_T\d{3}\b)))/i;
+function criterionVerdicts(text) {
+  const verdicts = new Map();
+  let record = null;
+  for (const raw of (sectionBody(text, 'Verification Results') || '').split(/\r?\n/)) {
+    const line = raw.replace(/~~.*?~~|\*\*|`/g, '');
+    const body = line.replace(/^\s*(?:[-*]\s+)?(?:\[[ xX]\]\s*)?/, '');
+    const head = body.match(RECORD_HEAD);
+    let fields;
+    if (head) {
+      record = { numbers: head[1].match(/AC\d+/g), evidence: 0 };
+      fields = head[4].split(FIELD_ARROW);
+      // "AC1 opened it → saw it → pass": what stands before the first arrow is a field too.
+      if (head[3] !== ':') fields.unshift(head[2]);
+    } else if (record && body && (/^\s/.test(line) || /^(?:→|->)/.test(body))) {
+      fields = body.split(FIELD_ARROW);
+    } else {
+      record = null;
+      continue;
+    }
+    fields = fields.map(part => part.trim());
+    const last = fields.length - 1;
+    const passes = (head || last > 0) && /^pass\.?$/i.test(fields[last]);
+    fields.forEach((field, index) => {
+      const pass = passes && index === last;
+      const word = field.match(OPEN_VERDICT);
+      const open = word && (!passes || field.replace(/\.$/, '') === word[0]) ? word : null;
+      if (!open && !pass) {
+        if ((record.evidence ? /[\p{L}\p{N}]/u : /\p{L}/u).test(field)) record.evidence++;
+        return;
+      }
+      for (const number of record.numbers) {
+        verdicts.set(number, { verdict: pass ? 'pass' : (open[1] || open[2]).toLowerCase(), evidenced: pass && record.evidence >= 2, text: body });
+      }
+      if (open) record.evidence = 0;
+    });
+  }
+  return verdicts;
+}
+const CRITERIA_FORMAT = 'number each acceptance criterion ("- [ ] AC1: …", "- [ ] AC2: …"), one per result its user gets that can fail separately, so each gets its own pass, fail or left record; the ticket is verified when every one passes';
 
 // Only the current Plan supplies tickets. A nested heading or bold label in
 // Details belongs to that ticket, even after a blank line.
@@ -270,7 +322,7 @@ function planTickets(text) {
 }
 
 module.exports = {
-  acceptanceCriteria, CRITERIA_FORMAT, planTickets,
+  acceptanceCriteria, criterionVerdicts, CRITERIA_FORMAT, planTickets,
   discussionHasPlan, discussionHasReaderStructure, ticketHasDetails, sectionBody,
   planFieldFilled, DESIGN_FIELDS, missingDesignFields, planProblem, planSkills, skillKey,
 };

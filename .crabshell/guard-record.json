@@ -1254,6 +1254,11 @@
           "observed": "D216_T001 (2026-12-08): N1-N8 pass; N7 through the real Codex PreToolUse process."
         },
         {
+          "case": "D236: verified requires recorded actions and results for each current pass. Block a bare verdict, a count alone, or superseding failure or left. Preserve done and discussion handoff, including why and next. Allow measured outcomes from a real action.",
+          "source": "D236_T001 AC2",
+          "observed": "2026-12-22. Claude Edit, Codex apply_patch and agy write_file through the three PreToolUse processes. All three denied a bare pass, a count alone, a later failure and a left with why and next. The old version allowed each. All three still accepted a direct observation, an actual timing measurement and a handoff at done."
+        },
+        {
           "case": "For a numbered criterion, only a final pass verdict (→ pass or AC1: pass) counts as success. A negated or superseded pass does not permit verification.",
           "source": "D232_T011, _test-log-guard.js",
           "observed": "D232_T011: Claude PreToolUse denied verified for did not pass and passed before, failed now. A final → pass allowed the same INDEX edit."
@@ -1289,6 +1294,11 @@
           "date": "2026-12-08",
           "text": "Older tickets without numbered criteria are not checked. \"Verified only after a check in the user's real setting\" is skill text only; the guard cannot tell a unit check from a real one.",
           "source": "D216 Plan"
+        },
+        {
+          "date": "2026-12-22",
+          "text": "A correctly shaped record can still describe only a unit test. The reviewer has to compare the actual action, object and result with the request. A note outside an AC record cannot supersede its verdict.",
+          "source": "D236"
         }
       ],
       "history": [
@@ -1351,6 +1361,11 @@
           "version": "v21.234.0",
           "change": "a gap is also handed on by \"why: … next: …\"",
           "ref": "D233"
+        },
+        {
+          "version": "v21.237.0",
+          "change": "Only a current pass with action and observation verifies a numbered criterion. A handoff remains valid for closing a discussion with the ticket at done.",
+          "ref": "D236"
         }
       ],
       "userDecisions": [
@@ -1373,6 +1388,11 @@
           "ref": "D221 IA-4",
           "line": ".crabshell/discussion/D221-검사-흐름을-한-번만-돌게-하고-상식·Depth·unverified-규칙-정리.md:36,91,128",
           "decision": "IA-4: 같은 반복 구조(즉시 고치기, 3번 반복, 이상한 게 없을 때까지)를 가진 다른 규칙, 스킬, 훅 문구, 양식, 문서, 시험이 새 흐름과 맞는다. / `scripts/codex-docs.js` 240행, `codex-skills/ticketing/SKILL.md` 23행, `scripts/log-guard.js` 202행 → \"after three mismatches on one skill, stop and report\" → \"a mismatch joins the Verify list; after its fix add a new Check line; one that remains is reported to the user\". / **User confirmation:** 사용자가 통합 수정 목록 18줄과 정할 것 4가지(모두 예)를 승인하고 디스커션으로 진행하라고 했다, 2026-12-11."
+        },
+        {
+          "ref": "D236 IA-2",
+          "line": ".crabshell/discussion/D236-실사용으로-검수하고-미확인은-남기기.md",
+          "decision": "2026-12-22. Keep failed or unobserved outcomes out of verified. Preserve the single review and discussion handoff. This updates D233 T3 AC7 for ticket verification."
         },
         {
           "ref": "D233 IA-3",

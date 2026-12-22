@@ -169,28 +169,43 @@ const INDEX_CLOSE = ['| [[D001-x|D001]] | x | open |', '| [[D001-x|D001]] | x | 
   report.check('N1 every criterion passed, Intent Fidelity a table, sub-headings filled → no problem', numberedTicketProblems(good, 'D001_T002', dir) === null);
   report.check('N1b a blank Next Direction fails the same check as any empty heading',
     /empty ### Next Direction/.test(numberedTicketProblems(good.replace('## Log', '### Next Direction\n## Log'), 'D001_T002', dir)));
-  report.check('N1c a future cycle is not a handoff',
-    /AC2 is left/.test(numberedTicketProblems(ticket('AC1: pass\nAC2: left → next cycle'), 'D001_T002', dir)));
-  const missing = numberedTicketProblems(ticket('AC1: node t → ok → pass'), 'D001_T002', dir) || '';
-  report.check('N2 a criterion with no pass/left line is named', /no "pass" or "left" line for AC2/.test(missing), missing);
-  const leftBare = numberedTicketProblems(ticket('AC1: pass\nAC2: not checked → left'), 'D001_T002', dir) || '';
+  const P1 = 'AC1: node t → ok → pass\n';
+  const problemOf = (verification, fidelity, final) => numberedTicketProblems(ticket(verification, fidelity, final), 'D001_T002', dir) || '';
+  report.check('N1c a future cycle is not a handoff', /AC2 is left without/.test(problemOf(P1 + 'AC2: left → next cycle')));
+  const missing = problemOf(P1);
+  report.check('N2 a criterion with no verdict is named with the format', /no "pass", "fail" or "left" verdict for AC2; write "AC1:/.test(missing), missing);
+  const leftBare = problemOf(P1 + 'AC2: not checked → left');
   report.check('N3 a left criterion that names nobody is named', /AC2 is left without saying who takes it/.test(leftBare), leftBare);
-  report.check('N4 left with an existing ticket ID or a dated user decision passes',
-    numberedTicketProblems(ticket('AC1: pass\nAC2: left → D001_T001'), 'D001_T002', dir) === null
-    && numberedTicketProblems(ticket('AC1: pass\nAC2: left → user: later, 2026-12-08'), 'D001_T002', dir) === null
-    && /AC2/.test(numberedTicketProblems(ticket('AC1: pass\nAC2: left → D001_T009'), 'D001_T002', dir) || ''));
-  report.check('N4b (D233) left with why and next passes; why alone does not; a partial row is handed on the same way',
-    numberedTicketProblems(ticket('AC1: pass\nAC2: ran once → left: why: no Codex host here; next: run it after install'), 'D001_T002', dir) === null
-    && /AC2 is left without saying who takes it \(an existing ticket ID, "user: <decision>, <YYYY-MM-DD>", or "why: <reason>; next: <how to do it next time>"\)/.test(numberedTicketProblems(ticket('AC1: pass\nAC2: left: why: no host'), 'D001_T002', dir) || '')
-    && numberedTicketProblems(ticket('AC1: pass\nAC2: pass', '| IA-1 | half | partial | test | why: one host only; next: the other two |'), 'D001_T002', dir) === null);
-  const drift = numberedTicketProblems(ticket('AC1: pass\nAC2: pass', '| IA-1 | half | partial | test | — |'), 'D001_T002', dir) || '';
+  const handed = ['left → D001_T001', 'left → user: later, 2026-12-08', 'ran once → left: why: no Codex host here; next: run it after install'].map(line => problemOf(P1 + 'AC2: ' + line));
+  report.check('N4 (D236) a left criterion keeps the ticket done even when handed on, and only the missing handoff is named',
+    handed.every(text => /last verdict of AC2 is left; keep the ticket at "done"/.test(text) && !/without saying who takes it/.test(text))
+    && /without saying who takes it/.test(problemOf(P1 + 'AC2: left → D001_T009')) && /without saying who takes it/.test(problemOf(P1 + 'AC2: left: why: no host')), handed.join(' / '));
+  const failedLater = problemOf(P1 + 'AC2: node u → ok → pass\nAC2: reopened → blank → fail: not saved');
+  report.check('N4b (D236) a later fail replaces an earlier pass; a bare verdict or a count alone is no pass',
+    /last verdict of AC2 is fail/.test(failedLater)
+    && /AC1, AC2 pass without saying what was done and what was seen/.test(problemOf('AC1: pass\nAC2: 12/12 → pass')), failedLater);
+  const P2 = P1 + 'AC2: node u → 3/3 → pass';
+  const drift = problemOf(P2, '| IA-1 | half | partial | test | — |');
   report.check('N5 a partial Intent Fidelity row without a taker, prose instead of a table, and an empty sub-heading are named',
-    /partial or departed/.test(drift)
-    && /not a table/.test(numberedTicketProblems(ticket('AC1: pass\nAC2: pass').replace(/\| Item[\s\S]*?\n\n## Final/, 'all good\n\n## Final'), 'D001_T002', dir) || '')
-    && /empty ### Coherence/.test(numberedTicketProblems(ticket('AC1: pass\nAC2: pass', undefined, '### Correctness\nok\n### Coherence\n### Improvement Opportunities\nnone\n'), 'D001_T002', dir) || ''), drift);
+    /marked partial/.test(drift)
+    && /not a table/.test(numberedTicketProblems(ticket(P2).replace(/\| Item[\s\S]*?\n\n## Final/, 'all good\n\n## Final'), 'D001_T002', dir) || '')
+    && /empty ### Coherence/.test(problemOf(P2, undefined, '### Correctness\nok\n### Coherence\n### Improvement Opportunities\nnone\n')), drift);
+  report.check('N5b (D236) a partial row is handed on by why and next; a departed row needs the user\'s dated approval',
+    problemOf(P2, '| IA-1 | half | partial | test | why: one host only; next: the other two |') === ''
+    && /marked partial/.test(problemOf(P2, '| IA-1 | why: past; next: done | partial | log | — |'))
+    && /marked departed without the user's approval/.test(problemOf(P2, '| IA-1 | user: old, 2026-01-01 | departed | log | — |'))
+    && /marked departed without the user's approval/.test(problemOf(P2, '| IA-1 | other | departed | test | why: easier; next: redo |'))
+    && problemOf(P2, '| IA-1 | other | departed | test | user: agreed, 2026-12-08 |') === '');
+  {
+    const doneDir = project({ t2: 'done' });
+    const asLeft = closingCheckProblems(doneDir, 'D001', DISCUSSION(FULL_TABLE));
+    const asDone = closingCheckProblems(doneDir, 'D001', DISCUSSION(FULL_TABLE.replace('not built | left | ran out of the round | build it in a new discussion', 'not seen | done | |')));
+    report.check('N5c (D236) a ticket kept at done closes with its discussion through a left row with why and next, not as a done row',
+      asLeft.length === 0 && asDone.some(text => /D001_T002 \(done\)/.test(text)), asLeft.concat(asDone).join(' / '));
+  }
   report.check('N6 a ticket without numbered criteria (older tickets) is not checked', numberedTicketProblems('# T\n\n## Acceptance Criteria\n- [ ] a\n', 'D001_T002', dir) === null);
   // through the real hook: INDEX done → verified on Codex
-  fs.writeFileSync(path.join(dir, '.crabshell', 'ticket', 'D001_T002-b.md'), ticket('AC1: pass'));
+  fs.writeFileSync(path.join(dir, '.crabshell', 'ticket', 'D001_T002-b.md'), ticket('AC1: node t → ok → pass'));
   const tindex = path.join(dir, '.crabshell', 'ticket', 'INDEX.md').replace(/\\/g, '/');
   fs.writeFileSync(tindex, fs.readFileSync(tindex, 'utf8').replace('| b | todo |', '| b | done |'));
   const codex = h.runHook(root, 'adapters/codex/pre-tool-use.js', [], { session_id: CODEX, cwd: dir, hook_event_name: 'PreToolUse', tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n*** Update File: ${tindex}\n@@\n-| [[D001_T002-b|D001_T002]] | b | done | 2026-12-08 | D001 |\n+| [[D001_T002-b|D001_T002]] | b | verified | 2026-12-08 | D001 |\n*** End Patch\n` } }, dir);

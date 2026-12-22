@@ -1,5 +1,13 @@
 # Changelog
 
+## [21.237.0] - 2026-12-22
+
+### Verify each requested outcome through direct use (D236)
+
+- Try the finished game, app or site and inspect the result. Read a delivered report for the answer its reader needs. Keep one review for the requested scope, including work without a ticket.
+- Record what was tried and observed for each numbered criterion. A later failure or unchecked result supersedes an earlier pass. Leave the ticket at `done` and carry unfinished work through the discussion's Closing Check.
+- Claude, Codex and agy check the written record on ticket status changes. The reviewer still has to inspect the actual output.
+
 ## [21.236.0] - 2026-12-19
 
 ### Three gaps left by the one-discussion rule (D234), and the shell check made exact (D235)

@@ -114,4 +114,16 @@ report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only li
     `noSab=${noSabotageLine === expectedNoSabotage} userWords=${userWordsLine === expectedUserWords} rowsCols=${rowsColsLine === expectedRowsCols} mem=${memoryLine === expectedMemory}`);
 }
 
+{
+  // D236: the finished result is used up to what the user should see; a number passes only what it
+  // measures; what was not checked is no pass. Both hosts get the same verifying skill.
+  const verify = lineStarting(RULES, '- **Verify like the user');
+  const codexSkill = fs.readFileSync(path.join(__dirname, '..', 'codex-skills', 'verifying', 'SKILL.md'), 'utf8');
+  report.check('W6 rules and verifying skill: action and result pairs, work without a ticket, numbers, not checked, one round',
+    /what its user does and should end up seeing/.test(verify) && /work without a ticket/.test(verify)
+    && /a number passes only a requirement for that number/.test(verify) && /not checked is never a pass/.test(verify) && /No second round/.test(verify)
+    && /what its user does → what they should end up seeing/.test(verifyingSkill) && /the object, the property and the path/.test(verifyingSkill)
+    && /not checked, never passed/.test(verifyingSkill) && /No second round/.test(verifyingSkill) && codexSkill === verifyingSkill);
+}
+
 report.finish();

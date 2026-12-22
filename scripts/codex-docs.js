@@ -244,7 +244,7 @@ function renderTicket(template, id, title, args, t) {
     Scope: args.scope || 'Included: TBD\nExcluded: TBD',
     'Implementation Details': typeof args.details === 'string' && args.details.trim() ? args.details : 'TBD.',
     'Acceptance Criteria': args.ac || '- [ ] AC1: TBD',
-    Verification: args.verification || '- Verify each acceptance criterion by running the feature the way its user would, and record what you saw.',
+    Verification: args.verification || '- For each acceptance criterion: do on the finished result what its user would do, up to the result, and record what you did and saw. What could not be checked is left, never pass.',
   };
   const tokens = {
     '{PARENT}_T{NNN}': id, '{title}': title, '{YYYY-MM-DD}': t.date,

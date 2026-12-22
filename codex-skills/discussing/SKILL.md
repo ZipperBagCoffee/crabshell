@@ -45,9 +45,9 @@ The command assigns the ID and creates the document and INDEX row. Without `--ho
   - Scope: Include saved rows only
   - Details: src/export.js → writeRows → write a row per record
     tests/export.js → check empty input
-  - [ ] AC1: Exporting two records writes two rows
+  - [ ] AC1: The reopened file shows both saved records
   - [ ] AC2: Empty input writes no rows
-  - Verification: Run the export on two records and on an empty list
+  - Verification: Export two records, then an empty list; reopen each file
 **User confirmation:** pending
 ```
 

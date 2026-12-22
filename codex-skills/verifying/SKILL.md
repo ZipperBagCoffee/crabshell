@@ -8,28 +8,28 @@ description: "Verify work by running and using it as its user would across apps,
 The check is using what you built the way its user would and looking at what happened.
 
 ## What to try
-First write down the expected result, for this request only:
+First write down the expected result, for this request only, as pairs: what its user does → what they should end up seeing. Results that can fail separately are separate pairs (the save message appears; the saved text is there after a restart); one run may check several. Work without a ticket and work that edits no file, such as a report, get the same check.
 - Sources: the ticket's numbered criteria (AC) and the Intent Anchor items and Plan decisions it touches; with no ticket, what the request says must be there. The project goal (`## Goal` in `.crabshell/project.md`, or the project's own goal document) only tells what the result is for and what is left out (Not now); it adds no items of its own. When the request and the goal disagree, ask the user.
 - By kind: for a program, what it must do; for a document or slide, what its reader must get from it (understand, decide, find) and which facts and numbers must be right.
 - An expected result that needs judgment is written, before the review, as yes/no questions, each taken from an item of the expected result, with the answer that passes and the evidence that shows it (for example: Does slide 1 name the region to fund? Pass: yes, by name. Does each chart compare one measure across the same regions? Pass: yes). For these judgment items the review and the re-check use only this list; the reviewer adds no questions of its own.
 
-Then use it the way its user would. The request sets the range: not only the line you changed, and not the whole product.
+Then use the finished result the way its user would: start where they start, act with real input, go on to the last result. State changed from inside, or a log, shows only that part. The request sets the range: not only the line you changed, and not the whole product.
 - When the request is to fix a problem, make the problem happen yourself first, then read the code.
 - When it is something new, there is nothing to try before it exists.
-- Do not stop at the first error: go on through the rest of the expected result. A part you could not reach is reported as not checked.
+- Do not stop at the first error: go on through the rest of the expected result. A part you could not reach is not checked, never passed: say where it stopped, what was not seen and how to check it next. The flow still ends.
 
 ## When
-When the requested changes are all done. Not after each edit.
+Once, when the requested work is all done. Not after each edit.
 
 ## How, by kind
-Measurements and numbers are evidence for the questions under What to look for and the judgment list, not a test of their own.
-- App or web page: go through what the request covers in one scripted run and collect state, layout numbers and errors from that run first. Take screenshots only where a look is still needed, combine them into one sheet and open that sheet.
-- Game: run it once through what the request covers with real input and collect measurements in that run (state, positions, visual diffs, audio output/levels when sound is involved, errors). Capture frames or plots of what the request covers and look at them as one combined sheet; while a worker is editing code, give image inspection to a separate short-lived worker.
+Measurements, counts and passing tests are evidence for the questions under What to look for and the judgment list, not a test of their own. When the request asks for a number, measure it on the real path (loading time: from the user's action until they can act); it passes that requirement only. Before passing it, name the object, the property and the path the request asks about and those you measured: all three must be the same. When that object cannot be seen or measured, the requirement is not checked; a number from something else, or one worked out from it, does not stand in for it.
+- App or web page: go through what the request covers in one scripted run with the visible controls, up to the result and back to it (reopen the app, the list, the saved item), and collect state, layout numbers and errors in that run. Look at the screen the user ends on, and wherever else a look is needed, as one combined sheet.
+- Game: play it once through what the request covers with real input until the result itself happens (the character is through the door, not only the door open) and collect measurements in that run (state, positions, visual diffs, audio output/levels when sound is involved, errors). Capture frames or plots of what the request covers, consecutive ones where motion or timing matters, and look at them as one combined sheet; while a worker is editing code, give image inspection to a separate short-lived worker.
 - Command-line tool, hook or script: run it with the real input its caller sends (a real payload, real files in a scratch copy); read the whole output and the files it changed.
 - Library or module: call it from a short script the way calling code would.
 - Rules, skills or prompts given to a model: run a real session with them loaded and read the transcript.
 - Data pipeline: run it on real input and open the output.
-- Document, slide or message: read the rendered result as its reader would. Render slides and laid-out pages to images and look at them as one combined sheet; check each number and fact against its source.
+- Document, slide or message: read the rendered result as its reader would and answer from it alone what they must decide or find. Render slides and laid-out pages to images and look at them as one combined sheet; check each number and fact against its source, and the summary against the body.
 
 ## What to look for
 - Is the expected result there, end to end?
@@ -46,4 +46,4 @@ Fix nothing during the review. Then, once: (1) the advisor decides how to fix th
 After the review when its list is empty; otherwise after the reviewer's one check. Do not fine-tune what nobody asked for.
 
 ## Report
-What was done and seen, in plain words, with the screenshots or output that show it: what works, each listed item fixed or still failing, each missed defect waiting for the user's decision, and the notes, listed apart as notes. If nobody but you has used it, say so.
+What was done and seen, in plain words, with the screenshots or output that show it: what works, each listed item fixed or still failing, each part not checked with how to check it next, each missed defect waiting for the user's decision, and the notes, listed apart as notes. If nobody but you has used it, say so.

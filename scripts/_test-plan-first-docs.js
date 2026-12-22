@@ -37,6 +37,11 @@ report.check('PF5 the ticket template carries Implementation Details (after Scop
 report.check('PF6 the ticket template says how to fill Intent Fidelity and blocks an unapproved departure',
   /\| Discussion item \(IA-n \/ Plan decision\) \| Result \| Deviation \(none\/partial\/departed\) \| Evidence \| Reason \/ user approval \|/.test(template)
   && /departed[^\n]*without[^\n]*approval[^\n]*not[^\n]*verified/i.test(template));
+// D236: criteria are results the user gets, and only an evidenced last pass verifies a ticket.
+const RECORD_TEXTS = { template, ticketing, codex: codex('ticketing'), pipeline: read('skills/discussing/references/pipeline.md') };
+report.check('PF7 ticket texts on both hosts split criteria by result, count the last verdict and keep fail or left at done',
+  [template, ticketing, codex('ticketing')].every(text => /can fail separately/.test(text)) && Object.values(RECORD_TEXTS).every(text => /last verdict/.test(text) && /stays `?done/.test(text)),
+  Object.keys(RECORD_TEXTS).filter(name => !/last verdict/.test(RECORD_TEXTS[name]) || !/stays `?done/.test(RECORD_TEXTS[name])).join(', '));
 report.check('PF9 no skill on either host tells the model to build first and record later',
   [discussing, ticketing, read('skills/hotfix/SKILL.md'), read('skills/planning/SKILL.md'),
     ...['discussing', 'ticketing', 'planning', 'hotfix'].map(codex), read('scripts/init.js')]

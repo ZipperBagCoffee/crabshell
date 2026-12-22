@@ -31,9 +31,9 @@ if (process.env.CRABSHELL_BACKGROUND === '1') { process.exit(0); }
 const { getProjectDir } = require('./utils');
 const { STORAGE_ROOT } = require('./constants');
 const { COMPLETION_STATUSES, TICKET_ID_SOURCE, docDirsPattern } = require('./core/doc-types');
-const { parseIndexRow, indexStatusChanges } = require('./core/index-rows');
+const { parseIndexRow, indexStatusChanges, splitIndexRow } = require('./core/index-rows');
 const { fileWrites } = require('./core/tool-shape');
-const { planSkills, skillKey, sectionBody, acceptanceCriteria } = require('./core/plan-entry');
+const { planSkills, skillKey, sectionBody, acceptanceCriteria, criterionVerdicts } = require('./core/plan-entry');
 
 // --- Constants ---
 
@@ -206,11 +206,14 @@ function skillUseProblem(content, skills, docId, toStatus) {
 }
 
 // D216: a ticket whose acceptance criteria are numbered ("AC1: …") is verified only with a
-// record per criterion and every gap handed on. Older tickets (no numbers) are not checked.
+// record per criterion. Older tickets (no numbers) are not checked.
+// D236: every criterion's last verdict is a pass that says what was done and seen. A fail or left,
+// handed on or not, keeps the ticket done; the discussion's Closing Check hands it on.
 const RESULT_SECTIONS = ['Execution Results', 'Verification Results', 'Reader Check', 'Intent Fidelity', 'Final Verification'];
 const HANDOFF_USER = /\buser:\s*\S[^|]*\d{4}-\d{2}-\d{2}/i;
 // D233: or the reason it was not done and how to do it next time.
 const HANDOFF_REASON = /\bwhy:\s*\S.*\bnext:\s*\S/i;
+const RECORD_FORMAT = 'write "AC1: <what you did, as its user would> → <what you saw> → pass"';
 const HANDOFF_WAYS = 'an existing ticket ID, "user: <decision>, <YYYY-MM-DD>", or "why: <reason>; next: <how to do it next time>"';
 
 // A gap needs an existing ticket, a dated user decision, or why it was left and what to do next.
@@ -231,25 +234,29 @@ function numberedTicketProblems(content, docId, projectDir) {
   const missingSections = RESULT_SECTIONS.filter(name => sectionBody(content, name) === null);
   if (missingSections.length) problems.push(`it has no ${missingSections.map(name => '## ' + name).join(', ')}`);
 
-  const verification = String(sectionBody(content, 'Verification Results') || '').split(/\r?\n/);
-  const noRecord = [];
-  const notHanded = [];
-  for (const number of numbers) {
-    const lines = verification.filter(line => new RegExp(`\\b${number}\\b`).test(line));
-    // Only the verdict field counts, including the short form "AC1: pass".
-    const passed = new RegExp(`(?:→|\\b${number}:)\\s*pass\\s*$`, 'i');
-    if (lines.some(line => passed.test(line))) continue;
-    const left = lines.filter(line => /\bleft\b/i.test(line));
-    if (!left.length) noRecord.push(number);
-    else if (!left.some(line => handedOn(line, projectDir))) notHanded.push(number);
-  }
-  if (noRecord.length) problems.push(`## Verification Results has no "pass" or "left" line for ${noRecord.join(', ')}`);
+  const verdicts = criterionVerdicts(content);
+  const having = test => numbers.filter(number => test(verdicts.get(number)));
+  const noRecord = having(record => !record);
+  const bare = having(record => record && record.verdict === 'pass' && !record.evidenced);
+  const failed = having(record => record && record.verdict === 'fail');
+  const left = having(record => record && record.verdict === 'left');
+  const notHanded = left.filter(number => !handedOn(verdicts.get(number).text, projectDir));
+  if (noRecord.length) problems.push(`## Verification Results has no "pass", "fail" or "left" verdict for ${noRecord.join(', ')}`);
+  if (bare.length) problems.push(`${bare.join(', ')} ${bare.length > 1 ? 'pass' : 'passes'} without saying what was done and what was seen`);
+  if (noRecord.length || bare.length) problems.push(RECORD_FORMAT);
+  if (failed.length) problems.push(`the last verdict of ${failed.join(', ')} is fail`);
+  if (left.length) problems.push(`the last verdict of ${left.join(', ')} is left`);
   if (notHanded.length) problems.push(`${notHanded.join(', ')} ${notHanded.length > 1 ? 'are' : 'is'} left without saying who takes it (${HANDOFF_WAYS})`);
+  if (failed.length || left.length) problems.push('keep the ticket at "done"; the discussion still closes with a "left" row for it that fills Why not done and Next time');
 
   const fidelity = tableRows(sectionBody(content, 'Intent Fidelity'));
   if (!fidelity.length) problems.push('## Intent Fidelity is not a table with a row per Intent Anchor item and Plan decision it touches');
-  const drifted = fidelity.filter(row => /\|\s*(?:partial|departed)\s*\|/i.test(row) && !handedOn(row, projectDir));
-  if (drifted.length) problems.push(`${drifted.length} Intent Fidelity row${drifted.length > 1 ? 's' : ''} marked partial or departed ${drifted.length > 1 ? 'do' : 'does'} not say who takes the gap`);
+  // Only the final Reason / user approval cell can resolve a gap. A result may cite an older decision.
+  const cells = fidelity.map(splitIndexRow);
+  const drifted = cells.filter(row => row.some(cell => /^partial$/i.test(cell)) && !handedOn(row.at(-1), projectDir));
+  const departed = cells.filter(row => row.some(cell => /^departed$/i.test(cell)) && !HANDOFF_USER.test(row.at(-1)));
+  if (departed.length) problems.push(`${departed.length} Intent Fidelity row${departed.length > 1 ? 's' : ''} marked departed without the user's approval ("user: <decision>, <YYYY-MM-DD>"); keep the ticket at "done" until the user answers`);
+  if (drifted.length) problems.push(`${drifted.length} Intent Fidelity row${drifted.length > 1 ? 's' : ''} marked partial need a handoff in the last cell (${HANDOFF_WAYS})`);
 
   const finalBody = String(sectionBody(content, 'Final Verification') || '');
   const emptyHeadings = [];
