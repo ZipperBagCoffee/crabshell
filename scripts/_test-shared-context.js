@@ -51,10 +51,13 @@ test('WORKER_PROMPT_CONTRACT has no duplicate batching/gap text or conflicting i
   assert(!WORKER_PROMPT_CONTRACT.includes('gives it to a separate short-lived worker'), 'conflicting image rule removed');
   assert(!WORKER_PROMPT_CONTRACT.includes('Do not start other workers.'), 'replaced by brief-gated phrasing');
   assert(WORKER_PROMPT_CONTRACT.includes('spawn sub-workers only if the brief allows it'));
-  assert(WORKER_RULE_LINES.length === 7, 'worker checklist keeps the 7 core execution rules (including No sabotage, User\'s words and Other agents)');
+  assert(WORKER_PROMPT_CONTRACT.includes("Work toward the brief's goal") && WORKER_PROMPT_CONTRACT.includes('If its suggested method misses the goal, use another within scope and say why.'), 'the goal comes before the suggested method');
+  assert(WORKER_PROMPT_CONTRACT.includes('Look once per batch, as one combined sheet, at what you make for people to see.'), 'a worker looks at what it makes, with or without a ticket');
+  assert(WORKER_RULE_LINES.length === 8, 'worker checklist keeps the 8 core execution rules (including Rare errors, No sabotage, User\'s words and Other agents)');
   assert(SUBAGENT_CHECKLIST.includes("- **User's words**:") && SUBAGENT_CHECKLIST.includes('where nobody can answer (a worker), write it marked as a guess.'), 'worker checklist includes User\'s words');
-  // D232: cap = previous 2800 + 792 chars of the restored No sabotage line; D237_T004: + 393 chars of the Other agents line.
-  assert(WORKER_PROMPT_CONTRACT.trim().length + SUBAGENT_CHECKLIST.trim().length <= 3985, 'fixed worker context stays compact');
+  // D232: cap = previous 2800 + 792 chars of the restored No sabotage line; D237_T004: + 393 chars of the Other agents line;
+  // D239_T001: + 321 chars of the Rare errors line and the goal-first contract.
+  assert(WORKER_PROMPT_CONTRACT.trim().length + SUBAGENT_CHECKLIST.trim().length <= 4306, 'fixed worker context stays compact');
 });
 
 test('ORCHESTRATION_DEFAULTS comes from core/rules-text', function() {

@@ -40,7 +40,7 @@ none
 ## Acceptance Criteria
 - [ ] AC1: {criterion 1}
 - [ ] AC2: {criterion 2}
-(Numbered, one item each: a result its user gets. Results that can fail separately are separate items, such as "the export finishes" and "the reopened file holds the requested records". A passing test or a count is a criterion only when the request asks for it; at least one should test an error path, a boundary or a negative case, such as "invalid input returns error"; at least one is checked by running the feature as its user would.)
+(Numbered, one item each: a result its user gets, not the form you chose for it. Results that can fail separately are separate items, such as "the export finishes" and "the reopened file holds the requested records". A passing test or a count is a criterion only when the request asks for it; at least one should test an error path, a boundary or a negative case, such as "invalid input returns error"; at least one is checked by running the feature as its user would.)
 
 ## Verification
 AC1: {what its user does on the finished result → what they should end up seeing}
@@ -55,7 +55,8 @@ AC2: {how to verify}
 - For each skill on the discussion's **Skills:** line, open it, use it as the plan says, and write its `Result:` line in `## Skill Use`.
 
 **Parallel workers:**
-- Every brief names the exact task, non-goals, authoritative references, write scope, relevant method and expected observation, and asks for batched work: inspect in one batch, edit in one batch, verify in one run that includes using the real feature as its user would and collects every measurement; image checks go to a separate short-lived worker.
+- Before sending, check that the parts together reach the goal (the project's and this discussion's) and that parallel or fast has not shrunk what gets looked at or tried. What comes back is material; reaching the goal with it is the parent's job.
+- Every brief names the exact task, what the user fixed, non-goals, authoritative references, write scope and expected observation. Telling a worker the request's goal is your call (it helps one that has to choose something itself); a method or form you chose is marked as a suggestion, which the worker may replace when it misses the goal, saying why. The brief asks for batched work: inspect in one batch, edit in one batch, verify in one run that includes using the real feature as its user would, collects every measurement and looks once at whatever the worker made for people to see.
 - A worker in a git worktree has no git-ignored `.crabshell/` files: pass this ticket's `## Implementation Details` and numbered criteria in the brief, record active worktrees on `## Worktrees`, and follow cleanup rules in `skills/discussing/references/pipeline.md` (stages 3b and 3e).
 - Workers and reviewers do not fan out.
 
@@ -66,7 +67,7 @@ AC2: {how to verify}
 - **Skill check:** open every result named in `## Skill Use` in one batch, compare each with its skill, and write all `Check:` lines in one edit. The log guard blocks `done` without a Result and `verified` until each skill's last Check is `match`.
 - Verify each work item's runtime behavior (trigger → path → result), that existing functionality still works, and edge-case and exception handling.
 - After a fix worker ran, the Verify flow's separate reviewer always checks. Use other independent review when change risk, shared contracts, security, data loss or user-visible behavior calls for it. Reviewer count never follows worker count.
-- **Independence Protocol:** A reviewer's brief holds the ticket's Acceptance Criteria and Verification sections and, in the Verify flow, the issue list and the judgment list, never the implementation's conclusions. Ask for the same record per criterion, not-checked parts included. The reviewer fixes nothing and returns its outputs, screens and logs. The parent records each finding; a new defect is recorded as a missed defect waiting for the user's decision, not fixed, and a note stays in the report (defect and note as the verifying skill defines them).
+- **Independence Protocol:** A reviewer's brief holds the request's goal, the ticket's Acceptance Criteria and Verification sections and, in the Verify flow, the issue list and the judgment list, never the implementation's conclusions. Ask for the same record per criterion, not-checked parts included. The reviewer fixes nothing and returns its outputs, screens and logs. The parent records each finding; a new defect is recorded as a missed defect waiting for the user's decision, not fixed, and a note stays in the report (defect and note as the verifying skill defines them).
 
 ### Step B.5: Multiple Independent Reviews (when useful)
 - Give each reviewer a different material risk, not a copy of one checklist.
@@ -80,10 +81,10 @@ AC2: {how to verify}
   | Discussion item (IA-n / Plan decision) | Result | Deviation (none/partial/departed) | Evidence | Reason / user approval |
   |---|---|---|---|---|
   ```
-  Evidence is tool output or a file and line. A row marked partial names who takes the gap in its last cell: an existing ticket ID, `user: <decision>, <YYYY-MM-DD>`, or `why: <reason>; next: <how to do it next time>`; the log guard blocks `verified` otherwise. A row marked departed without the user's approval means the ticket is not verified. The approval goes in the last cell, at its start or after ";", as `approved by user: <what>, <YYYY-MM-DD>`, and records the user's own answer; another handoff is no approval, and a refusal, a pending answer or another agent's report is written as such and the ticket stays `done`. An unapproved departure belongs on the Verify list; one found after the fix is reported to the user, whose answer is recorded. The log guard (Claude, Codex and agy) blocks transitions to `verified` on `INDEX.md` while this section holds its placeholder or is not a table.
+  Evidence is tool output or a file and line. A row marked partial names who takes the gap in its last cell: an existing ticket ID, `user: <decision>, <YYYY-MM-DD>`, or `why: <reason>; next: <how to do it next time>`; the log guard blocks `verified` otherwise. A method or form the user did not fix, replaced to reach the request's goal, is no departure: mark it `none`, with the reason in the last cell. A row marked departed without the user's approval means the ticket is not verified. The approval goes in the last cell, at its start or after ";", as `approved by user: <what>, <YYYY-MM-DD>`, and records the user's own answer; another handoff is no approval, and a refusal, a pending answer or another agent's report is written as such and the ticket stays `done`. An unapproved departure belongs on the Verify list; one found after the fix is reported to the user, whose answer is recorded. The log guard (Claude, Codex and agy) blocks transitions to `verified` on `INDEX.md` while this section holds its placeholder or is not a table.
 - **Evidence (before evaluating content):** Each criterion needs its Step B record, whether the parent or a worker did it. A criterion without one is observed once before it counts: run it, or read its saved result.
 - Evaluate the result:
-  1. **Correctness**: Was it done correctly? Cite specific evidence: command output or observed behavior.
+  1. **Correctness**: Is the request's goal reached, and was it done correctly? Cite specific evidence: command output or observed behavior.
   2. **Coherence**: Do the changes work together as a whole? The parent must check the combined result, not just that each AC passes alone. With a single AC, write "Single AC — coherence N/A" and a brief reason.
      **Pipeline contradiction scan:** Check whether this change contradicts logic in related pipelines, at three levels: within the changed files; in files that interact with them through imports, callers or shared state; and against project rules and philosophy (CLAUDE.md, SKILL.md principles). A change that works locally but contradicts a related pipeline is not coherent.
      Name the method used. A one-line "Coherent" verdict with no method is not a check.

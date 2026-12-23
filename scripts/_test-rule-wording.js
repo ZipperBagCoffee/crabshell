@@ -54,15 +54,16 @@ const consecutive = (text, labels) => {
 // D232_T006: previous 8,800c cap + net 1,101c from the 4 restored rules
 // (No sabotage 793c + Rows and columns 224c + Memory 200c + User's words delta 144c - Scope overlap 260c).
 // D237_T004: + net 705c for the other-agents, passing-test, late-correction and same-authority wording.
-const RULES_MAX_CHARS = 8800 + 1101 + 705;
+// D239_T001: + net 883c for handing out work toward the goal, the goal in checks and the Rare errors line.
+const RULES_MAX_CHARS = 8800 + 1101 + 705 + 883;
 report.check(`W2 the core principles open with Simple Communication, User's words, Own it plainly, Anti-Deception and stay compact (<= ${RULES_MAX_CHARS}c)`,
   consecutive(RULES, ['- **Simple Communication**:', "- **User's words**:", '- **Own it plainly**:', '- **Anti-Deception**:']) && RULES.length <= RULES_MAX_CHARS,
   `len=${RULES.length}`);
 // D232: cap = previous 2200 + 792 chars of the restored No sabotage line, which workers get again;
-// D237_T004: + 393 chars of the Other agents line.
-report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only lines and stays compact (<= 3385c)',
+// D237_T004: + 393 chars of the Other agents line; D239_T001: + 237 chars of the Rare errors line.
+report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only lines and stays compact (<= 3622c)',
   SUBAGENT_CHECKLIST.includes('## Worker Rules') &&
-  SUBAGENT_CHECKLIST.length <= 3385 &&
+  SUBAGENT_CHECKLIST.length <= 3622 &&
   !SUBAGENT_CHECKLIST.includes('Simple Communication') &&
   !SUBAGENT_CHECKLIST.includes('Before every answer') &&
   !SUBAGENT_CHECKLIST.includes('Common Sense') &&
@@ -127,6 +128,14 @@ report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only li
     && /a number passes only a requirement for that number/.test(verify) && /not checked is never a pass/.test(verify) && /No second round/.test(verify)
     && /what its user does → what they should end up seeing/.test(verifyingSkill) && /the object, the property and the path/.test(verifyingSkill)
     && /not checked, never passed/.test(verifyingSkill) && /No second round/.test(verifyingSkill) && codexSkill === verifyingSkill);
+  // D239: the coordinator keeps the goal when it hands out work (parallel never shrinks what gets tried) and checks
+  // start from it; an error that will almost never happen is reported, not built around.
+  const handing = lineStarting(RULES, '- **Handing out work**:');
+  report.check('W6b handed-out work reaches the goal together, checks ask about it first; rare errors are reported, other errors fixed as usual',
+    /the parts you hand out must reach it together/.test(handing) && /never shrink the work/.test(handing) && /leave out beforehand only what plainly cannot serve the goal/.test(handing)
+    && /reaching the goal with it is your job/.test(handing) && /Telling a worker the goal is your call/.test(handing) && /ask first whether the request's goal is reached/.test(verify)
+    && /a missed goal is a failure even when every criterion passes/.test(verify) && /the goal missed, even when every criterion passes/.test(verifyingSkill)
+    && [RULES, SUBAGENT_CHECKLIST].every(text => /- \*\*Rare errors\*\*: fix errors as usual, but do not make the system heavy/.test(text)));
 }
 
 {

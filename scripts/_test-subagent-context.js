@@ -366,7 +366,8 @@ test("Long goal and parent task keep the full User's words rule uncut in worker 
 
     // Tight cap forces trimming of concept, parent task, and goal; fixed rules including User's words remain uncut.
     // D232: previous 3600 + 792 chars of the restored No sabotage line in the fixed worker rules.
-    const tightCap = 4392;
+    // D239_T001: + 80 chars, a worker looks once at what it makes for people to see.
+    const tightCap = 4392 + 80;
     assert(fullContext.length > tightCap, `fixture must exceed tightCap (got ${fullContext.length})`);
     const tightContext = buildSubagentContext(tmpDir, { payload: { session_id: sessionId }, maxChars: tightCap });
     assert(tightContext.includes(userWordsLine), 'full User\'s words line stays uncut even under tight cap');

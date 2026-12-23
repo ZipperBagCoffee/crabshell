@@ -1,5 +1,15 @@
 # Changelog
 
+## [21.239.0] - 2026-12-23
+
+### Plans, handed-out work and checks stay on your goal (D239)
+
+- **Plans say what you fixed.** The Plan's Approach line opens with the goal in one line and names what you fixed. The method or form the coordinator chose is its suggestion: a worker may replace it when it misses the goal, saying why, and that is no departure from the plan. Criteria name the results you get, what the plan promises and what you fixed, not the form the coordinator chose for them.
+- **Handing out work keeps the goal.** A coordinator that splits work keeps the goal of the project and of the discussion in view: the parts it hands out must reach that goal together, and working in parallel or fast never shrinks what gets looked at or tried. When the work is to find or choose something, only what plainly cannot serve the goal is left out beforehand. What comes back is material, and reaching the goal with it is the coordinator's job. Telling a worker the goal is the coordinator's call. Asked to find the best of 216 charts for some data, in parallel, sessions with the earlier text picked three or four charts or chart families themselves and gave each worker one (4 of 4 runs, 4 to 11 charts in all); with this text they handed out 144 and 139 (2 of 2) and chose from the drawings that came back. On that data every run ended with the same kind of chart, and the runs with this text cost more ($6.1 and $6.5 instead of $3.6 to $5.0).
+- **Whoever makes something people look at looks at it.** A worker looks at its own result once per batch, as one combined sheet, also when it was started without a ticket. Until now images were left to a separate worker, so the maker never saw what it had made.
+- **Checks ask about the goal first.** The `verifying` flow writes the goal as one yes/no question before the expected results. A missed goal is a defect even when every criterion passes, and the report starts with whether the goal is reached. The goal in `project.md` still adds no check items of its own.
+- **Rare errors.** A new rule, for workers too: errors are fixed as usual, but the system is not made heavy to prevent one that will almost never happen. It is reported, and fixed when it really happens. An error that came up while the result was used is a defect, however rare it looks.
+
 ## [21.238.1] - 2026-12-22
 
 ### Rule updates keep your text, and the defects v21.238.0 left (D238)

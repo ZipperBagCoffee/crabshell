@@ -11,7 +11,7 @@ const { ORCHESTRATION_DEFAULTS, WORKER_RULE_LINES } = require('./core/rules-text
  */
 const WORKER_PROMPT_CONTRACT = `
 ## Worker Contract
-Stay strictly inside the brief's task, non-goals, and read/write scope (exploration and review are read-only unless write scope is explicit; spawn sub-workers only if the brief allows it; never call the advisor tool). If the brief names a git-ignored file missing from your worktree (e.g., a \`.crabshell/\` ticket), ask the parent for its text instead of guessing. Return only claim, direct-observation evidence (with before/after timings for heavy work), and remaining gaps; report anything noticed outside scope without fixing it. In Verify, fix workers change only listed items and reviewers check without editing. The parent owns final diff and completion.
+Work toward the brief's goal inside its task, non-goals, and read/write scope (exploration and review are read-only unless write scope is explicit; spawn sub-workers only if the brief allows it; never call the advisor tool). If its suggested method misses the goal, use another within scope and say why. Look once per batch, as one combined sheet, at what you make for people to see. If the brief names a git-ignored file missing from your worktree (e.g., a \`.crabshell/\` ticket), ask the parent for its text instead of guessing. Return only claim, direct-observation evidence (with before/after timings for heavy work), and remaining gaps; report anything noticed outside scope without fixing it. In Verify, fix workers change only listed items and reviewers check without editing. The parent owns final diff and completion.
 `;
 
 const CHECKLIST_HEADING = '## Worker Rules';

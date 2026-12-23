@@ -101,7 +101,7 @@ tags: []
 {user's answer about context}
 
 ## Constraints
-- [Project] {a rule copied word for word from project.md or the project instruction file — a whole sentence or a clause of it, optionally followed by its source in parentheses — or "none declared"; a reworded, summarized or translated rule goes on an [Inferred] line}
+- [Project] {a rule copied word for word as in Step 1, or "none declared"}
 - [Inferred] {your own reading of the task or of the user's words — Claude's judgment, not the user's}
 - [User] {what the user asked or decided, as a short plain generalization in your own words, never their quoted words} (source, if from an earlier session) — leave the line out when there is none
 
@@ -125,7 +125,7 @@ Mapping Type: `direct` (user explicitly stated) or `inferred` (derived from cont
 
 ## Plan
 {How it will be built, settled here before any ticket. If it is not known yet, write one line "(placeholder — plan before tickets)" and fill it once the discussion settles it.}
-**Approach:** {how it will be built, and why this way}
+**Approach:** {the goal in one line (what the user wants to be able to do); how it will be built and why that reaches it; what the user fixed. The method or form you chose is your suggestion: a worker may replace it when it misses the goal, saying why}
 **Changes (file → what):** {each file → the function/section → what changes; one line per ticket-sized part}
 **Order:** {what unlocks the rest, what can run alongside it, any shared resource, and any small behavior-preserving prep refactor that makes the main change easy (Kent Beck) before implementing}
 **Rejected alternatives:** {each alternative considered → why not}
