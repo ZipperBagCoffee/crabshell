@@ -136,9 +136,20 @@ try {
     };
     const options = { projectRoot: questionProject, pluginDataRoot: questionData, claudeConfigRoot: questionConfig };
     const questionStart = run(sessionStart, { hook_event_name: 'SessionStart', source: 'startup', session_id: 'question-session' }, options);
-    const questionPrompt = run(userPrompt, { hook_event_name: 'UserPromptSubmit', prompt: 'What does this change do?', session_id: 'question-session' }, options);
+    const questionPrompt = run(userPrompt, { hook_event_name: 'UserPromptSubmit', prompt: 'What does this change do?', session_id: 'question-session', prompt_id: 'question-1' }, options);
     if (questionStart.status !== 0) throw new Error(questionStart.stderr || questionStart.stdout);
     if (questionPrompt.status !== 0) throw new Error(questionPrompt.stderr || questionPrompt.stdout);
+    // Answering takes more than reads: a search a guard acts on, an opened skill, a to-do list and
+    // a compaction must leave nothing behind either.
+    for (const [name, input] of [['Read', { file_path: path.join(questionProject, 'CLAUDE.md') }], ['Bash', { command: 'git log --oneline -3' }], ['WebSearch', { query: 'node hooks' }], ['WebFetch', { url: 'https://example.com', prompt: 'x' }], ['Skill', { skill: 'crabshell:search-memory' }], ['TaskCreate', { subject: 'read', description: 'read it' }]]) {
+      const call = { session_id: 'question-session', prompt_id: 'question-1', cwd: questionProject, tool_name: name, tool_input: input };
+      for (const [script, event] of [['adapters/claude/pre-tool-use.js', 'PreToolUse'], ['adapters/claude/post-tool-use.js', 'PostToolUse'], ['adapters/claude/post-tool-batch.js', 'PostToolBatch'], ['completion-controller.js', 'Stop']]) {
+        const step = run(path.join(__dirname, script), { ...call, hook_event_name: event, tool_response: 'ok' }, options);
+        if (step.status !== 0) throw new Error(`${script}: ${step.stderr || step.stdout}`);
+      }
+    }
+    const compacted = run(sessionStart, { hook_event_name: 'SessionStart', source: 'compact', session_id: 'question-session' }, options);
+    if (compacted.status !== 0) throw new Error(compacted.stderr || compacted.stdout);
     const after = {
       project: treeSnapshot(questionProject),
       data: treeSnapshot(questionData),

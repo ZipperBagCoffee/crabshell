@@ -65,7 +65,7 @@ function clearFailure(dir, kind) {
 }
 
 function readLock(dir) {
-  try { return JSON.parse(fs.readFileSync(lockPath(dir), 'utf8')); } catch (_) { return null; }
+  return readJsonOrDefault(lockPath(dir), null);
 }
 
 function pidAlive(pid) {
@@ -108,7 +108,7 @@ function heartbeat(dir, mine) {
   try {
     const current = readLock(dir);
     if (!current || current.token !== mine.token) return;
-    fs.writeFileSync(lockPath(dir), JSON.stringify({ ...mine, heartbeatAt: iso() }));
+    writeJson(lockPath(dir), { ...mine, heartbeatAt: iso() }); // atomic: a half-written lock reads as a dead one
   } catch (_) {}
 }
 

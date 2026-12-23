@@ -149,6 +149,18 @@ try {
     assert.match(badInv.reason, /## Constraints/);
   });
 
+  test('agy makes no storage folder for reading another project or for a document command without a title (D238)', () => {
+    const project = path.join(tempRoot, 'question-only');
+    fs.mkdirSync(path.join(project, '.git'), { recursive: true });
+    const before = (id, name, args) => runAdapter('pre-tool-use.js', { hookEventName: 'PreToolUse', conversationId: 'agy-ask-7777', workspacePaths: [project], toolCall: { id, name, args } }).json;
+    const docs = path.join(repoRoot, 'scripts', 'codex-docs.js').replace(/\\/g, '/');
+    before('q1', 'read_file', { Path: path.join(os.homedir(), 'crabshell-agy-other-project', '.crabshell', 'project.md') });
+    before('q2', 'run_command', { CommandLine: `node "${docs}" discussion --help` });
+    assert.deepStrictEqual(fs.readdirSync(project), ['.git']);
+    before('w1', 'run_command', { CommandLine: `node "${docs}" discussion "New work" --project-dir="${project.replace(/\\/g, '/')}"` });
+    assert.ok(fs.existsSync(path.join(project, '.crabshell')), 'a command that writes a document is recorded');
+  });
+
   test('agy records the opened skill and increments the session counter', () => {
     const project = makeProject('post-tool-use');
     const convId = 'agy-post-4444';

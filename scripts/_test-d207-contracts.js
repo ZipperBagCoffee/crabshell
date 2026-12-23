@@ -16,6 +16,8 @@ const { decideStop, noteExecutionAuthorization } = require('./core/completion-co
 
 const codexSession = path.join(__dirname, 'adapters', 'codex', 'session-start.js');
 const agySession = path.join(__dirname, 'adapters', 'agy', 'session-start.js');
+const codexPrompt = path.join(__dirname, 'adapters', 'codex', 'user-prompt-submit.js');
+const agyPrompt = path.join(__dirname, 'adapters', 'agy', 'pre-invocation.js');
 
 let passed = 0;
 let failed = 0;
@@ -47,12 +49,22 @@ function runAgySession(projectDir) {
   return parsed.injectSteps[0].systemMessage.systemMessage;
 }
 
+function sendPrompt(script, payload, projectDir) {
+  const res = spawnSync(process.execPath, [script], { cwd: projectDir, encoding: 'utf8', windowsHide: true, input: JSON.stringify(payload), env: { ...process.env, PLUGIN_DATA: path.join(tempRoot, 'plugin data') } });
+  assert.strictEqual(res.status, 0, res.stderr);
+}
+
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell-d207-contracts-'));
+// A project Crabshell has worked in: it has the storage folder.
+function usedProject(name) {
+  const dir = path.join(tempRoot, name);
+  for (const folder of ['.git', '.crabshell']) fs.mkdirSync(path.join(dir, folder), { recursive: true });
+  return dir;
+}
 try {
   test('AC2 / D209_T001 B2: Codex & agy SessionStart judge by their own instruction files, sync on first start, omit on second', () => {
     // Missing AGENTS.md even with current CLAUDE.md -> injects RULES on first start, syncs AGENTS.md, omits on second
-    const claudeOnlyForCodex = path.join(tempRoot, 'claude-only-codex');
-    fs.mkdirSync(path.join(claudeOnlyForCodex, '.git'), { recursive: true });
+    const claudeOnlyForCodex = usedProject('claude-only-codex');
     syncClaudeMdRules(claudeOnlyForCodex);
     const codexFirst = runCodexSession(claudeOnlyForCodex);
     assert.ok(codexFirst.includes('## CRITICAL RULES (Core Principles Alignment)'), 'codex injects rules when AGENTS.md is missing despite current CLAUDE.md');
@@ -60,8 +72,7 @@ try {
     const codexSecond = runCodexSession(claudeOnlyForCodex);
     assert.ok(!codexSecond.includes('## CRITICAL RULES (Core Principles Alignment)'), 'codex omits rules on second start after sync');
 
-    const claudeOnlyForAgy = path.join(tempRoot, 'claude-only-agy');
-    fs.mkdirSync(path.join(claudeOnlyForAgy, '.git'), { recursive: true });
+    const claudeOnlyForAgy = usedProject('claude-only-agy');
     syncClaudeMdRules(claudeOnlyForAgy);
     const agyFirst = runAgySession(claudeOnlyForAgy);
     assert.ok(agyFirst.includes('## CRITICAL RULES (Core Principles Alignment)'), 'agy injects rules when AGENTS.md/GEMINI.md are missing despite current CLAUDE.md');
@@ -95,6 +106,41 @@ try {
     assert.ok(runCodexSession(geminiProj).includes('## CRITICAL RULES (Core Principles Alignment)'), 'codex still injects when only GEMINI.md is present');
   });
 
+  test('D238 Codex and agy: in a project without a storage folder a session start and a question write nothing; the first request for work makes AGENTS.md', () => {
+    const hosts = {
+      codex: [runCodexSession, (dir, text) => sendPrompt(codexPrompt, { hook_event_name: 'UserPromptSubmit', session_id: 'd238', turn_id: text, cwd: dir, prompt: text }, dir)],
+      agy: [runAgySession, (dir, text) => sendPrompt(agyPrompt, { hookEventName: 'PreInvocation', conversationId: 'd238', workspacePaths: [dir], invocationNum: 0, lastUserInput: text }, dir)],
+    };
+    for (const [host, [start, send]] of Object.entries(hosts)) {
+      const dir = path.join(tempRoot, `d238-new-${host}`);
+      fs.mkdirSync(path.join(dir, '.git'), { recursive: true });
+      assert.ok(start(dir).includes(RULES.trim()), `${host}: the session has no rules`);
+      send(dir, 'What does this project do?');
+      assert.deepStrictEqual(fs.readdirSync(dir), ['.git'], `${host}: a question left files`);
+      send(dir, 'Implement the requested change.');
+      assert.strictEqual(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), `${RULES.trim()}\n\n${MARKER_END}\n`);
+      assert.ok(!start(dir).includes(RULES.trim()), `${host}: rules given twice`);
+    }
+  });
+
+  test('D238 agy: rules held only by GEMINI.md, edited or not, are made current there, and both files when both hold them', () => {
+    const edited = `${CONVERTED_HEADING}\n\n- my own rule\n- old rule\n`;
+    const current = `${RULES.trim()}\n\n${OLDER_COPY_NOTE}\n\n${MARKER_END}\n\n${edited}`;
+    for (const [name, agents] of [['none', null], ['plain', '# Mine\n'], ['stale', `${MARKER_START}\nOLD STALE RULES\n${MARKER_END}\n`]]) {
+      const proj = path.join(tempRoot, `d238-gemini-${name}`);
+      const at = file => path.join(proj, file);
+      fs.mkdirSync(at('.git'), { recursive: true });
+      fs.writeFileSync(at('GEMINI.md'), edited);
+      if (agents) fs.writeFileSync(at('AGENTS.md'), agents);
+      assert.ok(runAgySession(proj).includes('## CRITICAL RULES (Core Principles Alignment)'), 'the session that found old rules gets the current ones');
+      assert.strictEqual(fs.readFileSync(at('GEMINI.md'), 'utf8'), current);
+      if (name === 'none') assert.ok(!fs.existsSync(at('AGENTS.md')), 'no second file is created');
+      if (name === 'plain') assert.strictEqual(fs.readFileSync(at('AGENTS.md'), 'utf8'), agents);
+      if (name === 'stale') assert.strictEqual(fs.readFileSync(at('AGENTS.md'), 'utf8'), `${RULES.trim()}\n\n${MARKER_END}\n`);
+      assert.ok(!runAgySession(proj).includes('## CRITICAL RULES (Core Principles Alignment)'), 'the next session finds them current');
+    }
+  });
+
   test('D232_T006 AC3: Codex AGENTS.md conversion and Codex/agy SessionStart sync carry all four restored rules', () => {
     const required = [
       "- **No sabotage**: do everything you can fully and to the end, finding another way when one is blocked and making it at least similar when it cannot be the same; pass only what you truly cannot do to another agent the user works with, carrying the user's request unchanged (forward it; write no instructions of your own). Never write a limit or exclusion of your own into a document, brief or instruction file, where other sessions would follow it as a rule. This never excuses hiding: what is still undone, or passed to another agent, is reported and recorded as work still to do, never as something not to do. Never hide work or results, add a constraint nobody asked for, quietly leave something out or undone, or spoil a result: that is sabotage, carries legal risk, and is never allowed.",
@@ -107,16 +153,14 @@ try {
       assert.ok(convertedAgents.includes(line), `claude-to-agents missing: ${line.slice(0, 40)}`);
     }
 
-    const codexDir = path.join(tempRoot, 'd232-t006-codex');
-    fs.mkdirSync(path.join(codexDir, '.git'), { recursive: true });
+    const codexDir = usedProject('d232-t006-codex');
     runCodexSession(codexDir);
     const codexAgents = fs.readFileSync(path.join(codexDir, 'AGENTS.md'), 'utf8');
     for (const line of required) {
       assert.ok(codexAgents.includes(line), `codex synced AGENTS.md missing: ${line.slice(0, 40)}`);
     }
 
-    const agyDir = path.join(tempRoot, 'd232-t006-agy');
-    fs.mkdirSync(path.join(agyDir, '.git'), { recursive: true });
+    const agyDir = usedProject('d232-t006-agy');
     runAgySession(agyDir);
     const agyAgents = fs.readFileSync(path.join(agyDir, 'AGENTS.md'), 'utf8');
     for (const line of required) {
@@ -150,7 +194,7 @@ try {
     for (const [ending, form] of [['LF', text => text], ['CRLF', crlf]]) {
       test(`D237_T003 old conversion with ${name} (${ending}): two Codex starts leave one current block and every other character`, () => {
         const { starts } = twoStarts(`t003-${name.replace(/ /g, '-')}-${ending}`, form(before) + form(oldBlock) + form(after));
-        assert.strictEqual(starts[0].file, form(before) + currentBlock + form(after));
+        assert.strictEqual(starts[0].file, form(before + currentBlock + after));
         assert.strictEqual(starts[1].file, starts[0].file, 'the second start changed the file');
         assert.deepStrictEqual(starts.map(start => start.rules), [true, false], 'rules are sent once');
       });
@@ -166,7 +210,8 @@ try {
     for (const [index, content] of [...editedCopies, crlf(editedCopies[0])].entries()) {
       assert.ok(!content.includes(oldBlock));
       const { starts } = twoStarts(`t003-inside-${index}`, content);
-      assert.strictEqual(starts[0].file, `${topBlock}\n\n${content}`);
+      const top = `${topBlock}\n\n`;
+      assert.strictEqual(starts[0].file, (content.includes('\r\n') ? crlf(top) : top) + content);
       assert.strictEqual(starts[1].file, starts[0].file, 'the second start changed the file');
       assert.deepStrictEqual(starts.map(start => start.rules), [true, false], 'rules are sent once');
     }

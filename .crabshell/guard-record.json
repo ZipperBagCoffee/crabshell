@@ -126,6 +126,11 @@
           "version": "v21.205.0",
           "change": "changed: Codex apply_patch writes to memory/logbook.md now receive the same append-only and shrink protection",
           "ref": "D209"
+        },
+        {
+          "version": "v21.238.1",
+          "change": "agy: the note about reading another project's .crabshell is not shown in a project that has no .crabshell folder of its own (a question leaves nothing behind); blocks are unchanged. No prediction was recorded before measuring.",
+          "ref": "D238"
         }
       ],
       "userDecisions": [
@@ -2988,6 +2993,11 @@
           "version": "v21.238.0",
           "change": "A [Project] line copied from the Crabshell rules in a converted AGENTS.md gets the managed-block notice, as one from a marked block already did; the project section below the end marker stays a source. Preserves D193 and D220 IA-6. No prediction was recorded before measuring.",
           "ref": "D237_T003"
+        },
+        {
+          "version": "v21.238.1",
+          "change": "A [Project] line found only in an edited older copy of Crabshell rules gets its own notice; before, it passed as a project rule. Predicted: a line of such a copy is noticed, project rules outside it stay silent.",
+          "ref": "D238"
         }
       ],
       "userDecisions": [
@@ -3015,6 +3025,13 @@
           "ref": "D232 Out of Scope",
           "line": ".crabshell/discussion/D232-best-answer-목적-회복과-훅-이유-왜곡-방지·판단-흐림-수정.md:69",
           "decision": "I126과 I127이 부딪혀 되살리지 않기로 한 것(2026-12-16 사용자): skill-check 알림, 작업자 대상 rule-source-notice, Common Sense, Depth, Be Logical, Before every answer 원문, Simple Communication의 지워진 조항, 작업자 규칙 10줄 통째 복원"
+        }
+      ],
+      "observed": [
+        {
+          "date": "2026-12-22",
+          "text": "Held: a shipped line from an edited older copy gets the notice; project rules above it and in the next section stay silent; an unknown line gets the [Project] notice.",
+          "source": "_test-rule-source-notice.js, D238_T001"
         }
       ]
     },
@@ -3350,6 +3367,11 @@
           "version": "v21.221.0",
           "change": "message text: places a broken assumption holds join the planned edits before the Verify review and are recorded as work still to do after it (was: fix every place). Predicted: same triggers; after the review the model records instead of starting a second fix round.",
           "ref": "D221"
+        },
+        {
+          "version": "v21.238.1",
+          "change": "A Kind line whose first part is still the template text in braces counts as empty (core/plan-entry isPlaceholderEntry). Predicted: a hotfix with the untouched template line gets the notice, a filled one stays quiet.",
+          "ref": "D238"
         }
       ],
       "observed": [
@@ -3367,6 +3389,11 @@
           "date": "2026-12-07",
           "text": "Hook processes on Claude, Codex and agy give one line per prompt, none for subagents, test files, ordinary edits, a filled Kind line or the guard switched off (16 checks). A live claude -p session: one Edit, then PostToolBatch carried \"Special-case edit: src/a.js:4 ('legacy')\".",
           "source": "D215_T002"
+        },
+        {
+          "date": "2026-12-22",
+          "text": "Held: the K1 step failed in v21.238.0 (0 lines shown) and passes now; the filled Kind line stays quiet.",
+          "source": "_test-special-case-notice.js, D238_T002"
         }
       ],
       "userDecisions": [

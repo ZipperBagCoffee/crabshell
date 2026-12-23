@@ -13,7 +13,7 @@ const h = require('./testlib/hook-harness');
 const { convert } = require('./claude-to-agents');
 const { MARKER_END, MARKER_START } = require('./core/claude-md-rules');
 const { RULES } = require('./core/rules-text');
-const { MANAGED_NOTICE, PROJECT_NOTICE, RULE_NOTICE, ruleSourceNotice } = require('./rule-source-notice');
+const { MANAGED_NOTICE, OLDER_COPY_NOTICE, PROJECT_NOTICE, RULE_NOTICE, ruleSourceNotice } = require('./rule-source-notice');
 
 const report = h.createReporter('rule-source-notice');
 const check = (name, fn) => {
@@ -127,6 +127,21 @@ check('D237_T003 a rule copied from a converted AGENTS.md (new, or an old one wi
     return [line, 'use pnpm here'].map(text => notice(patched(doc, ['+- [Project] ' + text], nextPrompt())));
   });
   return texts.every(([managed, own]) => /managed rules block/.test(managed || '') && own === null) || JSON.stringify(texts);
+});
+check('D238 a line copied from an edited older copy of the rules gets its own notice; a project rule outside it stays silent', () => {
+  const other = h.makeProject(root, 'edited-older-copy');
+  const old = fs.readFileSync(path.join(__dirname, 'fixtures', 'converted-agents', 'v21.226.0.md'), 'utf8').replace('### WORKING RULES', '- my own rule\n\n### WORKING RULES');
+  fs.writeFileSync(path.join(other, 'AGENTS.md'), `${RULES.trim()}\n\n${MARKER_END}\n\n- use yarn here\n\n${old}\n## Project-Specific Rules\n\n- use pnpm here\n`);
+  const doc = path.join(other, '.crabshell', 'discussion', 'D001-topic.md');
+  const [shipped] = old.split('\n').filter(text => text.startsWith('- ') && !RULES.includes(text.slice(2)));
+  const [older, own, above, none] = [shipped.slice(2), 'use pnpm here', 'use yarn here', 'use npm here'].map(text => notice(patched(doc, ['+- [Project] ' + text], nextPrompt())));
+  return (older === OLDER_COPY_NOTICE('.crabshell/discussion/D001-topic.md') || older.includes('older copy')) && own === null && above === null && /not word for word/.test(none) || JSON.stringify([older, own, above, none]);
+});
+check('D238 a project rule in GEMINI.md is a project rule', () => {
+  const other = h.makeProject(root, 'gemini-rule');
+  fs.writeFileSync(path.join(other, 'GEMINI.md'), `${RULES.trim()}\n\n${MARKER_END}\n\n- use deno here\n`);
+  const own = notice(patched(path.join(other, '.crabshell', 'discussion', 'D001-topic.md'), ['+- [Project] use deno here'], nextPrompt()));
+  return own === null || own;
 });
 check('AC6 the skills\' template line "[Project] none declared" is silent; a line that only starts with it is not', () => {
   const none = projectLine('none declared');

@@ -24,7 +24,7 @@ function shownKeys(projectDir, session, stateName, prompt) {
 function saveShownKeys(projectDir, session, stateName, prompt, keys) {
   if (!session) return false;
   try {
-    return writeSessionState(projectDir, session, stateName, { promptId: prompt, keys: [...keys], updatedAt: new Date().toISOString() });
+    return writeSessionState(projectDir, session, stateName, { promptId: prompt, keys: [...keys], updatedAt: new Date().toISOString() }, { create: true });
   } catch {
     return false;
   }

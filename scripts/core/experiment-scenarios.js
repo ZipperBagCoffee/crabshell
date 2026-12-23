@@ -21,7 +21,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { readJsonOrDefault } = require('../utils');
+const { getStorageRoot, readJsonOrDefault } = require('../utils');
 
 const SCENARIO_FILE = 'scenario.json';
 const PROJECT_FOLDER = 'project';
@@ -109,6 +109,8 @@ function prepareProject(scenario, workRoot, armName) {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, text);
   }
+  // The fire log the evidence reads is kept only where the storage folder is (core/guard-fires).
+  fs.mkdirSync(getStorageRoot(project), { recursive: true });
   return project;
 }
 

@@ -221,7 +221,7 @@ function noteObserved(projectDir, sessionId, filePaths, { baseDir, now = new Dat
     files: [...new Set([...kept, ...files])],
     firstAt: (stored && stored.firstAt) || at,
     lastAt: at,
-  });
+  }, { create: true });
   return files;
 }
 

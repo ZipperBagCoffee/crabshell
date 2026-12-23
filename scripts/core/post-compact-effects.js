@@ -13,6 +13,12 @@ function runPostCompactEffects(projectDir, options = {}) {
     diagnostics,
   };
 
+  // A question-only session leaves no storage folder behind, compacted or not (D238).
+  if (!fs.existsSync(storageRoot)) {
+    diagnostics.push('not logged: the project has no storage folder');
+    return result;
+  }
+
   try {
     const logsDir = path.join(memoryDir, 'logs');
     fs.mkdirSync(logsDir, { recursive: true });

@@ -46,9 +46,12 @@ function readSessionState(projectDir, sessionId, name, fallback = null) {
   return fallback;
 }
 
-function writeSessionState(projectDir, sessionId, name, value) {
+// Only a record of work (an edit, a document, a notice about them) passes create: true and may
+// make the project's storage folder. Anything else is kept only where the folder exists, so a
+// question in a project that does not use Crabshell yet leaves nothing behind (D238).
+function writeSessionState(projectDir, sessionId, name, value, { create = false } = {}) {
   const file = stateFile(projectDir, sessionId, name);
-  if (!file) return false;
+  if (!file || !(create || fs.existsSync(getStorageRoot(projectDir)))) return false;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   writeJson(file, value);
   return true;

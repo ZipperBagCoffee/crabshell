@@ -37,12 +37,13 @@ const consecutive = (text, labels) => {
       if (r.error || r.status !== 0) hookErrors.push(String(r.error || r.stderr || 'exit ' + r.status));
       try { return JSON.parse(r.stdout).hookSpecificOutput.additionalContext; } catch { return ''; }
     });
-    const noCopies = outputs.every(ctx =>
-      ctx.includes('## Project Root Anchor') &&
+    // The anchor is sent once per session (v21.227.0).
+    const noCopies = outputs.every((ctx, turn) =>
+      ctx.includes('## Project Root Anchor') === (turn === 0) &&
       !ctx.includes('## Rules Quick-Check') &&
       !ctx.includes('## Crabshell Turn Contract') &&
       !ctx.includes('## CRITICAL RULES'));
-    report.check('W1 UserPromptSubmit emits anchors without repeating behavioral rules on question and execution turns',
+    report.check('W1 UserPromptSubmit emits the anchor once without repeating behavioral rules on question and execution turns',
       hookErrors.length === 0 && noCopies,
       hookErrors.join('; '));
   } finally {

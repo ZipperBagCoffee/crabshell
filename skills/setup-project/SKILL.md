@@ -30,7 +30,7 @@ Read all available sources below in one batch (parallel Read calls or one script
 3. Git remote URL — extract repo name
 4. Top-level directory names — detect framework/stack
 
-When creating a new `project.md`, also read the host's project instruction file (`CLAUDE.md` or `AGENTS.md`, outside Crabshell's managed rules block) and `README.md` to extract project constraints.
+When creating a new `project.md`, also read the host's project instruction file (`CLAUDE.md`, `AGENTS.md` or `GEMINI.md`, outside Crabshell's managed rules block) and `README.md` to extract project constraints.
 
 ### A3: Write the concept
 From the extracted info, compose 2-3 sentences, under 500 characters in total:

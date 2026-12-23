@@ -657,9 +657,20 @@ test('SUBPROCESS check: Skill increments the counter', function() {
 // ============================================================
 // 12. Edge cases
 // ============================================================
+test('EDGE: a project without .crabshell gets no folder from a tool call (D238)', function() {
+  const tmpDir = makeTempDir('edge-nofolder');
+  try {
+    runCheck(tmpDir, { tool_name: 'Read', session_id: 'edgetest0' });
+    assertEqual(fs.readdirSync(tmpDir).length, 0, 'nothing created');
+  } finally {
+    cleanupDir(tmpDir);
+  }
+});
+
 test('EDGE: missing .crabshell/memory/ directory created by check', function() {
   const tmpDir = makeTempDir('edge-nodir');
   try {
+    ensureDir(path.join(tmpDir, '.crabshell'));
     runCheck(tmpDir, { tool_name: 'Read', session_id: 'edgetest1' });
     const counterFile = sessionCounterPath(path.join(tmpDir, '.crabshell', 'memory'), 'edgetest1');
     assert(fs.existsSync(counterFile), 'counter.json created');

@@ -45,7 +45,7 @@ const mod = require(injectRulesPath);
 test('EXPORT: all functions present', function() {
   const fns = [
     'checkEmergencyStop', 'checkRotationPending',
-    'syncRulesToClaudeMd', 'removeLegacySection',
+    'syncRulesToClaudeMd',
     'parseMemorySections', 'extractKeywords', 'getRelevantMemorySnippets',
   ];
   for (const fn of fns) {
@@ -320,20 +320,20 @@ test('SYNC: replaces rules between markers on re-sync', function() {
   }
 });
 
-test('SYNC: legacy with # Project Notes only -> treated as empty', function() {
+test('SYNC: a file with only # Project Notes keeps that line (D238)', function() {
   const tmpDir = makeTempDir('sync-notes');
   try {
     fs.writeFileSync(path.join(tmpDir, 'CLAUDE.md'), '# Project Notes\n');
     mod.syncRulesToClaudeMd(tmpDir);
     const content = fs.readFileSync(path.join(tmpDir, 'CLAUDE.md'), 'utf8');
     assert(content.includes(mod.MARKER_START), 'marker added');
-    assert(!content.includes('# Project Notes'), 'boilerplate removed');
+    assert(content.endsWith(`${mod.MARKER_END}\n\n# Project Notes\n`), 'the line under the rules is gone');
   } finally {
     cleanupDir(tmpDir);
   }
 });
 
-test('SYNC: legacy exact Crabshell heading (no markers) -> removes old, preserves user "## CRITICAL RULES..." headings', function() {
+test('SYNC: an old rules section with no end marker stays under the current block, with every user section (D238)', function() {
   const tmpDir = makeTempDir('sync-crit');
   try {
     fs.writeFileSync(
@@ -342,7 +342,7 @@ test('SYNC: legacy exact Crabshell heading (no markers) -> removes old, preserve
     );
     mod.syncRulesToClaudeMd(tmpDir);
     const content = fs.readFileSync(path.join(tmpDir, 'CLAUDE.md'), 'utf8');
-    assert(!content.includes('old stuff'), 'old Crabshell critical section removed');
+    assert(content.includes('old stuff'), 'text whose origin is unknown is kept');
     assert(content.includes('## CRITICAL RULES FOR DEPLOYMENT'), 'user heading starting with CRITICAL RULES kept');
     assert(content.includes('- never deploy Friday'), 'user bullets under CRITICAL RULES FOR DEPLOYMENT kept');
     assert(content.includes('## User'), 'user section kept');
@@ -526,22 +526,6 @@ test('SECTIONS: empty content -> empty array', function() {
 
 test('SECTIONS: no H2 -> empty array', function() {
   assertEqual(mod.parseMemorySections('plain text\nwithout headers\n').length, 0);
-});
-
-// ============================================================
-// 10. removeLegacySection
-// ============================================================
-test('LEGACY: removes section preserves rest', function() {
-  const content = '## A\nContent A\n\n## Legacy\nOld content\n\n## B\nContent B\n';
-  const result = mod.removeLegacySection(content, '## Legacy');
-  assert(!result.includes('Old content'));
-  assert(result.includes('A'));
-  assert(result.includes('B'));
-});
-
-test('LEGACY: noop when not found', function() {
-  const content = '## A\nContent A\n';
-  assert(mod.removeLegacySection(content, '## Nonexistent').includes('A'));
 });
 
 // ============================================================
@@ -794,22 +778,6 @@ test('SECTIONS: ### is body content (only ## counts)', function() {
   const sections = mod.parseMemorySections('## Main\n### Sub\ncontent\n## Other\ncontent2');
   assertEqual(sections.length, 2);
   assert(sections[0].body.includes('### Sub'), '### is body');
-});
-
-// ============================================================
-// 18. Additional edge cases: removeLegacySection
-// ============================================================
-test('LEGACY: header at very beginning', function() {
-  const input = '## Legacy\nremove this\n\n## Keep\ngood content';
-  const result = mod.removeLegacySection(input, '## Legacy');
-  assert(!result.includes('remove this'));
-  assert(result.includes('## Keep'));
-});
-
-test('LEGACY: empty content after header', function() {
-  const input = '## Legacy\n';
-  const result = mod.removeLegacySection(input, '## Legacy');
-  assertEqual(result.trim(), '');
 });
 
 // ============================================================

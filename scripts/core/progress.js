@@ -26,7 +26,7 @@ const { MEMORY_FILE } = require('../constants');
 const { COMPLETION_STATUSES, TERMINAL_STATUSES } = require('./doc-types');
 const { leadingId } = require('./index-rows');
 const { listSources, readSource } = require('./progress-sources');
-const { idsIn, queryStems, compactText } = require('../search-docs');
+const { PARTICLES, idsIn, queryStems, compactText } = require('../search-docs');
 
 const CHANGED_STATUS = 'changed';
 const INDEX_NAME = 'INDEX.md';
@@ -157,6 +157,47 @@ const FILE_TOKEN = /(?:[\p{L}\p{N}@_.-]+\/)*[\p{L}\p{N}@_-][\p{L}\p{N}@_.-]*\.[a
 // On the hook path any word with a slash is a path too (docs/D001/Makefile).
 const PATH_TOKEN = /\S*\/\S*|(?:[\p{L}\p{N}@_.-]+\/)*[\p{L}\p{N}@_-][\p{L}\p{N}@_.-]*\.[a-z][a-z0-9]*/giu;
 
+const bareName = value => compactText(value).replace(/[^\p{L}\p{N}]/gu, '');
+
+// A name is whole words ("portable outputs" and "Table outputs" do not hold "Table output");
+// spacing or punctuation inside it is allowed, and so are Korean particles after it ("표 출력을",
+// "Table output만을") or, after a Korean name, any Korean ending ("표 출력해줘"). `strict` leaves the
+// last one out. A name inside a path ("src/Reader.js") or before a file extension does not count.
+const particle = words => `(?=(?:${words.join('|')}){1,3}(?![\\p{L}\\p{N}]))`;
+const WHOLE_WORD = '(?![\\p{L}\\p{N}/]|\\.[\\p{L}\\p{N}])';
+const NAME_END = `(?:${WHOLE_WORD}|(?<=\\p{Script=Hangul})(?=\\p{Script=Hangul})|${particle(PARTICLES)})`;
+// "하고" also ends a verb ("D101 조사하고 고쳐줘"), so it does not show that a name ended.
+const STRICT_NAME_END = `(?:${WHOLE_WORD}|${particle(PARTICLES.filter(word => word !== '하고'))})`;
+function namePattern(name, { strict = false } = {}) {
+  const letters = [...bareName(name)].map(ch => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^\\p{L}\\p{N}]*');
+  // A name may itself start with a mark ("/status check"), which would otherwise read as a path.
+  const lead = /^[^\p{L}\p{N}]*/u.exec(compactText(name))[0].replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+  return new RegExp(`(?<![\\p{L}\\p{N}/\\\\.])(?:${lead})?${letters}${strict ? STRICT_NAME_END : NAME_END}`, 'giu');
+}
+
+// D238: a title or alias may hold another document's ID ("Fixes found by I129"). Where the text
+// holds such a name whole, that ID is part of it and names no document by itself. The name of a
+// finished work must end there: "D101 조사해줘" asks for work on D101, not for the finished "D101 조사".
+// works: { id, names, finished }.
+function withoutHeldNames(query, works) {
+  if (!idsIn(query).length) return query;
+  const names = new Map(); // name -> every work with it is finished
+  for (const { id, names: own, finished = false } of works) {
+    for (const name of own) {
+      if (idsIn(name).some(other => other !== id && bareName(other) !== bareName(name))) names.set(name, finished && names.get(name) !== false);
+    }
+  }
+  return [...names].sort(([a], [b]) => b.length - a.length)
+    .reduce((rest, [name, strict]) => (bareName(rest).includes(bareName(name)) ? rest.replace(namePattern(name, { strict }), ' ') : rest), query);
+}
+
+// Only a document or its INDEX row gives a title; a logbook line's own ("D101 review") is speech.
+const givesTitle = record => record.kind === 'document' || record.kind === 'index';
+const titledByDocument = item => item.history.some(e => givesTitle(e) && e.title === item.title);
+const isFinished = item => TERMINAL_STATUSES.has(item.status.toLowerCase());
+
+const withoutPaths = value => value.replace(/\\/g, '/').replace(PATH_TOKEN, ' ').replace(/\s+/g, ' ').trim();
+
 function getProgress(projectDir, { query = '', activeId = '', persist = false, fast = false, includeTerminal = false, wholeNames = false } = {}) {
   // wholeNames (the hook path): a file path names no work item, not even through the ID in a
   // document's file name; paths are taken out once, before the snapshot is narrowed by IDs.
@@ -165,14 +206,16 @@ function getProgress(projectDir, { query = '', activeId = '', persist = false, f
   const given = text(query).trim();
   let pathOnly = false;
   if (wholeNames) {
-    query = given.replace(/\\/g, '/').replace(PATH_TOKEN, ' ').replace(/\s+/g, ' ').trim();
+    query = withoutPaths(given);
     pathOnly = Boolean(given) && !/[\p{L}\p{N}]/u.test(query);
   }
   const ids = [...idsIn(query), ...idsIn(activeId)];
   const snapshot = takeSnapshot(projectDir, { persist, fast, ids });
   // A hook resuming by ID needs only this work. Keep the complete snapshot
-  // for name matching and cross-work links, which need the other candidates.
-  const exact = idsIn(query);
+  // for name matching and cross-work links, which need the other candidates;
+  // an ID inside a whole name may be such a name.
+  const titled = snapshot.records.filter(givesTitle).map(({ id, title, aliases }) => ({ id, names: [title, ...list(aliases)] }));
+  const exact = withoutHeldNames(given, titled) === given ? idsIn(query) : [];
   // The held work (activeId) stays in the snapshot when the query names other IDs (D222_T008).
   const wanted = new Set(exact.length ? [...exact, ...(activeId ? [workId(activeId)] : [])] : (!query || isContinuation(query)) && activeId ? [workId(activeId)] : []);
   if (fast && wanted.size && !snapshot.changes.some(c => c.type === 'alias')) {
@@ -447,50 +490,54 @@ function select(items, loose, { query, nameQuery = query, pathOnly = false, acti
   const raw = text(query).trim().replace(/\\/g, '/').replace(/^\.\//, '');
   const exact = wholeNames ? null : resolve(workId(raw));
   if (exact) return { selected: exact, candidates: [exact] };
-  const ids = idsIn(raw);
+  // Names are read on the prompt as given, paths included ("Fix I129/v2"); an ID left in a path is out.
+  const unnamed = withoutHeldNames(text(nameQuery), items.map(item => ({
+    id: item.id, finished: isFinished(item), names: [...item.history.filter(givesTitle).map(e => e.title), ...item.aliases],
+  })));
+  const ids = idsIn(wholeNames ? withoutPaths(unnamed) : unnamed);
   const named = [...new Set(ids.map(resolve).filter(Boolean))];
   if (ids.length) return { selected: named.length === 1 && ids.every(resolve) ? named[0] : null, candidates: named };
   // A prompt that is only a path is not a continuation (its words were taken out).
   if (!pathOnly && isContinuation(raw)) return { selected: active, candidates: [] };
-  const paths = wholeNames ? [] : raw.match(FILE_TOKEN) || [];
+  const bareGiven = bareName(nameQuery);
+  const compactGiven = compactText(nameQuery);
+  const holds = name => {
+    // A cheap containment test first; only the few names it keeps get the word check.
+    const letters = bareName(name);
+    return Boolean(letters) && bareGiven.includes(letters) && namePattern(name).test(text(nameQuery));
+  };
+  // A title that only a logbook line gave ("2026-01-13_check") was never chosen as a name: one
+  // word of it is ordinary speech, so it names the item only with two words or more.
+  const isName = item => (item.title.match(/[\p{L}\p{N}]+/gu) || []).length > 1 || titledByDocument(item);
+  const heldNames = item => [...(isName(item) ? [item.title] : []), ...item.aliases].filter(holds);
+  // In the CLI a text that is a whole name, or holds one with an ID or a file name in it, calls that
+  // work; only then come the files the text names.
+  const byName = wholeNames || idsIn(raw).length > 0
+    || items.some(item => heldNames(item).some(name => bareName(name) === bareGiven || name.match(FILE_TOKEN)));
+  const paths = byName ? [] : raw.match(FILE_TOKEN) || [];
   if (paths.length) {
     const matches = items.filter(item => item.files.some(file => paths.some(p => file === p || (!p.includes('/') && path.posix.basename(file) === p))));
     return { selected: matches.length === 1 ? matches[0] : null, candidates: matches };
   }
 
-  // wholeNames: the item one of whose names (the title or one alias, spacing ignored) the query
-  // holds whole; the longest such name wins, and a tie selects nothing. Ranking below only
-  // gives candidates then.
+  // byName: the item one of whose names (the title or one alias, spacing ignored) the query
+  // holds whole; the longest such name wins, between two that differ only in marks ("/status
+  // check", "status check") the one written in the query, and a tie selects nothing. Ranking
+  // below only gives candidates then.
   const whole = compactText(query);
-  if (wholeNames) {
-    // A name is whole words ("portable outputs" and "Table outputs" do not hold "Table output");
-    // spacing or punctuation inside it, and a Korean particle after a Korean name ("표 출력을"),
-    // are allowed.
-    // Names are read on the prompt as given, paths included, but a name inside a path
-    // ("src/Reader.js") or before a file extension does not count.
-    const spaced = text(nameQuery).toLowerCase();
-    const bare = value => compactText(value).replace(/[^\p{L}\p{N}]/gu, '');
-    const bareGiven = bare(nameQuery);
-    const holds = name => {
-      const letters = bare(name);
-      // A cheap containment test first; only the few names it keeps get the word check.
-      if (!letters || !bareGiven.includes(letters)) return 0;
-      const pattern = [...letters].map(ch => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^\\p{L}\\p{N}]*');
-      return new RegExp(`(?<![\\p{L}\\p{N}/\\\\.])${pattern}(?:(?![\\p{L}\\p{N}/]|\\.[\\p{L}\\p{N}])|(?<=\\p{Script=Hangul})(?=\\p{Script=Hangul}))`, 'u').test(spaced) ? letters.length : 0;
-    };
-    // A title that only a logbook line gave ("2026-01-13_check") was never chosen as a name: one
-    // word of it is ordinary speech, so it names the item only with two words or more.
-    const isName = item => (item.title.match(/[\p{L}\p{N}]+/gu) || []).length > 1
-      || item.history.some(e => (e.kind === 'document' || e.kind === 'index') && e.title === item.title);
-    const titleFit = item => { const length = holds(item.title); return length && isName(item) ? length : 0; };
+  if (byName) {
+    const written = name => (compactGiven.includes(compactText(name)) ? compactText(name).length : 0);
     // The longest name wins among all items, so naming a finished item never selects a shorter
     // open one; a finished winner stays a candidate unless finished items were asked for.
-    const fits = items.map(item => ({ item, length: Math.max(titleFit(item), ...item.aliases.map(holds)) })).filter(entry => entry.length);
-    const longest = Math.max(0, ...fits.map(entry => entry.length));
-    const winners = fits.filter(entry => entry.length === longest).map(entry => entry.item);
-    const finished = item => TERMINAL_STATUSES.has(item.status.toLowerCase());
-    if (winners.length === 1) return { selected: includeTerminal || !finished(winners[0]) ? winners[0] : null, candidates: winners };
-    if (winners.length > 1) return { selected: null, candidates: winners };
+    const fits = items.flatMap(item => heldNames(item).map(name => ({ item, name, length: bareName(name).length, written: written(name) })))
+      .sort((a, b) => b.length - a.length || b.written - a.written);
+    const best = fits.filter(fit => fit.length === fits[0].length && fit.written === fits[0].written);
+    const winners = [...new Set(best.map(fit => fit.item))];
+    if (winners.length === 1 && (includeTerminal || !isFinished(winners[0]))) return { selected: winners[0], candidates: winners };
+    // An ID in a finished work's name may still be what the text is about: both are candidates.
+    if (winners.length === 1) return { selected: null, candidates: [...new Set([...winners, ...idsIn(best[0].name).map(resolve).filter(Boolean)])] };
+    // On the hook path a tie selects nothing; the CLI goes on to the ranking, which knows the open one.
+    if (winners.length > 1 && wholeNames) return { selected: null, candidates: winners };
   }
 
   const stems = queryStems(query).map(compactText);

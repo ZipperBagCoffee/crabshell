@@ -29,7 +29,7 @@ function readState(projectDir, payload) {
 
 function writeState(projectDir, payload, state) {
   const session = sessionId(payload || {});
-  if (session) writeSessionState(projectDir, session, STATE_NAME, state);
+  if (session) writeSessionState(projectDir, session, STATE_NAME, state, { create: true });
 }
 
 // Path relative to the project, or null for a file outside it (scratch copies,

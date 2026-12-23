@@ -6,7 +6,6 @@ const { normalizeSessionStart } = require('./hook-contract');
 
 // Codex loads AGENTS.md as its project instruction file.
 const INSTRUCTION_FILES = ['AGENTS.md'];
-const SYNC_FILE = 'AGENTS.md';
 
 async function main() {
   const normalized = normalizeSessionStart(await readStdin(2000, { host: 'codex' }));
@@ -27,15 +26,15 @@ async function main() {
       hostSync.maybeStartHostSync({ host: 'codex' });
     } catch {}
   }
-  // Judge by AGENTS.md (Codex's instruction file). When missing or stale before
-  // sync, sync the managed block into AGENTS.md (fail-open, preserving user text)
+  // Judge by AGENTS.md (Codex's instruction file). When its rules are missing or stale before the
+  // sync, sync the managed block (core/rules-text syncHostRules; fail-open, preserving user text)
   // and inject RULES outside the memory budget for this session only.
   try {
     const rulesText = require('../../core/rules-text');
     const rulesNotice = rulesText.sessionStartRulesNotice(normalized.projectDir, INSTRUCTION_FILES);
     if (rulesNotice) {
-      const synced = rulesText.syncClaudeMdRules(normalized.projectDir, { fileName: SYNC_FILE });
-      if (synced && synced.error) {
+      const synced = rulesText.syncHostRules(normalized.projectDir, INSTRUCTION_FILES);
+      if (synced.error) {
         process.stderr.write(`[CODEX RULES SYNC] ${synced.error}\n`);
       }
       extraContext.push(rulesNotice);
@@ -62,4 +61,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { INSTRUCTION_FILES, SYNC_FILE, main };
+module.exports = { INSTRUCTION_FILES, main };

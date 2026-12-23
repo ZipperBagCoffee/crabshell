@@ -13,7 +13,6 @@ process.env.CLAUDE_PROJECT_DIR = process.env.CLAUDE_PROJECT_DIR || process.cwd()
 
 const injectRules = require(path.join(__dirname, 'inject-rules.js'));
 const { RULES } = require(path.join(__dirname, 'core', 'rules-text.js'));
-const { SUBAGENT_CHECKLIST } = require('./shared-context');
 
 let passed = 0;
 let failed = 0;
@@ -63,10 +62,7 @@ test('UserPromptSubmit does not inject a Parallel Work Check reminder on paralle
 });
 
 test('RULES carries parallel-work guidance with no count-driven default', () => {
-  for (const context of [RULES, SUBAGENT_CHECKLIST]) {
-    assert.match(context, /^- \*\*Speed and batching\*\*:[^\n]*\bparallel\b/im);
-    assert.match(context, /^- \*\*Depth\*\*:/m, 'field guidance reaches parent and workers');
-  }
+  assert.match(RULES, /^- [^\n]*\brun independent work in parallel when time saved beats handoff cost\b/m);
   assert.ok(!/multiple WAs|1:1|single-file/i.test(RULES), 'RULES must not contain fixed-count delegation policy');
 });
 

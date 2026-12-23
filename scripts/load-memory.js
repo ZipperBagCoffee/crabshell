@@ -44,8 +44,8 @@ async function main(options = {}) {
       } catch {}
     }
     // The managed rules block of an existing CLAUDE.md follows the installed
-    // plugin as soon as a session starts (D148). Only the block between the
-    // markers is replaced; no file is created and nothing is prepended.
+    // plugin as soon as a session starts (D148). No file is created, and a
+    // file without a rules section is left alone.
     try {
       const synced = require('./core/rules-text').syncClaudeMdRules(projectDir, { updateOnly: true });
       if (synced.error) process.stderr.write(`[CRABSHELL SESSION START] Claude rule synchronization failed: ${synced.error}\n`);

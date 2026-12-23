@@ -90,6 +90,8 @@ async function main() {
         normalized.hookData.session_id,
         'agy-pretool-advisory',
         contextItems.map(item => ({ guard: item.guard, text: item.text })),
+        // About a read, it waits only where the storage folder exists (D238).
+        { create: require('../../core/tool-shape').isFileWrite(normalized.hookData) },
       );
     } catch {}
   }

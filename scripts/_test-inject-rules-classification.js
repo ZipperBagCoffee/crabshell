@@ -63,6 +63,16 @@ test('research and record request', classifyUserIntent('조사해서 문서로 �
 test('read discussion request', classifyUserIntent('d118 확인해봐'), 'question');
 test('explicit read-only constraint', classifyUserIntent('Do not change the code; explain it.'), 'question');
 
+// D238: a sentence that ends with a question mark is work only in the form of a request.
+for (const question of ["I'm curious how this project builds and saves state?", 'Before we start, what does this repo do?', 'Does this create a folder? And how does it save?',
+  'How would you fix this?', 'Shall we start?', '이 파일은 뭘 만들어?', '여기서 새 파일을 만들어서 테스트하나요?', '진행해도 될까?', '이 함수가 결과를 저장해주는 거야?', '자동으로 만들어줘야 해?']) {
+  test(`question: ${question}`, classifyUserIntent(question), 'question');
+}
+for (const request of ['Hey, can you fix this?', 'OK, fix it?', 'Any chance you could fix this?', 'Why does it fail? Fix it.', 'fix obj?.foo in app.js',
+  '이거 고쳐줄래?', '어디가 문제인지 찾아서 고쳐줄 수 있어?', '고쳐주면 안돼?', '다 고쳐 알겠어?', '이거 뭐야? 고쳐', '이거 고쳐 https://a.b/?x=1&y=2']) {
+  test(`request: ${request}`, classifyUserIntent(request), 'execution');
+}
+
 // D147_T001: text the host wraps as not written by the user does not issue instructions.
 console.log('--- Host-wrapped text (D147_T001) ---');
 const { isStopRequest } = require('./core/turn-intent');

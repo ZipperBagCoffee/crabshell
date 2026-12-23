@@ -17,14 +17,18 @@ function setup(name) {
 }
 function run(root, script, args = [], payload = {}) {
   const result = spawnSync(process.execPath, [path.join(__dirname, script), ...args], {
-    cwd: root, input: JSON.stringify({ cwd: root, session_id: 'memory-fixture', ...payload }),
+    cwd: root, input: JSON.stringify({ cwd: root, session_id: `memory-fixture-${session}`, ...payload }),
     env: { ...process.env, CLAUDE_PROJECT_DIR: root, CLAUDE_PLUGIN_DATA: path.join(temp, 'claude-data'), PLUGIN_DATA: path.join(temp, 'codex-data') },
     encoding: 'utf8', windowsHide: true, timeout: 10000,
   });
   assert.strictEqual(result.status, 0, result.stderr || result.stdout);
   return result.stdout;
 }
+let session = 0;
 function assertReaders(root, expected) {
+  // A new session each time: right after PostCompact restored the context, the same session's
+  // SessionStart(compact) does not repeat it (D230).
+  session += 1;
   assert.strictEqual(readProjectConcept(root), expected);
   for (const script of ['load-memory.js', 'adapters/codex/session-start.js']) {
     assert.ok(run(root, script, [], { hook_event_name: 'SessionStart', source: 'startup' }).includes(expected), script);

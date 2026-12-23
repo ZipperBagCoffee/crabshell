@@ -126,7 +126,9 @@ console.log(`scanned files: ${[...names].sort().join(' ')}`);
 // S7: one owner-token lock implementation; callers use the with* wrappers.
 {
   const implementations = [...new Set(hits(line => /function\s+_?acquire\w*Lock\b/.test(line)).map(hit => hit.split(':')[0]))];
-  const manual = hits(line => /\b(acquireIndexLock|releaseIndexLock|acquireLock|releaseLock)\(/.test(line) && !/function\s/.test(line), { except: [...implementations, 'core/memory-lock.js'] });
+  const manual = hits(line => /\b(acquireIndexLock|releaseIndexLock|acquireLock|releaseLock)\(/.test(line) && !/function\s/.test(line), {
+    // memory-worker.js holds its own lock for minutes and keeps it live with a heartbeat; the with* wrappers hold short ones.
+    except: [...implementations, 'core/memory-lock.js', 'memory-worker.js'] });
   report.check('S7a lock acquisition is implemented in one module', implementations.length === 1, implementations.join(' '));
   report.check('S7b no manual lock acquire/release outside the lock modules', manual.length === 0, show(manual));
 }

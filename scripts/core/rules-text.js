@@ -8,6 +8,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { getStorageRoot } = require('../utils');
 const claudeMdRules = require('./claude-md-rules');
 
 const RULE_ANTI_DECEPTION = '- **Anti-Deception**: check every factual claim with a tool, then state it plainly citing the output (no hedging on checked claims; check counter-evidence already in hand). Say "not checked" or "not run" only for what this session truly cannot verify; if run but untried by a person, say "own run passed, not tried by a person".';
@@ -97,8 +98,15 @@ function syncClaudeMdRules(projectDir, options = {}) {
   return claudeMdRules.syncRulesToClaudeMd(projectDir, { ...options, rules: RULES, pluginRoot: resolvePluginRoot() });
 }
 
-function syncRulesFile(projectDir, fileName, options = {}) {
-  return syncClaudeMdRules(projectDir, { ...options, fileName });
+// Syncs every file of the host that should carry the current rules (rulesFiles). In a project with
+// no storage folder only a file that already holds rules is written: the first request for work
+// makes the folder and then the file (inject-rules), and a question leaves nothing behind (D238).
+// Returns { written: file names, error: the first error or null }.
+function syncHostRules(projectDir, hostOrFiles) {
+  const updateOnly = !fs.existsSync(getStorageRoot(projectDir));
+  const results = rulesFiles(projectDir, hostOrFiles).map(fileName => ({ fileName, ...syncClaudeMdRules(projectDir, { fileName, updateOnly }) }));
+  const failed = results.find(result => result.error);
+  return { written: results.filter(result => result.written).map(result => result.fileName), error: failed ? failed.error : null };
 }
 
 // Normalizes line endings for comparing managed rule blocks on disk.
@@ -117,30 +125,58 @@ function resolveInstructionFiles(hostOrFiles) {
   return HOST_INSTRUCTION_FILES.claude;
 }
 
-// True when any of the specified instruction files carries exactly one Crabshell
-// rules block and it is what a sync would write (core/claude-md-rules managedBlockText).
-function hasCurrentRulesBlock(projectDir, fileNames) {
-  if (!projectDir) return false;
-  const files = resolveInstructionFiles(fileNames);
-  for (const fileName of files) {
-    try {
-      const targetPath = path.join(projectDir, fileName);
-      if (!fs.existsSync(targetPath)) continue;
-      const content = normalizeLf(fs.readFileSync(targetPath, 'utf8'));
-      const blocks = claudeMdRules.findManagedBlocks(content);
-      if (blocks.length !== 1) continue;
-      const [block] = blocks;
-      const expected = normalizeLf(claudeMdRules.managedBlockText(content, RULES, blocks));
-      if (content.slice(block.startIdx, block.nextIdx) === expected) return true;
-    } catch {}
-  }
-  return false;
+// The host's instruction files that already hold a Crabshell rules section.
+function filesHoldingRules(projectDir, hostOrFiles) {
+  return resolveInstructionFiles(hostOrFiles).filter(fileName => {
+    try { return claudeMdRules.hasRulesSection(fs.readFileSync(path.join(projectDir, fileName), 'utf8')); } catch { return false; }
+  });
 }
 
-// Returns the rules block once at SessionStart when the host's instruction
-// file(s) lack a current rules block; '' otherwise.
+// The host's instruction files that should carry the current rules: each one that already holds
+// some (the host reads them all, so an old one must not stand beside a current one), or the
+// host's first file when none does.
+function rulesFiles(projectDir, hostOrFiles) {
+  const holding = filesHoldingRules(projectDir, hostOrFiles);
+  return holding.length ? holding : resolveInstructionFiles(hostOrFiles).slice(0, 1);
+}
+
+// True when a sync would leave the file's text as it is (core/claude-md-rules withCurrentRules). Line
+// endings do not count: the session reads the same rules either way.
+function isCurrentRulesFile(targetPath) {
+  try {
+    const content = fs.readFileSync(targetPath, 'utf8');
+    return normalizeLf(claudeMdRules.withCurrentRules(content, RULES)) === normalizeLf(content);
+  } catch {
+    return false;
+  }
+}
+
+function hasCurrentRulesBlock(projectDir, fileNames) {
+  if (!projectDir) return false;
+  return rulesFiles(projectDir, fileNames).every(fileName => isCurrentRulesFile(path.join(projectDir, fileName)));
+}
+
+// The host read the instruction file before the sync, so the session holds the older copy too.
+const OLDER_COPY_LOADED = "These are the current Crabshell rules. Where an older copy of them in this project's instruction file differs, these apply.";
+
+// The rules a source checkout of this plugin holds for Claude, for the hosts that do not read
+// CLAUDE.md: newer than the installed ones (core/claude-md-rules isOwnSourceCheckout).
+function checkoutRules(projectDir) {
+  try {
+    const content = fs.readFileSync(path.join(projectDir, HOST_INSTRUCTION_FILES.claude[0]), 'utf8');
+    const block = claudeMdRules.findManagedBlock(content);
+    if (block) return content.slice(block.startIdx, block.endIdx).trim();
+  } catch {}
+  return RULES.trim();
+}
+
+// The rules a session gets at SessionStart when the host's instruction file(s) lack a current
+// block; '' otherwise. A source checkout of this plugin keeps the rules it holds.
 function sessionStartRulesNotice(projectDir, hostOrFiles) {
-  return hasCurrentRulesBlock(projectDir, hostOrFiles) ? '' : RULES.trim();
+  if (hasCurrentRulesBlock(projectDir, hostOrFiles)) return '';
+  const held = filesHoldingRules(projectDir, hostOrFiles).length > 0;
+  if (claudeMdRules.isOwnSourceCheckout(projectDir, resolvePluginRoot())) return held ? '' : checkoutRules(projectDir);
+  return held ? `${OLDER_COPY_LOADED}\n\n${RULES.trim()}` : RULES.trim();
 }
 
 module.exports = {
@@ -152,5 +188,5 @@ module.exports = {
   resolveInstructionFiles,
   sessionStartRulesNotice,
   syncClaudeMdRules,
-  syncRulesFile,
+  syncHostRules,
 };

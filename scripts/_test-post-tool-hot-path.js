@@ -28,7 +28,12 @@ if (process.argv[2] === 'watchdog') {
   const doc = { ...base, tool_name: 'Write', tool_input: { file_path: '.crabshell/ticket/T001-x.md', content: 'x' } };
   const other = { ...base, tool_name: 'Write', tool_input: { file_path: path.join(os.tmpdir(), 'outside-the-project.txt'), content: 'x' } };
   const out = {};
-  if (scenario === 'record-doc') dw.recordEdit(doc, projectDir);
+  if (scenario === 'record-doc') {
+    // A document counts only when it exists after the call (D222_T008).
+    fs.mkdirSync(path.join(projectDir, '.crabshell', 'ticket'), { recursive: true });
+    fs.writeFileSync(path.join(projectDir, doc.tool_input.file_path), doc.tool_input.content);
+    dw.recordEdit(doc, projectDir);
+  }
   if (scenario === 'record-other') dw.recordEdit(other, projectDir);
   if (scenario === 'record-code') dw.recordEdit(code, projectDir);
   if (scenario === 'midway') {

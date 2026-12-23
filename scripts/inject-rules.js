@@ -38,8 +38,8 @@ const { memoryNotices, checkDeltaPending, checkRotationPending } = require('./co
 const { runExecutionLifecycle } = require('./core/execution-lifecycle');
 const { buildReferenceContext, buildTaskContext } = require('./core/workflow-context');
 const { noteExecutionAuthorization, interruptWork } = require('./core/completion-control');
-const { MARKER_START, MARKER_END, removeLegacySection, claudeInstructionFile } = require('./core/claude-md-rules');
-const { RULES, syncClaudeMdRules } = require('./core/rules-text');
+const { MARKER_START, MARKER_END, claudeInstructionFile } = require('./core/claude-md-rules');
+const { RULES, syncClaudeMdRules, syncHostRules } = require('./core/rules-text');
 
 const INJECTED_SNIPPETS_STATE = 'injected-snippets';
 
@@ -416,10 +416,9 @@ async function main(options = {}) {
       for (const diagnostic of lifecycle.diagnostics) {
         console.error(`[CRABSHELL ${host} lifecycle] ${diagnostic}`);
       }
-      if (host === 'claude') {
-        const synced = syncClaudeMdRules(projectDir);
-        if (synced.error) console.error(`[CRABSHELL ${host} lifecycle] Claude rule synchronization failed: ${synced.error}`);
-      }
+      // The storage folder exists now, so a host's missing instruction file is made here too.
+      const synced = host === 'claude' ? syncClaudeMdRules(projectDir) : syncHostRules(projectDir, host);
+      if (synced.error) console.error(`[CRABSHELL ${host} lifecycle] rule synchronization failed: ${synced.error}`);
       noteExecutionAuthorization(projectDir, hookData, { host });
     }
 
@@ -490,7 +489,6 @@ module.exports = {
   checkRotationPending,
   syncRulesToClaudeMd,
   syncClaudeMdRules,
-  removeLegacySection,
   parseMemorySections,
   extractKeywords,
   getRelevantMemorySnippets,

@@ -72,8 +72,7 @@ try {
         prompt: 'check the widget calibration pipeline', cwd: p,
       }, p);
       assert.strictEqual(r.status, 0, r.stderr);
-      const ctx = JSON.parse(r.stdout.trim()).hookSpecificOutput.additionalContext;
-      if (ctx.includes('widget calibration')) hits++;
+      if (r.stdout.includes('widget calibration')) hits++; // a prompt with nothing new prints nothing
     }
     assert.strictEqual(hits, 1);
   });

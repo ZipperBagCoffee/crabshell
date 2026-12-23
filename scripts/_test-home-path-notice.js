@@ -286,6 +286,7 @@ const firedGuards = project => {
 
 test('Claude PostToolUse output carries the notice after such a commit, and nothing after git status', () => {
   const dir = repo('claude-hook');
+  fs.mkdirSync(path.join(dir, '.crabshell')); // the guard-fire record is kept only where it exists
   commit(dir, { 'docs/notes.md': NOTES }, 'add notes');
   const run = hookRun('adapters/claude/post-tool-use.js', committed(dir), dir);
   assert.strictEqual(run.status, 0, run.stderr);

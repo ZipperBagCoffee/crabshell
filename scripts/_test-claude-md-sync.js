@@ -207,7 +207,7 @@ try {
     const project = makeProject('write-fails', null);
     fs.mkdirSync(path.join(project, 'CLAUDE.md'));
     const result = prompt(project, 'sync-h', EXECUTION_PROMPT);
-    assert(/Claude rule synchronization failed/.test(result.stderr), `stderr: ${result.stderr}`);
+    assert(/claude lifecycle\] rule synchronization failed/.test(result.stderr), `stderr: ${result.stderr}`);
   });
 
   // (i) D209_T001 F1: user heading starting with "## CRITICAL RULES" is preserved.
@@ -291,7 +291,7 @@ try {
     const blocks = findManagedBlocks(text);
     assert(blocks.length === 1 && blocks[0].converted, JSON.stringify(blocks));
   });
-  test('(m) Claude: an edited older conversion in AGENTS.md is untouched at SessionStart, gets one current block at the first execution prompt, then nothing changes', () => {
+  test('(m) Claude: an edited older conversion in AGENTS.md gets one current block on top at SessionStart, then nothing changes', () => {
     const { OLDER_COPY_NOTE } = require('./core/claude-md-rules');
     const old = fs.readFileSync(path.join(__dirname, 'fixtures', 'converted-agents', 'v21.226.0.md'), 'utf8')
       .replace('### WORKING RULES', '- my own rule\n\n### WORKING RULES');
@@ -301,17 +301,145 @@ try {
     const states = [() => sessionStart(project, 'sync-m'), () => prompt(project, 'sync-m', EXECUTION_PROMPT), () => prompt(project, 'sync-m', EXECUTION_PROMPT), () => sessionStart(project, 'sync-m2')]
       .map(step => { step(); return fs.readFileSync(agents, 'utf8'); });
     const expected = `${RULES.trim()}\n\n${OLDER_COPY_NOTE}\n\n${MARKER_END}\n\n${old}`;
-    assert(states[0] === old, 'SessionStart added rules');
-    assert(states.slice(1).every(state => state === expected), 'the block on top is not written exactly once');
+    assert(states.every(state => state === expected), 'the block on top is not written exactly once');
     assert(!fs.existsSync(path.join(project, 'CLAUDE.md')), 'CLAUDE.md was created');
   });
   test('(m) the older-copy note is one line, starts no heading, and also closes a converted block that is a shipped text', () => {
     const { CONVERTED_HEADING, OLDER_COPY_NOTE, findManagedBlocks } = require('./core/claude-md-rules');
-    assert(!/^#|\n/.test(OLDER_COPY_NOTE) && OLDER_COPY_NOTE.includes(CONVERTED_HEADING), OLDER_COPY_NOTE);
+    assert(!/^#|\n/.test(OLDER_COPY_NOTE), OLDER_COPY_NOTE);
     const old = fs.readFileSync(path.join(__dirname, 'fixtures', 'converted-agents', 'v21.226.0.md'), 'utf8');
-    const text = `${old}\n${OLDER_COPY_NOTE}\n\n${MARKER_END}\nmine\n`;
-    const blocks = findManagedBlocks(text);
-    assert(blocks.length === 1 && text.slice(blocks[0].nextIdx) === '\nmine\n', JSON.stringify(blocks));
+    for (const note of [OLDER_COPY_NOTE, `Where the older copy of these rules under "${CONVERTED_HEADING}" elsewhere in this file differs, this block applies.`]) {
+      const text = `${old}\n${note}\n\n${MARKER_END}\nmine\n`;
+      const blocks = findManagedBlocks(text);
+      assert(blocks.length === 1 && text.slice(blocks[0].nextIdx) === '\nmine\n', JSON.stringify(blocks));
+    }
+  });
+  // D238: the end marker was deleted, so where Crabshell's text ends is known only for a shipped text.
+  const { CONVERTED_HEADING, OLDER_COPY_NOTE } = require('./core/claude-md-rules');
+  const shippedRules = fs.readFileSync(path.join(__dirname, 'fixtures', 'converted-agents', 'v21.226.0.md'), 'utf8').replace(CONVERTED_HEADING, () => MARKER_START);
+  const shippedBlock = shippedRules.slice(shippedRules.indexOf(MARKER_START)).trimEnd();
+  const USER_TEXT = '\n\n- 배포는 금요일에 하지 않는다\n\n### 내 메모\n- keep me\n\n## Mine\n- and me\n';
+  const twoPrompts = (name, claudeMd) => {
+    const project = makeProject(name, claudeMd);
+    return ['first', 'second'].map(() => { prompt(project, 'sync-n', EXECUTION_PROMPT); return fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8'); });
+  };
+  test('(n) unedited old rules without their end marker are replaced and every user line under them stays', () => {
+    const [first, second] = twoPrompts('no-marker-shipped', shippedBlock + USER_TEXT);
+    assert(first === `${RULES.trim()}\n\n${MARKER_END}${USER_TEXT}`, first.slice(-400));
+    assert(second === first, 'the second prompt changed the file');
+  });
+  test('(n) edited old rules without an end marker, and the first rules section, stay byte for byte under the current block', () => {
+    const top = `${RULES.trim()}\n\n${OLDER_COPY_NOTE}\n\n${MARKER_END}\n\n`;
+    for (const [index, old] of [shippedBlock.replace('\n', '\n- my own rule\n') + USER_TEXT, `## Memory Keeper Plugin Rules\n\n- mine${USER_TEXT}`, `${MARKER_START}\n- mine\n\n## Mine\n- text\n\n${MARKER_END}\n- tail\n`].entries()) {
+      const [first, second] = twoPrompts(`no-marker-edited-${index}`, old);
+      assert(first === top + old, first.slice(-600));
+      assert(second === first, 'the second prompt changed the file');
+    }
+  });
+  test('(o) rules text quoted in a code block, and a line under an oldest heading, stay byte for byte (D238)', () => {
+    const example = `\n\n## How the markers work\n\n\`\`\`markdown\n${MARKER_START}\nexample\n${MARKER_END}\n\`\`\`\n\n- tail\n`;
+    const oldest = `\n\n- rule 1\n\n## Memory Keeper Plugin Rules\n\n- my line\n\n${MARKER_END}\n\n- rule 2\n`;
+    const stale = `${MARKER_START}\n\nold rules\n\n${MARKER_END}`;
+    const [withExample, again] = twoPrompts('fenced-example', stale + example);
+    assert(withExample === `${RULES.trim()}\n\n${MARKER_END}${example}` && again === withExample, withExample.slice(-400));
+    const [withOldest, same] = twoPrompts('oldest-marker', stale + oldest);
+    assert(withOldest === `${RULES.trim()}\n\n${OLDER_COPY_NOTE}\n\n${MARKER_END}${oldest}` && same === withOldest, withOldest.slice(-400));
+    const { hasRulesSection } = require('./core/claude-md-rules');
+    assert(!hasRulesSection(example) && hasRulesSection('```\n' + stale), 'only a closed code block is an example');
+  });
+  test('(o) an end marker quoted in a code block ends no section, and a user line in a second rules section stays (D238)', () => {
+    const quoted = `${MARKER_START}\n- edited rule\n\n- my line\n\n### How it works\n\n\`\`\`\n${MARKER_END}\n\`\`\`\n\n- tail\n`;
+    const second = `\n\n- rule 1\n\n${MARKER_START}\n\n- my line\n\n${MARKER_END}\n\n- rule 2\n`;
+    const top = `${RULES.trim()}\n\n${OLDER_COPY_NOTE}\n\n${MARKER_END}`;
+    for (const [name, before, after] of [['quoted-marker', quoted, `${top}\n\n${quoted}`], ['second-section', `${MARKER_START}\nold rules\n\n${MARKER_END}${second}`, `${top}${second}`]]) {
+      const project = makeProject(name, before);
+      sessionStart(project, 'sync-o');
+      const [first, again] = [1, 2].map(() => { prompt(project, 'sync-o', EXECUTION_PROMPT); return fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8'); });
+      assert(first === after && again === first, `${name}: ${first.slice(-500)}`);
+    }
+  });
+  test('(o) whatever stands around the rules, no user line is lost and a second update changes nothing (D238)', () => {
+    const { syncRulesToClaudeMd, hasRulesSection } = require('./core/claude-md-rules');
+    const { hasCurrentRulesBlock } = require('./core/rules-text');
+    const pieces = [
+      n => `- U${n} my line`,
+      n => `${MARKER_START}\n\nold rules\n\n\`\`\`bash\n# a comment\n\`\`\`\n\n${MARKER_END}\n\n- U${n} under the marker`,
+      n => `${CONVERTED_HEADING}\n\n- U${n} in a section without an end marker`,
+      n => `~~~markdown\n${MARKER_START}\n- U${n} quoted\n${MARKER_END}\n~~~`,
+      n => `\`\`\`\n- U${n} under a code block that is never closed`,
+      () => shippedBlock,
+    ];
+    const project = makeProject('combinations', '');
+    const update = () => {
+      const { error } = syncRulesToClaudeMd(project, { rules: RULES, pluginRoot: repoRoot });
+      assert(!error, error);
+      return read(project);
+    };
+    let count = 0;
+    for (const a of pieces) for (const b of pieces) for (const c of pieces) {
+      const crlf = count % 4 > 1;
+      const text = `${count++ % 2 ? '\u{FEFF}' : ''}${[a, b, c].map((piece, index) => piece(index + 1)).join('\n\n')}\n`;
+      const before = crlf ? text.replace(/\n/g, '\r\n') : text;
+      fs.writeFileSync(path.join(project, 'CLAUDE.md'), before);
+      const first = update();
+      const userLines = text => text.replace('\u{FEFF}', '').split('\n').filter(line => /\bU\d /.test(line));
+      const lost = userLines(before).filter(line => !userLines(first).includes(line));
+      assert(!lost.length && hasCurrentRulesBlock(project, 'CLAUDE.md'), `lost ${lost.join(' | ')} from ${JSON.stringify(before.slice(0, 600))}`);
+      assert(update() === first, `the second update changed ${JSON.stringify(before.slice(0, 600))}`);
+      assert(first.startsWith('\u{FEFF}') === before.startsWith('\u{FEFF}') && /\r/.test(first) === crlf && !(crlf && /[^\r]\n/.test(first)), `other bytes in ${JSON.stringify(before.slice(0, 600))}`);
+    }
+    assert(count === 216 && hasRulesSection(pieces[1](1)), 'the combinations did not run');
+  });
+  test('(p) an update keeps the line ending and the byte order mark, leaves a current file alone, and never writes a file that is not UTF-8 (D238)', () => {
+    const { syncRulesToClaudeMd } = require('./core/claude-md-rules');
+    const { hasCurrentRulesBlock } = require('./core/rules-text');
+    const project = makeProject('line-endings', '');
+    const file = path.join(project, 'CLAUDE.md');
+    const sync = () => syncRulesToClaudeMd(project, { rules: RULES, pluginRoot: repoRoot });
+    const current = `${RULES.trim()}\n\n${MARKER_END}`;
+    for (const bom of ['', '\u{FEFF}']) for (const eol of ['\n', '\r\n']) {
+      const form = text => bom + text.replace(/\n/g, eol);
+      for (const [before, after] of [[OLD_BLOCK + USER_TEXT, current + USER_TEXT], [shippedBlock + USER_TEXT, current + USER_TEXT], ['# Mine\n- keep\n', `${current}\n\n# Mine\n- keep\n`]]) {
+        fs.writeFileSync(file, form(before));
+        sync();
+        assert(read(project) === form(after), JSON.stringify([bom, eol, before.slice(0, 60)]));
+        assert(hasCurrentRulesBlock(project, 'CLAUDE.md') && !sync().written, `a current file was written: ${JSON.stringify([bom, eol])}`);
+      }
+    }
+    const codePage949 = Buffer.concat([Buffer.from('# '), Buffer.from([0xb3, 0xbb, 0x20, 0xb1, 0xd4, 0xc4, 0xa2]), Buffer.from('\n')]);
+    fs.writeFileSync(file, codePage949);
+    const { error } = sync();
+    assert(/not UTF-8/.test(error) && fs.readFileSync(file).equals(codePage949), String(error));
+  });
+  test('(p) the current block goes above an edited older copy, and a user section or line before a later end marker stays (D238)', () => {
+    const top = `${RULES.trim()}\n\n${OLDER_COPY_NOTE}\n\n${MARKER_END}`;
+    const edited = `${MARKER_START}\n- edited rule\n\n## Mine\n- my line\n\n`;
+    const cases = [
+      ...[shippedBlock, shippedBlock.replace(MARKER_START, () => CONVERTED_HEADING)].map(copy => [`${edited}${copy}\n\n- tail\n`, `${top}\n\n${edited}\n\n- tail\n`]),
+      ...['  ## Mine', '##\tMine', 'Mine\n---', 'Mine\n==='].map(heading => {
+        const text = `${MARKER_START}\n- edited rule\n\n${heading}\n- my line\n\n${MARKER_END} is the marker.\n`;
+        return [text, `${top}\n\n${text}`];
+      }),
+      [`${shippedBlock}\n- my line\n\n${MARKER_END}\n\n- tail\n`, `${RULES.trim()}\n\n${MARKER_END}\n- my line\n\n\n\n- tail\n`],
+    ];
+    for (const [index, [before, after]] of cases.entries()) {
+      const [first, second] = twoPrompts(`above-older-${index}`, before);
+      assert(first === after, `case ${index}: ${first.slice(-300)}`);
+      assert(second === first, `case ${index}: the second prompt changed the file`);
+    }
+  });
+  test('(o) rules added to a session say that they apply over the older copy it loaded; a plugin checkout keeps its own (D238)', () => {
+    const { sessionStartRulesNotice } = require('./core/rules-text');
+    const notice = (name, options) => {
+      const project = makeProject(name, null, options);
+      if (name !== 'notice-none') fs.writeFileSync(path.join(project, 'AGENTS.md'), `${MARKER_START}\n- newer or older rule\n`);
+      return sessionStartRulesNotice(project, 'codex');
+    };
+    assert(notice('notice-none') === RULES.trim(), 'no older copy, no note');
+    assert(/^These are the current Crabshell rules\. Where an older copy/.test(notice('notice-older')) && notice('notice-older').endsWith(RULES.trim()), 'the note is missing');
+    assert(notice('notice-checkout', { pluginName: 'crabshell' }) === '', 'an installed copy added its rules to the plugin checkout');
+    const checkout = makeProject('checkout-rules', `${MARKER_START}\n\nnewer rules\n\n${MARKER_END}\n\n- mine\n`, { pluginName: 'crabshell' });
+    assert(sessionStartRulesNotice(checkout, 'codex') === `${MARKER_START}\n\nnewer rules`, 'a checkout without AGENTS.md did not get its own newer rules');
   });
   test('(m) converting a CLAUDE.md whose rules have no end marker does not mark the user text as managed', () => {
     const { convert } = require('./claude-to-agents');

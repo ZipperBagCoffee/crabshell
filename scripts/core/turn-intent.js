@@ -49,6 +49,20 @@ function isStopRequest(userPrompt) {
     || /(?:작업|실행|진행)\s*(?:을\s*)?(?:멈춰|중단해|중지해|하지\s*마)/.test(prompt);
 }
 
+// A question mark ends a sentence unless a URL or code goes on after it ("?id=3", "a?.b").
+const SENTENCE_END = /([?？]+(?![\w=&%#/:-]|\.\w)|[!\n]+|\.\s+)/;
+// A sentence that ends with a question mark asks, whatever verb is in it ("Before we start, what does
+// this do?"), unless it has the form of a request: an order at its start or a favor asked of the reader.
+const WORK_VERB = '(?:do it|proceed|continue|fix|create|implement|build|execute|run|start|apply|append|save)\\b';
+const SOFTENER = '(?:(?:please|kindly|also|just|now|then|go ahead and|help me(?: to)?|try to)\\s+)*';
+const ENGLISH_ORDER = new RegExp(`^(?:(?:ok(?:ay)?|yes|yeah|sure|great|and|so|now|then|also|please|let'?s|go ahead and)[\\s,]+)*${WORK_VERB}`, 'i');
+const ENGLISH_FAVOR = new RegExp(`\\b(?:please|you (?:could|to))\\s+${SOFTENER}${WORK_VERB}`, 'i');
+// "How would you fix this?" asks about the work, so no question word may stand before it.
+const CAN_YOU = new RegExp(`(?<!\\b(?:what|why|how|which|where|when|who)\\b[^,;]*)\\b(?:can|could|would|will) you\\s+${SOFTENER}(?:fix|create|implement|build|execute|run|append|save)\\b`, 'i');
+const KOREAN_REQUEST = /(?:줘요?|주세요|주십시오|줄래요?|주실래요?|주시겠\S*|주겠\S*|(?:줄|주실)\s*수\s*(?:있|없)\S*|(?:주면|주시면)\s*안\s*\S+|줄\s*거(?:지|죠|야)|해봐|해라|하셔)\s*$/;
+// "고쳐, 알겠어?" is an order: the question mark belongs to the tag.
+const KOREAN_TAG = /(?:알겠|알았)\S*$/;
+
 function classifyUserIntent(userPrompt) {
   if (!userPrompt) return 'default';
   // A background task's completion notice arrives as a prompt but is host output,
@@ -56,18 +70,22 @@ function classifyUserIntent(userPrompt) {
   if (/^\s*<task-notification>/i.test(userPrompt)) return 'default';
   const prompt = unquotedPrompt(userPrompt);
   if (isStopRequest(userPrompt)) return 'default';
-  const clauses = prompt.split(/[?？!\n]+|\.\s+/).map(text => text.trim()).filter(Boolean);
+  const parts = prompt.split(SENTENCE_END); // sentence, its end mark, sentence, …
   let question = false;
-  for (const clause of clauses) {
+  for (let i = 0; i < parts.length; i += 2) {
+    const clause = parts[i].trim();
+    if (!clause) continue;
     if (/\b(?:do not|don't|never)\s+(?:edit|change|fix|implement|execute|run)\b/i.test(clause)
         || /(?:수정|변경|실행)\s*하지\s*마/.test(clause)) { question = true; continue; }
-    if (/^(?:can|could|would|will)\s+you\s+(?:please\s+)?(?:fix|create|implement|build|execute|run|append|save)\b/i.test(clause)) return 'execution';
-    const directKoreanRequest = /(?:줘|주세요|줄래|해봐|해라|하셔)\s*$/.test(clause);
+    if (CAN_YOU.test(clause)) return 'execution';
+    const directKoreanRequest = KOREAN_REQUEST.test(clause);
     if (/^(?:what|why|how|which|where|when|who|is|are|does|do(?!\s+it\b)|can|could|would|should|explain|tell me)\b/i.test(clause)
         || (!directKoreanRequest && /(?:^|\s)(?:왜|뭐|어떻게|무슨|어디|언제|누가)/.test(clause))) { question = true; continue; }
-    const inspection = /설명|알려줘|읽어봐|확인해봐|검토|조사/.test(clause);
+    const inspection = /설명|알려\s*[줘줄주]|읽어봐|확인해봐|검토|조사/.test(clause);
     const mutation = /수정|구현|고쳐|만들|재발주|저장|기록|남겨|추가|append|진행/.test(clause);
     if (inspection && !mutation) { question = true; continue; }
+    if (/[?？]/.test(parts[i + 1] || '') && !directKoreanRequest && !KOREAN_TAG.test(clause)
+        && !ENGLISH_ORDER.test(clause) && !ENGLISH_FAVOR.test(clause)) { question = true; continue; }
     if (KOREAN_EXECUTION_PATTERNS.test(clause) || ENGLISH_EXECUTION_PATTERNS.test(clause)
         || /^(?:please\s+)?run\b/i.test(clause)) return 'execution';
     if (KOREAN_QUESTION_PATTERNS.test(clause) || ENGLISH_QUESTION_PATTERNS.test(clause)) question = true;

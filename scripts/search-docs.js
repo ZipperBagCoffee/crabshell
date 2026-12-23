@@ -388,6 +388,7 @@ function main(argv) {
 if (require.main === module) main(process.argv.slice(2));
 
 module.exports = {
+  PARTICLES,
   idsIn,
   tokenize,
   stemToken,

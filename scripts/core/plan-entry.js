@@ -104,11 +104,13 @@ function fieldEntries(content, label, { skills = false } = {}) {
 function isPlaceholderEntry(entry) {
   const trimmed = String(entry || '').trim();
   if (!trimmed || PLACEHOLDER_VALUE.test(trimmed)) return true;
+  // A template line whose first part is still in braces ("{the assumption}; same kind elsewhere: {places}").
+  if (/^\{[^}]*\}\s*[:;](?:\s|$)/.test(trimmed)) return true;
   const colon = trimmed.search(/:\s/);
   if (colon !== -1) {
     const head = trimmed.slice(0, colon).trim();
     const tail = trimmed.slice(colon + 1).trim();
-    if (/^\{[^}]*\}$/.test(head) || (/^none$/i.test(head) && PLACEHOLDER_TOKEN.test(tail))) return true;
+    if (/^none$/i.test(head) && PLACEHOLDER_TOKEN.test(tail)) return true;
   }
   return false;
 }

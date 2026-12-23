@@ -35,7 +35,7 @@ Glob `.crabshell/investigation/I*.md`. Next ID = highest number + 1, zero-padded
 
 ### Step 3: Constraints and parameters
 
-1. Before asking for parameters, proactively present the constraints to the user. Read `## Constraints` from `.crabshell/project.md`; if the file or section is missing, read the project's own rules in the host's project instruction file (`CLAUDE.md` or `AGENTS.md`), outside Crabshell's managed rules block; if neither has any, record `none declared`. Infer task constraints from the topic, related D/P/I documents and the user's request. Show both:
+1. Before asking for parameters, proactively present the constraints to the user. Read `## Constraints` from `.crabshell/project.md`; if the file or section is missing, read the project's own rules in the host's project instruction file (`CLAUDE.md`, `AGENTS.md` or `GEMINI.md`), outside Crabshell's managed rules block; if neither has any, record `none declared`. Infer task constraints from the topic, related D/P/I documents and the user's request. Show both:
 
 ```
 Constraint Check:

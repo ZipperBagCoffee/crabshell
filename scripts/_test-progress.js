@@ -51,6 +51,77 @@ const VOCABS = [
     asks: ['reading list?', 'what happened to the reading list', 'continue reading list'], picks: ['reading list export status', 'Reading list export?', 'the export of the reading list'] },
 ];
 
+// D238: a discussion titled after another one ("… found by D101").
+test('a title that holds another document\'s ID names its own document, on the hook path and in the CLI', () => {
+  const title = 'D101에서 찾은 결함 고치기';
+  const works = [['D101', '안내서 조사'], ['D102', title], ['D103', 'D103 정리 작업'], ['D104', 'D101']];
+  const dir = project({
+    'discussion/INDEX.md': '| ID | Title | Status | Created | Related |\n|----|-------|--------|---------|---------|\n' + works.map(([id, name]) => `| [[${id}-x|${id}]] | ${name} | open | 2026-10-01 | |\n`).join(''),
+    ...Object.fromEntries(works.map(([id, name]) => [`discussion/${id}-x.md`, `---\ntype: discussion\nid: ${id}\ntitle: "${name}"\nstatus: open\ncreated: 2026-10-01\ntags: []\n---\n\n# ${id} - ${name}\n`])),
+  });
+  getProgress(dir, { persist: true }); // fast lookups read the saved index only
+  for (const fast of [true, false]) for (const wholeNames of [true, false]) {
+    const picked = query => { const { selected } = getProgress(dir, { query, fast, wholeNames }); return selected && selected.id; };
+    assert.strictEqual(picked(`${title} 이어서 해줘`), 'D102');
+    assert.strictEqual(picked('D101 이어서 해줘'), 'D101');
+    assert.strictEqual(picked('D101에서 찾은 것부터 해줘'), 'D101', 'part of the title is not the title');
+    assert.strictEqual(picked('D103 정리 작업 이어서'), 'D103');
+    assert.strictEqual(picked(`D103에서 "${title}" 참고해`), 'D103');
+  }
+});
+
+test('an ID beside a logbook line or a file name in a title still opens the right document (D238)', () => {
+  const works = [['D101', '안내서 조사'], ['D102', 'D101 hooks.json 수정'], ['D103', 'Review'], ['D104', '설정 정리'], ['D105', 'D101 (1)'], ['D106', 'D101 (2)']];
+  const dir = project({
+    ...Object.fromEntries(works.map(([id, name]) => [`discussion/${id}-x.md`, `---\ntype: discussion\nid: ${id}\ntitle: "${name}"\nstatus: open\ncreated: 2026-10-01\ntags: []\n---\n\n# ${id} - ${name}\n${id === 'D104' ? '\n## Plan\nChange config/hooks.json.\n' : ''}`])),
+    [memoryPath(MEMORY_FILE)]: '## 2026-10-02_1200 (local 10-02_0500)\n### D101 review\n- Checked D102 progress alongside D101\n',
+  });
+  getProgress(dir, { persist: true });
+  for (const fast of [true, false]) for (const wholeNames of [true, false]) {
+    const picked = query => { const { selected } = getProgress(dir, { query, fast, wholeNames }); return selected && selected.id; };
+    assert.strictEqual(picked('D101 review'), 'D101');
+    assert.strictEqual(picked('D101 hooks.json 수정'), 'D102');
+    assert.strictEqual(picked('D101 (1)'), 'D105');
+  }
+});
+
+test('an alias, a Korean particle or a finished document does not send an ID to the wrong document (D238)', () => {
+  const works = [['D101', '안내서 조사', 'open'], ['D102', 'Cleanup tasks', 'open', 'aliases: ["D101 follow-up"]\n'], ['D103', 'Fix for D101', 'open'], ['D104', 'D101 조사', 'concluded'], ['D105', 'Table output', 'open'], ['D106', '/status 점검 (D101 1차)', 'open'], ['D107', 'D101 오류 수정', 'open'], ['D108', 'Fix D101/v2 closed', 'concluded']];
+  const dir = project({
+    'discussion/INDEX.md': '| ID | Title | Status | Created | Related |\n|----|-------|--------|---------|---------|\n' + works.map(([id, name, status]) => `| [[${id}-x|${id}]] | ${name} | ${status} | 2026-10-01 | |\n`).join(''),
+    ...Object.fromEntries(works.map(([id, name, status, more = '']) => [`discussion/${id}-x.md`, `---\ntype: discussion\nid: ${id}\ntitle: "${name}"\nstatus: ${status}\n${more}created: 2026-10-01\ntags: []\n---\n\n# ${id} - ${name}\n`])),
+  });
+  getProgress(dir, { persist: true });
+  for (const fast of [true, false]) for (const wholeNames of [true, false]) {
+    const look = query => getProgress(dir, { query, fast, wholeNames });
+    const picked = query => { const { selected } = look(query); return selected && selected.id; };
+    assert.strictEqual(picked('D101 follow-up 이어서'), 'D102');
+    assert.strictEqual(picked('Fix for D101을 이어서 해줘'), 'D103');
+    assert.strictEqual(picked('D101 조사해줘'), 'D101', 'a verb ending is not the title');
+    assert.strictEqual(picked('D101 조사하고 고쳐줘'), 'D101');
+    if (wholeNames) for (const particle of ['을', '만을', '에서만은']) assert.strictEqual(picked(`Table output${particle} 고쳐줘`), 'D105', particle);
+    for (const rest of ['', ' 이어서 해줘', '만을 이어서 해줘']) assert.strictEqual(picked(`/status 점검 (D101 1차)${rest}`), 'D106', 'a title that starts with a mark');
+    for (const ending of ['해줘', '하고 테스트해줘', '입니다']) assert.strictEqual(picked(`D101 오류 수정${ending}`), 'D107', `an open title and ${ending}`);
+    assert.strictEqual(picked('Fix for D101하고 관련 파일 봐줘'), 'D103');
+    for (const [query, id] of [['D101 조사 이어서', 'D104'], ['Fix D101/v2 closed', 'D108']]) {
+      const finished = look(query);
+      assert.deepStrictEqual([finished.selected, finished.candidates.map(item => item.id).sort()], [null, ['D101', id]]);
+    }
+  }
+});
+
+test('a title with a file name in it, or one that differs from another only in a mark, opens its own document (D238)', () => {
+  const works = [['D101', 'Fix app.js'], ['D102', 'Unrelated cleanup'], ['D103', '/status check'], ['D104', 'status check']];
+  const dir = project(Object.fromEntries(works.map(([id, name]) => [`discussion/${id}-x.md`, `---\ntype: discussion\nid: ${id}\ntitle: "${name}"\nstatus: open\ncreated: 2026-10-01\ntags: []\n---\n\n# ${id} - ${name}\n${id === 'D102' ? '\n## Plan\nChange src/app.js.\n' : ''}`])));
+  getProgress(dir, { persist: true });
+  for (const fast of [true, false]) for (const wholeNames of [true, false]) {
+    const picked = query => { const { selected } = getProgress(dir, { query, fast, wholeNames }); return selected && selected.id; };
+    for (const [id, name] of works) assert.strictEqual(picked(name), id, name);
+    assert.strictEqual(picked('Fix app.js 이어서 해줘'), 'D101');
+    if (!wholeNames) assert.strictEqual(picked('src/app.js'), 'D102', 'a file name alone still finds the document that names the file');
+  }
+});
+
 function fixture(v) {
   const title = `${v.w} ${v.save}`;
   const sibling = `${v.w} ${v.sync}`;

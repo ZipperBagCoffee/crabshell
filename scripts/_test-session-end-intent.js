@@ -124,6 +124,18 @@ try {
     assert.strictEqual(ke.reason, 'mutating-tool');
   });
 
+  test('a question answered through an agent is work only when that agent wrote a file (D238)', () => {
+    const agentCall = name => ({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'call-1', name, input: { prompt: 'Look around' } }] } });
+    for (const name of ['Agent', 'Task']) for (const [worker, persist] of [['Read', false], ['Edit', true]]) {
+      const main = transcript(`agent-${name}-${worker}`, [user('How is this project organized?'), agentCall(name)]);
+      const workers = path.join(main.replace(/\.jsonl$/, ''), 'subagents');
+      fs.mkdirSync(workers, { recursive: true });
+      const call = { type: 'tool_use', id: 'call-2', name: worker, input: worker === 'Read' ? { file_path: 'a.js' } : { file_path: 'a.js', old_string: 'a', new_string: 'b' } };
+      fs.writeFileSync(path.join(workers, 'agent-1.jsonl'), `not json "tool_use"\n${JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [call] } })}\n`);
+      assert.strictEqual(inspectSessionTranscript(main).persist, persist, `${name} ${worker}`);
+    }
+  });
+
   test('SessionEnd persists a Korean question-shaped request that edited a file', () => {
     const root = project('korean question edit project');
     const result = runFinal(root, koreanQuestionEditTranscript, 'korean-edit-session-01');

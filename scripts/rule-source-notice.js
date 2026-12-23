@@ -11,7 +11,7 @@
 //   (b) a document (core/doc-types folders, documentPath below) whose added
 //       [Project] line is not, word for word, in its sources: the ## Constraints section of
 //       the project description file, or the project instruction files outside Crabshell's
-//       managed rules block (core/claude-md-rules findManagedBlocks). Compared in
+//       rules (core/claude-md-rules findManagedBlocks and findOlderCopies). Compared in
 //       core/user-words squeeze form with markdown emphasis marks (EMPHASIS) removed on both
 //       sides; a trailing note in parentheses that names a source file (SOURCE_NOTE_NAMES) is
 //       a source note and is left out of the comparison (D193 Plan revision: a [Project] line
@@ -29,7 +29,8 @@ const fs = require('fs');
 const path = require('path');
 const { STORAGE_ROOT } = require('./constants');
 const { claudeConfigDir } = require('./core/claude-config-dir');
-const { CONVERTED_HEADING, MARKER_START, findManagedBlocks } = require('./core/claude-md-rules');
+const { CONVERTED_HEADING, MARKER_START, findManagedBlocks, findOlderCopies } = require('./core/claude-md-rules');
+const { HOST_INSTRUCTION_FILES } = require('./core/rules-text');
 const { readSection } = require('./core/doc-lookup');
 const { projectMemoryLocations, readableProjectMemoryPath } = require('./core/project-memory');
 const { saveShownKeys, shownKeys } = require('./core/once-notice');
@@ -54,8 +55,8 @@ const RULE_SUBDIRS = ['rules', 'agents', 'commands'];
 const RULE_DIRS = RULE_SUBDIRS.map(name => `${CLAUDE_FOLDER}/${name}`);
 const RULE_EXTENSION = '.md';
 // The project instruction files a [Project] line may come from (the discussing and
-// investigating skills read the same two), and the description file's section.
-const PROJECT_INSTRUCTION_FILES = ['CLAUDE.md', 'AGENTS.md'];
+// investigating skills read the same ones), and the description file's section.
+const PROJECT_INSTRUCTION_FILES = [...new Set(Object.values(HOST_INSTRUCTION_FILES).flat())];
 const CONSTRAINTS_SECTION = 'Constraints';
 const PROJECT_TAG = '[Project]';
 // Markdown emphasis marks a copied rule may keep or drop: bold or italic asterisks, backticks.
@@ -80,6 +81,8 @@ const RULE_NOTICE = file => `[CRABSHELL] ${file} is read by later sessions as ru
 // D220: a line copied from Crabshell's managed rules block is in the file, but it is Crabshell's
 // rule, not the project's; saying it is "not in the file" sent sessions looking for a typo.
 const MANAGED_NOTICE = file => `[CRABSHELL] The new [Project] line in ${file} comes from Crabshell's managed rules block (headed "${MARKER_START}" or "${CONVERTED_HEADING}"), which every session already loads; it is not a project constraint. Leave it out, or put the project's own rule there.`;
+// D238: an edited older copy of the rules mixes Crabshell's lines with the user's.
+const OLDER_COPY_NOTICE = file => `[CRABSHELL] The new [Project] line in ${file} is only in an older copy of Crabshell's rules in the project instruction file. Leave it out if it is Crabshell's own rule; keep it if the user wrote it for this project.`;
 const PROJECT_NOTICE = (file, projectFile) => `[CRABSHELL] The new [Project] line in ${file} is not word for word in ${projectFile} or the project instruction file. A [Project] line copies the rule's own words (a whole sentence or a clause of it, optionally followed by its source in parentheses); a reworded, summarized or translated rule, or a constraint of your own, goes on an [Inferred] line.`;
 
 // The lines a write added (blank lines left out).
@@ -123,29 +126,25 @@ function projectFileLabel(projectDir) {
   return forward(path.relative(projectDir, projectMemoryLocations(projectDir).canonical));
 }
 
-// The places a [Project] line may come from, in comparison form.
-// The managed rules block of each project instruction file, in comparison form.
-function managedSources(projectRoot) {
-  const sources = [];
+// Where a [Project] line may be found, in comparison form: project (the description file's
+// constraints and the instruction files outside Crabshell's rules), managed (the managed blocks)
+// and older (edited older copies of the rules, up to the next section).
+function lineSources(projectRoot) {
+  const sources = { project: [readSection(readText(readableProjectMemoryPath(projectRoot)), CONSTRAINTS_SECTION)], managed: [], older: [] };
   for (const name of PROJECT_INSTRUCTION_FILES) {
     const text = readText(path.join(projectRoot, name));
-    for (const block of findManagedBlocks(text)) sources.push(text.slice(block.startIdx, block.endIdx));
-  }
-  return sources.map(plain).filter(Boolean);
-}
-
-function projectSources(projectRoot) {
-  const sources = [readSection(readText(readableProjectMemoryPath(projectRoot)), CONSTRAINTS_SECTION)];
-  for (const name of PROJECT_INSTRUCTION_FILES) {
-    const text = readText(path.join(projectRoot, name));
+    const blocks = findManagedBlocks(text);
+    const copies = findOlderCopies(text, blocks);
+    for (const block of blocks) sources.managed.push(text.slice(block.startIdx, block.endIdx));
+    for (const copy of copies) sources.older.push(text.slice(copy.startIdx, copy.endIdx));
     let from = 0;
-    for (const block of findManagedBlocks(text)) {
-      sources.push(text.slice(from, block.startIdx));
-      from = block.nextIdx;
+    for (const { startIdx, end } of [...blocks.map(b => ({ startIdx: b.startIdx, end: b.nextIdx })), ...copies.map(c => ({ startIdx: c.startIdx, end: c.endIdx }))].sort((a, b) => a.startIdx - b.startIdx)) {
+      sources.project.push(text.slice(from, startIdx));
+      from = end;
     }
-    sources.push(text.slice(from));
+    sources.project.push(text.slice(from));
   }
-  return sources.map(plain).filter(Boolean);
+  return Object.fromEntries(Object.entries(sources).map(([kind, texts]) => [kind, texts.map(plain).filter(Boolean)]));
 }
 
 // The comparison form of a [Project] line or a source: squeeze form, emphasis marks removed.
@@ -168,8 +167,9 @@ function lineForms(body, noteNames) {
   return forms.filter(form => WORDY.test(form));
 }
 
-// The added [Project] lines whose words are in none of the sources.
-function unsourcedProjectLines(lines, projectRoot) {
+// What to say about the added [Project] lines, or null when each is in a project source. The
+// Crabshell notices need every unsourced line to come from its rules.
+function projectLineNotice(lines, projectRoot, shownPath) {
   const bodies = [];
   for (const line of lines) {
     const start = LINE_START.exec(line)[0].length;
@@ -177,10 +177,15 @@ function unsourcedProjectLines(lines, projectRoot) {
     const body = line.slice(start + PROJECT_TAG.length);
     if (WORDY.test(body) && bare(body) !== bare(NONE_DECLARED)) bodies.push(body);
   }
-  if (!bodies.length) return [];
-  const sources = projectSources(projectRoot);
+  if (!bodies.length) return null;
+  const sources = lineSources(projectRoot);
   const noteNames = sourceNoteNames(projectRoot);
-  return bodies.filter(body => !lineForms(body, noteNames).some(form => sources.some(source => source.includes(form))));
+  const isIn = (body, texts) => lineForms(body, noteNames).some(form => texts.some(source => source.includes(form)));
+  const unsourced = bodies.filter(body => !isIn(body, sources.project));
+  if (!unsourced.length) return null;
+  if (unsourced.every(body => isIn(body, sources.managed))) return MANAGED_NOTICE(shownPath);
+  if (unsourced.every(body => isIn(body, [...sources.managed, ...sources.older]))) return OLDER_COPY_NOTICE(shownPath);
+  return PROJECT_NOTICE(shownPath, projectFileLabel(projectRoot));
 }
 
 function displayPath(file, projectDir) {
@@ -214,14 +219,7 @@ function ruleSourceNotice(payload, projectDir, options = {}) {
       if (kind.kind === 'rule') {
         notice = RULE_NOTICE(displayPath(file, projectDir));
       } else {
-        const projectRoot = path.dirname(kind.storageRoot);
-        const unsourced = unsourcedProjectLines(lines, projectRoot);
-        if (unsourced.length) {
-          const managed = managedSources(projectRoot);
-          const noteNames = sourceNoteNames(projectRoot);
-          const fromManaged = body => lineForms(body, noteNames).some(form => managed.some(source => source.includes(form)));
-          notice = unsourced.every(fromManaged) ? MANAGED_NOTICE(displayPath(file, projectDir)) : PROJECT_NOTICE(displayPath(file, projectDir), projectFileLabel(projectRoot));
-        }
+        notice = projectLineNotice(lines, path.dirname(kind.storageRoot), displayPath(file, projectDir));
       }
       if (!notice) continue;
       notices.push(notice);
@@ -239,6 +237,7 @@ module.exports = {
   NONE_DECLARED,
   PROJECT_INSTRUCTION_FILES,
   MANAGED_NOTICE,
+  OLDER_COPY_NOTICE,
   PROJECT_NOTICE,
   RULE_DIRS,
   RULE_FILE_NAMES,

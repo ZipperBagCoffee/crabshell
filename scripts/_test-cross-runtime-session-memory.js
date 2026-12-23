@@ -130,14 +130,19 @@ try {
 
   const noRulesBefore = snapshot(noRulesProject);
   const noRulesClaude = run(claudeAdapter, noRulesProject);
+  const noRulesCodexUnused = run(codexAdapter, noRulesProject);
+  const noRulesUnused = snapshot(noRulesProject);
+  fs.mkdirSync(path.join(noRulesProject, '.crabshell')); // Crabshell has worked here before
   const noRulesCodex = run(codexAdapter, noRulesProject);
   const noRulesAfterFirst = snapshot(noRulesProject);
   const noRulesCodexSecond = run(codexAdapter, noRulesProject);
 
-  test('without a project rules block, Codex SessionStart appends the shared rules fallback outside memory budget, syncs only AGENTS.md, and is read-only on second start', () => {
-    assert.strictEqual(noRulesCodex, `${noRulesClaude}\n${RULES.trim()}\n`);
+  test('without a project rules block, Codex SessionStart appends the shared rules fallback outside memory budget, writes nothing in a project without a storage folder (D238), else syncs only AGENTS.md, and is read-only on second start', () => {
+    assert.strictEqual(noRulesCodexUnused, `${noRulesClaude}\n${RULES.trim()}\n`);
+    assert.deepStrictEqual(noRulesUnused, noRulesBefore);
+    assert.strictEqual(noRulesCodex, noRulesCodexUnused);
     const addedKeys = Object.keys(noRulesAfterFirst).filter(key => noRulesAfterFirst[key] !== noRulesBefore[key]);
-    assert.deepStrictEqual(addedKeys, ['AGENTS.md']);
+    assert.deepStrictEqual(addedKeys, ['.crabshell', 'AGENTS.md']);
     assert.strictEqual(noRulesCodexSecond, noRulesClaude);
     assert.deepStrictEqual(snapshot(noRulesProject), noRulesAfterFirst);
   });

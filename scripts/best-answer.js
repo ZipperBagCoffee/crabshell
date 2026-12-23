@@ -175,6 +175,8 @@ function entryFor(state, payload) {
 
 function saveEntry(projectDir, payload, change) {
   const file = statePath(projectDir);
+  // A question alone leaves no folder behind (D238); stopStep then uses the continuation flag.
+  if (!fs.existsSync(getStorageRoot(projectDir))) throw new Error('No storage folder in this project');
   return withStateLock(file, () => {
     const state = readState(projectDir);
     const blocked = stateFile.writeBlock(state);

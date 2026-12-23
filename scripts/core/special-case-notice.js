@@ -57,7 +57,7 @@ function record(payload, projectDir, options = {}) {
       hits.push(...withLineNumbers(findSpecialCases({ file, ...writeChanges(write, payload, writes.length === 1) }, { mode: 'diff', skipTests: true }), absolute));
     }
     if (!hits.length) return 0;
-    queue.push(projectDir, session, QUEUE_STATE, hits.map(({ file, line, literal }) => ({ file, line, literal })), options.maxQueued || DEFAULTS.maxQueued);
+    queue.push(projectDir, session, QUEUE_STATE, hits.map(({ file, line, literal }) => ({ file, line, literal })), { max: options.maxQueued || DEFAULTS.maxQueued, create: true });
     return hits.length;
   } catch {
     return 0;

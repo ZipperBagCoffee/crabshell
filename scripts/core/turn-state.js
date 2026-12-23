@@ -45,7 +45,9 @@ function notePrompt(projectDir, payload = {}, { intent = 'default', userAuthored
     if (typeof userTyped === 'boolean') {
       next.userTyped = continuing && stored.userTyped === true ? true : userTyped;
     }
-    writeSessionState(projectDir, session, STATE_NAME, next);
+    // A request for work makes the storage folder, so the session's memory is counted from its
+    // first tool call; a question does not (D238).
+    writeSessionState(projectDir, session, STATE_NAME, next, { create: userAuthored && intent === 'execution' });
     return { sameTurn, newTurn: !continuing };
   } catch (_) {
     return { sameTurn: false, newTurn: true };

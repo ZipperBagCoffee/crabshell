@@ -19,7 +19,7 @@ node "{SKILL_DIR}/scripts/codex-docs.js" discussion "topic" --intent="..." --goa
 
 A D document records intent, constraints, open questions, tradeoffs, decisions and, before any ticket, how the work will be built.
 
-Before planning, read `## Constraints` from `.crabshell/project.md`; if the file or section is missing, read the project's own rules in the host's project instruction file (`CLAUDE.md` or `AGENTS.md`), outside Crabshell's managed rules block; if neither has any, record `none declared`. Write project and task constraints into the D document's `## Constraints` section.
+Before planning, read `## Constraints` from `.crabshell/project.md`; if the file or section is missing, read the project's own rules in the host's project instruction file (`CLAUDE.md`, `AGENTS.md` or `GEMINI.md`), outside Crabshell's managed rules block; if neither has any, record `none declared`. Write project and task constraints into the D document's `## Constraints` section.
 
 **Goal line:** read the `## Goal` section of `.crabshell/project.md` too. `--goal` writes `**Goal:** <value>` under `## Intent`: `G1 — <what this adds toward G1>`, `S1 — <what this adds toward S1>`, `independent — <reason>` for useful work outside the goal, or `unset` when project.md has no confirmed goal; without the flag there is no line. When the work fits no G or S, ask the user once, as three options: independent, add a derived goal (setup-project skill, Add Derived), or redefine the goal (setup-project skill, Redefine); do not ask when it clearly fits or no goal is confirmed. The goal is direction only: the user's latest request comes first, and nothing checks or blocks this line. Tickets of this discussion take its value.
 

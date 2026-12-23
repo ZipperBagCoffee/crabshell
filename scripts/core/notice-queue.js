@@ -7,15 +7,15 @@ const { readSessionState, writeSessionState, removeSessionState } = require('./s
 
 const DEFAULT_MAX = 20;
 
-// Adds items at the end, keeping the newest max. Returns how many are queued.
-function push(projectDir, session, name, items, max = DEFAULT_MAX) {
+// Adds items at the end, keeping the newest max. Returns how many are queued. create: the items are
+// about work, so the project's storage folder may be made for them (core/session-state).
+function push(projectDir, session, name, items, { max = DEFAULT_MAX, create = false } = {}) {
   try {
     if (!session || !Array.isArray(items) || !items.length) return 0;
     const saved = readSessionState(projectDir, session, name, null);
     const queued = saved && Array.isArray(saved.items) ? saved.items : [];
     const next = [...queued, ...items].slice(-max);
-    writeSessionState(projectDir, session, name, { items: next, updatedAt: new Date().toISOString() });
-    return next.length;
+    return writeSessionState(projectDir, session, name, { items: next, updatedAt: new Date().toISOString() }, { create }) ? next.length : 0;
   } catch {
     return 0;
   }

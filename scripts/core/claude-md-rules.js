@@ -4,7 +4,8 @@
 // (CLAUDE.md, AGENTS.md, or GEMINI.md): the text between MARKER_START (or
 // CONVERTED_HEADING, written by scripts/claude-to-agents.js) and MARKER_END
 // follows the rules the running plugin ships; everything outside the markers
-// belongs to the user and is never touched.
+// belongs to the user and is never touched. A rules section whose end is not
+// certain is never removed either: a current block goes on top of it (D238).
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -15,9 +16,12 @@ const MARKER_START = '## CRITICAL RULES (Core Principles Alignment)';
 const MARKER_END = '---Add your project-specific rules below this line---';
 const CONVERTED_HEADING = '## Crabshell Rules Adapted For Codex';
 const BOM = '\u{FEFF}';
-// Last line of the managed block while the file still holds an older converted copy whose end is unknown.
-const OLDER_COPY_NOTE = `Where the older copy of these rules under "${CONVERTED_HEADING}" elsewhere in this file differs, this block applies.`;
-const LEGACY_HEADINGS = ['## Memory Keeper Plugin Rules', MARKER_START];
+// Every heading line a Crabshell rules section has had in an instruction file.
+const RULE_HEADINGS = [MARKER_START, CONVERTED_HEADING, '## Memory Keeper Plugin Rules', '## [MEMORY_KEEPER] Plugin Rules'];
+// Last line of the managed block while the file still holds an older copy whose end is unknown.
+const OLDER_COPY_NOTE = 'Where an older copy of these rules elsewhere in this file differs, this block applies.';
+// Nothing but that note, in this wording or v21.238.0's, between the rules and the end marker.
+const NOTE_ONLY = /^\s*(?:Where (?:an|the) older copy of these rules [^\r\n]* this block applies\.\s*)?$/;
 
 function escapeRegex(text) {
   return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -33,77 +37,110 @@ function convertRules(text) {
     .replace(/MEMORY\.md/g, 'Codex memory notes');
 }
 
-// Offsets of the lines that hold only `heading` (a heading quoted inside a sentence is not one).
-function headingOffsets(text, heading) {
-  const re = new RegExp(`^(${BOM}?)${escapeRegex(heading)}[ \\t]*$`, 'gm');
-  return [...text.matchAll(re)].map(match => match.index + match[1].length);
+const FENCE_LINE = new RegExp(`^${BOM}? {0,3}(\`{3,}|~{3,})([^\\r\\n]*)$`, 'gm');
+
+// The fenced code blocks as { start, end, closed }: rules text quoted in one is the user's
+// example. A block that is never closed runs to the end of the text.
+function fencedRanges(text) {
+  const ranges = [];
+  let open = null;
+  for (const match of text.matchAll(FENCE_LINE)) {
+    const [line, mark, rest] = match;
+    if (!open) open = mark[0] === '`' && rest.includes('`') ? null : { mark, start: match.index };
+    else if (mark[0] === open.mark[0] && mark.length >= open.mark.length && !rest.trim()) {
+      ranges.push({ start: open.start, end: match.index + line.length, closed: true });
+      open = null;
+    }
+  }
+  return open ? [...ranges, { start: open.start, end: text.length, closed: false }] : ranges;
 }
 
-function findOriginalBlock(text, convertedStarts) {
-  for (const startIdx of headingOffsets(text, MARKER_START)) {
-    const endIdx = text.indexOf(MARKER_END, startIdx + MARKER_START.length);
-    if (endIdx === -1) return null;
-    if (convertedStarts.some(at => at > startIdx && at < endIdx)) continue; // that end marker is the converted block's
-    return { startIdx, endIdx, nextIdx: endIdx + MARKER_END.length, converted: false };
-  }
-  return null;
+const isQuoted = (ranges, index) => ranges.some(({ start, end }) => index >= start && index < end);
+
+// The lines that hold only a rules heading (one quoted inside a sentence or a closed code block is
+// not one), in file order: { heading, startIdx, inOpenFence }. A code block opened above and never
+// closed may be a slip or an example, so its headings are marked instead of dropped.
+function ruleHeadings(text) {
+  const fences = fencedRanges(text);
+  const [closed, unclosed] = [true, false].map(kind => fences.filter(range => range.closed === kind));
+  return RULE_HEADINGS.flatMap(heading => {
+    const re = new RegExp(`^(${BOM}?)${escapeRegex(heading)}[ \\t]*$`, 'gm');
+    return [...text.matchAll(re)].map(match => ({ heading, startIdx: match.index + match[1].length }));
+  }).filter(({ startIdx }) => !isQuoted(closed, startIdx))
+    .map(found => ({ ...found, inOpenFence: isQuoted(unclosed, found.startIdx) }))
+    .sort((a, b) => a.startIdx - b.startIdx);
+}
+
+function hasRulesSection(content) {
+  return ruleHeadings(String(content || '')).length > 0;
 }
 
 function conversionHash(lines) {
   return crypto.createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 16);
 }
 
-// Conversions up to v21.237.0 had no end marker. shipped-conversions.json lists each of them as
-// [non-blank lines, hash of those lines]; the block ends there only when its text is one of them,
-// so a line the user changed or added inside leaves the end unknown (-1) and the text is only added to.
-function shippedConversionEnd(text, startIdx) {
-  const shipped = require('./shipped-conversions.json');
-  const longest = shipped.reduce((most, [count]) => Math.max(most, count), 0);
+// shipped-conversions.json lists rules texts Crabshell wrote, in the converted wording, as
+// [non-blank lines, hash of those lines]. A section with no end marker (every conversion up to
+// v21.237.0, or a marker the user deleted) ends where its text is one of them; a line the user
+// changed or added inside leaves the end unknown (-1).
+function shippedRulesEnd(text, startIdx) {
+  const shipped = new Map();
+  for (const [count, hash] of require('./shipped-conversions.json')) shipped.set(count, [...(shipped.get(count) || []), hash]);
+  const counts = [...shipped.keys()].sort((a, b) => b - a);
   const lines = [];
   const ends = [];
   const lineRe = /[^\r\n]+/g;
   lineRe.lastIndex = startIdx;
-  for (let match = lineRe.exec(text); match && lines.length < longest; match = lineRe.exec(text)) {
+  for (let match = lineRe.exec(text); match && lines.length < counts[0]; match = lineRe.exec(text)) {
     const line = match[0].trimEnd();
     if (!line) continue;
-    lines.push(line);
+    lines.push(convertRules(line));
     ends.push(match.index + line.length);
   }
-  let end = -1;
-  let found = 0;
-  for (const [count, hash] of shipped) {
-    if (count <= found || count > lines.length) continue;
-    if (conversionHash(lines.slice(0, count)) !== hash) continue;
-    found = count;
-    end = ends[count - 1];
-  }
-  return end;
+  const found = counts.find(count => count <= lines.length && shipped.get(count).includes(conversionHash(lines.slice(0, count))));
+  return found ? ends[found - 1] : -1;
 }
 
-function findConvertedBlock(text, startIdx) {
-  const shippedEnd = shippedConversionEnd(text, startIdx);
-  if (shippedEnd !== -1) {
-    const gap = new RegExp(`^\\s*(?:${escapeRegex(OLDER_COPY_NOTE)}\\s*)?(?=${escapeRegex(MARKER_END)})|`).exec(text.slice(shippedEnd))[0].length;
-    const marked = text.startsWith(MARKER_END, shippedEnd + gap);
-    const endIdx = marked ? shippedEnd + gap : shippedEnd;
-    return { startIdx, endIdx, nextIdx: marked ? endIdx + MARKER_END.length : endIdx, converted: true };
-  }
-  const bodyIdx = startIdx + CONVERTED_HEADING.length;
-  const marker = new RegExp(`^${escapeRegex(MARKER_END)}`, 'm').exec(text.slice(bodyIdx));
-  // The rules hold only ### headings, so another section before the marker is not Crabshell's.
-  if (!marker || /^#{1,2} /m.test(text.slice(bodyIdx, bodyIdx + marker.index))) return null;
-  const endIdx = bodyIdx + marker.index;
-  return { startIdx, endIdx, nextIdx: endIdx + MARKER_END.length, converted: true };
+// A level 1 or 2 heading: # or ## (up to three spaces before, a space, a tab or nothing after), or a
+// line of text with = or - signs alone under it.
+const SECTION_HEADING = /^ {0,3}(?:#{1,2}(?:[ \t].*)?|(?!(?:[-*+]|\d{1,9}[.)])[ \t]|[>|#])\S.*\r?\n {0,3}(?:=+|-+)[ \t]*)$/gm;
+
+// How far the section a rules heading opens reaches into `body` (the text after the heading): to
+// the next heading of level 1 or 2 outside a code block (the rules hold only ### ones), to the next
+// rules heading even in one (a code block left open above may have swallowed it), or to its end.
+function sectionLength(body, fences = fencedRanges(body)) {
+  const next = [...body.matchAll(SECTION_HEADING)]
+    .find(match => !isQuoted(fences, match.index) || RULE_HEADINGS.includes(match[0].trimEnd()));
+  return next ? next.index : body.length;
 }
 
-// Every managed block whose end is certain, in file order:
-// { startIdx, endIdx (end of the rules text), nextIdx (first character after the block), converted }.
+// The managed block a rules heading opens, or null when its end is not certain. It is certain when
+// the text is one Crabshell shipped or, for the file's first rules section only (a later one in
+// other words may be the user's), where the end marker stands. Crabshell never wrote MARKER_END
+// under its two oldest headings, so there only a shipped text counts. The user's lines between a
+// shipped text and the end marker stay, and the marker under them is no longer the block's end.
+function findRulesBlock(text, { heading, startIdx, inOpenFence }, isFirst) {
+  const converted = heading === CONVERTED_HEADING;
+  const bodyIdx = startIdx + heading.length;
+  const body = text.slice(bodyIdx);
+  const fences = fencedRanges(body);
+  const shippedEnd = shippedRulesEnd(text, startIdx);
+  const marker = (converted || heading === MARKER_START)
+    && [...body.slice(0, sectionLength(body, fences)).matchAll(new RegExp(`^${escapeRegex(MARKER_END)}`, 'gm'))].find(match => !isQuoted(fences, match.index));
+  const markerIdx = marker ? bodyIdx + marker.index : -1;
+  if (markerIdx !== -1 && (shippedEnd === -1 ? isFirst && !inOpenFence : NOTE_ONLY.test(text.slice(shippedEnd, markerIdx)))) {
+    return { startIdx, endIdx: markerIdx, nextIdx: markerIdx + MARKER_END.length, converted };
+  }
+  if (shippedEnd === -1) return null;
+  const leftMarker = markerIdx === -1 ? null : { start: markerIdx, end: markerIdx + MARKER_END.length };
+  return { startIdx, endIdx: shippedEnd, nextIdx: shippedEnd, converted, leftMarker };
+}
+
+// The managed blocks with a certain end, in file order: { startIdx, endIdx (end of the rules text),
+// nextIdx (first character after the block), converted, leftMarker (an end marker further down) }.
 function findManagedBlocks(content) {
   const text = String(content || '');
-  const convertedStarts = headingOffsets(text, CONVERTED_HEADING);
-  return [findOriginalBlock(text, convertedStarts), ...convertedStarts.map(startIdx => findConvertedBlock(text, startIdx))]
-    .filter(Boolean)
-    .sort((a, b) => a.startIdx - b.startIdx);
+  return ruleHeadings(text).map((found, index) => findRulesBlock(text, found, index === 0)).filter(Boolean);
 }
 
 // The first managed block, or null when there is none with a certain end.
@@ -111,50 +148,45 @@ function findManagedBlock(content) {
   return findManagedBlocks(content)[0] || null;
 }
 
-// True when a converted heading belongs to none of `blocks`: an older copy the user edited.
-function hasOlderCopy(content, blocks) {
-  return headingOffsets(content, CONVERTED_HEADING)
-    .some(at => !blocks.some(block => at >= block.startIdx && at < block.nextIdx));
+// The rules sections in none of `blocks`, { startIdx, endIdx }: older copies the user edited.
+// What the user wrote in one cannot be told apart from Crabshell's text.
+function findOlderCopies(content, blocks = findManagedBlocks(content)) {
+  const text = String(content || '');
+  return ruleHeadings(text)
+    .filter(({ startIdx }) => !blocks.some(block => startIdx >= block.startIdx && startIdx < block.nextIdx))
+    .map(({ heading, startIdx }) => {
+      const bodyIdx = startIdx + heading.length;
+      return { startIdx, endIdx: bodyIdx + sectionLength(text.slice(bodyIdx)) };
+    });
 }
 
-// The managed block `content` should carry, end marker included: `rules` in the wording its
-// first block uses, plus OLDER_COPY_NOTE while an older copy remains.
-function managedBlockText(content, rules, blocks = findManagedBlocks(content)) {
-  const text = blocks.length && blocks[0].converted ? convertRules(rules) : rules;
-  return [text.trim(), ...(hasOlderCopy(content, blocks) ? [OLDER_COPY_NOTE] : []), MARKER_END].join('\n\n');
-}
+// `content` as a sync leaves it: `rules` in one managed block and everything the user wrote as it was.
+// The block takes the place of the first one with a certain end, in the wording that one uses; it goes
+// on top of the file when there is none or when an older copy stands above it. The other blocks with a
+// certain end go. OLDER_COPY_NOTE closes the block while an older copy remains. The byte order mark
+// and the line ending stay the file's own.
+function withCurrentRules(content, rules) {
+  const bom = content.startsWith(BOM) ? BOM : '';
+  const text = content.slice(bom.length);
+  const blocks = findManagedBlocks(text);
+  const copies = findOlderCopies(text, blocks);
+  const inPlace = blocks.length > 0 && copies.every(copy => copy.startIdx > blocks[0].startIdx);
 
-// Puts the current block text in the first block and drops the later copies that syncs up to
-// v21.237.0 left when they did not recognize a converted block.
-function replaceManagedBlocks(content, blocks, rules) {
-  let next = '';
+  const kept = [];
   let from = 0;
-  blocks.forEach((block, index) => {
-    next += content.slice(from, block.startIdx);
-    if (index === 0) next += managedBlockText(content, rules, blocks);
-    from = block.nextIdx;
-  });
-  return next + content.slice(from);
-}
+  for (const { start, end } of blocks.flatMap(({ startIdx, nextIdx, leftMarker }) => [{ start: startIdx, end: nextIdx }, ...(leftMarker ? [leftMarker] : [])])) {
+    kept.push(text.slice(from, start));
+    from = end;
+  }
+  kept.push(text.slice(from));
+  const before = inPlace ? kept.shift() : '';
+  const after = inPlace ? kept.join('') : kept.join('').replace(/^(?:[ \t]*\r?\n)+/, '');
 
-// Removes a legacy Crabshell section matching ONLY the exact heading line.
-// Any user heading that merely starts with the same prefix (e.g.
-// "## CRITICAL RULES FOR DEPLOYMENT") is left untouched.
-function removeLegacySection(content, sectionHeader) {
-  const re = new RegExp(`(^|\\r?\\n)${escapeRegex(sectionHeader)}[ \\t]*(?=\\r?\\n|$)`);
-  const match = re.exec(content);
-  if (!match) return content;
-
-  const headingStart = match.index + match[1].length;
-  const headingEnd = match.index + match[0].length;
-  const afterHeader = content.slice(headingEnd);
-  const nextSection = afterHeader.search(/\r?\n## /);
-  const end = nextSection === -1 ? content.length : headingEnd + nextSection;
-
-  const before = content.slice(0, headingStart).trimEnd();
-  const after = nextSection === -1 ? '' : content.slice(end);
-  if (!before) return after.replace(/^\r?\n+/, '');
-  return after ? `${before}\n${after}` : before;
+  const [eol] = /\r?\n/.exec(before + after) || /\r?\n/.exec(text) || ['\n'];
+  const wording = inPlace && blocks[0].converted ? convertRules(rules) : rules;
+  const block = [wording.trim(), ...(copies.length ? [OLDER_COPY_NOTE] : []), MARKER_END].join('\n\n').replace(/\r?\n/g, () => eol);
+  if (inPlace) return bom + before + block + after;
+  return bom + block + (after.trim() ? eol + eol + after : eol);
 }
 
 // The plugin name a folder declares in .claude-plugin/plugin.json, or null.
@@ -194,9 +226,17 @@ function claudeInstructionFile(projectDir) {
   return fs.existsSync(path.join(projectDir, 'AGENTS.md')) ? 'AGENTS.md' : DEFAULT_FILE_NAME;
 }
 
+// The file's text. Writing back text that was not UTF-8 would destroy it, so that is an error.
+function readUtf8(filePath) {
+  const bytes = fs.readFileSync(filePath);
+  const text = bytes.toString('utf8');
+  if (!Buffer.from(text, 'utf8').equals(bytes)) throw new Error(`${path.basename(filePath)} is not UTF-8 text, so it was left as it is`);
+  return text;
+}
+
 // Brings the Claude project instructions or an explicit host file in line with `rules`. Writes
 // only when the content would change. `updateOnly` restricts the write to
-// replacing an existing valid block (no file creation, no prepending).
+// a file that already holds a rules section (no file creation, nothing in other files).
 // Returns { written, skipped, error }; never throws.
 function syncRulesToClaudeMd(projectDir, options = {}) {
   const result = { written: false, skipped: null, error: null };
@@ -210,49 +250,17 @@ function syncRulesToClaudeMd(projectDir, options = {}) {
       ? options.fileName.trim()
       : claudeInstructionFile(projectDir);
     const targetPath = path.join(projectDir, fileName);
-    const rulesBlock = managedBlockText('', options.rules);
-
-    if (!fs.existsSync(targetPath)) {
-      if (options.updateOnly) {
-        result.skipped = fileName === DEFAULT_FILE_NAME ? 'no-claude-md' : 'no-instruction-file';
-        return result;
-      }
-      fs.writeFileSync(targetPath, rulesBlock + '\n');
-      result.written = true;
+    const exists = fs.existsSync(targetPath);
+    if (!exists && options.updateOnly) {
+      result.skipped = fileName === DEFAULT_FILE_NAME ? 'no-claude-md' : 'no-instruction-file';
       return result;
     }
-
-    const content = fs.readFileSync(targetPath, 'utf8');
-    const blocks = findManagedBlocks(content);
-    let next;
-    if (blocks.length) {
-      next = replaceManagedBlocks(content, blocks, options.rules);
-    } else if (options.updateOnly) {
+    const content = exists ? readUtf8(targetPath) : '';
+    if (options.updateOnly && !hasRulesSection(content)) {
       result.skipped = 'no-markers';
       return result;
-    } else if (hasOlderCopy(content, blocks)) {
-      // What the user wrote inside the older copy cannot be told apart: add on top, remove nothing.
-      next = managedBlockText(content, options.rules, blocks) + '\n\n' + content;
-    } else {
-      const startIdx = content.indexOf(MARKER_START);
-      const anyEndIdx = content.indexOf(MARKER_END);
-      const wrongOrder = startIdx !== -1 && anyEndIdx !== -1 && anyEndIdx < startIdx;
-      let remaining;
-      if (wrongOrder) {
-        // Wrong marker order: treat as no markers (prepend, keep the file's text intact).
-        remaining = content.trim();
-      } else {
-        // Legacy migration: remove only exact Crabshell heading lines, prepend the rules block.
-        remaining = content;
-        for (const heading of LEGACY_HEADINGS) {
-          remaining = removeLegacySection(remaining, heading);
-        }
-        remaining = remaining.trim();
-      }
-      next = remaining && remaining !== '# Project Notes'
-        ? rulesBlock + '\n\n' + remaining + '\n'
-        : rulesBlock + '\n';
     }
+    const next = withCurrentRules(content, options.rules);
     if (next !== content) {
       fs.writeFileSync(targetPath, next);
       result.written = true;
@@ -267,18 +275,18 @@ module.exports = {
   CONVERTED_HEADING,
   DEFAULT_FILE_NAME,
   claudeInstructionFile,
-  LEGACY_HEADINGS,
   MARKER_START,
   MARKER_END,
   conversionHash,
   convertRules,
   findManagedBlock,
   findManagedBlocks,
-  managedBlockText,
+  findOlderCopies,
+  hasRulesSection,
   OLDER_COPY_NOTE,
-  removeLegacySection,
   readPluginName,
   isOwnSourceCheckout,
   syncRulesToClaudeMd,
   syncRulesToFile: syncRulesToClaudeMd,
+  withCurrentRules,
 };

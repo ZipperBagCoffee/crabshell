@@ -26,7 +26,7 @@ Use when the argument is a title, not a D-prefixed ID.
 
 **Before the questions below, present constraints unprompted:**
 
-1. Read `## Constraints` from `.crabshell/project.md`; if the file or section is missing, read the project's own rules in the host's project instruction file (`CLAUDE.md` or `AGENTS.md`), outside Crabshell's managed rules block; if neither has any, record `none declared`.
+1. Read `## Constraints` from `.crabshell/project.md`; if the file or section is missing, read the project's own rules in the host's project instruction file (`CLAUDE.md`, `AGENTS.md` or `GEMINI.md`), outside Crabshell's managed rules block; if neither has any, record `none declared`.
 2. Infer task-specific constraints from context, such as the topic and related D/P/I documents.
 3. Show the user:
 ```

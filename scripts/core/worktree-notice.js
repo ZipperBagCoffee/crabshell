@@ -97,7 +97,7 @@ function record(payload, projectDir) {
         if (recorded.length || unrecorded.length) items.push({ kind: 'ask', discussionId, recorded, unrecorded });
       }
     }
-    return items.length ? queue.push(projectDir, session, QUEUE_STATE, items) : 0;
+    return items.length ? queue.push(projectDir, session, QUEUE_STATE, items, { create: true }) : 0;
   } catch {
     return 0;
   }

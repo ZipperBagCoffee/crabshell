@@ -99,7 +99,8 @@ function documentSnapshot(projectDir, hookData, command, before) {
   const prefix = type.dir === 'ticket' && parent ? parent + '_T' : type.prefix;
   const files = () => fs.existsSync(folder) ? fs.readdirSync(folder).filter(name => name.startsWith(prefix) && name.endsWith('.md')) : [];
   if (before) {
-    writeSessionState(...state, files());
+    // A command without a title only prints its usage: no document to look for afterwards (D238).
+    if (action === 'tickets' || args._.slice(1).join('').trim() || args.title) writeSessionState(...state, files(), { create: true });
     return [];
   }
   const previous = readSessionState(...state);

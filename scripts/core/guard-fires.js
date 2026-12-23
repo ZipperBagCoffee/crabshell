@@ -87,6 +87,8 @@ function rotate(file, maxBytes) {
 function recordFires(projectDir, { host, event, fired, payload } = {}) {
   try {
     if (!projectDir || !Array.isArray(fired) || fired.length === 0) return 0;
+    // A guard that acts while a question is answered makes no storage folder in a project (D238).
+    if (!fs.existsSync(getStorageRoot(projectDir))) return 0;
     const input = payload && typeof payload === 'object' ? payload : {};
     const valid = fired.filter(item => item && typeof item.guard === 'string' && item.guard
       && KIND_BY_CHANNEL[item.channel] && item.text);
