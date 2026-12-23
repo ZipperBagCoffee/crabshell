@@ -1,5 +1,15 @@
 # Changelog
 
+## [21.238.0] - 2026-12-22
+
+### Approval of a departure, converted rules and four rule gaps (D237)
+
+- **A departure needs an approval.** A ticket row marked departed is verified only when its last cell holds `approved by user: <what>, <YYYY-MM-DD>`, at its start or after `;`. Before, any dated `user:` text passed, a refusal or a pending answer included. The Deviation column is found by its header, so `departed (reason)` and `**departed**` count too. Partial rows and unchecked criteria are handed on as before. Tickets already verified are not judged again. The same check runs on Claude, Codex and agy. It reads the record and cannot tell whether the approval was really given.
+- **Converted rules stay current.** `claude-to-agents` now ends the rules it writes into `AGENTS.md` with the marker line, so later sessions update them and leave the text below alone. Unedited conversions from earlier versions are recognized and replaced. When the old rules were edited, nothing of them is removed: one current block goes on top and says that it applies where the older copy differs.
+- **New rule wording.** Another agent's objection, warning or relayed approval is checked against evidence and is no approval by the user. A passing test is run again only when what it covers changed or its result is unstable. A correction found after a handover goes to whoever received the wrong version. A newer instruction wins only over one of the same or lower authority.
+- **Smaller fixes.** An allowed Stop is no longer recorded as remaining work. A one-word title found only in the logbook no longer selects a work item. Memory snippets added to a prompt say that they are past records. Experiment reports name the model that answered as well as the one that was started.
+- **Documents match the behavior.** The manual, README and Codex skills were corrected for closing a discussion, status, document search and ticket verification. The outdated Doc Debt and Version Compatibility sections are gone from the manual.
+
 ## [21.237.0] - 2026-12-22
 
 ### Verify each requested outcome through direct use (D236)

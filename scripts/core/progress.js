@@ -478,11 +478,16 @@ function select(items, loose, { query, nameQuery = query, pathOnly = false, acti
       const pattern = [...letters].map(ch => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^\\p{L}\\p{N}]*');
       return new RegExp(`(?<![\\p{L}\\p{N}/\\\\.])${pattern}(?:(?![\\p{L}\\p{N}/]|\\.[\\p{L}\\p{N}])|(?<=\\p{Script=Hangul})(?=\\p{Script=Hangul}))`, 'u').test(spaced) ? letters.length : 0;
     };
+    // A title that only a logbook line gave ("2026-01-13_check") was never chosen as a name: one
+    // word of it is ordinary speech, so it names the item only with two words or more.
+    const isName = item => (item.title.match(/[\p{L}\p{N}]+/gu) || []).length > 1
+      || item.history.some(e => (e.kind === 'document' || e.kind === 'index') && e.title === item.title);
+    const titleFit = item => { const length = holds(item.title); return length && isName(item) ? length : 0; };
     // The longest name wins among all items, so naming a finished item never selects a shorter
     // open one; a finished winner stays a candidate unless finished items were asked for.
-    const fits = items.map(item => ({ item, length: Math.max(0, ...[item.title, ...item.aliases].filter(Boolean).map(holds)) })).filter(fit => fit.length);
-    const longest = Math.max(0, ...fits.map(fit => fit.length));
-    const winners = fits.filter(fit => fit.length === longest).map(fit => fit.item);
+    const fits = items.map(item => ({ item, length: Math.max(titleFit(item), ...item.aliases.map(holds)) })).filter(entry => entry.length);
+    const longest = Math.max(0, ...fits.map(entry => entry.length));
+    const winners = fits.filter(entry => entry.length === longest).map(entry => entry.item);
     const finished = item => TERMINAL_STATUSES.has(item.status.toLowerCase());
     if (winners.length === 1) return { selected: includeTerminal || !finished(winners[0]) ? winners[0] : null, candidates: winners };
     if (winners.length > 1) return { selected: null, candidates: winners };

@@ -18,20 +18,27 @@ node "{SKILL_DIR}/scripts/codex-docs.js" investigation "topic" --topic="what is 
 
 The script creates `.crabshell/investigation/INNN-*.md` and appends to `.crabshell/investigation/INDEX.md`.
 
-Before creating the document, read `## Constraints` from `.crabshell/project.md`; if the file or section is missing, read the project's own rules in the host's project instruction file (`CLAUDE.md` or `AGENTS.md`), outside Crabshell's managed rules block; if neither has any, record `none declared`. Pass each rule under `[Project]` in `--constraints`, copied word for word (a whole sentence or a clause of it, optionally followed by its source in parentheses), alongside any `[Inferred]` task constraints; a reworded, summarized or translated rule is `[Inferred]`.
+Before creating the document, read `## Constraints` from `.crabshell/project.md`; if the file or section is missing, read the project's own rules in the host's project instruction file (`CLAUDE.md` or `AGENTS.md`), outside Crabshell's managed rules block; if neither has any, record `none declared`. Pass each rule under `[Project]` in `--constraints`, copied word for word (a whole sentence or a clause of it, optionally followed by its source in parentheses), alongside any `[Inferred]` task constraints; a reworded, summarized or translated rule is `[Inferred]`. What the user asked goes under `[User]`, generalized, never quoted. Keep backticks and `$` out of quoted arguments, and leave a rule containing `;` out of `--constraints`; add both with Edit after creation.
 
 ## Investigation Workflow
 
 1. Read the new I document before researching.
 2. Use multiple source types when the topic benefits from them, unless the topic restricts sources:
-   - Internet or external documentation, when current or public facts matter.
+   - Internet or external documentation, when current or public facts matter. A search snippet or a tool's summary of a page is a pointer only: read every cited source's own text in full, and never let a worker cite either as evidence.
    - Local files, code, tests, configs or logs, when project behavior matters.
    - User-provided URLs or files, when supplied.
    - Hooks, guards or rules: first cite each item's `why` and `userDecisions` from `.crabshell/guard-record.json` (quote approved document decision text, generalize user utterances) and add one line stating whether each recommendation preserves them before weighing counts, rates or token costs.
+   Delegate by risk: independent workers for broad sources, contested claims or heavy context; a narrow topic can be done alone. Worker count is never evidence.
 3. Fill `## Investigation Log` with separate findings sections by source or focus area. Record evidence: commands, file paths, URLs, dates or direct observations.
-4. Fill `## Cross-Review` before synthesis (record the review level used — independent reviewer or parent source check — and why).
+4. Fill `## Cross-Review` before synthesis (record the review level used — independent reviewer or parent source check — and why). Use independent reviewers when conclusions are contested or high-impact. Give each reviewer only the Topic, the Questions and the focus area it checks, never the findings; it investigates on its own first, then you compare, and each discrepancy is a finding.
 5. Fill `## Synthesis` and `## Conclusions` in the document before summarizing in chat.
 6. In `## Conclusions`, answer each question on its own, give a confidence level, and list the remaining gaps.
-7. Close it: when the Conclusions answer the Questions, set the frontmatter `status:` to `concluded` and its row in `.crabshell/investigation/INDEX.md` to `concluded`. Leave it `open` only while a question is still unanswered, named under Gaps/unknowns.
+7. Close it: when the Conclusions answer the Questions, set the frontmatter `status:` to `concluded` and its row in `.crabshell/investigation/INDEX.md` to `concluded`. Leave it `open` only while a question is still unanswered, named under Gaps/unknowns. No placeholder stays in the document.
+
+## Update An Existing I Document
+
+Read `.crabshell/investigation/INNN-*.md` and append an entry at the end of its Log: `### [YYYY-MM-DD HH:MM] New findings`, `Conclusion update` or `Status change: old → new`. Leave earlier text as it is; only placeholders, Synthesis, Conclusions and the status may change. When the new findings warrant it, repeat the workflow above for them, then close it the same way. Set `abandoned` when it is no longer relevant.
+
+When it leads to a discussion, log `→ See D###` and put that link in the Related column of its INDEX row. An I document stands alone: no parent, no tickets, and no other document's status closes it.
 
 The document is the primary output. The chat reply is a short summary that points to the I document.

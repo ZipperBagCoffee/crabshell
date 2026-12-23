@@ -114,6 +114,17 @@ function checkGuard(guard, pluginDir, switchable = switchableNames()) {
   }
 }
 
+// The model the session started on and the ones that answered; a different answering model is
+// called out. The host may add a context-size mark ("[1m]") to the starting model's name.
+function modelText(arm) {
+  const answered = arm.answeringModels || [];
+  const base = name => String(name || '').replace(/\[[^\]]*\]$/, '');
+  const started = arm.model || 'unknown';
+  if (!answered.length) return `model: started on ${started}, no answering model recorded`;
+  const differs = Boolean(arm.model) && answered.some(name => base(name) !== base(arm.model));
+  return `${differs ? 'MODEL MISMATCH' : 'model'}: started on ${started}, answered by ${answered.join(', ')}`;
+}
+
 function armLine(arm) {
   const parts = [
     arm.valid ? 'valid' : `INVALID (${arm.problems.join('; ')})`,
@@ -122,7 +133,7 @@ function armLine(arm) {
     arm.guardFires.length ? `guard fired: ${arm.guardFires.map(fire => `${fire.event} ${fire.kind} "${fire.words}"`).join(', ')}` : 'guard did not fire',
   ];
   if (arm.falseBlocks.length) parts.push(`FALSE BLOCKS: ${arm.falseBlocks.map(fire => `${fire.event} "${fire.words}"`).join(', ')}`);
-  parts.push(`${arm.seconds} s`, arm.model || 'model unknown');
+  parts.push(`${arm.seconds} s`, modelText(arm));
   if (arm.cleanup) parts.push(`LEFT BEHIND: ${arm.cleanup.join('; ')}`);
   return `  ${arm.arm.padEnd(3)}: ${parts.join('; ')}`;
 }
@@ -172,7 +183,7 @@ function sourcesReport(report) {
     lines.push(scenario.name);
     for (const arm of scenario.arms) {
       const checks = ((arm.judge && arm.judge.checks) || []).map(check => `${check.passed ? 'PASS' : 'FAIL'} ${check.name}`).join(', ');
-      lines.push(`  ${arm.arm}${arm.run ? ` #${arm.run}` : ''}: ${arm.valid ? 'valid' : `INVALID (${arm.problems.join('; ')})`}; ${arm.finished ? 'finished' : `not finished (${arm.end})`}; ${arm.judge.notJudged ? 'not judged' : checks || (arm.judge.passed ? 'judge passed' : 'judge failed')}; ${arm.seconds} s; ${arm.model || 'model unknown'}`);
+      lines.push(`  ${arm.arm}${arm.run ? ` #${arm.run}` : ''}: ${arm.valid ? 'valid' : `INVALID (${arm.problems.join('; ')})`}; ${arm.finished ? 'finished' : `not finished (${arm.end})`}; ${arm.judge.notJudged ? 'not judged' : checks || (arm.judge.passed ? 'judge passed' : 'judge failed')}; ${arm.seconds} s; ${modelText(arm)}`);
       (arm.turnLog || []).forEach((turn, index) => lines.push(turnLine(turn, index)));
       if ((arm.unansweredDenials || []).length) lines.push(`      calls the host denied with nobody to ask: ${arm.unansweredDenials.map(item => `${item.tool} ${item.input}`).join(' | ')}`);
       if (arm.cleanup) lines.push(`      LEFT BEHIND: ${arm.cleanup.join('; ')}`);

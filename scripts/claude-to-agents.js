@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const { normalizePath } = require('./transcript-utils');
+const { MARKER_END, convertRules, findManagedBlock } = require('./core/claude-md-rules');
 
 function parseArgs(argv) {
   const args = {};
@@ -14,24 +15,23 @@ function parseArgs(argv) {
   return args;
 }
 
+// `block`: whether the managed rules block was found whole; only then does its end get a marker.
 function splitClaudeMd(text) {
-  const marker = '---Add your project-specific rules below this line---';
-  const idx = text.indexOf(marker);
-  if (idx === -1) return { managed: text.trim(), project: '' };
+  const block = findManagedBlock(text);
+  if (block) {
+    return { managed: text.slice(0, block.endIdx).trim(), project: text.slice(block.nextIdx).trim(), block: true };
+  }
+  const idx = text.indexOf(MARKER_END);
+  if (idx === -1) return { managed: text.trim(), project: '', block: false };
   return {
     managed: text.slice(0, idx).trim(),
-    project: text.slice(idx + marker.length).trim()
+    project: text.slice(idx + MARKER_END.length).trim(),
+    block: false
   };
 }
 
 function convert(text) {
-  const { managed, project } = splitClaudeMd(text);
-  const convertedManaged = managed
-    .replace(/^## CRITICAL RULES \(Core Principles Alignment\)/m, '## Crabshell Rules Adapted For Codex')
-    .replace(/\bClaude Code\b/g, 'Codex')
-    .replace(/\bClaude\b/g, 'Codex')
-    .replace(/CLAUDE\.md/g, 'AGENTS.md')
-    .replace(/MEMORY\.md/g, 'Codex memory notes');
+  const { managed, project, block } = splitClaudeMd(text);
 
   const parts = [
     '# AGENTS.md',
@@ -39,11 +39,14 @@ function convert(text) {
     '> Generated from CLAUDE.md by `scripts/claude-to-agents.js`.',
     '> Claude-specific hook behavior is advisory in Codex unless a Codex skill or script explicitly runs it.',
     '',
-    convertedManaged
+    convertRules(managed)
   ];
 
+  // The end marker lets a later sync replace only the rules (core/claude-md-rules).
+  if (block) parts.push('', MARKER_END);
   if (project) {
-    parts.push('', '---', '', '## Project-Specific Rules', '', project);
+    if (!block) parts.push('', '---');
+    parts.push('', '## Project-Specific Rules', '', project);
   }
 
   return parts.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';

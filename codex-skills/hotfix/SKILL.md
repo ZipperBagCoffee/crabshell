@@ -14,11 +14,15 @@ Resolve `{SKILL_DIR}` to the directory containing this `SKILL.md` and
 node "{SKILL_DIR}/scripts/codex-docs.js" hotfix "what to fix" --problem="what is wrong and where" --fix="file → what changes" --skills="skill: how; skill: how" --kind="the assumption that broke; same kind elsewhere: places" --check="what its user does → what they should end up seeing" --goal="G1" --project-dir="{PROJECT_ROOT}"
 ```
 
+Keep backticks and `$` out of quoted arguments; add them with Edit after creation.
+
 `--goal` (optional) writes `**Goal:** <value>` under `## Problem`: the project goal the fix serves (`G1`, `S1`, from the `## Goal` section of `.crabshell/project.md`) or `independent`; a token is enough, no sentence or approval, and nothing checks it. Leave it out when unknown.
 
 `--kind` (optional) names the assumption that broke and where else it holds: "<assumption>; same kind elsewhere: <places>". Fix every such place, not only the case that showed it.
 
-`--skills` is required: each installed skill the fix uses and how, or `"none: <reason>"`. Read each listed skill's SKILL.md before editing. The document starts `in-progress`; after the fix, run the Verify flow on it, write what was done and seen under `## Check`, with each part not checked, why, and how to check it next (never as passed), add there each defect reported and not fixed as work waiting for the user's decision (notes stay in the report), and set its INDEX row to `done`; a listed item that still fails keeps it `in-progress` until the user answers.
+`--skills` is required: each installed skill the fix uses and how, or `"none: <reason>"`. Read each listed skill's SKILL.md before editing. The document starts `in-progress`; after the fix, run the Verify flow on it, write what was done and seen under `## Check`, with each part not checked, why, and how to check it next (never as passed), add there each defect reported and not fixed as work waiting for the user's decision (notes stay in the report), append a dated Log entry, and set its INDEX row to `done`, all before reporting it; a listed item that still fails keeps it `in-progress` until the user answers.
+
+When the fix grows past a small change, stop, set the hotfix's INDEX row to `abandoned` with a Log line, and move to a discussion.
 
 Larger one-pass work, or any change to hook, guard or gate code, goes through a discussion with one ticket:
 
@@ -27,4 +31,6 @@ node "{SKILL_DIR}/scripts/codex-docs.js" discussion "what to fix" --intent="..."
 node "{SKILL_DIR}/scripts/codex-docs.js" ticket "what to fix" --parent="D001" --details="..." --ac="- [ ] AC1: ..." --project-dir="{PROJECT_ROOT}"
 ```
 
-Show that plan to the user and record their confirmation before the ticket. Existing H documents stay readable and searchable; append to their Log when work continues on them.
+Show that plan to the user and record their confirmation before the ticket.
+
+To continue an existing hotfix, read `.crabshell/hotfix/H###-*.md` and append `### [YYYY-MM-DD HH:MM] Updated` with what changed under its `## Log`. That entry makes it this session's active document again while its INDEX status is not `done` or `abandoned`. Existing H documents stay readable and searchable.

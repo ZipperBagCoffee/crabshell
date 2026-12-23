@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.237.0)
+# Crabshell Plugin Structure (v21.238.0)
 
-**Version**: 21.229.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.238.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -111,6 +111,7 @@ crabshell/
 │   ├── guard-record.js                      # Guard audit, backfill and summary. --check warns on missing userDecisions (0) and fails on missing wired records (1)
 │   ├── guard-experiment.js                  # Development tool: one guard on and off over scenario folders, judged from files, control scenario (v21.185.0)
 │   ├── fixtures/guard-experiments/          # Two seed scenarios: a self-verified fix and a control (tool proof only, v21.185.0)
+│   ├── fixtures/converted-agents/           # An AGENTS.md as v21.226.0 converted it, without the end marker (v21.238.0)
 │   ├── fixtures/plan-experiments/           # Four multi-prompt scenarios on a small project with a plan (a part raised as a ticket, in words, an unrelated task, a switch), shared setup and judge (v21.233.0)
 │   ├── fixtures/plan-held/                  # One scenario without compaction: work on the plan, then two follow-ups (v21.233.0)
 │   ├── fixtures/one-discussion/             # Two real-session scenarios with a shared setup and judge: a new discussion asked while one is open with its round over (then close and carry over), and asked in the middle of a round (v21.234.0)
@@ -126,7 +127,8 @@ crabshell/
 │   ├── core/memory-notice.js                # Memory notices once per turn: answer-first on questions, a skipped save comes back first (v21.156.0)
 │   ├── core/memory-context.js               # Shared SessionStart selection with preserving legacy-description copy and slimmed resume mode (v21.227.0). On resume, adds both reminders only alongside memory
 │   ├── core/execution-lifecycle.js          # Shared execution-authorized cleanup/reset with host data isolation (Claude MEMORY.md warning write removed v21.203.0)
-│   ├── core/claude-md-rules.js              # Managed rules block sync for CLAUDE.md/AGENTS.md/GEMINI.md (Claude uses an existing AGENTS.md if CLAUDE.md is absent), exact legacy heading cleanup, ordered marker parsing, own-source-checkout guard (v21.155.0, v21.205.0)
+│   ├── core/claude-md-rules.js              # Managed rules block sync for CLAUDE.md/AGENTS.md/GEMINI.md (Claude uses an existing AGENTS.md if CLAUDE.md is absent), exact legacy heading cleanup, ordered marker parsing, own-source-checkout guard (v21.155.0, v21.205.0); finds converted rules in AGENTS.md by their end marker or by a shipped conversion, and puts a current block on top of an edited older copy (v21.238.0)
+│   ├── core/shipped-conversions.json        # Line count and hash of every conversion shipped without an end marker; lets the sync replace an unedited one (v21.238.0)
 │   ├── core/workflow-context.js             # buildTaskContext frames the selected task for session start, prompts, compaction and workers
 │   ├── core/compaction-context.js           # Shared compact/restart recovery context
 │   ├── core/subagent-context.js             # Worker contract and rules first, then project concept, goal and the parent session’s selected task
@@ -436,6 +438,7 @@ PreToolUse ticket status check (v21.4.0; narrowed v21.131.0):
 - Reads the document the row links to (a draft sharing the ID prefix is not mistaken for it)
 - Since v21.200.0 a ticket under a discussion whose Plan lists skills (`**Skills:**`, read by `core/plan-entry.js` `planSkills`) needs, per skill, a `Result:` line in `## Skill Use` before done and a last `Check:` line ending `→ match` before verified; tickets of discussions without the line are not checked
 - On Claude, Codex and agy, `core/index-rows.js` supplies ticket transitions. Before `verified`, each numbered criterion needs an action, an observation and a final pass. A later failure or `left` overrides a pass. Intent Fidelity needs a table with gaps handed on, and Final Verification needs populated subheadings. A ticket at `done` can be handed on in the discussion's Closing Check with the reason and next step.
+- Since v21.238.0 a row whose Deviation cell opens with departed needs `approved by user: <what>, <YYYY-MM-DD>` at the start of its last cell or after `;`. A partial row names who takes the gap.
 - Plans, discussions, investigations and hotfixes are not checked; the work-log length rule and the previous-cycle check were removed in v21.131.0
 - Fail-open on parse errors (user experience protection)
 
@@ -532,6 +535,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.238.0 | A ticket row marked departed from the plan is verified only with `approved by user: <what>, <YYYY-MM-DD>`; a refusal or a pending answer no longer passes. Rules converted into `AGENTS.md` are updated by later sessions and your own text there stays. New rules cover other agents' objections, reruns of passing tests, late corrections and the authority of newer instructions (D237). |
 | 21.237.0 | Verification follows each requested outcome through real use. Tests and measurements support the observation. Unchecked criteria stay open for handoff (D236). |
 | 21.236.0 | D234, D235: `docs-guard.js` `checkShellWrite` refuses a shell call that creates or changes a workflow document or its INDEX.md. It reads `core/shell-writes.js` `shellWriteTargets` (new): every path a command writes — the syntax reading behind `writtenShellPaths` together with the `analyzeBashCommand` reading of interpreter code and shell variables — each placed in the folder the command was in at that point (`folderWalk`: cd, pushd/popd, subshells), marked `remove` when the command only removes it and `unknownFolder` after a move that cannot be read; known folder variables come from `core/path-policy.js` `knownFolders` (also behind `resolveShellVariables`), `$PWD` is the current folder. A removal passes, a glob is compared with the documents on disk, a document folder as target counts. Reader changes shared with the work gate and path-guard: `parsePowerShell` keeps the last character of the word (one long word was re-read at every character), no entry reads over 1 MiB, `ed` and `patch` in `POSIX_SYNTAX`, `find -exec` / `xargs` with an in-place editor (`changesFiles`), PowerShell literal variables and .NET file writes, `analyzeCode` reads command-shaped text only when the code runs commands and reads comments, backtick strings and write calls by interpreter (`CODE_SYNTAX`); options are read by each tool's grammar (`readOptions` with `attached` / `digits` / `leading`, `PREFIX_SYNTAX` for xargs, sudo, env, nice, stdbuf, time, exec; `editsInPlace`); names upstream of a writing xargs come from `listedWords` (find starts, grep files, ls, echo, printf); a PowerShell statement may start with an assignment (`segment.assigned`) and `detectDialect` looks into blocks (`hasCmdlet`); `segmentWrites` gives the path the syntax builds (tar `-C`); `analyzeWindowsCommand` stops at `MAX_DEPTH`. `docs-guard.js` matches globs part by part without backtracking (`globPattern`) and lists the documents once per check; `core/work-gate.js` `workTree` keeps one lookup per folder per call. `core/tool-shape.js` `patchText` reads `apply_patch <<EOF` run through a shell as the patch. The Claude, Codex and agy PreToolUse adapters route shell calls to docs-guard; `checkTicketPlan` reads Codex `Add File` content like a whole write. `core/discussion-close.js` `USER_WORDS_SINCE` (2026-12-06) and `codex-docs.js` `carriedOver`: [User] lines of an older discussion become one pointing line. `_test-one-discussion.js` D1–D13 and E1–E13, `_test-shell-writes.js` D235 cases. |
 | 21.235.0 | H041: `core/rules-text.js` Simple Communication gains the forward-slash path sentence (`CLAUDE.md` synced); printed paths go through `transcript-utils.js` `normalizePath` in `codex-docs.js`, `search-docs.js`, `codex-memory.js`, `claude-to-agents.js`, `migrate-obsidian.js`, `lint-obsidian.js`, `clean-memory.js`, `clear-claude-memory.js`, `install-codex.js`, `install-agy.js`, `sync-hosts.js`, `guard-experiment.js`, `utils.js` (`clean-claude.js` through its own `forward`); `_test-clear-claude-memory.js` compares the printed form. |

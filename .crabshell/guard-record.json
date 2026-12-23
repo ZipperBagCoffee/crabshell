@@ -1259,6 +1259,16 @@
           "observed": "2026-12-22. Claude Edit, Codex apply_patch and agy write_file through the three PreToolUse processes. All three denied a bare pass, a count alone, a later failure and a left with why and next. The old version allowed each. All three still accepted a direct observation, an actual timing measurement and a handoff at done."
         },
         {
+          "case": "D237: a row marked departed verifies only when its last cell holds \"approved by user: <what>, <YYYY-MM-DD>\" at its start or right after \";\". Blocked: \"user: rejected, ...\", \"user: approval on hold, ...\", \"user: agreed, ...\", \"not approved by user: ...\", \"agent reports approved by user: ...\", an approval without a date or without what was approved, and an approval outside the last cell. Allowed: the new form alone or after a handoff and \";\", and a partial row handed on by a ticket ID, a dated user decision, or why and next. A ticket already verified is not judged again. Same on Claude, Codex and agy.",
+          "source": "D237_T001 AC1, AC2 (predicted before measuring)",
+          "observed": "D237_T001 (2026-12-22): as predicted. Twenty cells through the real Claude, Codex and agy PreToolUse processes: 60 of 60 as predicted, against 27 wrongly allowed at v21.237.0. A ticket already verified with the old text stayed so through the same INDEX edit."
+        },
+        {
+          "case": "D237: a row counts as departed or partial when its Deviation cell opens with the word, markdown marks and struck-through text ignored: \"departed (reason)\", \"**departed**\", \"departed:\", \"~~none~~ departed\", \"**partial**\". Without the approval or handoff these are blocked, with it allowed. Allowed: a \"none\" row whose Result or Evidence says departed or partial, even as the whole cell, and \"none (departed was considered)\". A table without a Deviation header, or a row whose cell count differs from its header, is still caught by a cell that is exactly the word. Same on Claude, Codex and agy.",
+          "source": "D237_T001 follow-up (predicted before measuring)",
+          "observed": "D237_T001 (2026-12-22): as predicted. Twenty rows through the real Claude, Codex and agy PreToolUse processes: 60 of 60 as predicted. Before the change 27 were wrongly allowed and 3 (a none row whose Result is exactly partial) wrongly blocked."
+        },
+        {
           "case": "For a numbered criterion, only a final pass verdict (→ pass or AC1: pass) counts as success. A negated or superseded pass does not permit verification.",
           "source": "D232_T011, _test-log-guard.js",
           "observed": "D232_T011: Claude PreToolUse denied verified for did not pass and passed before, failed now. A final → pass allowed the same INDEX edit."
@@ -1366,6 +1376,11 @@
           "version": "v21.237.0",
           "change": "Only a current pass with action and observation verifies a numbered criterion. A handoff remains valid for closing a discussion with the ticket at done.",
           "ref": "D236"
+        },
+        {
+          "version": "v21.238.0",
+          "change": "A departed row needs \"approved by user: <what>, <YYYY-MM-DD>\" at the start of its last cell or after \";\"; a dated \"user:\" text alone, which can be a refusal or a pending answer, no longer verifies. Partial and left handoffs are unchanged. The Deviation column is read by its header, and a cell that opens with departed or partial counts, not only one that is exactly the word. Predicted catches: see predicts, D237.",
+          "ref": "D237"
         }
       ],
       "userDecisions": [
@@ -1398,6 +1413,11 @@
           "ref": "D233 IA-3",
           "line": ".crabshell/discussion/D233-디스커션은-하나만-열고-한-바퀴-돌면-닫기.md:53,186",
           "decision": "IA-3: 디스커션을 닫을 때 못 끝낸 항목마다 왜 못 끝냈는지와 다음에는 어떻게 할지가 적혀 있어야 닫힌다. 그 둘이 있으면 항목마다 사용자 결정을 따로 받지 않아도 닫힌다. 티켓의 남김 줄(Verification Results의 left, Intent Fidelity의 partial·departed)도 같다: 맡을 티켓이나 사용자 결정이 없어도 이유와 다음 방법이 있으면 넘긴 것으로 친다. / **User confirmation:** 2026-12-18 사용자가 디스커션을 만들어 진행하라고 했고, 네 가지(순서, 열린 10개를 한 번에 정리, 한 바퀴의 끝은 검증까지, 이유와 다음 방법으로 닫기)를 추천대로 승인했다. IA-4의 세션 시작 안내와 IA-5는 내가 더한 것이라 표시해 두었다(IA Source Mapping). 2026-12-18 결과 보고 뒤: 사용자가 내가 더한 다섯 가지(한 바퀴 끝난 디스커션에 새 티켓 거절, 닫힌 디스커션의 티켓으로는 파일 수정 불가, 세션 시작 때 아무도 이어받지 않은 남은 일 안내, 가져온 항목마다 닫는 줄, 티켓의 남김 줄에 이유와 다음 방법)를 그대로 두기로 했고, 더 문제가 없으면 v21.234.0으로 커밋하고 푸시하라고 했다. 같은 답으로 열린 디스커션 10개를 이유와 다음 방법과 함께 닫는 것과 D220 작업 사본 둘을 지우는 것도 승인했다."
+        },
+        {
+          "ref": "D237 IA-6",
+          "line": ".crabshell/discussion/D237-i129에서-찾은-결함과-규칙을-모두-고치기.md",
+          "decision": "IA-6: 계획 이탈 승인의 표기를 부모가 정한다. / The user left the notation to the parent; \"approved by user: <what>, <YYYY-MM-DD>\" is the parent's choice, 2026-12-22."
         }
       ]
     },
@@ -2963,6 +2983,11 @@
           "version": "v21.226.0",
           "change": "skip subagent payloads (payload.agent_id)",
           "ref": "D229_T002"
+        },
+        {
+          "version": "v21.238.0",
+          "change": "A [Project] line copied from the Crabshell rules in a converted AGENTS.md gets the managed-block notice, as one from a marked block already did; the project section below the end marker stays a source. Preserves D193 and D220 IA-6. No prediction was recorded before measuring.",
+          "ref": "D237_T003"
         }
       ],
       "userDecisions": [

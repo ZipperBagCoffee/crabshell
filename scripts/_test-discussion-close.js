@@ -190,12 +190,13 @@ const INDEX_CLOSE = ['| [[D001-x|D001]] | x | open |', '| [[D001-x|D001]] | x | 
     /marked partial/.test(drift)
     && /not a table/.test(numberedTicketProblems(ticket(P2).replace(/\| Item[\s\S]*?\n\n## Final/, 'all good\n\n## Final'), 'D001_T002', dir) || '')
     && /empty ### Coherence/.test(problemOf(P2, undefined, '### Correctness\nok\n### Coherence\n### Improvement Opportunities\nnone\n')), drift);
-  report.check('N5b (D236) a partial row is handed on by why and next; a departed row needs the user\'s dated approval',
+  report.check('N5b (D236) a partial row is handed on by why and next; a departed row needs "approved by user:" with a date (D237)',
     problemOf(P2, '| IA-1 | half | partial | test | why: one host only; next: the other two |') === ''
     && /marked partial/.test(problemOf(P2, '| IA-1 | why: past; next: done | partial | log | — |'))
     && /marked departed without the user's approval/.test(problemOf(P2, '| IA-1 | user: old, 2026-01-01 | departed | log | — |'))
     && /marked departed without the user's approval/.test(problemOf(P2, '| IA-1 | other | departed | test | why: easier; next: redo |'))
-    && problemOf(P2, '| IA-1 | other | departed | test | user: agreed, 2026-12-08 |') === '');
+    && /as "approved by user: <what>, <YYYY-MM-DD>"/.test(problemOf(P2, '| IA-1 | other | departed | test | user: agreed, 2026-12-08 |'))
+    && problemOf(P2, '| IA-1 | other | departed | test | approved by user: drop the export, 2026-12-08 |') === '');
   {
     const doneDir = project({ t2: 'done' });
     const asLeft = closingCheckProblems(doneDir, 'D001', DISCUSSION(FULL_TABLE));
@@ -212,6 +213,20 @@ const INDEX_CLOSE = ['| [[D001-x|D001]] | x | open |', '| [[D001-x|D001]] | x | 
   report.check('N7 Codex: moving a numbered ticket to verified without its records is denied', /deny/.test(codex.stdout) && /AC2/.test(codex.stdout), codex.stdout.slice(0, 300));
   const partial = h.runHook(root, 'adapters/claude/pre-tool-use.js', [], { session_id: SESSION, cwd: dir, hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: tindex, old_string: '| b | done |', new_string: '| b | verified |' } }, dir);
   report.check('N9 Claude: an edit of part of the row ("| b | done |" → "| b | verified |") is read against the file and denied (live session D216)', denied(partial) && /AC2/.test(reasonOf(partial)), reasonOf(partial).slice(0, 200));
+  // D237: a dated refusal is no approval, through the Codex and agy processes too.
+  const toVerified = cell => {
+    fs.writeFileSync(path.join(dir, '.crabshell', 'ticket', 'D001_T002-b.md'), ticket(P2, `| IA-1 | other | departed | test | ${cell} |`));
+    const patch = `*** Begin Patch\n*** Update File: ${tindex}\n@@\n-| [[D001_T002-b|D001_T002]] | b | done | 2026-12-08 | D001 |\n+| [[D001_T002-b|D001_T002]] | b | verified | 2026-12-08 | D001 |\n*** End Patch\n`;
+    return [
+      h.runHook(root, 'adapters/codex/pre-tool-use.js', [], { session_id: CODEX, cwd: dir, hook_event_name: 'PreToolUse', tool_name: 'apply_patch', tool_input: { command: patch } }, dir).stdout,
+      h.runHook(root, 'adapters/agy/pre-tool-use.js', [], { hookEventName: 'PreToolUse', conversationId: 'agy-close-2', workspacePaths: [dir],
+        toolCall: { id: 'tc2', name: 'write_file', args: { Path: tindex, Content: fs.readFileSync(tindex, 'utf8').replace('| b | done |', '| b | verified |') } } }, dir).stdout,
+    ];
+  };
+  const refused = toVerified('user: rejected, 2026-12-08');
+  const approved = toVerified('approved by user: drop the export, 2026-12-08');
+  report.check('N11 (D237) Codex and agy: a departed row with a dated refusal keeps the ticket at done; the approval form verifies it',
+    refused.every(out => /"deny"/.test(out) && /marked departed/.test(out)) && approved.every(out => !/"deny"/.test(out)), refused.concat(approved).join(' / ').slice(0, 400));
   const closeDir = project();
   fs.writeFileSync(doc(closeDir), DISCUSSION());
   const partialClose = claude(closeDir, edit(index(closeDir), '| x | open |', '| x | concluded |'));

@@ -280,6 +280,45 @@ try {
     assert(r2.written === false && !r2.error, `second sync should not write: ${JSON.stringify(r2)}`);
     assert(fs.readFileSync(agentsPath, 'utf8') === after1, 'second sync altered AGENTS.md');
   });
+  // (m) D237_T003: the shared block finder.
+  test('(m) RULES has no second # or ## heading, so a section inside a converted block is the user\'s', () => {
+    assert((RULES.match(/^#{1,2} /gm) || []).length === 1, 'RULES has another # or ## heading');
+  });
+  test('(m) a heading quoted inside a sentence above a converted block does not start a block', () => {
+    const { convert } = require('./claude-to-agents');
+    const { findManagedBlocks } = require('./core/claude-md-rules');
+    const text = `The original heading is ${MARKER_START} in CLAUDE.md.\n\n${convert(`${RULES.trim()}\n\n${MARKER_END}\n`)}`;
+    const blocks = findManagedBlocks(text);
+    assert(blocks.length === 1 && blocks[0].converted, JSON.stringify(blocks));
+  });
+  test('(m) Claude: an edited older conversion in AGENTS.md is untouched at SessionStart, gets one current block at the first execution prompt, then nothing changes', () => {
+    const { OLDER_COPY_NOTE } = require('./core/claude-md-rules');
+    const old = fs.readFileSync(path.join(__dirname, 'fixtures', 'converted-agents', 'v21.226.0.md'), 'utf8')
+      .replace('### WORKING RULES', '- my own rule\n\n### WORKING RULES');
+    const project = makeProject('edited-older-copy', null);
+    const agents = path.join(project, 'AGENTS.md');
+    fs.writeFileSync(agents, old);
+    const states = [() => sessionStart(project, 'sync-m'), () => prompt(project, 'sync-m', EXECUTION_PROMPT), () => prompt(project, 'sync-m', EXECUTION_PROMPT), () => sessionStart(project, 'sync-m2')]
+      .map(step => { step(); return fs.readFileSync(agents, 'utf8'); });
+    const expected = `${RULES.trim()}\n\n${OLDER_COPY_NOTE}\n\n${MARKER_END}\n\n${old}`;
+    assert(states[0] === old, 'SessionStart added rules');
+    assert(states.slice(1).every(state => state === expected), 'the block on top is not written exactly once');
+    assert(!fs.existsSync(path.join(project, 'CLAUDE.md')), 'CLAUDE.md was created');
+  });
+  test('(m) the older-copy note is one line, starts no heading, and also closes a converted block that is a shipped text', () => {
+    const { CONVERTED_HEADING, OLDER_COPY_NOTE, findManagedBlocks } = require('./core/claude-md-rules');
+    assert(!/^#|\n/.test(OLDER_COPY_NOTE) && OLDER_COPY_NOTE.includes(CONVERTED_HEADING), OLDER_COPY_NOTE);
+    const old = fs.readFileSync(path.join(__dirname, 'fixtures', 'converted-agents', 'v21.226.0.md'), 'utf8');
+    const text = `${old}\n${OLDER_COPY_NOTE}\n\n${MARKER_END}\nmine\n`;
+    const blocks = findManagedBlocks(text);
+    assert(blocks.length === 1 && text.slice(blocks[0].nextIdx) === '\nmine\n', JSON.stringify(blocks));
+  });
+  test('(m) converting a CLAUDE.md whose rules have no end marker does not mark the user text as managed', () => {
+    const { convert } = require('./claude-to-agents');
+    const { findManagedBlock } = require('./core/claude-md-rules');
+    const converted = convert(`${MARKER_START}\n\nold rules\n\n- my rule\n`);
+    assert(converted.includes('- my rule') && !converted.includes(MARKER_END) && findManagedBlock(converted) === null, converted);
+  });
 } finally {
   fs.rmSync(tempRoot, { recursive: true, force: true });
 }

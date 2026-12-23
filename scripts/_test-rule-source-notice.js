@@ -10,7 +10,9 @@
 const fs = require('fs');
 const path = require('path');
 const h = require('./testlib/hook-harness');
+const { convert } = require('./claude-to-agents');
 const { MARKER_END, MARKER_START } = require('./core/claude-md-rules');
+const { RULES } = require('./core/rules-text');
 const { MANAGED_NOTICE, PROJECT_NOTICE, RULE_NOTICE, ruleSourceNotice } = require('./rule-source-notice');
 
 const report = h.createReporter('rule-source-notice');
@@ -111,6 +113,20 @@ check('AC6 twins: words only in the managed block or in another section of proje
 check('D220 a [Project] line copied from the managed rules block (source note included) gets the managed-block notice, not "not in the file"', () => {
   const texts = [projectLine('a rule Crabshell ships'), projectLine('a rule Crabshell ships (CLAUDE.md Rows and columns)')];
   return texts.every(text => text === MANAGED_NOTICE(rel(discussion))) || JSON.stringify(texts);
+});
+check('D237_T003 a rule copied from a converted AGENTS.md (new, or an old one without an end marker) gets the managed-block notice; its project rules stay silent', () => {
+  const converted = {
+    new: convert(`${RULES.trim()}\n\n${MARKER_END}\n\n- use pnpm here\n`),
+    old: fs.readFileSync(path.join(__dirname, 'fixtures', 'converted-agents', 'v21.226.0.md'), 'utf8') + '\n---\n\n## Project-Specific Rules\n\n- use pnpm here\n',
+  };
+  const texts = Object.entries(converted).map(([name, agents]) => {
+    const other = h.makeProject(root, `converted-${name}`);
+    fs.writeFileSync(path.join(other, 'AGENTS.md'), agents);
+    const doc = path.join(other, '.crabshell', 'discussion', 'D001-topic.md');
+    const line = agents.split('\n').find(text => text.startsWith('- **Personal data:**')).slice(2);
+    return [line, 'use pnpm here'].map(text => notice(patched(doc, ['+- [Project] ' + text], nextPrompt())));
+  });
+  return texts.every(([managed, own]) => /managed rules block/.test(managed || '') && own === null) || JSON.stringify(texts);
 });
 check('AC6 the skills\' template line "[Project] none declared" is silent; a line that only starts with it is not', () => {
   const none = projectLine('none declared');

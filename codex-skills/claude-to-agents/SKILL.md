@@ -12,6 +12,7 @@ node "{SKILL_DIR}/scripts/claude-to-agents.js" --project-dir="{PROJECT_ROOT}"
 ```
 
 It reads `CLAUDE.md` and writes `AGENTS.md`. It keeps the project-specific rules below the Crabshell marker and rewrites obvious Claude-specific terms for Codex.
+The converted Crabshell rules end at the line `---Add your project-specific rules below this line---`. Session starts update the text above that line; write project rules below it.
 It refuses to overwrite an existing `AGENTS.md` unless `--force` is given.
 
 Use a dry run before overwriting if requested:

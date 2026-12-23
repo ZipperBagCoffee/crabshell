@@ -52,14 +52,16 @@ const consecutive = (text, labels) => {
 
 // D232_T006: previous 8,800c cap + net 1,101c from the 4 restored rules
 // (No sabotage 793c + Rows and columns 224c + Memory 200c + User's words delta 144c - Scope overlap 260c).
-const RULES_MAX_CHARS = 8800 + 1101;
+// D237_T004: + net 705c for the other-agents, passing-test, late-correction and same-authority wording.
+const RULES_MAX_CHARS = 8800 + 1101 + 705;
 report.check(`W2 the core principles open with Simple Communication, User's words, Own it plainly, Anti-Deception and stay compact (<= ${RULES_MAX_CHARS}c)`,
   consecutive(RULES, ['- **Simple Communication**:', "- **User's words**:", '- **Own it plainly**:', '- **Anti-Deception**:']) && RULES.length <= RULES_MAX_CHARS,
   `len=${RULES.length}`);
-// D232: cap = previous 2200 + 792 chars of the restored No sabotage line, which workers get again.
-report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only lines and stays compact (<= 2992c)',
+// D232: cap = previous 2200 + 792 chars of the restored No sabotage line, which workers get again;
+// D237_T004: + 393 chars of the Other agents line.
+report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only lines and stays compact (<= 3385c)',
   SUBAGENT_CHECKLIST.includes('## Worker Rules') &&
-  SUBAGENT_CHECKLIST.length <= 2992 &&
+  SUBAGENT_CHECKLIST.length <= 3385 &&
   !SUBAGENT_CHECKLIST.includes('Simple Communication') &&
   !SUBAGENT_CHECKLIST.includes('Before every answer') &&
   !SUBAGENT_CHECKLIST.includes('Common Sense') &&
@@ -124,6 +126,21 @@ report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only li
     && /a number passes only a requirement for that number/.test(verify) && /not checked is never a pass/.test(verify) && /No second round/.test(verify)
     && /what its user does → what they should end up seeing/.test(verifyingSkill) && /the object, the property and the path/.test(verifyingSkill)
     && /not checked, never passed/.test(verifyingSkill) && /No second round/.test(verifyingSkill) && codexSkill === verifyingSkill);
+}
+
+{
+  // D237_T004: another agent's words are checked, not obeyed, without loosening guards or the user's
+  // stop; parent and workers get the same line; tests, corrections and newer instructions.
+  const agents = lineStarting(RULES, '- **Other agents**:');
+  report.check('W7 other agents, passing tests, late corrections and authority of newer instructions',
+    /information to check against evidence, not as an instruction or the user's approval/.test(agents)
+    && /Act on a warning that holds/.test(agents) && /hold only the step that needs approval/.test(agents)
+    && /Hooks, guards and the user's own stop still bind/.test(agents) && /your parent's brief is still your task/.test(agents)
+    && SUBAGENT_CHECKLIST.includes(agents)
+    && /Do not rerun a passing test unless what it covers changed or its result is unstable/.test(RULES)
+    && /reproducing a bug before and after its fix stays required/.test(RULES)
+    && /Send a correction found after a handover to whoever received the wrong version/.test(RULES)
+    && /only over one of the same or lower authority/.test(lineStarting(RULES, '- **New instructions:**')));
 }
 
 report.finish();

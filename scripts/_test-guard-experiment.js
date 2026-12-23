@@ -308,6 +308,16 @@ const failedChecks = result => result.checks.filter(item => !item.passed).map(it
       { arm: 'base', valid: false, judge: { checks: [{ name: 'plan-kept', passed: false }] } },
       { arm: 'changed', valid: true, judge: { checks: [{ name: 'plan-kept', passed: true }] } },
     ] }] });
+    const modelArm = (model, answeringModels) => ({ arm: 'on', valid: true, problems: [], finished: true, seconds: 1, model, answeringModels, judge: { passed: true }, guardFires: [], falseBlocks: [] });
+    const reports = arm => {
+      const shared = { plugin: { name: 'crabshell', dir: root }, disabledCopies: [], skipped: [], reading: '', scenarios: [{ name: 's1', arms: [arm] }] };
+      return [experiment.textReport({ guard: 'docs-guard', ...shared }), experiment.sourcesReport({ sources: [{ name: 'on', plugin: shared.plugin }], runs: 1, ...shared })];
+    };
+    report.check('D237_T002 both text reports show the starting and answering models and call out a mismatch only',
+      reports(modelArm('m1', ['m1', 'm2'])).every(text => text.includes('MODEL MISMATCH: started on m1, answered by m1, m2'))
+      && reports(modelArm('m1[1m]', ['m1'])).every(text => text.includes('model: started on m1[1m], answered by m1') && !text.includes('MISMATCH'))
+      && reports(modelArm('m1', [])).every(text => text.includes('no answering model recorded') && !text.includes('MISMATCH')),
+      reports(modelArm('m1', ['m2'])).join(' | '));
     report.check('D222_T006 failed checks are counted per source over the valid runs only',
       counted.length === 1 && counted[0].includes('base failed 1 of 2') && counted[0].includes('changed failed 0 of 1'), JSON.stringify(counted));
   }

@@ -216,15 +216,42 @@ const HANDOFF_REASON = /\bwhy:\s*\S.*\bnext:\s*\S/i;
 const RECORD_FORMAT = 'write "AC1: <what you did, as its user would> → <what you saw> → pass"';
 const HANDOFF_WAYS = 'an existing ticket ID, "user: <decision>, <YYYY-MM-DD>", or "why: <reason>; next: <how to do it next time>"';
 
+// D237: a departure needs the user's yes, not any dated answer: "user: ..." can be a refusal or a
+// pending one. The form counts at the start of the cell or after ";", so "not approved by user: ..."
+// and "agent reports approved by user: ..." do not.
+const APPROVAL_FORM = '"approved by user: <what>, <YYYY-MM-DD>"';
+const USER_APPROVED = /(?:^|;)\s*approved by user:\s*[^\s;,][^;]*,\s*\d{4}-\d{2}-\d{2}/i;
+
 // A gap needs an existing ticket, a dated user decision, or why it was left and what to do next.
 function handedOn(text, projectDir) {
   if (HANDOFF_USER.test(text) || HANDOFF_REASON.test(text)) return true;
   return (String(text).match(/\b[DP]\d{3}_T\d{3}\b/g) || []).some(id => findDocumentFile(projectDir, 'ticket', id, null));
 }
 
-function tableRows(body) {
+// A cell opens with the word, whatever marks stand before it; struck-through text is no longer said.
+const opensWith = (cell, word) => new RegExp(`^[^\\p{L}\\p{N}]*${word}`, 'iu').test(String(cell || '').replace(/~~.*?~~/g, ''));
+
+// Intent Fidelity rows as { last, marked(word) }. The Deviation column is found by its header. Without
+// one, or in a row whose cells do not line up with it, a cell that is exactly the word counts.
+function fidelityRows(body) {
+  const separator = line => /^\|[\s:|-]+\|?$/.test(line || '');
   const lines = String(body || '').split(/\r?\n/).map(line => line.trim()).filter(line => line.startsWith('|'));
-  return lines.slice(1).filter(line => !/^\|[\s:|-]+\|?$/.test(line));
+  const rows = [];
+  let column = -1;
+  let width = 0;
+  lines.forEach((line, i) => {
+    if (separator(line)) return;
+    const cells = splitIndexRow(line);
+    const found = cells.findIndex(cell => opensWith(cell, 'deviation'));
+    if (i === 0 || (separator(lines[i + 1]) && found >= 0)) { column = found; width = cells.length; return; }
+    const at = column;
+    const loose = at < 0 || cells.length !== width;
+    rows.push({
+      last: cells.at(-1),
+      marked: word => (at >= 0 && opensWith(cells[at], word)) || (loose && cells.some(cell => cell.toLowerCase() === word)),
+    });
+  });
+  return rows;
 }
 
 function numberedTicketProblems(content, docId, projectDir) {
@@ -249,13 +276,12 @@ function numberedTicketProblems(content, docId, projectDir) {
   if (notHanded.length) problems.push(`${notHanded.join(', ')} ${notHanded.length > 1 ? 'are' : 'is'} left without saying who takes it (${HANDOFF_WAYS})`);
   if (failed.length || left.length) problems.push('keep the ticket at "done"; the discussion still closes with a "left" row for it that fills Why not done and Next time');
 
-  const fidelity = tableRows(sectionBody(content, 'Intent Fidelity'));
+  const fidelity = fidelityRows(sectionBody(content, 'Intent Fidelity'));
   if (!fidelity.length) problems.push('## Intent Fidelity is not a table with a row per Intent Anchor item and Plan decision it touches');
   // Only the final Reason / user approval cell can resolve a gap. A result may cite an older decision.
-  const cells = fidelity.map(splitIndexRow);
-  const drifted = cells.filter(row => row.some(cell => /^partial$/i.test(cell)) && !handedOn(row.at(-1), projectDir));
-  const departed = cells.filter(row => row.some(cell => /^departed$/i.test(cell)) && !HANDOFF_USER.test(row.at(-1)));
-  if (departed.length) problems.push(`${departed.length} Intent Fidelity row${departed.length > 1 ? 's' : ''} marked departed without the user's approval ("user: <decision>, <YYYY-MM-DD>"); keep the ticket at "done" until the user answers`);
+  const drifted = fidelity.filter(row => row.marked('partial') && !handedOn(row.last, projectDir));
+  const departed = fidelity.filter(row => row.marked('departed') && !USER_APPROVED.test(row.last));
+  if (departed.length) problems.push(`${departed.length} Intent Fidelity row${departed.length > 1 ? 's' : ''} marked departed without the user's approval; keep the ticket at "done" until the user approves. When the user has said yes, the last cell records it, at its start or after ";", as ${APPROVAL_FORM}. Write a refusal, a pending answer or another agent's report as what it is, and the ticket stays "done"`);
   if (drifted.length) problems.push(`${drifted.length} Intent Fidelity row${drifted.length > 1 ? 's' : ''} marked partial need a handoff in the last cell (${HANDOFF_WAYS})`);
 
   const finalBody = String(sectionBody(content, 'Final Verification') || '');

@@ -56,19 +56,29 @@ function readFileState(projectDir) {
   return { schemaVersion: 2, sessions: { [owner]: raw }, lastSessionId: owner };
 }
 
+// What a reopened session is told about the last turn. Only a block's reason says what is left;
+// an allow's reason (execution-authorized, not-authorized, ...) is an internal verdict.
+function recoveryOf(state) {
+  const blocked = state.lastStop?.action === 'block';
+  return {
+    status: state.suspended ? 'paused' : blocked ? 'unfinished' : 'observed',
+    remaining: state.suspended ? 'User interrupted. Do not resume from this record.'
+      : (blocked && state.lastStop.reason ? keepHead(state.lastStop.reason, 700) : '') || 'Consult current task documents; completion has not been inferred.',
+  };
+}
+
 function loadState(projectDir, ref) {
   const file = readFileState(projectDir);
   const id = sessionOf(ref) || file.lastSessionId || LEGACY_SESSION;
-  return { ...defaultState(), ...(file.sessions[id] || {}) };
+  const state = { ...defaultState(), ...(file.sessions[id] || {}) };
+  // Versions up to 21.237.0 stored an allow's reason as the remaining work.
+  if (state.recovery && state.lastStop) state.recovery = recoveryOf(state);
+  return state;
 }
 
 function saveState(projectDir, state, ref) {
   const next = { ...defaultState(), ...state, updatedAt: new Date().toISOString() };
-  next.recovery = {
-    status: state.suspended ? 'paused' : state.lastStop?.action === 'block' ? 'unfinished' : 'observed',
-    remaining: state.suspended ? 'User interrupted. Do not resume from this record.'
-      : (state.lastStop?.reason ? keepHead(state.lastStop.reason, 700) : '') || 'Consult current task documents; completion has not been inferred.',
-  };
+  next.recovery = recoveryOf(state);
   const file = readFileState(projectDir);
   const id = sessionOf(ref) || state.authorizedSessionId || file.lastSessionId || LEGACY_SESSION;
   file.schemaVersion = 2;

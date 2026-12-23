@@ -42,6 +42,9 @@ const RECORD_TEXTS = { template, ticketing, codex: codex('ticketing'), pipeline:
 report.check('PF7 ticket texts on both hosts split criteria by result, count the last verdict and keep fail or left at done',
   [template, ticketing, codex('ticketing')].every(text => /can fail separately/.test(text)) && Object.values(RECORD_TEXTS).every(text => /last verdict/.test(text) && /stays `?done/.test(text)),
   Object.keys(RECORD_TEXTS).filter(name => !/last verdict/.test(RECORD_TEXTS[name]) || !/stays `?done/.test(RECORD_TEXTS[name])).join(', '));
+report.check('PF8 (D237) ticket texts on both hosts give the approval form of a departed row, and keep any other answer at done',
+  Object.values(RECORD_TEXTS).every(text => text.includes('approved by user: <what>, <YYYY-MM-DD>') && /refusal, a pending answer or another agent's report[^\n]*stays `?done/.test(text)),
+  Object.keys(RECORD_TEXTS).filter(name => !RECORD_TEXTS[name].includes('approved by user: <what>, <YYYY-MM-DD>')).join(', '));
 report.check('PF9 no skill on either host tells the model to build first and record later',
   [discussing, ticketing, read('skills/hotfix/SKILL.md'), read('skills/planning/SKILL.md'),
     ...['discussing', 'ticketing', 'planning', 'hotfix'].map(codex), read('scripts/init.js')]

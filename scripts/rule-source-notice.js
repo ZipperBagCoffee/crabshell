@@ -11,7 +11,7 @@
 //   (b) a document (core/doc-types folders, documentPath below) whose added
 //       [Project] line is not, word for word, in its sources: the ## Constraints section of
 //       the project description file, or the project instruction files outside Crabshell's
-//       managed rules block (core/claude-md-rules MARKER_START..MARKER_END). Compared in
+//       managed rules block (core/claude-md-rules findManagedBlocks). Compared in
 //       core/user-words squeeze form with markdown emphasis marks (EMPHASIS) removed on both
 //       sides; a trailing note in parentheses that names a source file (SOURCE_NOTE_NAMES) is
 //       a source note and is left out of the comparison (D193 Plan revision: a [Project] line
@@ -29,7 +29,7 @@ const fs = require('fs');
 const path = require('path');
 const { STORAGE_ROOT } = require('./constants');
 const { claudeConfigDir } = require('./core/claude-config-dir');
-const { MARKER_END, MARKER_START } = require('./core/claude-md-rules');
+const { CONVERTED_HEADING, MARKER_START, findManagedBlocks } = require('./core/claude-md-rules');
 const { readSection } = require('./core/doc-lookup');
 const { projectMemoryLocations, readableProjectMemoryPath } = require('./core/project-memory');
 const { saveShownKeys, shownKeys } = require('./core/once-notice');
@@ -79,7 +79,7 @@ const readText = file => { try { return fs.readFileSync(file, 'utf8'); } catch {
 const RULE_NOTICE = file => `[CRABSHELL] ${file} is read by later sessions as rules. Each rule you added there must come from the user's words or a decision they confirmed; a standard of your own is written as yours ("Claude's judgment, not the user's") or left out.`;
 // D220: a line copied from Crabshell's managed rules block is in the file, but it is Crabshell's
 // rule, not the project's; saying it is "not in the file" sent sessions looking for a typo.
-const MANAGED_NOTICE = file => `[CRABSHELL] The new [Project] line in ${file} comes from Crabshell's managed rules block (between "${MARKER_START}" and "${MARKER_END}"), which every session already loads; it is not a project constraint. Leave it out, or put the project's own rule there.`;
+const MANAGED_NOTICE = file => `[CRABSHELL] The new [Project] line in ${file} comes from Crabshell's managed rules block (headed "${MARKER_START}" or "${CONVERTED_HEADING}"), which every session already loads; it is not a project constraint. Leave it out, or put the project's own rule there.`;
 const PROJECT_NOTICE = (file, projectFile) => `[CRABSHELL] The new [Project] line in ${file} is not word for word in ${projectFile} or the project instruction file. A [Project] line copies the rule's own words (a whole sentence or a clause of it, optionally followed by its source in parentheses); a reworded, summarized or translated rule, or a constraint of your own, goes on an [Inferred] line.`;
 
 // The lines a write added (blank lines left out).
@@ -129,9 +129,7 @@ function managedSources(projectRoot) {
   const sources = [];
   for (const name of PROJECT_INSTRUCTION_FILES) {
     const text = readText(path.join(projectRoot, name));
-    const start = text.indexOf(MARKER_START);
-    const end = start === -1 ? -1 : text.indexOf(MARKER_END, start);
-    if (end !== -1) sources.push(text.slice(start, end));
+    for (const block of findManagedBlocks(text)) sources.push(text.slice(block.startIdx, block.endIdx));
   }
   return sources.map(plain).filter(Boolean);
 }
@@ -140,9 +138,12 @@ function projectSources(projectRoot) {
   const sources = [readSection(readText(readableProjectMemoryPath(projectRoot)), CONSTRAINTS_SECTION)];
   for (const name of PROJECT_INSTRUCTION_FILES) {
     const text = readText(path.join(projectRoot, name));
-    const start = text.indexOf(MARKER_START);
-    const end = start === -1 ? -1 : text.indexOf(MARKER_END, start);
-    sources.push(end === -1 ? text : text.slice(0, start) + text.slice(end + MARKER_END.length));
+    let from = 0;
+    for (const block of findManagedBlocks(text)) {
+      sources.push(text.slice(from, block.startIdx));
+      from = block.nextIdx;
+    }
+    sources.push(text.slice(from));
   }
   return sources.map(plain).filter(Boolean);
 }

@@ -17,5 +17,5 @@ Defaults: `category=fact`, `source=observation`, `what`/`when`=`TBD.` if omitted
 
 Create a new K-page when a fact supersedes an earlier one, or append a dated update note.
 
-Before creating a K-page, check that its "What" is a fact about how something behaves; that belongs in knowledge/. A behavioral rule for the assistant belongs in CLAUDE.md.
+Before creating a K-page, check that its "What" is a fact about how something behaves; that belongs in knowledge/. A behavioral rule for the assistant belongs in the project's `AGENTS.md`, not in knowledge/.
 If it reads as such a rule, confirm with the user before going on.

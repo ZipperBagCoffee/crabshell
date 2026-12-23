@@ -314,6 +314,21 @@ test('Remaining fixes: an option keeps the question mark after it; a code span c
   assert.deepStrictEqual([note.topic, note.change], ['`cache`', true]);
 });
 
+test('D237_T002: one word of a logbook heading names no work; a multi-word note name, a one-word document title and an ID do', () => {
+  const dir = project();
+  fs.appendFileSync(path.join(dir, '.crabshell/discussion/INDEX.md'), '| [[D007-sup|D007]] | Support | open | 2026-12-18 | |\n');
+  write(dir, '.crabshell/memory/logbook.md', '## 2026-01-13_check\n- ran the hook once\n\n## 2026-01-14_1000\n### Cache policy\n- decided: keep one hour\n\n## 2026-01-15_probe\n- D050 started\n');
+  const progressContext = require('./core/progress-context');
+  progressContext.setModules(null);
+  progressContext.refresh(dir);
+  const pick = q => (progressContext.lookup(dir, { query: q }).selected || {}).id || null;
+  assert.strictEqual(pick('please check the hook'), null, 'a note known by one word');
+  assert.strictEqual(pick('probe the port'), null, 'an ID without a document, titled by a one-word heading');
+  assert.strictEqual(pick('check the cache policy'), 'note:Cache policy');
+  assert.strictEqual(pick('check Support'), 'D007');
+  assert.strictEqual(pick('check D007'), 'D007');
+});
+
 runAll().then(() => {
   console.log(`held-work: ${passed} passed, ${failed} failed out of ${passed + failed}`);
   try { fs.rmSync(scratch, { recursive: true, force: true }); } catch {}

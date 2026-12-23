@@ -390,6 +390,53 @@ for (const [result, expected] of [
   });
 }
 
+// D237: a departed row is approved only by "approved by user: <what>, <date>" at the start of its
+// last cell or after ";"; partial handoffs are unchanged.
+for (const [deviation, cell, expected, result = 'built'] of [
+  ['departed', 'user: rejected, 2026-12-22', 2],
+  ['departed', 'user: approval on hold, 2026-12-22', 2],
+  ['departed', 'user: agreed, 2026-12-22', 2],
+  ['departed', 'not approved by user: drop the export, 2026-12-22', 2],
+  ['departed', 'agent reports approved by user: drop the export, 2026-12-22', 2],
+  ['departed', 'why: no host; next: run it; not approved by user: drop it, 2026-12-22', 2],
+  ['departed', 'approved by user: drop the export', 2],
+  ['departed', 'approved by user: , 2026-12-22', 2],
+  ['departed', 'approved by user: waiting; asked, 2026-12-22', 2],
+  ['departed', 'approved by user: drop the export, 2026-12-22', 0],
+  ['departed', 'why: no host; next: run it; approved by user: drop the export, 2026-12-22', 0],
+  ['partial', 'user: later, 2026-12-22', 0],
+  ['partial', 'why: no host; next: run it', 0],
+  // The Deviation cell counts when it opens with the word; another column's mention does not.
+  ['departed (simpler)', 'user: rejected, 2026-12-22', 2],
+  ['**departed**', 'user: rejected, 2026-12-22', 2],
+  ['departed:', 'user: rejected, 2026-12-22', 2],
+  ['~~none~~ departed', 'user: rejected, 2026-12-22', 2],
+  ['**partial** (one host)', '—', 2],
+  ['departed', 'user: rejected, 2026-12-22', 2, 'a | b'],
+  ['**departed** (simpler)', 'approved by user: drop the export, 2026-12-22', 0],
+  ['partial (one host)', 'why: no host; next: run it', 0],
+  ['none', '—', 0, 'departed from the old layout'],
+  ['none', '—', 0, 'partial'],
+  ['none (departed was considered)', '—', 0],
+]) {
+  test(`D237 done → verified with a ${deviation} row: ${cell} (result: ${result})`, () => {
+    createTempDoc('### [2026-03-29 10:00] Created\nCreated ticket.\n',
+      '## Acceptance Criteria\n- [ ] AC1: test\n\n## Execution Results\nran\n\n## Verification Results\nAC1: ran → ok → pass' +
+      '\n\n## Reader Check\nnot confirmed\n\n## Intent Fidelity\n| Item | Result | Deviation | Evidence | Reason |\n|---|---|---|---|---|\n| IA-1 | ' + result + ' | ' + deviation + ' | test | ' + cell + ' |\n\n## Final Verification\n### Correctness\nok\n\n');
+    try {
+      const r = runScript({ tool_name: 'Edit', tool_input: {
+        file_path: '.crabshell/ticket/INDEX.md',
+        old_string: '| P999_T001 | Test doc | done | 2026-03-29 | P999 |',
+        new_string: '| P999_T001 | Test doc | verified | 2026-03-29 | P999 |',
+      } });
+      assertEqual(r.exitCode, expected, r.stdout);
+      if (expected === 2 && /departed/.test(deviation)) assert(r.stdout.includes('approved by user: <what>, <YYYY-MM-DD>'), 'reason gives the approval form');
+    } finally {
+      cleanupTempDoc();
+    }
+  });
+}
+
 // Contract change (D119 cycle 8): only tickets are checked; a discussion concludes
 // through its Final Report or an explicit status-change entry.
 test('Terminal transition: open→concluded for a discussion → allow (not checked)', () => {

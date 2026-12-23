@@ -10,6 +10,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { RULES, syncClaudeMdRules } = require('./core/rules-text');
+const { CONVERTED_HEADING, MARKER_END, MARKER_START, OLDER_COPY_NOTE, convertRules } = require('./core/claude-md-rules');
 const { convert } = require('./claude-to-agents');
 const { decideStop, noteExecutionAuthorization } = require('./core/completion-control');
 
@@ -121,6 +122,78 @@ try {
     for (const line of required) {
       assert.ok(agyAgents.includes(line), `agy synced AGENTS.md missing: ${line.slice(0, 40)}`);
     }
+  });
+
+  // D237_T003: conversions up to v21.237.0 have no end marker (fixture: v21.226.0's own output).
+  const oldConversion = fs.readFileSync(path.join(__dirname, 'fixtures', 'converted-agents', 'v21.226.0.md'), 'utf8');
+  const blockAt = oldConversion.indexOf(CONVERTED_HEADING);
+  const oldHead = oldConversion.slice(0, blockAt);
+  const oldBlock = oldConversion.slice(blockAt).trim();
+  const currentBlock = `${convertRules(RULES.trim())}\n\n${MARKER_END}`;
+  const crlf = text => text.replace(/\n/g, '\r\n');
+  const projectPart = '\n\n---\n\n## Project-Specific Rules\n\n- use pnpm\n';
+  // Two real Codex starts; returns what each session got and the file after each.
+  function twoStarts(name, content) {
+    const dir = path.join(tempRoot, name);
+    fs.mkdirSync(path.join(dir, '.git'), { recursive: true });
+    const agents = path.join(dir, 'AGENTS.md');
+    fs.writeFileSync(agents, content);
+    const starts = [1, 2].map(() => ({ rules: runCodexSession(dir).includes(RULES.trim()), file: fs.readFileSync(agents, 'utf8') }));
+    return { starts, dir };
+  }
+  for (const [name, before, after] of [
+    ['no project section', oldHead, '\n'],
+    ['a project section', oldHead, projectPart],
+    ['user text before the block', `${oldHead}- my note on top\n\n`, projectPart],
+    ['user text right after the block', oldHead, '\n- my note below\n\n## Mine\n- keep\n'],
+  ]) {
+    for (const [ending, form] of [['LF', text => text], ['CRLF', crlf]]) {
+      test(`D237_T003 old conversion with ${name} (${ending}): two Codex starts leave one current block and every other character`, () => {
+        const { starts } = twoStarts(`t003-${name.replace(/ /g, '-')}-${ending}`, form(before) + form(oldBlock) + form(after));
+        assert.strictEqual(starts[0].file, form(before) + currentBlock + form(after));
+        assert.strictEqual(starts[1].file, starts[0].file, 'the second start changed the file');
+        assert.deepStrictEqual(starts.map(start => start.rules), [true, false], 'rules are sent once');
+      });
+    }
+  }
+  const lines = oldBlock.split('\n');
+  const editedCopies = [
+    [...lines.slice(0, 5), '- my own rule', ...lines.slice(5)].join('\n'),
+    oldBlock.replace('\n### WORKING RULES', ' (and my addition)\n### WORKING RULES'),
+  ].map(block => oldHead + block + projectPart);
+  const topBlock = `${RULES.trim()}\n\n${OLDER_COPY_NOTE}\n\n${MARKER_END}`;
+  test('D237_T003 a conversion with user text inside its rules stays byte for byte under one current block that says it applies', () => {
+    for (const [index, content] of [...editedCopies, crlf(editedCopies[0])].entries()) {
+      assert.ok(!content.includes(oldBlock));
+      const { starts } = twoStarts(`t003-inside-${index}`, content);
+      assert.strictEqual(starts[0].file, `${topBlock}\n\n${content}`);
+      assert.strictEqual(starts[1].file, starts[0].file, 'the second start changed the file');
+      assert.deepStrictEqual(starts.map(start => start.rules), [true, false], 'rules are sent once');
+    }
+  });
+  test('D237_T003 with an edited older copy below, only a stale top block is updated; without the older copy the note goes', () => {
+    const [content] = editedCopies;
+    for (const [index, top] of [`${MARKER_START}\nOLD STALE RULES\n\n${MARKER_END}`, currentBlock.replace(CONVERTED_HEADING, () => MARKER_START), `${RULES.trim()}\n\n${MARKER_END}`].entries()) {
+      const { starts } = twoStarts(`t003-top-${index}`, `${top}\n\n${content}`);
+      assert.deepStrictEqual(starts.map(start => start.file), Array(2).fill(`${topBlock}\n\n${content}`));
+      assert.strictEqual(starts[1].rules, false);
+    }
+    const { starts } = twoStarts('t003-old-removed', `${topBlock}\n\n- my note\n`);
+    assert.deepStrictEqual(starts, [true, false].map(rules => ({ rules, file: `${RULES.trim()}\n\n${MARKER_END}\n\n- my note\n` })));
+  });
+  test('D237_T003 a file where an earlier sync put a second copy on top ends with one block', () => {
+    const content = `${MARKER_START}\nOLD STALE RULES\n\n${MARKER_END}\n\n- between\n\n${oldHead}${oldBlock}${projectPart}`;
+    const { starts } = twoStarts('t003-two-copies', content);
+    assert.strictEqual(starts[1].file, `${RULES.trim()}\n\n${MARKER_END}\n\n- between\n\n${oldHead}${projectPart}`);
+    assert.strictEqual(starts[1].file, starts[0].file);
+    assert.strictEqual(starts[1].rules, false);
+  });
+  test('D237_T003 a new conversion marks its end: stale rules are replaced, text around them stays', () => {
+    const stale = convert(`${MARKER_START}\n\nOLD STALE RULES\n\n${MARKER_END}\n\n- use pnpm\n`);
+    assert.ok(stale.includes(MARKER_END) && stale.includes('- use pnpm'), stale);
+    const { starts } = twoStarts('t003-new-conversion', stale);
+    assert.strictEqual(starts[1].file, stale.replace(`${CONVERTED_HEADING}\n\nOLD STALE RULES\n\n${MARKER_END}`, () => currentBlock));
+    assert.deepStrictEqual(starts.map(start => start.rules), [true, false]);
   });
 
   test('E3: compaction uses ticket INDEX over stale frontmatter', () => {
