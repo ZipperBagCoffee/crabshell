@@ -794,9 +794,10 @@ test('LOCK: inject-rules.js stays read-only on memory-index.json (no lock or wri
   assert(!/\b(acquireIndexLock|releaseIndexLock)\(/.test(src), 'inject-rules.js should not acquire or release the lock by hand');
 });
 
-test('SESSION_START: load-memory.js delegates to the read-only memory core', function() {
+test('SESSION_START: load-memory.js makes a missing storage folder (D240) and otherwise delegates to the read-only memory core', function() {
   const src = fs.readFileSync(path.join(__dirname, 'load-memory.js'), 'utf8');
   assert(src.includes('buildMemoryContext'), 'load-memory.js should use the shared memory core');
+  assert(src.includes("require('./init').ensureStorage("), 'load-memory.js should make a missing storage folder');
   for (const forbidden of ['writeJson', 'writeFileSync', 'appendFileSync', 'ensureMemoryStructure', 'acquireIndexLock']) {
     assert(!src.includes(forbidden), `automatic load must not call ${forbidden}`);
   }

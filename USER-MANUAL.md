@@ -1,4 +1,4 @@
-# Crabshell User Manual (v21.239.0)
+# Crabshell User Manual (v21.239.1)
 
 ## Why Do You Need This?
 
@@ -91,7 +91,7 @@ Both hosts copy the whole plugin folder into their plugin cache (Claude Code: `~
 
 **3. Session End:**
 - After an execution-authorized turn (or any session in which Claude or an agent it started changed a file, even if the last prompt is question-shaped, v21.205.0, v21.238.1), the full conversation is backed up (`.l1.jsonl`) and the final delta is extracted.
-- A read-only, question-only session is not saved. A sentence that ends with a question mark is a question unless it asks for something to be done ("can you fix this?"). In a project without `.crabshell` it leaves nothing behind, on any host; asking for work, changing a file or writing a document makes the folder. Where the folder exists, it writes only its own session state and hook records under `.crabshell/memory/`, and Codex and agy keep the rules in `AGENTS.md` current (v21.238.1).
+- A read-only, question-only session is not saved. A sentence that ends with a question mark is a question unless it asks for something to be done ("can you fix this?"). Every session start makes the project's `.crabshell` folder when it is missing, whatever the session is for, on every host; in a session that was already open when the plugin was loaded, the next message makes it (v21.239.1). A question-only session writes its own session state and hook records under `.crabshell/memory/`. In a project's first session a question writes no `AGENTS.md`; the first request for work does, and later sessions on Codex and agy keep the rules in it current.
 
 ### What Happens in Codex
 

@@ -64,6 +64,8 @@ async function main() {
       extraContext.push(rulesNotice);
     }
   } catch {}
+  // After the rules sync: a project's first session still writes no new AGENTS.md (D240).
+  require('../../init').ensureStorage(normalized.projectDir);
   const context = buildMemoryContext(normalized.projectDir, {
     source,
     sessionId: normalized.hookData.session_id,

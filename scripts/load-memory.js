@@ -29,6 +29,7 @@ async function main(options = {}) {
   }
   const notices = [];
   if (hookData.hook_event_name === 'SessionStart') {
+    require('./init').ensureStorage(projectDir);
     // D187_T004: a session started with guards switched off says so in one line.
     try { notices.push(require('./core/guards-off').guardsOffNotice()); } catch {}
     // D217: git worktrees on disk, once at startup (not after compaction or resume); the ended state baseline.

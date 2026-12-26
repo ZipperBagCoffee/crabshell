@@ -168,8 +168,7 @@ async function check(payload = null, { host = 'claude' } = {}) {
   const sessionId = hookData.session_id || null;
   const sessionId8 = sessionKey(sessionId);
 
-  // No storage folder: nobody asked for work here yet (a work prompt or an edit makes it), and
-  // such a session is not saved at its end either (final, D238).
+  // The session start and prompt hooks make the storage folder (D240); without it there is nowhere to count.
   if (!fs.existsSync(getStorageRoot())) return;
   const memoryDir = path.join(getStorageRoot(), MEMORY_DIR);
   ensureDir(memoryDir);

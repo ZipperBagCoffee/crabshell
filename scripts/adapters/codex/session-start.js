@@ -40,6 +40,8 @@ async function main() {
       extraContext.push(rulesNotice);
     }
   } catch {}
+  // After the rules sync: a project's first session still writes no new AGENTS.md (D240).
+  require('../../init').ensureStorage(normalized.projectDir);
   const sessionId = normalized.hookData.session_id;
   if (normalized.source === 'compact') {
     const turnState = require('../../core/turn-state');

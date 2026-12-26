@@ -106,7 +106,7 @@ try {
     assert.ok(runCodexSession(geminiProj).includes('## CRITICAL RULES (Core Principles Alignment)'), 'codex still injects when only GEMINI.md is present');
   });
 
-  test('D238 Codex and agy: in a project without a storage folder a session start and a question write nothing; the first request for work makes AGENTS.md', () => {
+  test('D240 Codex and agy: a session start makes the storage folder; a first session that only asks writes no AGENTS.md, the first request for work does', () => {
     const hosts = {
       codex: [runCodexSession, (dir, text) => sendPrompt(codexPrompt, { hook_event_name: 'UserPromptSubmit', session_id: 'd238', turn_id: text, cwd: dir, prompt: text }, dir)],
       agy: [runAgySession, (dir, text) => sendPrompt(agyPrompt, { hookEventName: 'PreInvocation', conversationId: 'd238', workspacePaths: [dir], invocationNum: 0, lastUserInput: text }, dir)],
@@ -115,8 +115,9 @@ try {
       const dir = path.join(tempRoot, `d238-new-${host}`);
       fs.mkdirSync(path.join(dir, '.git'), { recursive: true });
       assert.ok(start(dir).includes(RULES.trim()), `${host}: the session has no rules`);
+      assert.ok(fs.existsSync(path.join(dir, '.crabshell', 'memory')), `${host}: the session start made no storage folder`);
       send(dir, 'What does this project do?');
-      assert.deepStrictEqual(fs.readdirSync(dir), ['.git'], `${host}: a question left files`);
+      assert.deepStrictEqual(fs.readdirSync(dir).sort(), ['.crabshell', '.git'], `${host}: a question left other files`);
       send(dir, 'Implement the requested change.');
       assert.strictEqual(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), `${RULES.trim()}\n\n${MARKER_END}\n`);
       assert.ok(!start(dir).includes(RULES.trim()), `${host}: rules given twice`);

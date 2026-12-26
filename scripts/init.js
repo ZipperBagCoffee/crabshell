@@ -319,4 +319,15 @@ function ensureMemoryStructure(projectDir) {
   }
 }
 
-module.exports = { ensureMemoryStructure, migrateFromLegacy };
+// Every session start makes the storage folder when it is missing, whatever the session is for, so
+// its records have a place from the start; the prompt hook does the same for a session that was open
+// before the plugin was loaded (D240). A folder that cannot be made never stops the hook.
+function ensureStorage(projectDir) {
+  try {
+    if (!fs.existsSync(path.join(projectDir, STORAGE_ROOT))) ensureMemoryStructure(projectDir);
+  } catch (error) {
+    process.stderr.write(`[CRABSHELL] storage folder not created: ${error.message}\n`);
+  }
+}
+
+module.exports = { ensureMemoryStructure, ensureStorage, migrateFromLegacy };

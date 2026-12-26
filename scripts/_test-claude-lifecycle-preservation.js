@@ -121,7 +121,7 @@ try {
     if (fs.existsSync(path.join(memoryDir, 'delta_temp.txt'))) throw new Error('new-session stale delta cleanup did not run');
   });
 
-  test('question-only Claude lifecycle leaves project, plugin data, and Claude home unchanged', () => {
+  test('a Claude session start makes the storage folder; a question-only session changes nothing else in the project, plugin data or Claude home (D240)', () => {
     const questionProject = path.join(tempRoot, 'question project');
     const questionData = path.join(tempRoot, 'question plugin data');
     const questionConfig = path.join(tempRoot, 'question claude config');
@@ -136,11 +136,12 @@ try {
     };
     const options = { projectRoot: questionProject, pluginDataRoot: questionData, claudeConfigRoot: questionConfig };
     const questionStart = run(sessionStart, { hook_event_name: 'SessionStart', source: 'startup', session_id: 'question-session' }, options);
+    if (!fs.existsSync(path.join(questionProject, '.crabshell', 'memory'))) throw new Error('the session start made no storage folder');
     const questionPrompt = run(userPrompt, { hook_event_name: 'UserPromptSubmit', prompt: 'What does this change do?', session_id: 'question-session', prompt_id: 'question-1' }, options);
     if (questionStart.status !== 0) throw new Error(questionStart.stderr || questionStart.stdout);
     if (questionPrompt.status !== 0) throw new Error(questionPrompt.stderr || questionPrompt.stdout);
     // Answering takes more than reads: a search a guard acts on, an opened skill, a to-do list and
-    // a compaction must leave nothing behind either.
+    // a compaction must leave nothing outside the storage folder either.
     for (const [name, input] of [['Read', { file_path: path.join(questionProject, 'CLAUDE.md') }], ['Bash', { command: 'git log --oneline -3' }], ['WebSearch', { query: 'node hooks' }], ['WebFetch', { url: 'https://example.com', prompt: 'x' }], ['Skill', { skill: 'crabshell:search-memory' }], ['TaskCreate', { subject: 'read', description: 'read it' }]]) {
       const call = { session_id: 'question-session', prompt_id: 'question-1', cwd: questionProject, tool_name: name, tool_input: input };
       for (const [script, event] of [['adapters/claude/pre-tool-use.js', 'PreToolUse'], ['adapters/claude/post-tool-use.js', 'PostToolUse'], ['adapters/claude/post-tool-batch.js', 'PostToolBatch'], ['completion-controller.js', 'Stop']]) {
@@ -148,8 +149,20 @@ try {
         if (step.status !== 0) throw new Error(`${script}: ${step.stderr || step.stdout}`);
       }
     }
+    // A session that was open before the plugin was loaded has no session start: its next prompt makes the folder.
+    const openProject = path.join(tempRoot, 'open project');
+    fs.mkdirSync(path.join(openProject, '.git'), { recursive: true });
+    run(userPrompt, { hook_event_name: 'UserPromptSubmit', prompt: 'What does this change do?', session_id: 'open-session', prompt_id: 'open-1' }, { ...options, projectRoot: openProject });
+    if (!fs.existsSync(path.join(openProject, '.crabshell', 'memory'))) throw new Error('a question in an open session made no storage folder');
+    // Where the folder cannot be made (here: below a file) both hooks still end normally.
+    const blocked = { ...options, projectRoot: path.join(questionProject, 'CLAUDE.md', 'below') };
+    for (const [script, event] of [[sessionStart, { hook_event_name: 'SessionStart', source: 'startup', session_id: 'blocked' }], [userPrompt, { hook_event_name: 'UserPromptSubmit', prompt: 'What is this?', session_id: 'blocked' }]]) {
+      const step = spawnSync(process.execPath, [script], { cwd: questionProject, env: { ...process.env, CLAUDE_PROJECT_DIR: blocked.projectRoot, CLAUDE_CONFIG_DIR: questionConfig, CLAUDE_PLUGIN_DATA: questionData, CRABSHELL_NO_AUTO_SYNC: '1' }, input: JSON.stringify(event), encoding: 'utf8', timeout: 10000, windowsHide: true });
+      if (step.status !== 0 || !/storage folder not created/.test(step.stderr)) throw new Error(`${script}: ${step.status} ${step.stderr}`);
+    }
     const compacted = run(sessionStart, { hook_event_name: 'SessionStart', source: 'compact', session_id: 'question-session' }, options);
     if (compacted.status !== 0) throw new Error(compacted.stderr || compacted.stdout);
+    fs.rmSync(path.join(questionProject, '.crabshell'), { recursive: true });
     const after = {
       project: treeSnapshot(questionProject),
       data: treeSnapshot(questionData),

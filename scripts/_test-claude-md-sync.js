@@ -168,12 +168,13 @@ try {
     assertSynced(read(other), PROJECT_TAIL);
   });
 
-  // (f) SessionStart updates the managed block of an existing CLAUDE.md, nothing else.
+  // (f) SessionStart updates the managed block of an existing CLAUDE.md, nothing else but the storage folder it makes (D240).
+  const changedOutsideStorage = (before, after) => changedKeys(before, after).filter(key => key.split(/[\\/]/)[0] !== '.crabshell');
   test('(f) SessionStart rewrites a stale rules block and changes no other file', () => {
     const project = makeProject('session-start-stale', OLD_BLOCK + PROJECT_TAIL);
     const before = snapshot(project);
     sessionStart(project, 'sync-f');
-    const changed = changedKeys(before, snapshot(project));
+    const changed = changedOutsideStorage(before, snapshot(project));
     assert(JSON.stringify(changed) === JSON.stringify(['CLAUDE.md']), `changed: ${JSON.stringify(changed)}`);
     assertSynced(read(project), PROJECT_TAIL);
   });
@@ -189,8 +190,8 @@ try {
     const beforePlain = snapshot(plain);
     sessionStart(missing, 'sync-f3');
     sessionStart(plain, 'sync-f4');
-    assert(changedKeys(beforeMissing, snapshot(missing)).length === 0, 'SessionStart created a file');
-    assert(changedKeys(beforePlain, snapshot(plain)).length === 0, 'SessionStart changed a CLAUDE.md without markers');
+    assert(changedOutsideStorage(beforeMissing, snapshot(missing)).length === 0, 'SessionStart created a file');
+    assert(changedOutsideStorage(beforePlain, snapshot(plain)).length === 0, 'SessionStart changed a CLAUDE.md without markers');
   });
 
   // (g) SessionStart writes nothing when the block already matches.

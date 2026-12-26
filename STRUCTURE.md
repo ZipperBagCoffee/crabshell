@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.239.0)
+# Crabshell Plugin Structure (v21.239.1)
 
-**Version**: 21.239.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.239.1 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -535,6 +535,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.239.1 | Every session start makes the project's `.crabshell` folder when it is missing, whatever the session is for, on Claude, Codex and agy; the next message makes it in a session that was already open (D240). `scripts/init.js` `ensureStorage`, called by `load-memory.js`, both `session-start.js` adapters and `inject-rules.js` |
 | 21.239.0 | D239: `core/rules-text.js` (`RULE_RARE_ERRORS`, also in `WORKER_RULE_LINES`; **Handing out work**: the parts reach the goal together and parallel never shrinks what gets tried; makers look once at what they make; VERIFICATION asks about the goal first), `shared-context.js` (`WORKER_PROMPT_CONTRACT`: work toward the brief's goal, another method within scope when the suggested one misses it, one look at what it makes for people to see), `core/shipped-conversions.json` (the new text); skills `discussing` (Approach), `ticketing` with `references/ticket-template.md` (dividing work, briefs, criteria, reviewers, replaced suggestions in Intent Fidelity), `verifying` (goal question, defects, report) and their Codex copies, `codex-delegation`; tests `_test-rule-wording.js`, `_test-shared-context.js`, `_test-subagent-context.js`. |
 | 21.238.1 | D238: `core/claude-md-rules.js` (`RULE_HEADINGS`, `findOlderCopies`, `hasRulesSection`, `withCurrentRules`, code blocks, line endings; `removeLegacySection` deleted), `core/shipped-conversions.json` (27 texts added), `core/rules-text.js` (`syncHostRules`, `sessionStartRulesNotice`; every file that holds rules is judged), `adapters/agy/session-start.js`, `adapters/codex/session-start.js`, `inject-rules.js` (the first request for work writes `AGENTS.md` for Codex and agy), `rule-source-notice.js` (`OLDER_COPY_NOTICE`), `load-memory.js`, `core/progress.js` (`withoutHeldNames`, `namePattern`), `search-docs.js` (`PARTICLES` exported), `core/session-state.js` (`writeSessionState` makes the storage folder only with `create`) and its callers that record work, `counter.js`, `best-answer.js`, `core/guard-fires.js`, `core/post-compact-effects.js` (nothing written where the folder is absent), `core/session-intent.js` (a to-do list is not work, an agent is when it changed a file), `core/turn-intent.js` (a sentence that ends with a question mark), `core/notice-queue.js` (`create`), `adapters/agy/pre-tool-use.js` and `adapters/agy/hook-contract.js` (reading makes no folder), `core/plan-entry.js` (`isPlaceholderEntry`), `memory-worker.js` (atomic heartbeat), `core/experiment-scenarios.js` (scenario projects get the folder). |
 | 21.238.0 | A ticket row marked departed from the plan is verified only with `approved by user: <what>, <YYYY-MM-DD>`; a refusal or a pending answer no longer passes. Rules converted into `AGENTS.md` are updated by later sessions and your own text there stays. New rules cover other agents' objections, reruns of passing tests, late corrections and the authority of newer instructions (D237). |

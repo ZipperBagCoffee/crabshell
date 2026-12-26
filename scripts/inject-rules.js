@@ -390,6 +390,7 @@ async function main(options = {}) {
   try {
     const hookData = options.hookData || await readStdin(1000);
     const projectDir = options.projectDir || getProjectDir();
+    require('./init').ensureStorage(projectDir);
 
     const userPrompt = (hookData && (hookData.prompt || hookData.input)) || '';
     const intent = classifyUserIntent(userPrompt);

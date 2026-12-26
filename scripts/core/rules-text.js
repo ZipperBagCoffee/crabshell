@@ -103,8 +103,8 @@ function syncClaudeMdRules(projectDir, options = {}) {
 }
 
 // Syncs every file of the host that should carry the current rules (rulesFiles). In a project with
-// no storage folder only a file that already holds rules is written: the first request for work
-// makes the folder and then the file (inject-rules), and a question leaves nothing behind (D238).
+// no storage folder only a file that already holds rules is written: in a project's first session
+// the first request for work makes the file (inject-rules), a question does not (D238).
 // Returns { written: file names, error: the first error or null }.
 function syncHostRules(projectDir, hostOrFiles) {
   const updateOnly = !fs.existsSync(getStorageRoot(projectDir));

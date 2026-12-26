@@ -117,6 +117,7 @@ try {
 
   const emptyBefore = snapshot(emptyProject);
   const emptyClaude = run(claudeAdapter, emptyProject);
+  const emptyAfterClaude = snapshot(emptyProject);
   const emptyCodex = run(codexAdapter, emptyProject);
 
   test('empty Claude and Codex SessionStart use the same native memory context', () => {
@@ -124,25 +125,28 @@ try {
     assert.match(emptyClaude, /No memory for empty project with spaces/);
   });
 
-  test('empty native SessionStart leaves every project path and byte unchanged', () => {
-    assert.deepStrictEqual(snapshot(emptyProject), emptyBefore);
+  const outsideStorage = tree => Object.fromEntries(Object.entries(tree).filter(([key]) => key.split(/[\\/]/)[0] !== '.crabshell'));
+  test('the first native SessionStart makes the storage folder and nothing else; the next one changes nothing (D240)', () => {
+    assert.ok(fs.existsSync(path.join(emptyProject, '.crabshell', 'memory')));
+    assert.deepStrictEqual(outsideStorage(emptyAfterClaude), outsideStorage(emptyBefore));
+    assert.deepStrictEqual(snapshot(emptyProject), emptyAfterClaude);
   });
 
   const noRulesBefore = snapshot(noRulesProject);
-  const noRulesClaude = run(claudeAdapter, noRulesProject);
-  const noRulesCodexUnused = run(codexAdapter, noRulesProject);
+  const noRulesCodexUnused = run(codexAdapter, noRulesProject); // the project's first session makes the folder
   const noRulesUnused = snapshot(noRulesProject);
-  fs.mkdirSync(path.join(noRulesProject, '.crabshell')); // Crabshell has worked here before
+  const noRulesClaude = run(claudeAdapter, noRulesProject);
   const noRulesCodex = run(codexAdapter, noRulesProject);
   const noRulesAfterFirst = snapshot(noRulesProject);
   const noRulesCodexSecond = run(codexAdapter, noRulesProject);
 
-  test('without a project rules block, Codex SessionStart appends the shared rules fallback outside memory budget, writes nothing in a project without a storage folder (D238), else syncs only AGENTS.md, and is read-only on second start', () => {
+  test('without a project rules block, Codex SessionStart appends the shared rules fallback outside memory budget, makes only the storage folder in a project without one (D240), then syncs only AGENTS.md, and is read-only on the start after that', () => {
     assert.strictEqual(noRulesCodexUnused, `${noRulesClaude}\n${RULES.trim()}\n`);
-    assert.deepStrictEqual(noRulesUnused, noRulesBefore);
+    assert.ok(fs.existsSync(path.join(noRulesProject, '.crabshell', 'memory')));
+    assert.deepStrictEqual(outsideStorage(noRulesUnused), outsideStorage(noRulesBefore));
     assert.strictEqual(noRulesCodex, noRulesCodexUnused);
-    const addedKeys = Object.keys(noRulesAfterFirst).filter(key => noRulesAfterFirst[key] !== noRulesBefore[key]);
-    assert.deepStrictEqual(addedKeys, ['.crabshell', 'AGENTS.md']);
+    const addedKeys = Object.keys(noRulesAfterFirst).filter(key => noRulesAfterFirst[key] !== noRulesUnused[key]);
+    assert.deepStrictEqual(addedKeys, ['AGENTS.md']);
     assert.strictEqual(noRulesCodexSecond, noRulesClaude);
     assert.deepStrictEqual(snapshot(noRulesProject), noRulesAfterFirst);
   });

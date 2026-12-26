@@ -1,5 +1,13 @@
 # Changelog
 
+## [21.239.1] - 2026-12-25
+
+### Every session start makes the `.crabshell` folder (D240)
+
+- **The folder is there from the start.** On Claude, Codex and agy a session start makes the project's `.crabshell` folder when it is missing, whatever the session is for, so its records have a place from the first tool call. In a session that was already open when the plugin was loaded, the next message makes it (`scripts/init.js` `ensureStorage`).
+- **Why it was gone.** v21.107.0 took this out of the session start, and since v21.238.1 a session that only asked questions made no folder at all, so nothing was recorded there. Nobody had asked for that: a sentence in the user manual that described the earlier change had been read as a requirement.
+- As when work was first requested, a project that has a `.gitignore` gets a `.crabshell/` line in it when the folder is made. When `CLAUDE.md` and `AGENTS.md` are written has not changed. A folder that cannot be made is reported on stderr and the session goes on.
+
 ## [21.239.0] - 2026-12-23
 
 ### Plans, handed-out work and checks stay on your goal (D239)

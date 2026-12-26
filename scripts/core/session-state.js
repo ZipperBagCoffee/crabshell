@@ -46,9 +46,9 @@ function readSessionState(projectDir, sessionId, name, fallback = null) {
   return fallback;
 }
 
-// Only a record of work (an edit, a document, a notice about them) passes create: true and may
-// make the project's storage folder. Anything else is kept only where the folder exists, so a
-// question in a project that does not use Crabshell yet leaves nothing behind (D238).
+// The session start and prompt hooks make the project's storage folder (init ensureStorage, D240).
+// Where it is missing all the same, only a record of work (an edit, a document, a notice about
+// them) passes create: true and makes it.
 function writeSessionState(projectDir, sessionId, name, value, { create = false } = {}) {
   const file = stateFile(projectDir, sessionId, name);
   if (!file || !(create || fs.existsSync(getStorageRoot(projectDir)))) return false;
