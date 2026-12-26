@@ -133,7 +133,7 @@ const entries = n => Array.from({ length: n }, (_, i) => `## 2026-09-${String(10
     const dir = project(name, `# Logbook\n\n${logbook.join('\n')}`);
     const put = (file, text) => { fs.mkdirSync(path.dirname(path.join(dir, CRAB, file)), { recursive: true }); fs.writeFileSync(path.join(dir, CRAB, file), text); };
     put('discussion/INDEX.md', '| ID | Title | Status | Created | Related |\n|---|---|---|---|---|\n| [[D001-board|D001]] | Board header | open | 2026-12-10 | |\n');
-    put('discussion/D001-board.md', '---\ntype: discussion\nid: D001\ntitle: Board header\nstatus: open\n---\n\n# D001 - Board header\n\n## Intent Anchor\n- IA-1: held-work-text\n');
+    put('discussion/D001-board.md', '---\ntype: discussion\nid: D001\ntitle: Board header\nstatus: open\n---\n\n# D001 - Board header\n\n## Intent\nheld-work-text\n');
     put('knowledge/INDEX.md', '| ID | Title | Status |\n|---|---|---|\n| K001 | knowledge-title | active |\n');
     put('memory/memory-index.json', JSON.stringify({ rotatedFiles: [{ summaryGenerated: true, summary: 'older.json' }] }));
     put('memory/older.json', JSON.stringify({ overallSummary: `previous-summary-text ${'one long line '.repeat(120)}` }));

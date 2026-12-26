@@ -1,4 +1,4 @@
-# Crabshell User Manual (v21.240.0)
+# Crabshell User Manual (v21.241.0)
 
 ## Why Do You Need This?
 
@@ -74,7 +74,7 @@ Both hosts copy the whole plugin folder into their plugin cache (Claude Code: `~
 ### What Happens in Claude Code
 
 **1. Session Start:**
-- If the selected task has current sources, Claude receives its decision and next step.
+- When the session holds work, Claude receives its goals, your constraints and its unfinished tickets (**Current Task**, below). Work outside a discussion comes with its current decision and next step.
 - Claude also loads the recent logbook, the available archive summary and the knowledge list, in the middle of a task too (v21.239.2). There the logbook leaves room for the knowledge list and the open discussions. A part that does not fit is named with where to read it.
 - Project info you set (`project.md`) loaded
 - Claude updates the rules in a `CLAUDE.md`, or an existing `AGENTS.md`, that already holds them. While that file holds none, as in a new project, the session receives them at its start (v21.239.2).
@@ -169,7 +169,7 @@ The commands (the skill runs them; by hand: `node <plugin>/scripts/progress.js <
 |---------|-------------|
 | `board [--since=YYYY-MM-DD] [--until=YYYY-MM-DD] [--release=VERSION]` | The board; with a date or release basis, only work changed in that range |
 | `show <work>`, `history <work>`, `evidence <work>` | Open one item by name, ID or changed file path to see its details, dated history or source lines |
-| `resume <work>` | The short text an AI gets to continue that work: current decision, result, blocker, next step and sources |
+| `resume <work>` | The short text an AI gets to continue that work: for a discussion or its ticket the goals first (**Current Task**, below), then the record with the current decision, result, blocker, next step and sources |
 | `correct <work> --value=TEXT [--base=ID]` | Record the decision as it now stands; `--base` names the evidence or earlier correction it replaces |
 | `alias <work> --value=NAME` | Link another name, or another work ID, to this work |
 | `unlink <work> --base=ID` | Undo a wrong link: a joined work ID, an alias, or one piece of evidence as `source:line` |
@@ -193,7 +193,7 @@ There is nothing to register or convert. Update the plugin the usual way for you
 - The first board reads the existing documents and logbooks directly and writes nothing. It shows the past results it can find with their sources and says what it has not read.
 - The first lookup preserves memory, pending saves, settings and original documents.
 - Each session holds the work its agent is writing (v21.233.0). When the main agent writes a discussion or ticket document, the session holds that discussion and its tickets. Your words do not change it: a follow-up, an unrelated topic or a document number in a pasted text leaves it held. It moves when the agent writes a document of another discussion and ends when that discussion is concluded or abandoned. A worker's writes hold nothing.
-- The held work arrives as **Current Task**: your constraints from the discussion first, then the current record, the Intent Anchor, the unfinished tickets and Out of Scope. Text that does not fit is left out by whole lines, with the number of lines left out and where to read them. It is sent once and again only when it changed.
+- The held work arrives as **Current Task**: the project's goal, what this work is for, what it adds to the goal and how to tell that the whole is done come first, then your constraints from the discussion, the current decision, the unfinished tickets and Out of Scope. The detail items stay in the discussion file it names (v21.241.0). Text that does not fit is left out by whole lines, with the number of lines left out and where to read them. It is sent once and again only when it changed.
 - An item you name by its ID or its whole title (whole words; a title may be spaced differently) is added once as **Named Item**, for reference only. Part of a title, a file path, or an ID inside a path names nothing; those prompts get the logbook snippets alone. With nothing held, asking to continue holds the item you last named. A document marked `done`, `verified`, `concluded`, `abandoned` or `closed` is not selected by its title; name its ID, or look it up with `progress show`.
 - Even when you name a task, the prompt hook searches for relevant logbook entries. Task text and the snippets each get up to 2,000 characters, with 3,500 characters shared. For example, a 1,900-character task leaves at most 1,600 for up to three snippets. The hook adds at most 32,768 characters overall. Entries that did not fit remain available for later prompts. Entries are ranked by the whole words of your message, also without their Korean particle: "DB?" finds "DB는", and "배포는 언제 하기로 했지?" finds the entry on "배포는". A Korean word starts with its stem, so "배포했어?" finds "배포" too. A thank-you brings an entry when one holds that word (v21.240.0). Only messages you typed bring entries, not task reports or another session's messages; an entry another window wrote after your session started comes up when you ask about it (v21.239.3).
 - Session start and compaction carry the held work. A worker gets it, and the compaction's document list narrows to it, only in a turn about it: you asked to continue, you named one of its items, or the agent wrote one of its documents. Session start and compaction keep project constraints while leaving out unrelated history. A start after `/clear` skips the held work.

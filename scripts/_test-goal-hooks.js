@@ -244,7 +244,7 @@ function seedDocs(dir) {
   for (const id of ['D901_T001', 'D901_T002']) {
     write(dir, `${CRAB}/ticket/${id}-long.md`, `# ${id}\n\n## Intent\n${medium('task', 4)}\n\n## Scope\nIncluded: ${medium('included', 4)}\nExcluded: ${medium('excluded', 3)}\n\n## Acceptance Criteria\n${medium('criterion', 5)}\n`);
   }
-  // The parent session's selected task with a 3,500-character resume (fake lookup, D222 interface).
+  // The parent session's selected task; its record (fake lookup, D222 interface) stays out of the family text.
   const progressContext = require('./core/progress-context');
   const session = sid();
   require('./core/session-state').writeSelection(dir, session, 'D901_T001');
@@ -262,9 +262,9 @@ function seedDocs(dir) {
   const cap = full.length - (full.indexOf('## Project Goal') - full.indexOf('## Project Concept'));
   const out = buildSubagentContext(dir, { payload: { session_id: session }, maxChars: cap });
   progressContext.setModules(null);
-  report.check('H16 the selected task and concept exceed the reduced budget', cap > 0 && full.length > cap && full.includes('RESUME r'));
+  report.check('H16 the selected task and concept exceed the reduced budget', cap > 0 && full.length > cap && full.includes('intent item 5'));
   report.check('H17 a crowded worker context keeps the selected task, goal and rules',
-    out.includes('RESUME r') && out.length <= cap
+    out.includes('intent item 5') && !out.includes('RESUME r') && out.length <= cap
     && out.includes('## Project Goal') && out.includes(GOAL_AUTHORITY_COMPACT) && out.includes(`Outcome: ${OUTCOME}`)
     && /\nNow: G2 — /.test(out) && /This task: G3 — workers get the goal/.test(out)
     && out.includes(FIRST_CONTRACT) && out.includes(LAST_RULE)
@@ -272,7 +272,7 @@ function seedDocs(dir) {
   const sub = codex.worker(dir, sid()).context;
   report.check('H18 Codex without a selected task keeps the goal and rules without borrowing the parent task',
     sub.length <= MAX_CONTEXT_CHARS && sub.includes(`Outcome: ${OUTCOME}`) && sub.includes(LAST_RULE)
-    && !sub.includes('This task:') && !sub.includes('RESUME r'), `len=${sub.length}`);
+    && !sub.includes('This task:') && !sub.includes('intent item 5'), `len=${sub.length}`);
   const fixed = sub.slice(0, sub.indexOf('## Project Concept')).trim();
   const tight = buildSubagentContext(dir, { maxChars: fixed.length });
   report.check('H17b the goal yields to the complete fixed prefix at a tight budget', tight === fixed);

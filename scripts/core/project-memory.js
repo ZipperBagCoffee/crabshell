@@ -749,6 +749,7 @@ module.exports = {
   goalSnapshot,
   isCalendarDate,
   needsGoalOnboarding,
+  DOC_GOAL_LINE,
   parseDocGoal,
   parseProjectGoal,
   projectMemoryLocations,

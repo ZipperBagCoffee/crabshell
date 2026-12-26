@@ -1183,6 +1183,11 @@
           "version": "v21.240.0",
           "change": "shell writes are read by the shorter shell-writes.js; the Constraints check applies only to investigation/I###*.md, not to files kept beside it",
           "ref": "D242"
+        },
+        {
+          "version": "v21.241.0",
+          "change": "core/plan-entry sectionBody: a section whose next line is the next heading is empty; its text was read from the next section, so an empty Plan or result section could pass. Preserves every recorded decision: what must be filled is unchanged",
+          "ref": "D243"
         }
       ],
       "userDecisions": [
@@ -1435,6 +1440,11 @@
           "version": "v21.238.0",
           "change": "A departed row needs \"approved by user: <what>, <YYYY-MM-DD>\" at the start of its last cell or after \";\"; a dated \"user:\" text alone, which can be a refusal or a pending answer, no longer verifies. Partial and left handoffs are unchanged. The Deviation column is read by its header, and a cell that opens with departed or partial counts, not only one that is exactly the word. Predicted catches: see predicts, D237.",
           "ref": "D237"
+        },
+        {
+          "version": "v21.241.0",
+          "change": "core/plan-entry sectionBody: a section whose next line is the next heading is empty; its text was read from the next section, so an empty Plan or result section could pass. Preserves every recorded decision: what must be filled is unchanged",
+          "ref": "D243"
         }
       ],
       "userDecisions": [
@@ -2073,6 +2083,11 @@
           "version": "v21.155.0",
           "ref": "D148",
           "text": "The rules block in CLAUDE.md going stale after a plugin update."
+        },
+        {
+          "version": "v21.241.0",
+          "ref": "D243, I133",
+          "text": "The Current Task text named the next detail step and the detail items but not what the work is for, so in long solo work nothing brought the goal back; the user had pointed this out several times."
         }
       ],
       "predicts": [
@@ -2098,6 +2113,11 @@
           "case": "A Korean word with a particle counts once, a message of assent and thanks alone brings no snippets at any length, and an entry another session adds after the start is brought when asked about, while entries the session holds are not.",
           "source": "D241 Plan; _test-inject-rules.js \"KEYWORDS\", \"SNIPPETS\"; _test-memory-loading.js O1-O12",
           "observed": "D241_T001 (2026-12-25): held on Claude, Codex and agy hooks and in a real Claude session. Of 1,092 past prompts one, an approval, no longer finds a record. Not held: an entry on a noun such as \"우편함\" falls behind three entries naming \"우편\" twice; \"are sounds on\" is taken for a reply; \"Many thanks!\" and \"정말 감사드립니다\" still bring records."
+        },
+        {
+          "case": "After a shortened conversation the Current Task text starts with the project goal, the Intent and how the whole is judged, has no next detail step, and an agent absorbed in a detail picks the step that serves the goal, while it goes on with a detail that is the right step.",
+          "source": "D243 Plan; _test-held-work.js \"D243 AC1\"",
+          "observed": "D243_T001 (2026-12-26): the real Claude, Codex and agy hooks give that text. Opus 5.6 given the whole hook text of v21.240.0 and of this version, 6 runs each: in one of three detail-absorbed situations 3 of 6 went on with the detail before and none after; in the other two both versions picked the goal side 6 of 6; where the detail was right both went on 6 of 6. A real work of several days was not tried."
         }
       ],
       "misses": [
@@ -2188,6 +2208,11 @@
           "version": "v21.240.0",
           "change": "memory is found by ranking whole words like the document search; the word lists, the assent and question lists and the request/question split are gone",
           "ref": "D242"
+        },
+        {
+          "version": "v21.241.0",
+          "change": "Current Task opens with the goals; the Intent Anchor list and the progress record (next criterion) are no longer in it, only the path of the discussion that holds them (changes D222 IA-7)",
+          "ref": "D243"
         }
       ],
       "userDecisions": [
@@ -2195,6 +2220,11 @@
           "ref": "D242 IA-1, IA-2",
           "line": ".crabshell/discussion/D242-땜질로-붙은-목록과-예외-일곱-가지를-걷어낸다.md",
           "decision": "IA-1: 기억 검색이 낱말 목록 없이 관련된 기억을 찾는다 / IA-2: 말투로 지시와 질문을 가르는 판정이 없다"
+        },
+        {
+          "ref": "D243 IA-1, IA-2",
+          "line": ".crabshell/discussion/D243-총괄이-일하는-내내-큰-목표를-보게-한다.md",
+          "decision": "IA-1: 하던 일을 알려 주는 글을 읽으면 프로젝트의 큰 목표, 이번 일로 이루려는 것, 전체가 되었는지 보는 법이 먼저 나온다 / IA-2: 그 글을 받은 에이전트가 하던 세부 단계보다 목표에 맞는 일을 고른다"
         }
       ]
     },

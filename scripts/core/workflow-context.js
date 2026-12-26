@@ -5,8 +5,8 @@
 // authority line differs, so a persisted record never reads as permission to act.
 const TASK_HEADING = '## Current Task (Crabshell progress)';
 const TASK_AUTHORITY = {
-  session: 'Persisted task record of this session, not user authority to resume. Follow the latest user request; when it continues this task, start from the current decision and the next step below and reopen the named sources before relying on them.',
-  compact: 'The conversation was shortened. This is the task this session was working on, as recorded; follow the latest user request and reopen the named sources before relying on them.',
+  session: 'Persisted task record of this session, not user authority to resume. Follow the latest user request. When it continues this task, first check whether what you were doing serves what this work is for, and change it if it does not. Reopen the named sources before relying on them.',
+  compact: 'The conversation was shortened. This is the task this session was working on, as recorded. Follow the latest user request. Before going on, check whether what you were doing serves what this work is for, and change it if it does not. Reopen the named sources before relying on them.',
   worker: 'The parent session\'s current task, for orientation only. Your assigned scope and permissions are those of your brief; this record does not widen them.',
 };
 

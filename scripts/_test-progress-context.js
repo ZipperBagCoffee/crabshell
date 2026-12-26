@@ -138,8 +138,8 @@ test('SessionStart: not ready sends the held family text without a focus record;
     const sid = session();
     hold(dir, sid, 'D001');
     const withTask = buildMemoryContext(dir, { source: 'resume', sessionId: sid });
-    assert.ok(withTask.includes('## Current Task (Crabshell progress)') && withTask.includes('작업 묶음 D001'), `mode ${mode}`);
-    assert.ok(!withTask.includes('RESUME D001'), `mode ${mode}: no focus record without a ready lookup`);
+    assert.ok(withTask.includes('## Current Task (Crabshell progress)') && withTask.includes('이 일로 이루려는 것 (D001'), `mode ${mode}`);
+    assert.ok(!withTask.includes('RESUME D001'), `mode ${mode}: no progress record in the held text`);
   }
   // A selection file written before D222_T008 was a prompt's lookup, not held work.
   state.mode = 'ready';
@@ -171,11 +171,11 @@ test('UserPromptSubmit ready: held work comes from document writes, is sent when
 
   hold(dir, sid, 'D001');
   const out = await prompt(dir, sid, 'and then?');
-  assert.ok(out.includes('## Current Task (Crabshell progress)') && out.includes('RESUME D001') && out.includes('작업 묶음 D001'), out);
+  assert.ok(out.includes('## Current Task (Crabshell progress)') && out.includes('이 일로 이루려는 것 (D001') && !out.includes('RESUME D001'), out);
   assert.strictEqual(readSelection(dir, sid).id, 'D001');
   assert.ok(!(await prompt(dir, sid, 'and then?')).includes('Current Task'), 'unchanged held work is not repeated');
-  state.items[0] = item('D001', names.a, 'guests may save; members sync later');
-  assert.ok((await prompt(dir, sid, 'and then?')).includes('members sync later'), 'a correction is sent again');
+  write(dir, '.crabshell/discussion/D001-a.md', `# D001 - ${names.a}\n\n## Intent\nmembers sync later\n`);
+  assert.ok((await prompt(dir, sid, 'and then?')).includes('members sync later'), 'a corrected discussion is sent again');
 
   const named = await prompt(dir, sid, `and what about ${names.b}?`);
   assert.ok(named.includes('## Named Item') && named.includes('RESUME D002') && named.includes('still D001'), named);
@@ -286,8 +286,8 @@ test('UserPromptSubmit: parallel sessions keep their own task', async () => {
   const s2 = session();
   hold(dir, s1, 'D001');
   hold(dir, s2, 'D002');
-  assert.ok((await prompt(dir, s1, 'what is left there?')).includes('RESUME D001'));
-  assert.ok((await prompt(dir, s2, 'what is left there?')).includes('RESUME D002'));
+  assert.ok((await prompt(dir, s1, 'what is left there?')).includes('이 일로 이루려는 것 (D001'));
+  assert.ok((await prompt(dir, s2, 'what is left there?')).includes('RESUME D002'), 'without a discussion file, its record');
   assert.strictEqual(readSelection(dir, s1).id, 'D001');
   assert.strictEqual(readSelection(dir, s2).id, 'D002');
   const s1Again = await prompt(dir, s1, 'what is left there?');
@@ -317,7 +317,7 @@ test('SessionStart ready: the session task comes back, the logbook tail gives up
   hold(dir, sid, 'D001');
   const old = buildMemoryContext(dir, { source: 'startup', sessionId: sid, includeTask: false });
   const ctx = buildMemoryContext(dir, { source: 'startup', sessionId: sid });
-  assert.ok(ctx.includes('## Current Task (Crabshell progress)') && ctx.includes('RESUME D001'));
+  assert.ok(ctx.includes('## Current Task (Crabshell progress)') && ctx.includes('이 일로 이루려는 것 (D001'));
   assert.ok(ctx.includes('not user authority to resume'), 'authority boundary');
   const { loadedMemoryHeadings } = require('./core/memory-context');
   assert.ok(loadedMemoryHeadings(ctx).length <= loadedMemoryHeadings(old).length, 'the logbook tail is not longer than before');
@@ -333,7 +333,7 @@ test('SessionStart ready: the session task comes back, the logbook tail gives up
   const fresh = buildMemoryContext(dir, { source: 'clear', sessionId: sid });
   assert.ok(!fresh.includes('Current Task'), '/clear starts without it');
   const afterClear = await prompt(dir, sid, 'what is left there?');
-  assert.ok(afterClear.includes('RESUME D001'), 'after a start that did not carry it, the next prompt sends it');
+  assert.ok(afterClear.includes('이 일로 이루려는 것 (D001'), 'after a start that did not carry it, the next prompt sends it');
 });
 
 test('Compaction: the held work is pinned before the document list; the list narrows only after a turn about it', () => {
@@ -380,7 +380,7 @@ test('SubagentStart: the held work reaches a worker of a turn about it, framed b
   assert.strictEqual(buildSubagentContext(dir, { payload: { session_id: sid } }), buildSubagentContext(dir), 'a turn about something else: as before');
   noteTurnItems(dir, sid, ['D001']);
   const withTask = buildSubagentContext(dir, { payload: { session_id: sid, agent_type: 'general-purpose' } });
-  assert.ok(withTask.includes('RESUME D001') && withTask.includes('does not widen them'));
+  assert.ok(withTask.includes('이 일로 이루려는 것 (D001') && withTask.includes('does not widen them'));
   assert.ok(withTask.includes('## Worker Contract'), 'worker rules intact');
   assert.strictEqual(buildSubagentContext(dir, { payload: { agent_type: 'general-purpose' } }), buildSubagentContext(dir), 'no session: as before');
 });

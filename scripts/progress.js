@@ -213,13 +213,17 @@ function main(argv = process.argv.slice(2), deps = {}) {
     const goals = goalModule();
     const taskGoal = goals && progress && progress.selected && progress.selected.id ? goals.readDocGoal(projectDir, progress.selected.id) : null;
     const resume = view.renderResume(progress, { lang, maxChars: Number(flags['max-chars']) || undefined, linkBase: viewOptions.linkBase, taskGoal });
-    // D222_T008: a discussion or its ticket resumes inside its family's text (core/held-work),
-    // the same text a session holding that work receives.
+    // D222_T008: a discussion or its ticket resumes under its family's text (core/held-work),
+    // the text a session holding that work receives.
     const heldWork = require('./core/held-work');
     const family = resume && progress && progress.selected ? heldWork.familyOf(progress.selected.id) : null;
     const maxChars = Number(flags['max-chars']) || undefined;
-    const focus = room => (room === Infinity || !maxChars ? resume : view.renderResume(progress, { lang, maxChars: room, linkBase: viewOptions.linkBase, taskGoal }));
-    const resumed = (family ? heldWork.familyBrief(projectDir, family, { focus, maxChars }) : '') || resume;
+    // Under a limit the record keeps up to half of it; the family's text gets the rest.
+    const briefRoom = maxChars ? maxChars - Math.min(resume.length, Math.floor(maxChars / 2)) - 2 : undefined;
+    const brief = family ? heldWork.familyBrief(projectDir, family, { item: progress.selected.id, maxChars: briefRoom }) : '';
+    const room = maxChars ? maxChars - brief.length - 2 : undefined;
+    const record = !brief || !maxChars ? resume : room > 0 ? view.renderResume(progress, { lang, maxChars: room, linkBase: viewOptions.linkBase, taskGoal }) : '';
+    const resumed = [brief, record].filter(Boolean).join('\n\n');
     // A --max-chars limit is never exceeded: when nothing fits, say so instead of the full view.
     if (!resumed && maxChars && progress && progress.selected) {
       fail(m.tooSmall(maxChars));

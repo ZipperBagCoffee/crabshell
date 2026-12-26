@@ -82,7 +82,7 @@ function parentTask(projectDir, payload) {
     const { buildTaskContext } = require('./workflow-context');
     const { RECOVERY_CONTEXT_CHARS } = require('./memory-budgets');
     const frame = buildTaskContext('.', { purpose: 'worker' }).length - 1;
-    const task = require('./progress-context').heldTask(projectDir, sessionId, { maxChars: RECOVERY_CONTEXT_CHARS - frame });
+    const task = require('./progress-context').heldTask(projectDir, sessionId, { maxChars: RECOVERY_CONTEXT_CHARS - frame, projectGoal: false });
     return task ? buildTaskContext(task.body, { purpose: 'worker' }) : '';
   } catch {
     return '';

@@ -53,7 +53,7 @@ The command assigns the ID and creates the document and INDEX row. Without `--ho
 
 Show the Plan to the user. Edit **User confirmation:** to record their decision and date. After confirmation use ticketing’s `tickets --parent=D001` command once for the discussion. It creates the missing tickets and links them in Related. Use edits for status, results and logs.
 
-**The body is the current state, the log is its history.** When a decision comes up (a new request, a scope or plan change, something dropped), edit the body at once: Intent Anchor, Out of Scope, Constraints, Convergence Criteria or Plan, keeping a replaced value as ~~strike-through~~ with the reason and date; then append a log entry saying what changed ("→ IA-5 added"). Dropping an item or moving it out of scope needs the user's answer. A plan change after tickets exist also changes the tickets it affects.
+**The body is the current state, the log is its history.** When a decision comes up (a new request, a scope or plan change, something dropped), edit the body at once: Intent, Intent Anchor, Out of Scope, Constraints, Convergence Criteria or Plan, keeping a replaced value as ~~strike-through~~ with the reason and date; then append a log entry saying what changed ("→ IA-5 added"). Dropping an item or moving it out of scope needs the user's answer. A plan change after tickets exist also changes the tickets it affects.
 
 **Items that conflict:** when two items of the discussion conflict during the work, first look for a way that keeps both; only when none works, weigh which matters more. Dropping or shrinking an item still needs the user's answer.
 

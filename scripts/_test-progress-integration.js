@@ -307,13 +307,13 @@ async function upgradeCases() {
     const ctxB = memoryContext.buildMemoryContext(p.dir, { sessionId: sidB, source: 'compact' });
     const ctxClear = memoryContext.buildMemoryContext(p.dir, { sessionId: sidA, source: 'clear' });
     const ctxNone = memoryContext.buildMemoryContext(p.dir, { sessionId: sidC, source: 'resume' });
-    const titleA = S.resumeTitle(p.title), titleB = S.resumeTitle(p.v.step);
     const textOf = c => (typeof c === 'string' ? c : JSON.stringify(c));
     assert.ok(textOf(ctxA).includes(p.v.corrected), 'session A start carries its task decision');
-    assert.ok(!textOf(ctxA).includes(titleB), 'session A does not get session B task');
+    assert.ok(!textOf(ctxA).includes(rivals[1].value), 'session A does not get session B decision');
     assert.ok(textOf(ctxB).includes(rivals[1].value), 'session B (after compaction) carries its task decision');
-    assert.ok(!textOf(ctxClear).includes(titleA), 'a fresh start does not resume the task');
-    assert.ok(!textOf(ctxNone).includes(titleA) && !textOf(ctxNone).includes(titleB), 'no selection, no task resume');
+    assert.ok(textOf(ctxA).includes('이 일로 이루려는 것 (D101'), 'the held work comes back');
+    assert.ok(!textOf(ctxClear).includes('이 일로 이루려는 것'), 'a fresh start does not resume the task');
+    assert.ok(!textOf(ctxNone).includes('이 일로 이루려는 것'), 'no selection, no task resume');
     assert.strictEqual(savePoint(p.dir), saveBefore, 'in-progress save untouched through the whole sequence');
     measure('session start context with task (chars)', textOf(ctxA).length, 'chars');
     measure('session start context without task (chars)', textOf(ctxNone).length, 'chars');
@@ -406,7 +406,7 @@ async function heavyCases() {
     const ctx = String(memoryContext.buildMemoryContext(p.dir, { sessionId: sid, source: 'resume' }));
     measure('session start with task: time', Math.round(performance.now() - t0), 'ms');
     measure('session start with task: size', ctx.length, 'chars');
-    assert.ok(ctx.includes(S.resumeTitle(p.v.step)), 'task resume present at start');
+    assert.ok(ctx.includes('이 일로 이루려는 것 (D101'), 'held work present at start');
   });
 }
 

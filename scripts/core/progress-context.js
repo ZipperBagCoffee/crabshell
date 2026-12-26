@@ -132,11 +132,11 @@ function taskForSession(projectDir, sessionId, options = {}) {
 
 // D222_T008: the work a session holds (core/held-work), looked up once with the prompt's
 // query: { held, found, id, family, body, fingerprint } or null when nothing is held.
-// body: the held family's discussion text with the focus record in its place, within
-// maxChars. The focus record needs a complete lookup; the family text is read from the
-// discussion file either way. The fingerprint does not depend on maxChars, so the session
+// body: the held family's text (core/held-work familyBrief), read from the discussion file;
+// for work outside a discussion, or without that file, its progress record, which needs a
+// complete lookup. Both within maxChars. The fingerprint does not depend on maxChars, so the session
 // start, a compaction and a prompt agree on what was already sent.
-function heldTask(projectDir, sessionId, { query = '', maxChars, modules: override } = {}) {
+function heldTask(projectDir, sessionId, { query = '', maxChars, projectGoal, modules: override } = {}) {
   const heldWork = require('./held-work');
   const held = heldWork.readHeld(projectDir, sessionId);
   if (!held) return null;
@@ -144,11 +144,15 @@ function heldTask(projectDir, sessionId, { query = '', maxChars, modules: overri
   const items = found.progress && found.progress.complete === true && Array.isArray(found.progress.items) ? found.progress.items : [];
   const focusItem = items.find(item => item.id === held.id) || null;
   const focusProgress = focusItem ? { ...found.progress, selected: focusItem, candidates: [focusItem] } : null;
+  const decision = String((focusItem && focusItem.decision) || '').replace(/\s+/g, ' ').trim();
+  const whole = held.family ? heldWork.familyBrief(projectDir, held.family, { item: held.id, decision }) : '';
+  if (whole) {
+    const body = heldWork.familyBrief(projectDir, held.family, { item: held.id, maxChars, projectGoal, decision });
+    return { held, found, id: held.id, family: held.family, body, fingerprint: fingerprint({ selected: { id: held.id } }, { extra: whole }) };
+  }
   const taskGoal = taskGoalOf(projectDir, held.id);
-  const focus = room => (focusProgress ? resumeText(focusProgress, { maxChars: room, taskGoal, modules: override }) : '');
-  const body = held.family ? heldWork.familyBrief(projectDir, held.family, { focus, maxChars }) : focus(maxChars);
-  const whole = held.family ? heldWork.familyBrief(projectDir, held.family, {}) : '';
-  const print = fingerprint(focusProgress ? { selected: focusItem, progress: focusProgress } : { selected: { id: held.id } }, { taskGoal, extra: whole });
+  const body = focusProgress ? resumeText(focusProgress, { maxChars, taskGoal, modules: override }) : '';
+  const print = fingerprint(focusProgress ? { selected: focusItem, progress: focusProgress } : { selected: { id: held.id } }, { taskGoal });
   return { held, found, id: held.id, family: held.family, body, fingerprint: print };
 }
 

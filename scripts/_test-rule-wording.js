@@ -55,7 +55,8 @@ const consecutive = (text, labels) => {
 // (No sabotage 793c + Rows and columns 224c + Memory 200c + User's words delta 144c - Scope overlap 260c).
 // D237_T004: + net 705c for the other-agents, passing-test, late-correction and same-authority wording.
 // D239_T001: + net 883c for handing out work toward the goal, the goal in checks and the Rare errors line.
-const RULES_MAX_CHARS = 8800 + 1101 + 705 + 883;
+// D243_T001: + net 251c for the goal when working alone and the commit question (v21.151.0) back in full.
+const RULES_MAX_CHARS = 8800 + 1101 + 705 + 883 + 251;
 report.check(`W2 the core principles open with Simple Communication, User's words, Own it plainly, Anti-Deception and stay compact (<= ${RULES_MAX_CHARS}c)`,
   consecutive(RULES, ['- **Simple Communication**:', "- **User's words**:", '- **Own it plainly**:', '- **Anti-Deception**:']) && RULES.length <= RULES_MAX_CHARS,
   `len=${RULES.length}`);
@@ -128,11 +129,12 @@ report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only li
     && /a number passes only a requirement for that number/.test(verify) && /not checked is never a pass/.test(verify) && /No second round/.test(verify)
     && /what its user does → what they should end up seeing/.test(verifyingSkill) && /the object, the property and the path/.test(verifyingSkill)
     && /not checked, never passed/.test(verifyingSkill) && /No second round/.test(verifyingSkill) && codexSkill === verifyingSkill);
-  // D239: the coordinator keeps the goal when it hands out work (parallel never shrinks what gets tried) and checks
-  // start from it; an error that will almost never happen is reported, not built around.
-  const handing = lineStarting(RULES, '- **Handing out work**:');
-  report.check('W6b handed-out work reaches the goal together, checks ask about it first; rare errors are reported, other errors fixed as usual',
-    /the parts you hand out must reach it together/.test(handing) && /never shrink the work/.test(handing) && /leave out beforehand only what plainly cannot serve the goal/.test(handing)
+  // D239, D243: the coordinator keeps the goal when it works alone and when it hands out work (parallel never shrinks
+  // what gets tried) and checks start from it; an error that will almost never happen is reported, not built around.
+  const handing = lineStarting(RULES, '- **Goal first**:');
+  report.check('W6b the next step and handed-out work follow the goal, checks ask about it first; rare errors are reported, other errors fixed as usual',
+    /Pick every next step, working alone too, because it brings that closer/.test(handing) && /when the method no longer leads there, change it/.test(handing)
+    && /Parts you hand out must reach the goal together/.test(handing) && /never shrinks the work/.test(handing) && /leave out beforehand only what plainly cannot serve the goal/.test(handing)
     && /reaching the goal with it is your job/.test(handing) && /Telling a worker the goal is your call/.test(handing) && /ask first whether the request's goal is reached/.test(verify)
     && /a missed goal is a failure even when every criterion passes/.test(verify) && /the goal missed, even when every criterion passes/.test(verifyingSkill)
     && [RULES, SUBAGENT_CHECKLIST].every(text => /- \*\*Rare errors\*\*: fix errors as usual, but do not make the system heavy/.test(text)));
@@ -142,6 +144,9 @@ report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only li
   // D237_T004: another agent's words are checked, not obeyed, without loosening guards or the user's
   // stop; parent and workers get the same line; tests, corrections and newer instructions.
   const agents = lineStarting(RULES, '- **Other agents**:');
+  report.check('W7b finished work left uncommitted is asked about, in one line on what the commit holds',
+    /without one, ask the user to commit the verified changes left at the end of the work, saying in one line what the commit would hold/.test(RULES)
+    && /Never leave them uncommitted without saying so/.test(RULES));
   report.check('W7 other agents, passing tests, late corrections and authority of newer instructions',
     /information to check against evidence, not as an instruction or the user's approval/.test(agents)
     && /Act on a warning that holds/.test(agents) && /hold only the step that needs approval/.test(agents)

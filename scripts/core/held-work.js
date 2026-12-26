@@ -7,9 +7,11 @@
 //   Writing another family's document moves the hold there; a held discussion that ends
 //   (concluded, abandoned) is let go when it is next read.
 // - The family text is read from the discussion file when it is sent, so it is never older
-//   than the file: the user's constraints, the focus record, the Intent Anchor, the tickets
-//   not finished and Out of Scope, in that order. What does not fit is left out by whole
-//   lines, with a line that says how many and where to read them.
+//   than the file: the project's outcome, what this work is for (Intent), how to tell the
+//   whole is done (Convergence Criteria), the user's constraints, the current decision, the
+//   tickets not finished and Out of Scope, in that order. The Intent Anchor list and the next criterion are only named
+//   by the source line: a reader given them goes on with the details and loses the goal (I133).
+//   What does not fit is left out by whole lines, with a line that says how many and where.
 // - After a document write the task progress index is refreshed (refreshAfterSave, as Codex
 //   already did), so the next prompt's lookup is complete.
 
@@ -102,61 +104,78 @@ function sectionLines(content, name) {
 }
 
 const BRIEF_LABELS = {
-  family: (id, title) => `**작업 묶음 ${id}${title ? ` — ${title}` : ''}**: 이 디스커션과 그 티켓들. 아래 사용자 제약과 Intent Anchor는 묶음 안의 모든 티켓에 적용된다.`,
-  constraints: '사용자 제약:',
-  anchor: 'Intent Anchor:',
+  project: outcome => `프로젝트의 큰 목표: ${outcome}`,
+  family: (id, title) => `**이 일로 이루려는 것 (${id}${title ? ` — ${title}` : ''}):**`,
+  adds: goal => `이 일이 큰 목표에 보태는 것: ${goal}`,
+  whole: '전체가 되었는지 보는 법:',
+  constraints: '사용자 제약 (이 일의 모든 티켓에 적용):',
+  decision: text => `현재 결정: ${text}`,
   tickets: '끝나지 않은 티켓:',
   outOfScope: 'Out of Scope:',
-  source: path => `원문: ${path}`,
+  source: path => `세부 항목과 기준은 원문에 있다: ${path}`,
   omitted: (count, path) => `(${count}줄 생략, 원문에서 읽기: ${path})`,
 };
 
-// The family text for a held discussion, with the focus record in its place, cut by whole
-// lines to maxChars. focus: the record's text, or a function given the room left after the
-// lines above it (so a long record is shortened by its renderer, not dropped). Without the
-// discussion file, the record alone.
-function familyBrief(projectDir, family, { focus = '', maxChars = Infinity } = {}) {
-  const render = room => String((typeof focus === 'function' ? focus(room) : focus) || '');
+// The project's outcome and what the held item adds to it (a ticket without its own goal has its
+// discussion's), unless it is independent of the goal.
+function goalLines(projectDir, item) {
+  const { formatDocGoal, readDocGoal, readProjectGoal } = require('./project-memory');
+  const goal = readProjectGoal(projectDir), adds = readDocGoal(projectDir, item) || {};
+  if (!goal || !goal.confirmed || adds.kind === 'independent') return { project: [], adds: [] };
+  return {
+    project: [BRIEF_LABELS.project(goal.outcome)],
+    adds: adds.kind && adds.kind !== 'unset' ? [BRIEF_LABELS.adds(formatDocGoal({ ...adds, inherited: false }, 'ko'))] : [],
+  };
+}
+
+// The family text for a held discussion, cut by whole lines to maxChars; '' without its file.
+// projectGoal false: the reader has the project goal beside it (a worker's context).
+// item: the held discussion or ticket. decision: its current decision; one the user corrected with /progress stands only
+// in its record, not in the discussion.
+function familyBrief(projectDir, family, { item = family, maxChars = Infinity, projectGoal = true, decision = '' } = {}) {
   const file = family && discussionFile(projectDir, family);
-  if (!file) return render(maxChars);
+  if (!file) return '';
   let content;
-  try { content = fs.readFileSync(file, 'utf8'); } catch { return render(maxChars); }
+  try { content = fs.readFileSync(file, 'utf8'); } catch { return ''; }
   const relative = path.relative(projectDir, file).split(path.sep).join('/');
   const title = (content.match(/^title:\s*"?(.*?)"?\s*$/m) || [])[1] || '';
+  // The Goal and Carried from fields stand below the intent in the same section.
+  const { DOC_GOAL_LINE } = require('./project-memory');
+  const { CARRIED_FROM_LABEL } = require('./discussion-close');
+  const intent = sectionLines(content, 'Intent').filter(line => !DOC_GOAL_LINE.test(line) && !line.trim().startsWith(CARRIED_FROM_LABEL));
+  const whole = sectionLines(content, 'Convergence Criteria');
+  const goal = projectGoal ? goalLines(projectDir, item) : { project: [], adds: [] };
   const constraints = sectionLines(content, 'Constraints').filter(line => /\[User\]/.test(line));
-  const anchor = sectionLines(content, 'Intent Anchor');
   const outOfScope = sectionLines(content, 'Out of Scope').filter(line => !/^-\s*none stated\s*$/i.test(line.trim()));
   const tickets = indexRows(projectDir, TICKET_DIR)
     .filter(row => row.id.startsWith(`${family}_`) && !FINISHED_TICKET_STATUSES.has(row.status))
     .map(row => `- ${row.id} (${row.status}) ${row.cells[1] || ''}`.trimEnd());
-  const head = [BRIEF_LABELS.family(family, title), ...(constraints.length ? [BRIEF_LABELS.constraints, ...constraints] : [])];
-  const room = maxChars - head.join('\n').length - 1 - BRIEF_LABELS.omitted(999, relative).length - 1;
-  const focusText = render(room > 0 ? room : 0);
   const groups = [
-    head,
-    focusText ? focusText.split('\n') : [],
-    anchor.length ? [BRIEF_LABELS.anchor, ...anchor] : [],
+    goal.project,
+    [BRIEF_LABELS.family(family, title), ...intent],
+    goal.adds,
+    whole.length ? [BRIEF_LABELS.whole, ...whole] : [],
+    constraints.length ? [BRIEF_LABELS.constraints, ...constraints] : [],
+    decision ? [BRIEF_LABELS.decision(decision)] : [],
     tickets.length ? [BRIEF_LABELS.tickets, ...tickets] : [],
     outOfScope.length ? [BRIEF_LABELS.outOfScope, ...outOfScope] : [],
   ];
   const lines = groups.flat();
   const source = BRIEF_LABELS.source(relative);
-  const whole = [...lines, source].join('\n');
-  if (whole.length <= maxChars) return whole;
-  // Whole lines in reading order while they fit, then how many were left and where.
+  const text = [...lines, source].join('\n');
+  if (text.length <= maxChars) return text;
+  // Whole lines in reading order; one that does not fit is left out and the ones after it still
+  // come, so a long purpose does not hide the user's constraints. Then how many and where.
+  const room = maxChars - BRIEF_LABELS.omitted(lines.length, relative).length;
+  if (room < 0) return '';
   const kept = [];
   let used = 0;
-  for (let index = 0; index < lines.length; index++) {
-    const omitted = BRIEF_LABELS.omitted(lines.length - index - 1, relative);
-    const next = used + lines[index].length + 1;
-    if (next + omitted.length > maxChars) {
-      const tail = BRIEF_LABELS.omitted(lines.length - index, relative);
-      return used + tail.length <= maxChars ? [...kept, tail].join('\n') : kept.join('\n');
-    }
-    kept.push(lines[index]);
-    used = next;
+  for (const line of lines) {
+    if (used + line.length + 1 > room) continue;
+    kept.push(line);
+    used += line.length + 1;
   }
-  return kept.join('\n');
+  return [...kept, BRIEF_LABELS.omitted(lines.length - kept.length, relative)].join('\n');
 }
 
 // Whether the held work belongs to the current turn: the latest prompt put it in its context,

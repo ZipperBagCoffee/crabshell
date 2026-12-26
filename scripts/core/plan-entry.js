@@ -6,9 +6,10 @@ const TEMPLATE_MARKER = /^\((?:pending|placeholder)\b/i;
 // "none" or "none: <reason>" means no skill, written inline or as any list item (D215).
 const isNoneEntry = text => /^none\b/i.test(String(text || '').trim());
 
-// Body of a "## Name" section: the text up to the next "## " heading.
+// Body of a "## Name" section: the text up to the next "## " heading, empty when that heading is
+// the very next line.
 function sectionBody(content, name) {
-  const match = String(content || '').match(new RegExp(`(?:^|\\n)## ${name}[ \\t]*\\r?\\n([\\s\\S]*?)(?=\\n## [^#]|$)`));
+  const match = String(content || '').match(new RegExp(`(?:^|\\n)## ${name}[ \\t]*\\r?\\n([\\s\\S]*?)(?=\\n## [^#]|(?<=\\n)## [^#]|$)`));
   return match ? match[1] : null;
 }
 

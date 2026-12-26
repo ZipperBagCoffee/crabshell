@@ -1,5 +1,20 @@
 # Changelog
 
+## [21.241.0] - 2026-12-26
+
+### The goal comes first while working (D243)
+
+- **Current Task opens with the goals.** The text an agent gets about the work it holds (after a shortened conversation, at a session start and when the work changes) now starts with the project's goal, what this work is for, what it adds to the goal and how to tell that the whole is done. Your constraints, the current decision, the unfinished tickets and Out of Scope follow. The detail items (Intent Anchor) and the next criterion are no longer in it, because they pulled the agent to the next detail; the text names the discussion file that holds them. `/progress` resume shows the same text with the record of the work below it, next criterion included; under `--max-chars` the record keeps up to half of the room. After a shortened conversation the agent is told to check first whether what it was doing serves the goal, and to change it if it does not. A worker gets the same text without the project goal line, which it already has beside it.
+- **The goal rule covers working alone.** The rule about handing out work is now **Goal first**: every next step is picked because it brings the goal closer, not because it is next in a list. What it said about handing out work stays.
+- **Finished work that is not committed is asked about.** The rule again says that when a project has no commit rule of its own, the agent asks at the end of the work whether to commit the verified changes, and says in one line what the commit would hold.
+- **An empty section is read as empty.** When a heading of a document stood directly under an empty section, the checks and this text took the next section for its content; an empty Plan could pass for a filled one.
+- **A wrong Intent can be corrected.** The discussing skill treats a discussion's Intent like the rest of its body, since every agent on the work now reads it.
+
+### Limits
+
+- Seen in staged conversations and short real sessions, not in a real work of several days.
+- After an update Codex asks you to approve the plugin's hooks again (`plugin contents changed; hook approval required`, Codex 0.180). Until you do, Crabshell does nothing in new Codex sessions.
+
 ## [21.240.0] - 2026-12-26
 
 ### Word lists, tone judgement and special cases are gone (D242)

@@ -39,11 +39,12 @@ function project() {
   write(dir, '.crabshell/ticket/INDEX.md', '| ID | Ticket | Status | Date | Parent |\n|---|---|---|---|---|\n| [[D001_T001-a|D001_T001]] | Right-align numbers | verified | 2026-12-18 | D001 |\n| [[D001_T002-b|D001_T002]] | Cut long cells | todo | 2026-12-18 | D001 |\n');
   write(dir, '.crabshell/discussion/D001-table.md', [
     '---', 'type: discussion', 'id: D001', 'title: "Table output"', 'status: open', '---', '', '# D001 - Table output', '',
-    '## Intent', 'Better output.', '', '## Constraints', '- [Project] none declared', '- [User] Examples are never edited; the engine is fixed.', '- [Inferred] a guess', '',
+    '## Intent', 'Better output.', '', '**Goal:** G1 — readable tables', '', '## Constraints', '- [Project] none declared', '- [User] Examples are never edited; the engine is fixed.', '- [Inferred] a guess', '',
     '## Intent Anchor', '- IA-1: numbers right-aligned', '- IA-2: long cells cut', '(Finalized after confirmation with user)', '',
-    '## Out of Scope', '- colors', '', '## Plan', 'x', '',
+    '## Out of Scope', '- colors', '', '## Convergence Criteria', 'A stranger reads any table at once.', '', '## Plan', 'x', '',
   ].join('\n'));
   write(dir, '.crabshell/ticket/D001_T002-b.md', '# D001_T002\n');
+  write(dir, '.crabshell/project.md', '# P\n\n## Goal\nOutcome: Anyone can read our reports.\nDone when:\n- G1: tables are readable\nConfirmed: user, 2026-12-18\n');
   return dir;
 }
 const payload = (dir, session, file, extra = {}) => ({
@@ -72,23 +73,38 @@ test('T008 AC9: a Claude Write on a ticket holds its discussion family; a worker
   assert.deepStrictEqual([moved.id, moved.family, moved.previousId], ['D002', 'D002', 'D001_T002'], 'another family moves the hold');
 });
 
-test('T008 AC5: the family text reads user constraints, the focus record, Intent Anchor, open tickets, Out of Scope', () => {
+test('D243 AC1: the family text opens with the goals and how the whole is judged, then user constraints, open tickets, Out of Scope; no detail list', () => {
   const dir = project();
-  const text = heldWork.familyBrief(dir, 'D001', { focus: 'FOCUS RECORD' });
-  const order = ['작업 묶음 D001 — Table output', '사용자 제약:', 'Examples are never edited', 'FOCUS RECORD', 'Intent Anchor:', 'IA-2: long cells cut', '끝나지 않은 티켓:', 'D001_T002 (todo)', 'Out of Scope:', '- colors', '원문: .crabshell/discussion/D001-table.md'];
+  const text = heldWork.familyBrief(dir, 'D001');
+  const order = ['프로젝트의 큰 목표: Anyone can read our reports.', '이 일로 이루려는 것 (D001 — Table output)', 'Better output.', '보태는 것: G1 — readable tables', '전체가 되었는지 보는 법:', 'A stranger reads any table', '사용자 제약', 'Examples are never edited', '끝나지 않은 티켓:', 'D001_T002 (todo)', 'Out of Scope:', '- colors', '세부 항목과 기준은 원문에 있다: .crabshell/discussion/D001-table.md'];
   let at = -1;
   for (const part of order) { const next = text.indexOf(part); assert.ok(next > at, `${part} in order:\n${text}`); at = next; }
-  assert.ok(!text.includes('[Inferred]') && !text.includes('[Project]') && !text.includes('D001_T001') && !text.includes('Finalized after'), text);
+  assert.ok(!text.includes('[Inferred]') && !text.includes('[Project]') && !text.includes('D001_T001') && !text.includes('IA-1') && !text.includes('**Goal:**'), text);
+  write(dir, '.crabshell/ticket/D001_T002-b.md', '# D001_T002\n\n## Intent\nb\n\n**Goal:** G2 — faster tables\n');
+  assert.ok(heldWork.familyBrief(dir, 'D001', { item: 'D001_T002' }).includes('보태는 것: G2 — faster tables'), 'a ticket with its own goal names it');
+  const file = path.join(dir, '.crabshell/discussion/D001-table.md');
+  const saved = fs.readFileSync(file, 'utf8');
+  fs.writeFileSync(file, saved.replace('Better output.', '**Purpose:** ' + 'long purpose '.repeat(200)));
+  const long = heldWork.familyBrief(dir, 'D001', { maxChars: 900 });
+  assert.ok(long.length <= 900 && !long.includes('long purpose') && long.includes('Examples are never edited') && long.includes('D001_T002 (todo)') && /\(1줄 생략/.test(long), long);
+  fs.writeFileSync(file, saved.replace('Better output.', '**Purpose:** readable'));
+  assert.ok(heldWork.familyBrief(dir, 'D001').includes('**Purpose:** readable'), 'a purpose with a bold label stays');
+  fs.writeFileSync(file, saved.replace('## Convergence Criteria\nA stranger reads any table at once.\n\n## Plan', '## Convergence Criteria\n## Plan'));
+  assert.ok(!/전체가 되었는지|## Plan/.test(heldWork.familyBrief(dir, 'D001')), 'an empty section is empty, not the next one');
+  fs.writeFileSync(file, saved);
+  const decided = heldWork.familyBrief(dir, 'D001', { decision: 'cells wrap' });
+  assert.ok(decided.indexOf('Examples are never edited') < decided.indexOf('현재 결정: cells wrap') && decided.indexOf('현재 결정: cells wrap') < decided.indexOf('끝나지 않은 티켓:'), decided);
+  assert.ok(!heldWork.familyBrief(dir, 'D001', { projectGoal: false }).includes('프로젝트의 큰 목표'), 'a worker reads the project goal beside this text');
 });
 
 test('T008 AC1: a short budget keeps whole lines from the top and names how many were left out and where', () => {
   const dir = project();
-  const full = heldWork.familyBrief(dir, 'D001', { focus: 'FOCUS RECORD' });
-  const cut = heldWork.familyBrief(dir, 'D001', { focus: room => 'F'.repeat(Math.min(room, 30)), maxChars: 220 });
-  assert.ok(cut.length <= 220, cut.length);
+  const full = heldWork.familyBrief(dir, 'D001');
+  const cut = heldWork.familyBrief(dir, 'D001', { maxChars: 330 });
+  assert.ok(cut.length <= 330, cut.length);
   assert.ok(cut.includes('[User] Examples are never edited; the engine is fixed.'), 'the user constraint stays whole');
   assert.ok(/\(\d+줄 생략, 원문에서 읽기: \.crabshell\/discussion\/D001-table\.md\)$/.test(cut), cut);
-  assert.ok(full.length > 220);
+  assert.ok(full.length > 330);
 });
 
 test('T008: a held discussion that ends is let go; an old-format selection is the last looked-up item', () => {
@@ -189,7 +205,7 @@ test('Review fixes: a turn about something else does not mark the held work; nam
   const inject = require('./inject-rules');
   const turnState = require('./core/turn-state');
   const run = async text => { let out = ''; const err = console.error; console.error = () => {}; try { await inject.main({ projectDir: dir, host: 'codex', emitContext: v => { out += v; }, hookData: { session_id: s, turn_id: sid(), prompt: text, hook_event_name: 'UserPromptSubmit' } }); } finally { console.error = err; } return out; };
-  assert.ok((await run('start')).includes('작업 묶음 D001'), 'the held text the first time');
+  assert.ok((await run('start')).includes('이 일로 이루려는 것 (D001'), 'the held text the first time');
   assert.deepStrictEqual(turnState.readTurnItems(dir, s), [], 'sending the text alone does not make the turn about it');
   await run('continue');
   assert.deepStrictEqual(turnState.readTurnItems(dir, s), ['D001'], 'a continuation does');
