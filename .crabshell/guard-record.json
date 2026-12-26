@@ -2032,6 +2032,11 @@
           "case": "On an execution prompt with only AGENTS.md, Claude syncs the managed rules there, preserves project instructions and leaves CLAUDE.md absent.",
           "source": "D232_T011, _test-claude-md-sync.js",
           "observed": "D232_T011: UserPromptSubmit updated AGENTS.md without creating CLAUDE.md, kept the project text and made no change on a repeat. With both files present it updated only CLAUDE.md."
+        },
+        {
+          "case": "A Korean word with a particle counts once, a message of assent and thanks alone brings no snippets at any length, and an entry another session adds after the start is brought when asked about, while entries the session holds are not.",
+          "source": "D241 Plan; _test-inject-rules.js \"KEYWORDS\", \"SNIPPETS\"; _test-memory-loading.js O1-O12",
+          "observed": "D241_T001 (2026-12-25): held on Claude, Codex and agy hooks and in a real Claude session. Of 1,092 past prompts one, an approval, no longer finds a record. Not held: an entry on a noun such as \"우편함\" falls behind three entries naming \"우편\" twice; \"are sounds on\" is taken for a reply; \"Many thanks!\" and \"정말 감사드립니다\" still bring records."
         }
       ],
       "misses": [

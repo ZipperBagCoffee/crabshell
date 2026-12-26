@@ -15,6 +15,7 @@ const path = require('path');
 const { STORAGE_ROOT, MEMORY_FILE, DELTA_SUMMARY_FILE } = require('./constants');
 const { parseProjectDirArg } = require('./utils');
 const { formatMemoryEntry } = require('./core/memory-entry');
+const { addLogbookSeen } = require('./core/logbook-seen');
 const { withMemoryIndex, withMemoryRotation, readMemoryIndex, regularFile } = require('./core/memory-lock');
 
 function main() {
@@ -53,6 +54,8 @@ function legacyAppend(projectDir, summaryFile) {
 
   // Append to logbook.md
   fs.appendFileSync(memoryPath, entry.text, 'utf8');
+  // The session that saves it holds it: Claude Code names that session in its shell.
+  addLogbookSeen(projectDir, process.env.CLAUDE_CODE_SESSION_ID, [entry.heading]);
   console.log(`Appended to ${MEMORY_FILE}: ${entry.header}`);
 
   // Clean up temp file

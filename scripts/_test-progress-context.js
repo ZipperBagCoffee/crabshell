@@ -218,7 +218,7 @@ test('UserPromptSubmit: explicit ID keeps snippets, a large goal defers them wit
   assert.ok(crowded.length <= PROMPT_MAX_CHARS && crowded.includes('## Named Item'));
   assert.ok(crowded.includes('Outcome: Updated') && crowded.includes('chars cut]'));
   assert.ok(!crowded.includes('## Relevant Memory Snippets'));
-  assert.strictEqual(readSessionState(dir, sid, 'injected-snippets'), null);
+  assert.ok(!readSessionState(dir, sid, 'injected-snippets').headings.includes('2026-10-01_1100 (local 10-01_0400)'), 'an entry that did not fit is not recorded as delivered');
   const { readGoalSent } = require('./core/turn-state');
   assert.ok(readGoalSent(dir, sid).partial);
   const retry = await prompt(dir, sid, query);
@@ -321,11 +321,11 @@ test('SessionStart ready: the session task comes back, the logbook tail gives up
   const { loadedMemoryHeadings } = require('./core/memory-context');
   assert.ok(loadedMemoryHeadings(ctx).length <= loadedMemoryHeadings(old).length, 'the logbook tail is not longer than before');
   assert.ok(ctx.includes(names.other) && old.includes(names.other), 'the recent logbook comes with the held work too (D240)');
-  const recent = readEvidence(dir, sid).recentChars;
-  assert.ok(recent > 0, 'the start records how much logbook it carried');
+  const recent = readSessionState(dir, sid, 'injected-snippets').headings;
+  assert.deepStrictEqual(recent, loadedMemoryHeadings(ctx), 'the start records the logbook entries it carried');
   const resumedSame = buildMemoryContext(dir, { source: 'resume', sessionId: sid });
   assert.ok(!resumedSame.includes('Current Task') && !resumedSame.includes(names.other), 'resume omits unchanged task and logbook tail (D230)');
-  assert.strictEqual(readEvidence(dir, sid).recentChars, recent, 'a resume keeps that record');
+  assert.deepStrictEqual(readSessionState(dir, sid, 'injected-snippets').headings, recent, 'a resume keeps that record');
   const next = await prompt(dir, sid, 'what is left there?');
   assert.ok(!next.includes('Current Task'), 'not repeated after the start carried it');
 

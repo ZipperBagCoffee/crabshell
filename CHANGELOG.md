@@ -1,5 +1,15 @@
 # Changelog
 
+## [21.239.3] - 2026-12-25
+
+### The past records a message brings fit it (D241)
+
+- **A word counts once.** A Korean word with a particle was searched twice, as typed and without the particle ("가드를" and "가드"), so an entry that only repeated that word could push a better match out of the three that are shown. Each word is now searched in one form: without its particle or form of 하다/되다, or as typed when it names nothing. Between entries with the same score, the one that holds the word as you wrote it comes first ("우편함" before "우편", "호감도" before "호감"). The double count came in with v21.239.2. A noun that ends in 요 is read as a noun ("좋아요를" looks for "좋아요"), and Korean text stored in decomposed form is found too.
+- **A longer reply brings nothing either.** "sounds good", "yes, go ahead" or "네 그렇게 해주세요" used to bring unrelated records once they had ten characters or more. A message made only of common words of agreement and thanks now brings none at any length. One of that length that names something ("commit and push", "지금 바로 배포해주세요") or asks something, with or without a question mark ("우리 언제 배포해요", "이거 승인해도 되나요"), is searched as before.
+- **What another session wrote is found.** The prompt hook took the current end of the logbook for what the session had already received, so an entry another window added after the session started was never brought up when you asked about it. Each session now records the entries it really received: those its start or its compaction carried, those a message brought, and the summaries of its own conversation. Everything else can come up. The same holds on Claude, Codex and agy. After a compaction the record starts again with what the compaction carried, so an entry an earlier message had brought can come up again.
+- In a session that was already open when the plugin was updated, an entry it received at its start can come up once more.
+- **Not covered yet.** An entry on "우편함" still falls behind three entries that name "우편" twice each. A question without its mark that holds only a word of agreement as its subject ("are sounds on") is taken for a reply. Some thanks ("Many thanks!", "정말 감사드립니다") still bring records.
+
 ## [21.239.2] - 2026-12-25
 
 ### Sessions that only asked questions are saved too (D240)

@@ -5,6 +5,7 @@ const {writeJson}=require('../utils');
 const {withMemoryIndex,withMemoryRotation,readMemoryIndex,regularFile}=require('./memory-lock');
 const {formatMemoryEntry}=require('./memory-entry');
 const {pendingSnapshot,commitPending}=require('./session-delta');
+const {noteSummarized}=require('./logbook-seen');
 const digest=data=>crypto.createHash('sha256').update(data).digest('hex');
 
 function paths(directory,id){
@@ -100,7 +101,7 @@ function commitDelta(projectDir,id,submittedSummary){
     regularFile(location.input);
     if(!fs.existsSync(location.input)||digest(fs.readFileSync(location.input))!==job.inputSha256)throw Error('Prepared input is missing or changed; nothing was discarded.');
     const logbook=path.join(directory,MEMORY_FILE);regularFile(logbook);
-    let committed=false;
+    let committed=false,heading=null;
     if(['appending','appended'].includes(job.status))committed=hasCommit(directory,job);
     if(!committed){
       if(job.status==='appended')throw Error('Previously committed summary is missing; input was preserved.');
@@ -110,9 +111,9 @@ function commitDelta(projectDir,id,submittedSummary){
       if(!summary)throw Error('Prepared summary is empty.');
       if(job.summarySha256&&job.summarySha256!==digest(summary))throw Error('Summary changed during finalization; original input was preserved.');
       job.summaryFile=path.basename(source);job.summarySha256=digest(summary);job.status='appending';writeJson(indexPath,index);
-      const entry=formatMemoryEntry(summary).text+marker(job)+'\n';
-      const fd=fs.openSync(logbook,'a');try{fs.writeFileSync(fd,entry);fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
-      job.status='appended';writeJson(indexPath,index);
+      const entry=formatMemoryEntry(summary);
+      const fd=fs.openSync(logbook,'a');try{fs.writeFileSync(fd,entry.text+marker(job)+'\n');fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
+      job.status='appended';writeJson(indexPath,index);heading=entry.heading;
     }
     if(job.processedThrough&&(!index.lastMemoryUpdateTs||job.processedThrough>index.lastMemoryUpdateTs))index.lastMemoryUpdateTs=job.processedThrough;
     commitPending(index,job.processedThroughBySession);
@@ -121,6 +122,7 @@ function commitDelta(projectDir,id,submittedSummary){
     delete index.memoryAppendedInThisRun;
     if(!index.deltaReady&&index.pendingLastProcessedTs&&job.processedThrough&&index.pendingLastProcessedTs<=job.processedThrough)delete index.pendingLastProcessedTs;
     job.status='complete';job.completedAt=new Date().toISOString();writeJson(indexPath,index);
+    if(heading)noteSummarized(projectDir,Object.keys(job.processedThroughBySession||{}),heading);
     return {completed:true,alreadyCompleted:committed,newInputPending:index.deltaReady,cleanupRemaining:cleanupOwned(directory,job,submitted)};
   }));
 }

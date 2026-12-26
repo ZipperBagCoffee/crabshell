@@ -27,9 +27,13 @@ function statesRoot(projectDir) {
   return path.join(getStorageRoot(projectDir), MEMORY_DIR, SESSION_STATE_DIR);
 }
 
+// For a caller that has a session's key and not its id (the memory index keeps keys).
+function keyedStateFile(projectDir, key, name) {
+  return /^[\w-]+$/.test(key || '') ? path.join(statesRoot(projectDir), key, `${name}.json`) : null;
+}
+
 function stateFile(projectDir, sessionId, name) {
-  const key = sessionKey(sessionId);
-  return key ? path.join(statesRoot(projectDir), key, `${name}.json`) : null;
+  return keyedStateFile(projectDir, sessionKey(sessionId), name);
 }
 
 function legacyStateFile(projectDir, sessionId, name) {
@@ -138,6 +142,7 @@ function writeLooked(projectDir, sessionId, id) {
 module.exports = {
   LOOKED_STATE,
   SELECTION_STATE,
+  keyedStateFile,
   legacySessionKey,
   pruneSessionStates,
   readLooked,

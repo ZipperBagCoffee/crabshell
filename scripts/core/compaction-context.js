@@ -134,12 +134,9 @@ function buildCompactionContext(projectDir, options = {}) {
   const list = boundContext(documents, room - memory.context.length);
   const rest = `${list}\n\n${memory.context}`;
   const context = pinned + boundContext(rest, room + 2);
-  if (task) {
-    // A cut through the middle leaves no way to tell which logbook entries survived.
-    require('./turn-state').noteEvidence(projectDir, options.sessionId, {
-      id: task.id, fingerprint: task.fingerprint, recentChars: rest.length <= room + 2 ? memory.recentChars : 0, recentLines: memory.recentLines,
-    });
-  }
+  // A cut through the middle leaves no way to tell which logbook entries survived.
+  require('./logbook-seen').resetLogbookSeen(projectDir, options.sessionId, rest.length <= room + 2 ? memory.recentHeadings : []);
+  if (task) require('./turn-state').noteEvidence(projectDir, options.sessionId, { id: task.id, fingerprint: task.fingerprint });
   return context;
 }
 

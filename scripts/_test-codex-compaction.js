@@ -94,7 +94,8 @@ try {
   }
   fs.writeFileSync(path.join(projectRoot, 'sentinel.txt'), 'UNCHANGED\n');
 
-  test('Codex PreCompact returns native recovery context and performs no write', () => {
+  const isSessionMarker = item => item.startsWith(path.join('.crabshell', 'memory', 'session-state'));
+  test('Codex PreCompact returns native recovery context and writes only the session\'s own record (D241)', () => {
     const before = snapshot(projectRoot);
     const context = contextFrom(run(preAdapter, 'PreCompact', 'manual'), 'PreCompact');
     for (const marker of [
@@ -107,7 +108,7 @@ try {
       'D111',
       'P161_T001',
     ]) assert.match(context, new RegExp(marker));
-    assert.deepStrictEqual(snapshot(projectRoot), before);
+    assert.deepStrictEqual(changedPaths(before, snapshot(projectRoot)).filter(item => !isSessionMarker(item)), []);
   });
 
   // D169: PostCompact no longer writes memory-index.json, so it is not an allowed change.
@@ -123,9 +124,7 @@ try {
       path.join('.crabshell', 'memory', 'lock-contention.json'),
       path.join('.crabshell', 'memory', 'logs'),
       path.join('.crabshell', 'memory', 'logs', 'compaction.log'),
-      path.join('.crabshell', 'memory', 'session-state'),
     ]);
-    const isSessionMarker = item => item.startsWith(path.join('.crabshell', 'memory', 'session-state') + path.sep);
     assert.deepStrictEqual(changedPaths(before, snapshot(projectRoot)).filter(item => !allowed.has(item) && !isSessionMarker(item)), []);
   });
 

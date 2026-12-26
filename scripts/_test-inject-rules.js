@@ -761,7 +761,7 @@ test('KEYWORDS: a Korean word gives its stem, whatever particle or 하다/되다
   assertEqual(mod.extractKeywords('기억 가드 규칙 문서 스킬 티켓').join(), '기억,가드,규칙,문서,스킬,티켓');
   assertEqual(mod.extractKeywords('가드는 가드를').join(), '가드');
   assertEqual(mod.extractKeywords('배포했어?').join(), '배포');
-  assertEqual(mod.extractKeywords('가드는 가드를 가드에서 가드').join(), '가드는,가드를,가드에서,가드');
+  assertEqual(mod.extractKeywords('가드는 가드를 가드에서 가드').join(), '가드');
   assertEqual(mod.extractKeywords('권한 한도 해시 제한 이해').join(), '권한,한도,해시,제한,이해');
 });
 
@@ -772,9 +772,21 @@ test('KEYWORDS: a reply or an order without a subject gives none (D240)', functi
   }
 });
 
-test('KEYWORDS: from ten characters on, every word of three or more stays as typed, and the filters add to it (D240)', function() {
-  const cases = [['네 그렇게 해주세요', '그렇게,해주세요'], ['yes, go ahead', 'yes,ahead'], ['Where is the build?', 'build'], ['What is a commit?', 'commit'],
-    ['좋아요는 어디 있어?', '좋아요는'], ['우리 언제 배포해요?', '배포해요,배포'], ['지난번 DB는 어디에 있었지?', '지난번,db는,어디에,있었지,지난번,db'],
+test('KEYWORDS: a longer reply of assent and thanks alone gives none either (D241)', function() {
+  for (const reply of ['sounds good', 'yes, go ahead', 'looks good to me', 'thanks a lot', "that's correct", 'yes please proceed', '네 그렇게 해주세요', '좋아 그대로 진행해줘',
+    '수고하셨습니다 감사합니다', '네 좋습니다 진행해주세요', '맞아요 그렇게 하면 됩니다', '오케이 그렇게 가자 고마워', '네, 확인했습니다. 계속해주세요', '잘 부탁드립니다 감사합니다',
+    'Thanks for your help!', 'great work, thank you', '정말 정말 감사드립니다', '아까 그거 그대로 해주세요', 'yes, do it please', '둘 다 승인, 시작해']) {
+    assertEqual(mod.extractKeywords(reply).join(), '', reply);
+  }
+});
+
+test('KEYWORDS: from ten characters on, a word is searched as its subject, or as typed when it names none (D240, D241)', function() {
+  const cases = [['Where is the build?', 'build'], ['Where is the build', 'build'], ['What is a commit?', 'commit'], ['commit and push', 'commit,push'],
+    ['배포해주세요 감사합니다', '배포해주세요,감사합니다'], ['yes, the guard looks good', 'yes,guard,looks,good'],
+    ['좋아요는 어디 있어?', '좋아요'], ['좋아요를 추가해주세요', '좋아요,추가해주세요'], ['우리 언제 배포해요?', '배포'], ['우리 언제 배포해요', '배포해요'],
+    ['지난번 DB는 어디에 있었지?', '지난번,db,어디에,있었지'], ['이거 승인해도 되나요', '승인해도,되나요'], ['승인하면 바로 알려줘', '승인하면,알려줘'],
+    ['그러면 이제 다 된 건가요', '그러면,건가요'], ['is this how it works', 'works'], ['ok so is this right', 'right'], ['does it work now', 'work,now'],
+    ['the job is done', 'job,done'], ['sounds', 'sounds'], ['우편함 색은 어디 있어?', '우편,색은'],
     ['alpha bravo charlie delta echo foxtrot golf hotel india juliet UI', 'alpha,bravo,charlie,delta,echo,foxtrot,golf,hotel,india,juliet']];
   for (const [prompt, words] of cases) assertEqual(mod.extractKeywords(prompt).join(), [...new Set(words.split(','))].join(), prompt);
 });
@@ -785,6 +797,7 @@ test('SNIPPETS: a question finds the entry on its subject, thanks alone none, an
     ensureDir(path.join(dir, '.crabshell', 'memory'));
     const cases = [['Where is the build?', 'memory build', true], ['What is a commit?', 'a commit log', true], ['좋아요는 어디 있어?', '좋아요는 댓글에 저장', true],
       ['우리 언제 배포해요?', '이번 릴리스는 금요일에 배포해요.', true], ['배포해요?', '배포 setting', true], ['build?', 'the build moved', true],
+      ['sounds good', 'the menu sounds good now', false], ['네 그렇게 해주세요', '그렇게 저장함', false],
       ['지난번 DB는 어디에 있었지?', 'DB는 복구됨.', true], ['UI?', 'UI에서 메뉴를 열었다.', true], ['DB?', '새DB 위치', true],
       ['DB?', 'dbx and mydb', false], ['감사합니다', '감사 로그를 보관', false], ['감사 로그?', '감사 로그를 보관', true], ['Got it.', 'got a new key', false]];
     for (const [prompt, text, found] of cases) {
@@ -823,8 +836,18 @@ test('SNIPPETS: a word and its stem score one occurrence once (D240)', function(
   try {
     ensureDir(path.join(dir, '.crabshell', 'memory'));
     fs.writeFileSync(path.join(dir, '.crabshell', 'memory', 'logbook.md'), '## One\n가드를 고쳤다\n\n## Two\n문서 옆에 문서\n\n');
-    const result = mod.getRelevantMemorySnippets(dir, '가드를 넣은 문서');
-    assert(result.indexOf('### Two') < result.indexOf('### One'), 'two occurrences rank above one: ' + result);
+    for (const [prompt, text, first] of [['우편함 색은 무엇으로 정했지?', '우편함 배경은 파랑', '우편 번호'], ['호감도 어디까지 올리기로 했지?', '호감도는 100까지', '호감 이벤트'],
+      ['저장 파일 어디 있어?', '파일 저장 위치는 dist', '저장된 로그']]) {
+      fs.writeFileSync(path.join(dir, '.crabshell', 'memory', 'logbook.md'), [1, 2, 3].map(n => '## Near' + n + '\n- ' + first + ' ' + n + '\n\n').join('') + '## Exact\n- ' + text + '\n\n');
+      assert(mod.getRelevantMemorySnippets(dir, prompt).split('### ')[1].startsWith('Exact'), 'the closest entry comes first: ' + prompt);
+    }
+    fs.writeFileSync(path.join(dir, '.crabshell', 'memory', 'logbook.md'), ('## Nfd\n- 도서관 폐관은 일요일\n\n').normalize('NFD'));
+    for (const form of ['NFC', 'NFD']) assert(mod.getRelevantMemorySnippets(dir, '도서관 폐관은 언제였지?'.normalize(form)), 'decomposed Hangul in the logbook is found from ' + form);
+    fs.writeFileSync(path.join(dir, '.crabshell', 'memory', 'logbook.md'), '## One\n가드를 고쳤다\n\n## Two\n문서 옆에 문서\n\n');
+    for (const prompt of ['가드를 넣은 문서', '가드를 넣은 문서 어디 있어?']) {
+      const result = mod.getRelevantMemorySnippets(dir, prompt);
+      assert(result.indexOf('### Two') < result.indexOf('### One'), 'two occurrences rank above one: ' + prompt + result);
+    }
   } finally {
     cleanupDir(dir);
   }

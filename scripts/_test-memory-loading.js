@@ -157,13 +157,10 @@ const entries = n => Array.from({ length: n }, (_, i) => `## 2026-09-${String(10
     report.check(`W3 ${source}: the next prompt brings entries the start left out, never one it carried`,
       loaded.length > 0 && sent.length > 0 && !sent.some(heading => loaded.includes(heading)), `loaded=${loaded.length} sent=${sent.join(',')}`);
   }
-  const { recentLogbookHeadings } = require('./core/memory-context');
   const { readEvidence } = require('./core/turn-state');
-  const recorded = () => {
-    const { recentChars, recentLines } = readEvidence(dir, SID) || {};
-    return JSON.stringify(recentLogbookHeadings(fs.readFileSync(memoryFile(dir, 'logbook.md'), 'utf8'), recentLines, recentChars));
-  };
-  report.check('W4 the record names exactly the entries the start carried', recorded() === JSON.stringify(loadedMemoryHeadings(start('compact'))), recorded());
+  const recorded = () => JSON.stringify([...require('./core/logbook-seen').readLogbookSeen(dir, SID)]);
+  const carried = JSON.stringify(loadedMemoryHeadings(start('compact')));
+  report.check('W4 the record names exactly the entries the start carried', recorded() === carried, recorded());
   const before = recorded();
   start('resume');
   report.check('W5 a resume carries no logbook and leaves the record as it was', recorded() === before && before !== '[]', recorded());
@@ -226,8 +223,90 @@ const entries = n => Array.from({ length: n }, (_, i) => `## 2026-09-${String(10
   report.check('W14 Codex without held work: a long document list keeps its newest documents at the end', ['I100: ', 'I189: ', 'tiny note'].every(text => listed.includes(text)) && listed.length <= 9000, `len=${listed.length}`);
 }
 
+// D241: an entry another session adds after this one started is brought when asked about, on every
+// host; one that sums up this conversation alone is not, nor one its start carried.
+{
+  const { sessionKey, readSessionState } = require('./core/session-state');
+  const { formatMemoryEntry } = require('./core/memory-entry');
+  const { prepareDelta, finalizeDelta } = require('./core/delta-transaction');
+  const OTHER = 'ffff1234-0000-4000-8000-000000000002';
+  const textOf = result => { try { const out = JSON.parse(result.stdout); return JSON.stringify(out.hookSpecificOutput ? out.hookSpecificOutput.additionalContext || '' : out); } catch { return ''; } };
+  const claude = (dir, script, event, extra) => textOf(h.runHook(root, script, [], { hook_event_name: event, session_id: SID, cwd: dir, ...extra }, dir));
+  const agy = (dir, script, event, extra) => textOf(h.runHook(root, script, [], { hookEventName: event, conversationId: SID, workspacePaths: [dir], ...extra }, dir));
+  const hosts = {
+    claude: { start: dir => claude(dir, 'load-memory.js', 'SessionStart', { source: 'startup' }), ask: (dir, prompt) => claude(dir, 'inject-rules.js', 'UserPromptSubmit', { prompt }) },
+    codex: { start: dir => claude(dir, 'adapters/codex/session-start.js', 'SessionStart', { source: 'startup' }), ask: (dir, prompt) => claude(dir, 'adapters/codex/user-prompt-submit.js', 'UserPromptSubmit', { prompt }) },
+    agy: { start: dir => agy(dir, 'adapters/agy/session-start.js', 'SessionStart', {}), ask: (dir, prompt) => agy(dir, 'adapters/agy/pre-invocation.js', 'PreInvocation', { invocationNum: 0, lastUserInput: prompt }) },
+  };
+  // One automatic save (core/delta-transaction) of the given sessions' conversations.
+  const save = (dir, sessions, summary) => {
+    const index = h.readJson(memoryFile(dir, 'memory-index.json')) || {};
+    index.sessionDelta = Object.fromEntries(sessions.map(id => [sessionKey(id), { pendingTs: '2026-12-01T00:00:00Z' }]));
+    fs.writeFileSync(memoryFile(dir, 'memory-index.json'), JSON.stringify(index));
+    fs.writeFileSync(memoryFile(dir, 'delta_temp.txt'), 'input');
+    const job = prepareDelta(dir);
+    fs.writeFileSync(job.summaryFile, summary);
+    finalizeDelta(dir, job.jobId, job.summaryFile);
+  };
+  const later = (dir, minute, text) => fs.appendFileSync(memoryFile(dir, 'logbook.md'), formatMemoryEntry(text, new Date(Date.UTC(2026, 10, 1, 0, minute))).text);
+  // Only the snippets: a prompt that names a logbook item also gets it as its Named Item.
+  const snippets = text => text.split('## Relevant Memory Snippets')[1] || '';
+  for (const host of Object.values(hosts)) { const { ask } = host; host.ask = (dir, prompt) => snippets(ask(dir, prompt)); }
+  for (const [host, { start, ask }] of Object.entries(hosts)) {
+    const dir = project(`other-${host}`, `# Logbook\n\n${entries(3)}`);
+    report.check(`O1 ${host}: the start carries the recent logbook`, start(dir).includes('entry 2 about widgets'));
+    later(dir, 5, '- 우편함 색을 파랑으로 정함');
+    const asked = ask(dir, '우편함 색을 무엇으로 정했지?');
+    report.check(`O2 ${host}: an entry another session added after the start is brought`, asked.includes('우편함 색을 파랑으로 정함'), asked.slice(-300));
+    report.check(`O3 ${host}: once`, !ask(dir, '그 우편함 색을 다시 알려줘').includes('파랑으로 정함'));
+    report.check(`O4 ${host}: an entry the start carried is not sent again`, ask(dir, 'what about the widgets and gadgets?') === '');
+  }
+
+  const dir = project('own-save', `# Logbook\n\n${entries(3)}`);
+  hosts.claude.start(dir);
+  save(dir, [SID], '- 등대 높이를 정함');
+  report.check('O5 a save of this conversation alone is not brought back to it', !hosts.claude.ask(dir, '등대 높이는 어떻게 정했지?').includes('등대 높이를 정함'));
+  report.check('O6 but another session gets it', snippets(textOf(h.runHook(root, 'inject-rules.js', [], { hook_event_name: 'UserPromptSubmit', session_id: OTHER, prompt: '등대 높이는 어떻게 정했지?', cwd: dir }, dir))).includes('등대 높이를 정함'));
+
+  const mixed = project('mixed-save', `# Logbook\n\n${entries(3)}`);
+  hosts.claude.start(mixed);
+  save(mixed, [SID, OTHER], '- 풍차 날개를 바꿈');
+  report.check('O7 a save of two conversations is brought to each: it holds the other one\'s part', hosts.claude.ask(mixed, '풍차 날개는 어떻게 됐지?').includes('풍차 날개를 바꿈'));
+  const only = project('other-save', `# Logbook\n\n${entries(3)}`);
+  hosts.claude.start(only);
+  save(only, [OTHER], '- 분수 크기를 줄임');
+  report.check('O8 a save of another conversation is brought', hosts.claude.ask(only, '분수 크기는 어떻게 됐지?').includes('분수 크기를 줄임'));
+
+  // Saves by hand and agy's own save at the end of a turn.
+  const hand = project('hand-save', `# Logbook\n\n${entries(3)}`);
+  hosts.claude.start(hand);
+  const summary = memoryFile(hand, 'manual-summary-own.txt');
+  fs.writeFileSync(summary, '- 온실 온도를 정함');
+  h.runHook(root, 'append-memory.js', [`--project-dir=${hand}`, `--summary-file=${summary}`], {}, hand, { CLAUDE_CODE_SESSION_ID: SID, CODEX_THREAD_ID: OTHER });
+  report.check('O9 a summary this session saved by hand is not brought back to it', fs.readFileSync(memoryFile(hand, 'logbook.md'), 'utf8').includes('온실 온도') && !hosts.claude.ask(hand, '온실 온도는 어떻게 정했지?').includes('온실 온도를 정함'));
+  const codexHand = project('codex-save', `# Logbook\n\n${entries(3)}`);
+  hosts.codex.start(codexHand);
+  h.runHook(root, 'codex-memory.js', ['save', '--title=온실', '--message=온실 온도를 정함', `--project-dir=${codexHand}`], {}, codexHand, { CODEX_THREAD_ID: SID, CLAUDE_CODE_SESSION_ID: OTHER });
+  report.check('O10 nor one a Codex session saved', fs.readFileSync(memoryFile(codexHand, 'logbook.md'), 'utf8').includes('온실 온도') && !hosts.codex.ask(codexHand, '온실 온도는 어떻게 정했지?').includes('온실 온도를 정함'));
+
+  // A compaction shortens the conversation: what an earlier prompt brought can come again.
+  const compacted = project('compacted', `# Logbook\n\n## 2026-01-01_0100 (local x)\n- 돛단배 돛을 꿰맴\n\n${entries(40)}`);
+  hosts.claude.start(compacted);
+  const first = hosts.claude.ask(compacted, '돛단배 돛은 어떻게 했지?');
+  claude(compacted, 'load-memory.js', 'SessionStart', { source: 'resume' });
+  const resumed = hosts.claude.ask(compacted, '돛단배 돛은 어떻게 했더라?');
+  claude(compacted, 'load-memory.js', 'SessionStart', { source: 'compact' });
+  report.check('O11 a resume keeps the record; a compaction starts it again', first.includes('돛을 꿰맴') && !resumed.includes('돛을 꿰맴') && hosts.claude.ask(compacted, '돛단배 돛은 어떻게 했지?').includes('돛을 꿰맴'));
+  report.check('O12 without held work the record names what a Codex compaction carried', (() => {
+    const { loadedMemoryHeadings } = require('./core/memory-context');
+    const context = JSON.parse(h.runHook(root, 'adapters/codex/post-compact.js', [], { hook_event_name: 'PostCompact', session_id: SID, cwd: compacted, trigger: 'auto' }, compacted).stdout).hookSpecificOutput.additionalContext;
+    const carried = loadedMemoryHeadings(context);
+    return carried.length > 0 && JSON.stringify(readSessionState(compacted, SID, 'injected-snippets').headings) === JSON.stringify(carried);
+  })());
+}
+
 // AC-5: relevant snippets skip what SessionStart already loads, and neither hook
-// writes a file (SessionStart and prompt hooks stay read-only).
+// writes a file but the session's own record of what it was given.
 {
   const OLD = '2026-09-01_0100 (local 08-31_1800)';
   const logbook = `# Logbook\n\n## ${OLD}\n- old widgets work in the gadget module\n\n${entries(20)}`;
@@ -247,7 +326,9 @@ const entries = n => Array.from({ length: n }, (_, i) => `## 2026-09-${String(10
     report.check('L2 snippets skip the entries SessionStart loads and can still offer an older one', loadedShown.length === 0 && snippet.includes(`### ${OLD}`),
       `loadedShown=${loadedShown.join(',')} snippet=${snippet.slice(0, 160)}`);
     const after = listFiles(path.join(dir, CRAB)).map(f => `${f}:${fs.statSync(f).mtimeMs}`).sort();
-    report.check('L3 SessionStart and the snippet lookup write no file', JSON.stringify(before) === JSON.stringify(after), `before=${before.length} after=${after.length}`);
+    const added = after.filter(file => !before.includes(file));
+    report.check('L3 SessionStart and the snippet lookup write only the record of the entries the start carried',
+      before.every(file => after.includes(file)) && added.length === 1 && added[0].includes('injected-snippets.json'), added.join(' '));
     for (const check of lateChecks) await check();
     report.finish();
   })().catch(error => { report.check('L0 snippet cases ran', false, error.stack); report.finish(); });

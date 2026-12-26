@@ -224,6 +224,9 @@ try {
     ].map(line => JSON.stringify(line)).join('\n') + '\n');
     runAdapter('stop.js', { hookEventName: 'Stop', conversationId: 'agy-stop-7777', workspacePaths: [askProject], transcriptPath: askTranscript, terminationReason: 'NO_TOOL_CALL' });
     assert.match(fs.readFileSync(path.join(askProject, '.crabshell', 'memory', 'logbook.md'), 'utf8'), /It exports the number one\./);
+    // That conversation already holds what it just said (D241).
+    const [saved] = [...fs.readFileSync(path.join(askProject, '.crabshell', 'memory', 'logbook.md'), 'utf8').matchAll(/^## (.+)$/gm)].map(match => match[1]);
+    assert.ok(require('./core/logbook-seen').readLogbookSeen(askProject, 'agy-stop-7777').has(saved), 'the save is on the session\'s own record');
 
     const openProject = makeProject('stop-open-ticket');
     fs.mkdirSync(path.join(openProject, '.crabshell', 'ticket'), { recursive: true });

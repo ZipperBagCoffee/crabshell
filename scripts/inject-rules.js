@@ -33,7 +33,7 @@ const {
   readNamed, noteNamed, forgetNamed,
 } = require('./core/turn-state');
 const { goalSnapshot, readProjectGoal, renderProjectGoal } = require('./core/project-memory');
-const { readSessionState, writeSessionState, sessionKey, readSelection, writeSelection } = require('./core/session-state');
+const { readLogbookSeen, addLogbookSeen } = require('./core/logbook-seen');
 const { memoryNotices, checkDeltaPending, checkRotationPending } = require('./core/memory-notice');
 const { stemToken, tokenize } = require('./search-docs');
 const { runExecutionLifecycle } = require('./core/execution-lifecycle');
@@ -41,8 +41,6 @@ const { buildReferenceContext, buildTaskContext } = require('./core/workflow-con
 const { noteExecutionAuthorization, interruptWork } = require('./core/completion-control');
 const { MARKER_START, MARKER_END, claudeInstructionFile } = require('./core/claude-md-rules');
 const { RULES, syncClaudeMdRules, syncHostRules } = require('./core/rules-text');
-
-const INJECTED_SNIPPETS_STATE = 'injected-snippets';
 
 // Only the words the user typed count (D168): a task report or another session's message
 // that quotes a keyword, such as a worker reading this file, does not stop anything.
@@ -109,6 +107,25 @@ const REPLY_WORDS = new Set((
   'okay yes yeah yep nope hi hey hello sure thanks thank got good great nice fine perfect cool right correct agreed lgtm sorry '
   + 'ahead now next continue proceed resume start stop wait fix run build test check save commit push looks 감사 동의 승인'
 ).split(' '));
+// What a longer reply is made of (saysOnlyAssent). No order word but "go on": "commit and push" is searched.
+const ASSENT_WORDS = new Set((
+  'okay yes yeah yep nope hi hey hello sure thanks thank got good great nice fine perfect cool right correct agreed agree lgtm sorry '
+  + 'ahead now continue proceed looks sounds works makes sense much lot re awesome excellent exactly absolutely done well '
+  + 'appreciate appreciated'
+).split(' '));
+// Thanks whose nouns name a subject elsewhere ("the job is done", "help me with it").
+const ASSENT_PHRASE = /\b(?:(?:good|great|nice|excellent|awesome)\s+(?:job|work)|for\s+(?:all\s+)?(?:your|the)\s+help)\b/gi;
+// Its Korean words, in a form that ends there: "승인합니다", not "승인하면" or "승인해도".
+const KOREAN_ASSENT = /^(?:(?:감사|동의|승인|완벽|훌륭|수고)(?:합니다|해요?|할게요?|한다|함|했습니다|했어요?|드립니다|드려요|하네요?|하셨습니다|하셨어요|하세요)?|부탁(?:합니다|해요?|드립니다|드려요|드릴게요?)|그대로|가자|갑시다|하던)$/;
+// A question typed without its mark: "where is it", "ok so is this right", "우리 언제 배포해요", "해도 되나요".
+const UNMARKED_QUESTION = new RegExp([
+  '\\b(?:what|where|when|why|who|whose|which|how)\\b',
+  '(?:^|[.,;:!\\n]\\s*)(?:(?:and|but|so|then|or|ok|okay|well|now|hey|wait)\\s+)*(?:'
+    + '(?:is|are|am|was|were|does|did|can|could|will|would|shall|should|may|has|had)\\s+(?:i|you|he|she|it|we|they|this|that|these|those|there|the|my|your|our)'
+    + '|(?:do|have)\\s+(?:i|you|we|they))\\b',
+  '어디|어느|어떤|어떻|언제|누가|누구|누굴|뭐|뭔|뭘|무엇|무슨|얼마|왜(?!곡)',
+  '(?:나요|[은는인한던건]가요?|(?<![니아])까요?|[습입합됩]니까|냐|[는은을할될]지)(?![가-힣])',
+].join('|'), 'i');
 
 // Korean words that name no subject, as ENGLISH_STOP_WORDS: pronouns, time and degree adverbs,
 // connectives, assent and the general nouns of a request. Compared without the particle.
@@ -130,6 +147,8 @@ const KOREAN_STOP_STEM = /^(?:무슨|무엇|뭐|뭔|뭘|어디|어느|어떤|어
 const KOREAN_ORDER = /(?:줘요?|주세요|주십시오|줄래요?|주실래요?|봐요?|보자|보세요|하세요|하십시오|해라|하자|하죠|할[까게래]요?|[가-힣a-z0-9]{2,}해요?|[쳐꿔춰켜져둬놔])$/;
 // A word with the light verb 하다/되다 ("배포했어", "저장되면"): its subject is what stands before it.
 const KOREAN_LIGHT_VERB = /^([가-힣a-z0-9]*?)(?:하|해|했|할|한|합(?=[니시])|함|되|돼|됐|될|된|됨|됩)[줘주줄보봐요야어었았고서는은지까자면니냐나네다세시십오려라래게던더기도록데거걸건군습겠잖아으마했하할한되돼됐된]*$/;
+// A word ending in 요 with a particle on it is a noun ("좋아요를"): a sentence ending takes none.
+const KOREAN_YO_NOUN = /^([가-힣]+요)(?:는|를|가|의|도|만)$/;
 // One syllable before the light verb that is no subject either ("안돼", "잘됐어", "뭐했지").
 const KOREAN_ADVERB = /^[안못잘더다또꼭뭐왜좀막말]$/;
 const HANGUL = /[가-힣]/;
@@ -197,6 +216,8 @@ function subjectWord(token, question) {
   const stem = stemToken(token);
   if (NO_SUBJECT.test(stem) || ENGLISH_STOP_WORDS.has(token)) return '';
   if (!HANGUL.test(token)) return token;
+  const [, yoNoun] = KOREAN_YO_NOUN.exec(token) || [];
+  if (yoNoun && !KOREAN_STOP_WORDS.has(yoNoun)) return yoNoun;
   const stop = word => KOREAN_STOP_WORDS.has(word) || KOREAN_STOP_STEM.test(word);
   if (stop(token) || stop(stem) || (!question && KOREAN_ORDER.test(token))) return '';
   const [, noun] = KOREAN_LIGHT_VERB.exec(token) || [];
@@ -207,45 +228,49 @@ function subjectWord(token, question) {
   return noun.length > 1 ? noun : stem;
 }
 
-// The search words of a prompt: from ten characters on, up to ten words of three characters or more
-// as they were typed, whatever the subject filters say; then up to ten subjects it names, none for a
-// reply or an order alone ("응 해", "ok go").
+const wordsOf = text => tokenize(text.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' '));
+
+// A text of assent and thanks alone, however long ("sounds good", "네 그렇게 해주세요"). An order that
+// names something ("지금 바로 배포해주세요", "commit and push") is not one, nor is a question without its mark.
+function saysOnlyAssent(text) {
+  return !UNMARKED_QUESTION.test(text)
+    && wordsOf(text.replace(ASSENT_PHRASE, ' ')).every(token => ASSENT_WORDS.has(token) || KOREAN_ASSENT.test(token) || !subjectWord(token, true));
+}
+
+// The search words of a prompt: from ten characters on, up to ten words of three characters or more,
+// by their subject or, when they name none, as typed; then up to ten subjects of the whole prompt. A
+// word is never searched beside its subject ("가드를", "가드"): one mention would count twice.
+// A reply or an order alone ("응 해", "ok go") names no subject and brings nothing; from ten
+// characters on, only a text of assent and thanks alone does.
 function extractKeywords(prompt) {
-  const text = String(prompt || '');
-  const typed = text.length < 10 ? [] : text.toLowerCase().split(/[\s\-_.,;:!?'"()\[\]{}<>\/\\|@#$%^&*+=~`]+/)
-    .filter(token => token.length >= 3 && !ENGLISH_STOP_WORDS.has(token));
+  const text = String(prompt || '').normalize('NFC');
+  const long = text.length >= 10;
   const question = /[?？]/.test(text);
-  const subjects = tokenize(text.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')).map(token => subjectWord(token, question)).filter(Boolean);
-  const reply = !question && subjects.every(word => REPLY_WORDS.has(word));
-  const firstTen = words => [...new Set(words)].slice(0, 10);
-  return [...new Set([...firstTen(typed), ...(reply ? [] : firstTen(subjects))])];
+  const subjects = tokens => tokens.map(token => subjectWord(token, question)).filter(Boolean);
+  const words = wordsOf(text);
+  const reply = !question && subjects(words).every(word => REPLY_WORDS.has(word));
+  if (long ? !question && saysOnlyAssent(text) : reply) return [];
+  const typed = !long ? [] : text.toLowerCase().split(/[\s\-_.,;:!?'"()\[\]{}<>\/\\|@#$%^&*+=~`]+/)
+    .filter(token => token.length >= 3 && !ENGLISH_STOP_WORDS.has(token))
+    .flatMap(token => { const named = reply ? [] : subjects(wordsOf(token)); return named.length ? named : [token]; });
+  const firstTen = list => [...new Set(list)].slice(0, 10);
+  return [...new Set([...firstTen(typed), ...(reply ? [] : firstTen(subjects(words)))])];
 }
 
-function readInjectedSnippets(projectDir, sessionId) {
-  if (!sessionKey(sessionId)) return new Set();
-  try {
-    const stored = readSessionState(projectDir, sessionId, INJECTED_SNIPPETS_STATE, null);
-    const list = stored && Array.isArray(stored.headings) ? stored.headings : [];
-    return new Set(list.filter(item => typeof item === 'string' && item));
-  } catch {
-    return new Set();
-  }
+// Each Korean word of a prompt up to one syllable past its subject ("호감도는" → "호감도", "우편함" →
+// "우편함"): what looks like a particle or an ending may belong to the noun. Entries with an equal
+// score are ordered by these.
+function closerForms(prompt) {
+  const text = String(prompt || '').normalize('NFC');
+  return [...new Set(wordsOf(text).flatMap(token => {
+    const subject = subjectWord(token, /[?？]/.test(text));
+    return subject && token.length > subject.length && token.startsWith(subject) ? [token.slice(0, subject.length + 1)] : [];
+  }))];
 }
 
-function recordInjectedSnippets(projectDir, sessionId, existing, addedHeadings) {
-  if (!sessionKey(sessionId) || !Array.isArray(addedHeadings) || addedHeadings.length === 0) return;
-  try {
-    const next = new Set(existing);
-    for (const heading of addedHeadings) next.add(heading);
-    writeSessionState(projectDir, sessionId, INJECTED_SNIPPETS_STATE, {
-      headings: [...next],
-      updatedAt: new Date().toISOString(),
-    });
-  } catch { /* fail-open */ }
-}
-
-// loaded: how much logbook tail this session's start loaded ({ recentChars, recentLines }), when it recorded it.
-function selectRelevantMemorySnippets(projectDir, userPrompt, excludeHeadings, loaded, maxChars = SNIPPET_CAP_CHARS) {
+// seen: the headings of the entries this session already holds (core/logbook-seen); without a
+// session, those a session start would load now.
+function selectRelevantMemorySnippets(projectDir, userPrompt, seen, maxChars = SNIPPET_CAP_CHARS) {
   const keywords = extractKeywords(userPrompt);
   if (keywords.length === 0) return null;
 
@@ -259,23 +284,20 @@ function selectRelevantMemorySnippets(projectDir, userPrompt, excludeHeadings, l
     return null;
   }
 
-  const alreadyLoaded = new Set(recentLogbookHeadings(content, loaded?.recentLines, loaded?.recentChars));
-  if (excludeHeadings) {
-    for (const heading of excludeHeadings) alreadyLoaded.add(heading);
-  }
+  const alreadyLoaded = seen || new Set(recentLogbookHeadings(content));
   const sections = parseMemorySections(content).filter(section => !alreadyLoaded.has(section.heading));
   if (sections.length === 0) return null;
 
+  const closer = closerForms(userPrompt);
   const scored = sections.map(section => {
-    const bodyLower = section.body.toLowerCase();
-    let score = 0;
-    for (const kw of keywords) score += countKeyword(bodyLower, kw);
-    return { ...section, score };
+    const bodyLower = section.body.normalize('NFC').toLowerCase();
+    const mentions = words => words.reduce((sum, word) => sum + countKeyword(bodyLower, word), 0);
+    return { ...section, score: mentions(keywords), closer: mentions(closer) };
   });
 
   const allMatched = scored
     .filter(s => s.score > 0)
-    .sort((a, b) => b.score - a.score);
+    .sort((a, b) => b.score - a.score || b.closer - a.closer);
   const matched = allMatched.slice(0, SNIPPET_MAX_SECTIONS);
 
   if (matched.length === 0) return null;
@@ -421,8 +443,8 @@ function projectGoalUpdate(projectDir, hookData, maxChars = PROMPT_MAX_CHARS) {
   }
 }
 
-function getRelevantMemorySnippets(projectDir, userPrompt, options = {}) {
-  const selected = selectRelevantMemorySnippets(projectDir, userPrompt, options && options.excludeHeadings);
+function getRelevantMemorySnippets(projectDir, userPrompt) {
+  const selected = selectRelevantMemorySnippets(projectDir, userPrompt);
   return selected ? selected.text : null;
 }
 
@@ -486,7 +508,6 @@ async function main(options = {}) {
     context = keepHead(context + memoryContext, PROMPT_MAX_CHARS);
 
     const session = hookData && hookData.session_id ? hookData.session_id : null;
-    const startEvidence = readEvidence(projectDir, session);
     const taskProgress = selectTaskProgress(projectDir, hookData, userPrompt, intent);
     // Admit the anchor and notices, then the task, changed goal and snippets.
     // Budget the rendered strings (including headings and line breaks).
@@ -495,11 +516,10 @@ async function main(options = {}) {
       progress: taskProgress && taskProgress.text.length <= room ? taskProgress.text : '',
     }, { sameTurn });
     const goalUpdate = projectGoalUpdate(projectDir, hookData, room - progress.length);
-    const seenSnippets = readInjectedSnippets(projectDir, session);
+    const seenEntries = readLogbookSeen(projectDir, session);
     const snippetRoom = Math.min(SNIPPET_CAP_CHARS, PROMPT_MEMORY_MAX_CHARS - progress.length,
       room - progress.length - (goalUpdate?.text.length || 0));
-    const selectedSnippets = selectRelevantMemorySnippets(projectDir, userPrompt, seenSnippets,
-      startEvidence, snippetRoom);
+    const selectedSnippets = selectRelevantMemorySnippets(projectDir, userPrompt, seenEntries, snippetRoom);
     const { snippets } = filterRepeatedSections(projectDir, hookData, {
       snippets: selectedSnippets?.text || '',
     }, { sameTurn });
@@ -510,7 +530,7 @@ async function main(options = {}) {
 
     if (context.trim()) emit(context);
     if (progress && taskProgress.evidence) noteEvidence(projectDir, session, taskProgress.evidence);
-    if (snippets) recordInjectedSnippets(projectDir, session, seenSnippets, selectedSnippets.headings);
+    if (snippets) addLogbookSeen(projectDir, session, selectedSnippets.headings);
     // Recorded only once the update was in the emitted text, so a failed emit sends it again.
     if (goalUpdate && goalUpdate.text) noteGoalSent(projectDir, session, goalUpdate.snapshot);
 

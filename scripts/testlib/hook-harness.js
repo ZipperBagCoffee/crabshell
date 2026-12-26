@@ -34,6 +34,7 @@ function hookEnv(project, root) {
   delete env.CRABSHELL_BACKGROUND;
   delete env.CRABSHELL_HOOK_CAPTURE_DIR;
   delete env.CLAUDE_CODE_SESSION_ID;
+  delete env.CODEX_THREAD_ID;
   return env;
 }
 

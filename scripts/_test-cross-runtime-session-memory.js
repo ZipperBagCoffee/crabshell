@@ -162,8 +162,9 @@ try {
     }
   });
 
-  test('populated automatic memory load is read-only', () => {
-    assert.deepStrictEqual(snapshot(memoryProject), memoryBefore);
+  test('populated automatic memory load writes only the session\'s record of what it carried (D241)', () => {
+    const sessionState = path.join('.crabshell', 'memory', 'session-state');
+    assert.deepStrictEqual(Object.fromEntries(Object.entries(snapshot(memoryProject)).filter(([key]) => !key.startsWith(sessionState))), memoryBefore);
   });
 
   test('divergent source and wrong-event mutations are rejected', () => {

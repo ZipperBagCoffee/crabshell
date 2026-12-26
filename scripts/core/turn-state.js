@@ -179,20 +179,17 @@ function readEvidence(projectDir, from) {
   }
 }
 
-// { send, switched, previousId }. `extra` fields are stored beside the record (the session
-// start keeps how much logbook it loaded). Without a session id every call sends.
-function noteEvidence(projectDir, from, { id, fingerprint, ...extra } = {}) {
+// { send, switched, previousId }. Without a session id every call sends.
+function noteEvidence(projectDir, from, { id, fingerprint } = {}) {
   try {
     const session = sessionOf(from);
     if (!session || !id) return { send: true, switched: false, previousId: null };
     const stored = readSessionState(projectDir, session, EVIDENCE_STATE, null);
     const previousId = stored && stored.id ? stored.id : null;
-    if (stored && stored.id === id && stored.fingerprint === fingerprint && Object.keys(extra).length === 0) {
+    if (stored && stored.id === id && stored.fingerprint === fingerprint) {
       return { send: false, switched: false, previousId };
     }
-    writeSessionState(projectDir, session, EVIDENCE_STATE, {
-      ...(stored || {}), ...extra, id, fingerprint, sentAt: new Date().toISOString(),
-    });
+    writeSessionState(projectDir, session, EVIDENCE_STATE, { id, fingerprint, sentAt: new Date().toISOString() });
     return { send: true, switched: Boolean(previousId && previousId !== id), previousId };
   } catch (_) {
     return { send: true, switched: false, previousId: null };

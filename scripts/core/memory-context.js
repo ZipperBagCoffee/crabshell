@@ -20,6 +20,7 @@ const { buildTaskContext } = require('./workflow-context');
 const { readIndexRows } = require('./index-rows');
 const { sessionKey, legacySessionKey } = require('./session-state');
 const turnState = require('./turn-state');
+const { resetLogbookSeen } = require('./logbook-seen');
 
 const DEFAULT_TAIL_LINES = 50;
 // SessionStart sources (the host's hook input) that start without the earlier
@@ -245,12 +246,10 @@ function sessionTask(projectDir, options, source) {
 
 // Records what the start context carried for the session's task (core/turn-state), so the
 // next prompt does not repeat it; forgets it when none was carried, so it is sent again.
-// loaded: how much logbook it carried (recentLogbookHeadings); absent on a resume, which carries
-// none itself: the start before it did, and its record stays.
-function noteTaskSent(projectDir, options, task, sent, loaded) {
+function noteTaskSent(projectDir, options, task, sent) {
   if (!options.sessionId) return;
   try {
-    if (task && sent) turnState.noteEvidence(projectDir, options.sessionId, { id: task.id, fingerprint: task.fingerprint, ...loaded });
+    if (task && sent) turnState.noteEvidence(projectDir, options.sessionId, { id: task.id, fingerprint: task.fingerprint });
     else turnState.forgetEvidence(projectDir, options.sessionId);
     turnState.forgetNamed(projectDir, options.sessionId);
   } catch {}
@@ -268,7 +267,7 @@ function noteGoalDelivered(projectDir, options, goal, delivered, renderedGoal) {
 
 // Assemble the context within the budget: parts are admitted in priority order
 // (each cut to its cap and to what is left), then rendered in reading order.
-// Returns { context, recentChars, recentLines }; the last two say how much logbook it carries.
+// Returns { context, recentHeadings }: the text and the logbook entries it carries.
 // options.holdsWork: the caller already placed the held work itself (compaction-context).
 function composeMemoryContext(projectDir, options = {}) {
   const source = options.source || 'unknown';
@@ -452,10 +451,9 @@ function composeMemoryContext(projectDir, options = {}) {
   }
   // A resume still has the original conversation. Skipping a repeat must not
   // erase its delivery record or the next prompt would send the same text.
-  // The limit the tail was cut to, not the length of the cut text: cutting again to that length
-  // would lose one more line.
-  const loaded = { recentChars: admitted.recent ? recentLimit : 0, recentLines: Number(options.tailLines || DEFAULT_TAIL_LINES) };
-  if (!resume || admitted.task) noteTaskSent(projectDir, options, task, Boolean(admitted.task), resume ? {} : loaded);
+  const recentHeadings = loadedMemoryHeadings(admitted.recent);
+  if (!resume) resetLogbookSeen(projectDir, options.sessionId, recentHeadings);
+  if (!resume || admitted.task) noteTaskSent(projectDir, options, task, Boolean(admitted.task));
   if (!resume || admitted.goal) {
     noteGoalDelivered(projectDir, options, goal, Boolean(goal && admitted.goal && output.includes(admitted.goal)), admitted.goal);
   }
@@ -466,7 +464,7 @@ function composeMemoryContext(projectDir, options = {}) {
     .map(item => (typeof item === 'string' ? item.trim() : ''))
     .filter(Boolean);
   const context = extraBlocks.length > 0 ? `${output}\n${extraBlocks.join('\n\n')}\n` : output;
-  return { context, ...loaded };
+  return { context, recentHeadings };
 }
 
 function buildMemoryContext(projectDir, options = {}) {
@@ -479,16 +477,10 @@ function loadedMemoryHeadings(context) {
 }
 
 // The logbook entries SessionStart loads as Recent Sessions (the same tail rule as
-// collectMemorySections and buildMemoryContext), found again from the logbook so
-// prompt hooks stay read-only. Entries appended during the session count too —
-// they summarize this conversation, which is already in context.
-// recentChars: how much of the tail this session's start actually loaded, when it said so
-// (D222_T004: a start that loaded the session's task gives the logbook less room).
-function recentLogbookHeadings(memoryContent, tailLines = DEFAULT_TAIL_LINES, recentChars = PART_CAPS.recent) {
-  if (recentChars === 0) return [];
-  const text = String(memoryContent || '');
-  const limit = Number(recentChars) > 0 ? Math.min(Number(recentChars), PART_CAPS.recent) : PART_CAPS.recent;
-  return loadedMemoryHeadings(tailWithin(logbookTail(text, tailLines), limit));
+// collectMemorySections and buildMemoryContext), for a prompt without a session id: no record says
+// what its start carried (core/logbook-seen).
+function recentLogbookHeadings(memoryContent) {
+  return loadedMemoryHeadings(tailWithin(logbookTail(String(memoryContent || ''), DEFAULT_TAIL_LINES), PART_CAPS.recent));
 }
 
 function createSessionStartOutput(context) {

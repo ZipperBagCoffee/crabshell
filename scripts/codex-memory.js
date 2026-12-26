@@ -121,7 +121,8 @@ function save(args) {
     process.exit(1);
   }
   const ts = timestamps();
-  const entry = `\n## ${ts.utc} (local ${ts.local})\n### ${title}\n${body}\n`;
+  const heading = `${ts.utc} (local ${ts.local})`;
+  const entry = `\n## ${heading}\n### ${title}\n${body}\n`;
   // Same locks as the Claude append path, so a rotation cannot move logbook.md mid-append.
   const { withMemoryIndex, withMemoryRotation } = require('./core/memory-lock');
   try {
@@ -132,7 +133,9 @@ function save(args) {
     console.error(`Crabshell memory is busy; nothing was written. Retry the save. (${error.message})`);
     process.exit(1);
   }
-  console.log(`Saved Crabshell memory entry to ${normalizePath(path.relative(projectDir, memoryPath))}: ## ${ts.utc} (local ${ts.local})`);
+  // The session that saves it holds it: Codex names that session in its shell.
+  require('./core/logbook-seen').addLogbookSeen(projectDir, process.env.CODEX_THREAD_ID, [heading]);
+  console.log(`Saved Crabshell memory entry to ${normalizePath(path.relative(projectDir, memoryPath))}: ## ${heading}`);
   // D222_T004: after the note is saved and the locks are released, the task progress index
   // reads the changed sources again; a failure is named on stderr and the save stands.
   try { require('./core/progress-context').refreshAfterSave(projectDir); } catch {}

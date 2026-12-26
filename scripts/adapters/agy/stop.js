@@ -178,6 +178,7 @@ function captureSessionMemory(projectDir, hookData) {
       const rotated = tryWithMemoryRotation(memoryDir, () => {
         const entry = formatMemoryEntry(extracted.summary);
         fs.appendFileSync(memoryPath, entry.text, 'utf8');
+        require('../../core/logbook-seen').addLogbookSeen(projectDir, sessionId, [entry.heading]);
         return true;
       });
       if (rotated.ran) {
