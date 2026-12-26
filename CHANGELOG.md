@@ -1,5 +1,20 @@
 # Changelog
 
+## [21.239.2] - 2026-12-25
+
+### Sessions that only asked questions are saved too (D240)
+
+- **Every session is kept.** When a session ends, its conversation is saved and queued for the summary in `logbook.md`, whatever you asked for. Until now a session was dropped when it held no request for work that the plugin recognized and no changed file: questions, reviews and looking into a cause left nothing behind. This holds on Claude (session end) and on agy (each finished answer).
+- **Why it was so.** v21.107.0 added that check on its own, and v21.195.0 copied it to agy. Nobody had asked for it.
+- The rest of saving is unchanged: on Claude the summary is written when the queue reaches `deltaMinBytes` (20 KB by default), so several short sessions are summarized together. Nothing is saved for a session without a message from you or with a transcript that cannot be read.
+
+### Memory and rules no longer go missing without a word (D240)
+
+- **A session that holds a ticket or discussion gets the recent memory too.** Since v21.222.0 such a session got only its work at its start and after a compaction: the recent logbook, the previous summary, pending summaries, unreflected replies, the knowledge list and the document digest were dropped, and nothing said so. They now share the same 9,500 characters by the existing order, and a part that does not fit is named on the "Left out" line. In such a session the recent logbook leaves room, at most half of its own, for the knowledge list and the list of open discussions, so a full logbook does not push them out. Codex's compaction context had the same gap; its memory is now built for the room that is left instead of being cut through the middle, and a long document list takes at most half of that room and keeps both ends. Codex records the held work as sent only after that context is built, and a broken entry in `memory-index.json` is skipped instead of costing the session its whole context. A summary written as one long line is cut inside the line instead of leaving its heading alone, and a part of which only the heading would fit is named as left out.
+- **The prompt hook knows what the start carried.** Logbook entries that the start of a session holding work left out can come up as snippets, and those it carried are not sent again.
+- **A new project gets the rules from Claude's first session.** Claude Code reads `CLAUDE.md` before the session start hooks run, and Crabshell makes that file at the first request for work, so the first session ran without the rules. While the project files Claude reads (`CLAUDE.md`, `.claude/CLAUDE.md`, an `AGENTS.md` they import, or `AGENTS.md` alone when neither the project nor a folder above it has a `CLAUDE.md` or `CLAUDE.local.md`) hold none, `session-rules.js` sends them at session start, after `/clear` and after a compaction, in two pieces because Claude Code passes one hook's text whole only up to 10,000 characters. A project that already holds rules, current or older, gets nothing new, and a session with only questions still makes no `CLAUDE.md`.
+- **Short questions find memory.** A prompt under ten characters and words of two letters were skipped, so most short Korean questions found nothing. Such words are now search words too, without their particle or a form of 하다/되다 ("배포했어?" looks for "배포"), and "DB" is found in "DB는". In a prompt of ten characters or more, every word of three or more characters that is not an English stop word is still looked up as typed. A short reply or order without a subject ("응 해", "ok go", "감사합니다", "수정해줘") brings no memory; with a question mark it is read as a question ("배포해요?" looks for "배포").
+
 ## [21.239.1] - 2026-12-25
 
 ### Every session start makes the `.crabshell` folder (D240)

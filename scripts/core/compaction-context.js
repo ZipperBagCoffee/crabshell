@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { getStorageRoot } = require('../utils');
 const { DOC_TYPES, TERMINAL_STATUSES } = require('./doc-types');
-const { buildMemoryContext } = require('./memory-context');
+const { composeMemoryContext } = require('./memory-context');
 const { getPostCompactWarning } = require('./first-turn-context');
 const { readIndexRows } = require('./index-rows');
 const { buildTaskContext } = require('./workflow-context');
@@ -43,8 +43,8 @@ function boundContext(context, maxChars = MAX_CONTEXT_CHARS) {
 // D222_T004: the session's selected task resume, pinned before the document list so the
 // bounded middle cut never drops it (I118: the current investigation fell out of that cut).
 // Within `room` and the recovery block's own cap; null when the lookup is not ready or it
-// does not fit. Records what was carried (core/turn-state) so the next prompt does not
-// repeat it, or forgets it so the next ready prompt sends it again.
+// does not fit. Forgets what was sent before (core/turn-state), so the next prompt sends the task
+// unless this context is built: buildCompactionContext records it then.
 function compactionTask(projectDir, sessionId, room) {
   if (!sessionId) return null;
   let task = null;
@@ -62,8 +62,7 @@ function compactionTask(projectDir, sessionId, room) {
   }
   try {
     const turnState = require('./turn-state');
-    if (task) turnState.noteEvidence(projectDir, sessionId, { id: task.id, fingerprint: task.fingerprint });
-    else turnState.forgetEvidence(projectDir, sessionId);
+    turnState.forgetEvidence(projectDir, sessionId);
     turnState.forgetNamed(projectDir, sessionId);
   } catch {}
   return task;
@@ -118,18 +117,30 @@ function buildCompactionContext(projectDir, options = {}) {
   const activeDocs = narrow
     ? allDocs.filter(doc => belongsToTask(doc.id, task.id))
     : allDocs;
-  const parts = [];
+  const documents = ['### Active Documents', ...(activeDocs.length
+    ? activeDocs.map(doc => `- [${doc.type}] ${doc.id}: ${doc.title} (${doc.status})`)
+    : ['None observed.'])].join('\n');
 
-  if (activeDocs.length > 0) {
-    parts.push('### Active Documents');
-    for (const doc of activeDocs) parts.push(`- [${doc.type}] ${doc.id}: ${doc.title} (${doc.status})`);
-  } else {
-    parts.push('### Active Documents\nNone observed.');
+  // The memory is built for the room that is left, so its own caps share that room and its
+  // "Left out" line names what did not fit. A long document list takes at most half of the room,
+  // and more only where the memory leaves it; its cut keeps both ends (the newest documents are
+  // last). skipGoal: the goal is already pinned above; no
+  // sessionId, so this inner build records nothing.
+  const room = maxChars - pinned.length - 2;
+  const memory = composeMemoryContext(projectDir, {
+    source: 'compact', tailLines: 30, includeRecovery: false, includeCheckpoint: false, skipGoal: true, holdsWork: Boolean(task),
+    maxChars: Math.max(1, room - Math.min(documents.length, Math.floor(room / 2))),
+  });
+  const list = boundContext(documents, room - memory.context.length);
+  const rest = `${list}\n\n${memory.context}`;
+  const context = pinned + boundContext(rest, room + 2);
+  if (task) {
+    // A cut through the middle leaves no way to tell which logbook entries survived.
+    require('./turn-state').noteEvidence(projectDir, options.sessionId, {
+      id: task.id, fingerprint: task.fingerprint, recentChars: rest.length <= room + 2 ? memory.recentChars : 0, recentLines: memory.recentLines,
+    });
   }
-
-  // skipGoal: the goal is already pinned above; no sessionId, so this inner build records nothing.
-  parts.push(buildMemoryContext(projectDir, { source: 'compact', taskLoaded: Boolean(task), tailLines: 30, includeRecovery: false, includeCheckpoint: false, skipGoal: true }).trim());
-  return pinned + boundContext(parts.join('\n\n') + '\n', maxChars - pinned.length);
+  return context;
 }
 
 function createCompactionOutput(eventName, context) {

@@ -753,10 +753,81 @@ test('KEYWORDS: special characters act as delimiters', function() {
   assert(!kws.some(k => /[@#$%^]/.test(k)), 'no special chars');
 });
 
-test('KEYWORDS: tokens < 3 chars excluded', function() {
-  const kws = mod.extractKeywords('ab cd ef gh ij kl something here');
-  assert(!kws.includes('ab'));
-  assert(!kws.includes('cd'));
+test('KEYWORDS: two-letter words count unless they are stop words, one letter never does (D240)', function() {
+  assertEqual(mod.extractKeywords('is the UI in a DB or c').join(), 'ui,db');
+});
+
+test('KEYWORDS: a Korean word gives its stem, whatever particle or 하다/되다 form it carries (D240)', function() {
+  assertEqual(mod.extractKeywords('기억 가드 규칙 문서 스킬 티켓').join(), '기억,가드,규칙,문서,스킬,티켓');
+  assertEqual(mod.extractKeywords('가드는 가드를').join(), '가드');
+  assertEqual(mod.extractKeywords('배포했어?').join(), '배포');
+  assertEqual(mod.extractKeywords('가드는 가드를 가드에서 가드').join(), '가드는,가드를,가드에서,가드');
+  assertEqual(mod.extractKeywords('권한 한도 해시 제한 이해').join(), '권한,한도,해시,제한,이해');
+});
+
+test('KEYWORDS: a reply or an order without a subject gives none (D240)', function() {
+  for (const reply of ['응 해', '그래 해줘', 'ok go', '지금 이거 왜 이래', '응 진행해', '좋아 계속해', '다시 해봐', '안돼?', '왜 안 되지?', '어떻게 됐어?',
+    '알겠어 고마워', '2번으로 해줘', 'ㅇㅇ', 'ㅋㅋㅋ', '고쳐줘', '수정해줘', 'go ahead', 'fix it', '감사합니다', '네 감사합니다!', '이해했어', 'Got it.', 'Thank you']) {
+    assertEqual(mod.extractKeywords(reply).join(), '', reply);
+  }
+});
+
+test('KEYWORDS: from ten characters on, every word of three or more stays as typed, and the filters add to it (D240)', function() {
+  const cases = [['네 그렇게 해주세요', '그렇게,해주세요'], ['yes, go ahead', 'yes,ahead'], ['Where is the build?', 'build'], ['What is a commit?', 'commit'],
+    ['좋아요는 어디 있어?', '좋아요는'], ['우리 언제 배포해요?', '배포해요,배포'], ['지난번 DB는 어디에 있었지?', '지난번,db는,어디에,있었지,지난번,db'],
+    ['alpha bravo charlie delta echo foxtrot golf hotel india juliet UI', 'alpha,bravo,charlie,delta,echo,foxtrot,golf,hotel,india,juliet']];
+  for (const [prompt, words] of cases) assertEqual(mod.extractKeywords(prompt).join(), [...new Set(words.split(','))].join(), prompt);
+});
+
+test('SNIPPETS: a question finds the entry on its subject, thanks alone none, and a Latin word ends where Hangul begins (D240)', function() {
+  const dir = makeTempDir('snippets-questions');
+  try {
+    ensureDir(path.join(dir, '.crabshell', 'memory'));
+    const cases = [['Where is the build?', 'memory build', true], ['What is a commit?', 'a commit log', true], ['좋아요는 어디 있어?', '좋아요는 댓글에 저장', true],
+      ['우리 언제 배포해요?', '이번 릴리스는 금요일에 배포해요.', true], ['배포해요?', '배포 setting', true], ['build?', 'the build moved', true],
+      ['지난번 DB는 어디에 있었지?', 'DB는 복구됨.', true], ['UI?', 'UI에서 메뉴를 열었다.', true], ['DB?', '새DB 위치', true],
+      ['DB?', 'dbx and mydb', false], ['감사합니다', '감사 로그를 보관', false], ['감사 로그?', '감사 로그를 보관', true], ['Got it.', 'got a new key', false]];
+    for (const [prompt, text, found] of cases) {
+      fs.writeFileSync(path.join(dir, '.crabshell', 'memory', 'logbook.md'), '## Old\n- ' + text + '\n\n');
+      assertEqual(Boolean(mod.getRelevantMemorySnippets(dir, prompt)), found, prompt + ' -> ' + text);
+    }
+  } finally {
+    cleanupDir(dir);
+  }
+});
+
+// D240_T005: the hook as Claude Code calls it, on a logbook with one matching old entry.
+test('SNIPPETS: two-letter words and prompts under ten characters bring the entry that holds them; a bare reply brings none (D240)', function() {
+  const h = require('./testlib/hook-harness');
+  const root = h.makeWorkRoot('inject-short');
+  const filler = Array.from({ length: 60 }, (_, i) => `## 2026-08-01_${1000 + i} (local x)\n- 화면 색을 바꿈 ${i} ${'기록 '.repeat(40)}\n`).join('\n');
+  const oldEntries = '## Old-drawer\n- 서랍 규칙을 정했다. 지금 이거 왜 이래, 그래 해줘, 응 해, ok go\n\n## Old-db\n- the DB moved to a new host\n\n';
+  const ask = function(prompt, index) {
+    const dir = h.makeProject(root, 'p' + index);
+    fs.writeFileSync(h.memoryPath(dir, 'logbook.md'), oldEntries + filler);
+    const result = h.runHook(root, 'inject-rules.js', [], { hook_event_name: 'UserPromptSubmit', session_id: 'short-' + index, prompt: prompt, cwd: dir }, dir);
+    assertEqual(result.status, 0, result.stderr);
+    return result.stdout;
+  };
+  const cases = [['서랍?', 'Old-drawer'], ['서랍은 어때?', 'Old-drawer'], ['지난번 서랍 규칙 알려줘', 'Old-drawer'], ['DB?', 'Old-db'],
+    ['응 해', null], ['그래 해줘', null], ['ok go', null], ['지금 이거 왜 이래', null]];
+  cases.forEach(function(entry, index) {
+    const out = ask(entry[0], index);
+    if (entry[1]) assert(out.includes('### ' + entry[1]), entry[0] + ' brings ' + entry[1] + ': ' + out.slice(0, 300));
+    else assert(!out.includes('Relevant Memory Snippets'), entry[0] + ' brings nothing');
+  });
+});
+
+test('SNIPPETS: a word and its stem score one occurrence once (D240)', function() {
+  const dir = makeTempDir('snippets-once');
+  try {
+    ensureDir(path.join(dir, '.crabshell', 'memory'));
+    fs.writeFileSync(path.join(dir, '.crabshell', 'memory', 'logbook.md'), '## One\n가드를 고쳤다\n\n## Two\n문서 옆에 문서\n\n');
+    const result = mod.getRelevantMemorySnippets(dir, '가드를 넣은 문서');
+    assert(result.indexOf('### Two') < result.indexOf('### One'), 'two occurrences rank above one: ' + result);
+  } finally {
+    cleanupDir(dir);
+  }
 });
 
 // ============================================================

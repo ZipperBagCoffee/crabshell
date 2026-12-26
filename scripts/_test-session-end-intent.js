@@ -91,8 +91,6 @@ try {
     user('Implement this change now.'),
     tool('Write'),
   ]);
-  const defaultMutationTranscript = transcript('default-mutation', [user('yes'), tool('Edit')]);
-  const questionMutationTranscript = transcript('question-mutation', [user('How should I implement this?'), tool('Write')]);
   const koreanQuestionEditTranscript = transcript('korean-question-edit', [
     user('README 오타 좀 바꿔줄래?'),
     {
@@ -105,6 +103,7 @@ try {
     },
   ]);
   const malformedTranscript = transcript('malformed', ['not-json', '{']);
+  const noUserTranscript = transcript('no-user', [tool('Read'), { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tool-Read', content: 'text' }] } }]);
 
   test('shared classifier is question-first for action words', () => {
     assert.strictEqual(classifyUserIntent('What does applying this change mean?'), 'question');
@@ -112,28 +111,25 @@ try {
     assert.strictEqual(require('./inject-rules').classifyUserIntent, classifyUserIntent);
   });
 
-  test('session policy persists mutating-tool sessions even when the last prompt is a question', () => {
-    assert.strictEqual(inspectSessionTranscript(questionTranscript).persist, false);
-    assert.strictEqual(inspectSessionTranscript(executionTranscript).reason, 'execution-prompt');
-    assert.strictEqual(inspectSessionTranscript(defaultMutationTranscript).reason, 'mutating-tool');
-    const qm = inspectSessionTranscript(questionMutationTranscript);
-    assert.strictEqual(qm.persist, true);
-    assert.strictEqual(qm.reason, 'mutating-tool');
-    const ke = inspectSessionTranscript(koreanQuestionEditTranscript);
-    assert.strictEqual(ke.persist, true);
-    assert.strictEqual(ke.reason, 'mutating-tool');
+  test('every session with a user message is saved, whatever it asked for (D240)', () => {
+    for (const transcriptPath of [questionTranscript, executionTranscript, koreanQuestionEditTranscript, transcript('tidy', [user('이 폴더 정리해줘')])]) {
+      assert.deepStrictEqual(inspectSessionTranscript(transcriptPath), { persist: true, reason: 'user-message' });
+    }
+    assert.deepStrictEqual(inspectSessionTranscript(noUserTranscript), { persist: false, reason: 'no-user-message' });
   });
 
-  test('a question answered through an agent is work only when that agent wrote a file (D238)', () => {
-    const agentCall = name => ({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'call-1', name, input: { prompt: 'Look around' } }] } });
-    for (const name of ['Agent', 'Task']) for (const [worker, persist] of [['Read', false], ['Edit', true]]) {
-      const main = transcript(`agent-${name}-${worker}`, [user('How is this project organized?'), agentCall(name)]);
-      const workers = path.join(main.replace(/\.jsonl$/, ''), 'subagents');
-      fs.mkdirSync(workers, { recursive: true });
-      const call = { type: 'tool_use', id: 'call-2', name: worker, input: worker === 'Read' ? { file_path: 'a.js' } : { file_path: 'a.js', old_string: 'a', new_string: 'b' } };
-      fs.writeFileSync(path.join(workers, 'agent-1.jsonl'), `not json "tool_use"\n${JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [call] } })}\n`);
-      assert.strictEqual(inspectSessionTranscript(main).persist, persist, `${name} ${worker}`);
-    }
+  test('a question-only SessionEnd saves the conversation and queues it for the summary (D240)', () => {
+    const root = project('question project');
+    const result = runFinal(root, questionTranscript);
+    assert.strictEqual(result.status, 0, result.stderr || result.stdout);
+    assert.strictEqual(result.stdout, '');
+    const memoryRoot = path.join(root, '.crabshell', 'memory');
+    const l1 = fs.readdirSync(path.join(memoryRoot, 'sessions')).filter(file => file.endsWith('.l1.jsonl'));
+    assert.strictEqual(l1.length, 1);
+    assert.match(fs.readFileSync(path.join(memoryRoot, 'sessions', l1[0]), 'utf8'), /What does applying this change mean\?/);
+    const queued = fs.readFileSync(path.join(memoryRoot, 'delta_temp.txt'), 'utf8');
+    assert.match(queued, /What does applying this change mean\?/);
+    assert.match(queued, /An explanation\./);
   });
 
   test('SessionEnd persists a Korean question-shaped request that edited a file', () => {
@@ -146,7 +142,7 @@ try {
   });
 
   for (const [name, transcriptPath] of [
-    ['question', questionTranscript],
+    ['no user message', noUserTranscript],
     ['missing', null],
     ['unreadable', path.join(transcriptRoot, 'absent.jsonl')],
     ['malformed', malformedTranscript],
@@ -226,14 +222,6 @@ try {
     const before = snapshot(root);
     fs.writeFileSync(path.join(root, 'forbidden.txt'), 'mutation');
     assert.notDeepStrictEqual(snapshot(root), before);
-  });
-
-  test('removed execution evidence flips the decision and is detected', () => {
-    const execution = inspectSessionTranscript(executionTranscript);
-    const question = inspectSessionTranscript(questionTranscript);
-    assert.strictEqual(execution.persist, true);
-    assert.strictEqual(question.persist, false);
-    assert.notStrictEqual(execution.reason, question.reason);
   });
 
   console.log(`RESULT: ${passed} passed, 0 failed`);

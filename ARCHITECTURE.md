@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.239.1)
+# Crabshell Architecture (v21.239.2)
 
 ## Overview
 
@@ -181,7 +181,7 @@ Several host sessions may work in one project. State is split by what it describ
 
 - Per session: the save counter, L1 read position, loaded-skills record, turn record (rule block added, latest user intent; v21.154.0), injected-snippets record (v21.205.0), doc-watchdog edit record (v21.154.0), path-advisory record (v21.202.0), and memory-notice record (notices given answer-first; v21.156.0) (`memory/session-state/<key>/`, where `key` is a 12-char SHA-256 hex prefix of `session_id` since v21.205.0 so Codex UUIDv7 IDs never collide, with legacy 8-char folder read fallback; since v21.205.1 the first save after the update moves a running session's 8-char L1 files and `sessionDelta` entry to the new key), the delta watermark (`memory-index.json` `sessionDelta[key]`; since v21.191.0 also `committedL1`, the L1 prefix the last save covered, so extraction rereads only what follows), and the completion-control entry (`completion-control.json` `sessions[session_id]`, full id). Payloads without a session id use the legacy project-wide fields or the `_` entry.
 
-Locks carry an owner token and are taken over only from a dead or stale owner, one process at a time. SessionStart memory is assembled within `SESSION_START_MAX_CHARS` (9,500) by priority, below Claude Code's 10,000-character inline limit.
+Locks carry an owner token and are taken over only from a dead or stale owner, one process at a time. SessionStart memory is assembled within `SESSION_START_MAX_CHARS` (9,500) by priority, held work and recent memory together, the recent logbook leaving room for the knowledge list and the open discussions while work is held (v21.239.2), below Claude Code's 10,000-character inline limit.
 
 ### Completion Control, Interruptions, and Recovery
 
@@ -209,11 +209,13 @@ Locks carry an owner token and are taken over only from a dead or stale owner, o
 ```
 1. SessionStart
    └─> load-memory.js (Claude) / adapters/{codex,agy}/session-start.js
-       ├─> Load project context and either the selected task or fallback memory through core/memory-context.js
+       ├─> Load project context, the selected task and recent memory through core/memory-context.js (one budget shared by priority; a part left out is named, v21.239.2)
        ├─> On resume, include both reminders only with a retained memory section, task or recovery record
        ├─> Claude: project instruction file’s managed block rewritten when it differs (existing marked block only; core/claude-md-rules.js, v21.155.0)
        ├─> Codex/agy: judge AGENTS.md/GEMINI.md, sync managed block on first start, and append RULES via extraContext outside the 9,500-char memory budget only when missing or stale (v21.205.0)
        └─> Return native SessionStart context
+   └─> session-rules.js --part=1, --part=2 (Claude only; matcher startup|clear|compact, v21.239.2)
+       └─> While the project files Claude reads hold no Crabshell rules: RULES in pieces under the 10,000-character limit each command has; no file is written
 
 2. UserPromptSubmit (every prompt)
    └─> inject-rules.js
@@ -226,7 +228,7 @@ Locks carry an owner token and are taken over only from a dead or stale owner, o
        │   (No per-turn COMPRESSED_CHECKLIST or CODEX_DELEGATION copy since v21.203.0 — rules live in the project instruction file, Codex delegation in skills/codex-delegation/SKILL.md)
        ├─> Resolve the requested work through core/progress-context.js, suppressing repeated evidence
        │   Finished titles and aliases can be candidates. An explicit ID or continuation can select finished work.
-       ├─> Independently search for prompt-aware memory snippets (keyword-match top 3 sections, deduplicated once per session in session-state/<key>/injected-snippets.json since v21.205.0; whole words except Hangul/Han/kana/Thai, pronouns skipped, v21.191.0)
+       ├─> Independently search for prompt-aware memory snippets (keyword-match top 3 sections, deduplicated once per session in session-state/<key>/injected-snippets.json since v21.205.0; whole words except Hangul/Han/kana/Thai, pronouns skipped, v21.191.0; words of two letters and prompts of any length, Korean words also by stem, a Latin word ends where Hangul begins, nothing for a short reply or order without a subject, v21.239.2)
        ├─> A message queued in the same turn: progress and snippet sections only when their text changed (core/turn-state.js, v21.191.0)
        ├─> Check for pending rotation (summaryGenerated: false)
        │   └─> If yes: Inject the rotation notice → Claude executes memory-rotate skill
@@ -301,7 +303,7 @@ Locks carry an owner token and are taken over only from a dead or stale owner, o
 
 5. SessionEnd
    └─> counter.js final
-       ├─> Session intent check stops at the first execution request (no full read)
+       ├─> Any session with a user message is saved (v21.239.2); the check stops reading at the first one
        ├─> One memory-index lock hold (waits up to 800 ms): updateSessionL1 — the interval save's incremental path, refining only what was written since the last save and moving this session's read position (so --resume adds no duplicates)
        ├─> pruneOldL1({ keep: this session's L1 }) — delete other L1 files >30 days old
        ├─> extractDelta(sid8) for remaining content; lock busy → the L1 tail is still saved
@@ -384,6 +386,7 @@ The parent decides which independent outcomes justify a handoff as part of norma
 |--------|------|---------|
 | `find-node.sh` | (fallback utility) | Cross-platform Node.js locator retained for fallback use; direct hooks run `node` from `hooks.json` in v21.99.3 |
 | `load-memory.js` | SessionStart | Load memory and update an existing managed rules block. On compaction, move skills to `beforeCompact` for the work gate and reset the list used by memory notices. |
+| `session-rules.js` | SessionStart (`startup`, `clear`, `compact`), once per piece | Send `RULES` in pieces while the project files Claude reads hold no Crabshell rules (`core/rules-text.js` `claudeSessionRules`); read-only (v21.239.2) |
 | `inject-rules.js` | UserPromptSubmit | Sync the managed block in `CLAUDE.md` or an existing `AGENTS.md`, inject runtime anchors, turn state and selected task evidence and related snippets (no per-turn rules checklist copy; Codex delegation moved to `skills/codex-delegation/SKILL.md` in v21.203.0), emergency stop, delta/rotation detection |
 | `counter.js` | PostToolUse, SessionEnd | Main engine: counter, L1 creation, rotation; starts `memory-worker.js` when memory work is pending (Claude, v21.220.0) |
 | `memory-worker.js` | Started detached by `counter.js` (PostToolUse save, SessionEnd) and `load-memory.js` (SessionStart) | Saves pending memory without the model (v21.220.0): lock (`memory-worker.lock`, pid and heartbeat), `prepareDelta`, one `claude -p --safe-mode --tools "" --model haiku --no-session-persistence` call per part with the delta-summarizer prompt, `finalizeDelta`; then pending archive summaries with memory-summarizer; failures recorded in `memory-worker.json`, which `core/memory-notice.js` reads to tell the model only when the worker failed or stalled |
@@ -581,6 +584,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.239.2 | Every session is saved and summarized when it ends, one that only asked questions included, on Claude and agy (D240). `scripts/core/session-intent.js` `inspectSessionTranscript` answers yes for any session with a user message; the check for a work request or a changed file is gone, and with it `core/agy-transcript.js` `inspectAgyEntry`. It also brings three memory and rules fixes (D240_T005). `core/memory-context.js` and `core/compaction-context.js` no longer leave the logbook, previous summary and knowledge list out for a session that holds work (`taskLoaded` removed; `composeMemoryContext` also says how much logbook it carried, recorded as `recentChars` and `recentLines`). `scripts/session-rules.js` (new, two SessionStart commands) sends `RULES` in pieces while the project files Claude reads hold none (`core/rules-text.js` `claudeSessionRules`, `rulesParts`). `inject-rules.js` `extractKeywords` takes words from `search-docs.js` `tokenize` and `stemToken`: two-letter words and prompts under ten characters count, short replies and orders without a subject do not; words of three characters or more in longer prompts stay as typed. While work is held, the recent logbook leaves room for the knowledge list and the open discussions. `_test-session-rules.js` added |
 | 21.239.1 | Every session start makes the project's `.crabshell` folder when it is missing, whatever the session is for, on Claude, Codex and agy; the next message makes it in a session that was already open (D240). `scripts/init.js` `ensureStorage`, called by `load-memory.js`, both `session-start.js` adapters and `inject-rules.js` |
 | 21.239.0 | D239: `core/rules-text.js` (`RULE_RARE_ERRORS`, also in `WORKER_RULE_LINES`; **Handing out work**: the parts reach the goal together and parallel never shrinks what gets tried; makers look once at what they make; VERIFICATION asks about the goal first), `shared-context.js` (`WORKER_PROMPT_CONTRACT`: work toward the brief's goal, another method within scope when the suggested one misses it, one look at what it makes for people to see), `core/shipped-conversions.json` (the new text); skills `discussing` (Approach), `ticketing` with `references/ticket-template.md` (dividing work, briefs, criteria, reviewers, replaced suggestions in Intent Fidelity), `verifying` (goal question, defects, report) and their Codex copies, `codex-delegation`; tests `_test-rule-wording.js`, `_test-shared-context.js`, `_test-subagent-context.js`. |
 | 21.238.1 | D238: `core/claude-md-rules.js` (`RULE_HEADINGS`, `findOlderCopies`, `hasRulesSection`, `withCurrentRules`, code blocks, line endings; `removeLegacySection` deleted), `core/shipped-conversions.json` (27 texts added), `core/rules-text.js` (`syncHostRules`, `sessionStartRulesNotice`; every file that holds rules is judged), `adapters/agy/session-start.js`, `adapters/codex/session-start.js`, `inject-rules.js` (the first request for work writes `AGENTS.md` for Codex and agy), `rule-source-notice.js` (`OLDER_COPY_NOTICE`), `load-memory.js`, `core/progress.js` (`withoutHeldNames`, `namePattern`), `search-docs.js` (`PARTICLES` exported), `core/session-state.js` (`writeSessionState` makes the storage folder only with `create`) and its callers that record work, `counter.js`, `best-answer.js`, `core/guard-fires.js`, `core/post-compact-effects.js` (nothing written where the folder is absent), `core/session-intent.js` (a to-do list is not work, an agent is when it changed a file), `core/turn-intent.js` (a sentence that ends with a question mark), `core/notice-queue.js` (`create`), `adapters/agy/pre-tool-use.js` and `adapters/agy/hook-contract.js` (reading makes no folder), `core/plan-entry.js` (`isPlaceholderEntry`), `memory-worker.js` (atomic heartbeat), `core/experiment-scenarios.js` (scenario projects get the folder). |

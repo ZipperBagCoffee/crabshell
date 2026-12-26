@@ -35,6 +35,7 @@ const {
 const { goalSnapshot, readProjectGoal, renderProjectGoal } = require('./core/project-memory');
 const { readSessionState, writeSessionState, sessionKey, readSelection, writeSelection } = require('./core/session-state');
 const { memoryNotices, checkDeltaPending, checkRotationPending } = require('./core/memory-notice');
+const { stemToken, tokenize } = require('./search-docs');
 const { runExecutionLifecycle } = require('./core/execution-lifecycle');
 const { buildReferenceContext, buildTaskContext } = require('./core/workflow-context');
 const { noteExecutionAuthorization, interruptWork } = require('./core/completion-control');
@@ -98,8 +99,42 @@ const ENGLISH_STOP_WORDS = new Set([
   'here', 'there', 'once', 'use', 'used', 'using', 'file', 'files',
   'please', 'want', 'need', 'like', 'make', 'get', 'let', 'see', 'try',
   'you', 'yours', 'yourself', 'yourselves', 'she', 'him', 'hers', 'himself', 'herself',
-  'they', 'them', 'theirs', 'themselves', 'mine', 'ours', 'myself', 'ourselves', 'itself'
+  'they', 'them', 'theirs', 'themselves', 'mine', 'ours', 'myself', 'ourselves', 'itself',
+  'am', 'as', 'go', 'he', 'me', 'oh', 'ok', 'us', 'vs', 'we'
 ]);
+
+// Thanks, assent and orders: search words beside a subject ("fix the UI") and in a question
+// ("build?"), but a reply with nothing else ("Got it.", "감사합니다", "fix it") names no subject.
+const REPLY_WORDS = new Set((
+  'okay yes yeah yep nope hi hey hello sure thanks thank got good great nice fine perfect cool right correct agreed lgtm sorry '
+  + 'ahead now next continue proceed resume start stop wait fix run build test check save commit push looks 감사 동의 승인'
+).split(' '));
+
+// Korean words that name no subject, as ENGLISH_STOP_WORDS: pronouns, time and degree adverbs,
+// connectives, assent and the general nouns of a request. Compared without the particle.
+const KOREAN_STOP_WORDS = new Set((
+  '나는 내가 나도 나를 너는 네가 너도 너를 제가 저는 저도 우리 저희 여기 거기 저기 '
+  + '이거 그거 저거 이것 그것 저것 이게 그게 저게 이건 그건 저건 이걸 그걸 저걸 거야 거지 거는 건가 건지 '
+  + '이런 그런 저런 이래 그래 저래 이리 그리 저리 이때 그때 이번 그럼 그냥 근데 그리고 그런데 그래서 '
+  + '지금 이제 오늘 어제 내일 아까 방금 나중 다음 먼저 일단 아직 이미 벌써 빨리 다시 계속 이어서 항상 자꾸 바로 '
+  + '진짜 정말 너무 아주 많이 조금 전부 모두 같이 함께 혹시 아마 역시 제대로 정도 때문 경우 '
+  + '말고 다른 나와 될까 아니 아냐 오케이 오키 네네 응응 넵넵 수고 고생 부탁 작업 확인 진행 시작 필요 가능 설명 생각 얘기 이야기 '
+  + '하자 하고 하는 하면 하지 하나 하니 해요 해서 해도 해라 해봐 해줘 해야 했어 했나 했네 했다 했지 한거 한다 할까 할게 할래 '
+  + '돼요 되나 되네 되는 되면 되지 된거 된다 됐나 됐네 됐다 됐어 됐지 '
+  + '위해 위한 대해 대한 관해 관한 의해 의한 인해 인한 통해 통한'
+).split(' '));
+// Question words and the verbs and adjectives every reply is made of, in any inflected form.
+const KOREAN_STOP_STEM = /^(?:무슨|무엇|뭐|뭔|뭘|어디|어느|어떤|어떻|어때|어째|언제|누가|누구|누굴|얼마|왜(?!곡)|[이그저]렇|[이그]랬|[이그]러[면니고지자]|있|없|알겠|알았|알아|알려|모르|모를|몰라|봐|봤|보여|줘|줬|주세|갔|왔|좋|싫|싶|맞[아았지네나는습]|같[아았은이지네습]|괜찮|고마|고맙|미안|이해[했합]|끝났|아니[야에]|만들어)/;
+// An order ("커밋해줘", "다시 해봐", "고쳐"): it says what to do, not what it is about. Read only in a
+// prompt without a question mark: "배포해요?" asks about "배포".
+const KOREAN_ORDER = /(?:줘요?|주세요|주십시오|줄래요?|주실래요?|봐요?|보자|보세요|하세요|하십시오|해라|하자|하죠|할[까게래]요?|[가-힣a-z0-9]{2,}해요?|[쳐꿔춰켜져둬놔])$/;
+// A word with the light verb 하다/되다 ("배포했어", "저장되면"): its subject is what stands before it.
+const KOREAN_LIGHT_VERB = /^([가-힣a-z0-9]*?)(?:하|해|했|할|한|합(?=[니시])|함|되|돼|됐|될|된|됨|됩)[줘주줄보봐요야어었았고서는은지까자면니냐나네다세시십오려라래게던더기도록데거걸건군습겠잖아으마했하할한되돼됐된]*$/;
+// One syllable before the light verb that is no subject either ("안돼", "잘됐어", "뭐했지").
+const KOREAN_ADVERB = /^[안못잘더다또꼭뭐왜좀막말]$/;
+const HANGUL = /[가-힣]/;
+// Bare consonants or vowels ("ㅇㅇ", "ㅋㅋ"), and a number under three digits, with a counter or not ("2번", "10").
+const NO_SUBJECT = /^(?:[ㄱ-ㅣ]+|\d{1,2}[가-힣]?)$/;
 
 const PART_MATCH_SCRIPTS = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
@@ -112,7 +147,9 @@ function isWordCharAt(text, index, backward) {
     const high = text.charCodeAt(start - 1);
     if (low >= 0xDC00 && low <= 0xDFFF && high >= 0xD800 && high <= 0xDBFF) start -= 1;
   }
-  return WORD_CHAR.test(String.fromCodePoint(text.codePointAt(start)));
+  // A particle follows a Latin word without a space ("DB는"), so a letter of those scripts ends it.
+  const char = String.fromCodePoint(text.codePointAt(start));
+  return WORD_CHAR.test(char) && !PART_MATCH_SCRIPTS.test(char);
 }
 
 function countKeyword(textLower, keyword) {
@@ -155,26 +192,33 @@ function parseMemorySections(content) {
   return sections;
 }
 
+// The subject a word of the prompt names, or '' when it names none. A Korean word gives its stem.
+function subjectWord(token, question) {
+  const stem = stemToken(token);
+  if (NO_SUBJECT.test(stem) || ENGLISH_STOP_WORDS.has(token)) return '';
+  if (!HANGUL.test(token)) return token;
+  const stop = word => KOREAN_STOP_WORDS.has(word) || KOREAN_STOP_STEM.test(word);
+  if (stop(token) || stop(stem) || (!question && KOREAN_ORDER.test(token))) return '';
+  const [, noun] = KOREAN_LIGHT_VERB.exec(token) || [];
+  if (noun === undefined) return stem;
+  // Two syllables that only look like the verb are a noun ("한도", "해시"); its forms are listed above.
+  if (!noun) return stem.length > 2 ? '' : stem;
+  if (KOREAN_ADVERB.test(noun) || stop(noun)) return '';
+  return noun.length > 1 ? noun : stem;
+}
+
+// The search words of a prompt: from ten characters on, up to ten words of three characters or more
+// as they were typed, whatever the subject filters say; then up to ten subjects it names, none for a
+// reply or an order alone ("응 해", "ok go").
 function extractKeywords(prompt) {
-  if (!prompt || prompt.length < 10) return [];
-
-  const tokens = prompt
-    .toLowerCase()
-    .split(/[\s\-_.,;:!?'"()\[\]{}<>\/\\|@#$%^&*+=~`]+/)
-    .filter(Boolean);
-
-  const keywords = [];
-  for (const token of tokens) {
-    if (token.length < 3) continue;
-    const hasKorean = /[\uAC00-\uD7A3]/.test(token);
-    if (hasKorean) {
-      keywords.push(token);
-    } else if (!ENGLISH_STOP_WORDS.has(token)) {
-      keywords.push(token);
-    }
-    if (keywords.length >= 10) break;
-  }
-  return keywords;
+  const text = String(prompt || '');
+  const typed = text.length < 10 ? [] : text.toLowerCase().split(/[\s\-_.,;:!?'"()\[\]{}<>\/\\|@#$%^&*+=~`]+/)
+    .filter(token => token.length >= 3 && !ENGLISH_STOP_WORDS.has(token));
+  const question = /[?？]/.test(text);
+  const subjects = tokenize(text.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')).map(token => subjectWord(token, question)).filter(Boolean);
+  const reply = !question && subjects.every(word => REPLY_WORDS.has(word));
+  const firstTen = words => [...new Set(words)].slice(0, 10);
+  return [...new Set([...firstTen(typed), ...(reply ? [] : firstTen(subjects))])];
 }
 
 function readInjectedSnippets(projectDir, sessionId) {
@@ -200,8 +244,8 @@ function recordInjectedSnippets(projectDir, sessionId, existing, addedHeadings) 
   } catch { /* fail-open */ }
 }
 
-// recentChars: how much logbook tail this session's start loaded, when it recorded it.
-function selectRelevantMemorySnippets(projectDir, userPrompt, excludeHeadings, recentChars, maxChars = SNIPPET_CAP_CHARS) {
+// loaded: how much logbook tail this session's start loaded ({ recentChars, recentLines }), when it recorded it.
+function selectRelevantMemorySnippets(projectDir, userPrompt, excludeHeadings, loaded, maxChars = SNIPPET_CAP_CHARS) {
   const keywords = extractKeywords(userPrompt);
   if (keywords.length === 0) return null;
 
@@ -215,7 +259,7 @@ function selectRelevantMemorySnippets(projectDir, userPrompt, excludeHeadings, r
     return null;
   }
 
-  const alreadyLoaded = new Set(recentChars ? recentLogbookHeadings(content, undefined, recentChars) : recentLogbookHeadings(content));
+  const alreadyLoaded = new Set(recentLogbookHeadings(content, loaded?.recentLines, loaded?.recentChars));
   if (excludeHeadings) {
     for (const heading of excludeHeadings) alreadyLoaded.add(heading);
   }
@@ -455,7 +499,7 @@ async function main(options = {}) {
     const snippetRoom = Math.min(SNIPPET_CAP_CHARS, PROMPT_MEMORY_MAX_CHARS - progress.length,
       room - progress.length - (goalUpdate?.text.length || 0));
     const selectedSnippets = selectRelevantMemorySnippets(projectDir, userPrompt, seenSnippets,
-      startEvidence && startEvidence.recentChars, snippetRoom);
+      startEvidence, snippetRoom);
     const { snippets } = filterRepeatedSections(projectDir, hookData, {
       snippets: selectedSnippets?.text || '',
     }, { sameTurn });

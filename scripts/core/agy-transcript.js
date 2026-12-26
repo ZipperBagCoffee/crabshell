@@ -4,8 +4,6 @@
 // Sits beside core/transcript.js so refine-raw.js, core/session-intent.js and
 // core/transcript.js read agy transcripts without scattering host branches.
 
-const { isFileWrite } = require('./tool-shape');
-
 const USER_REQUEST_TAG = /<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>/;
 const HOST_METADATA_BLOCKS = /<(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>[\s\S]*?<\/(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>/g;
 
@@ -118,28 +116,6 @@ function refineAgyLine(obj, { processToolUse } = {}) {
   return null;
 }
 
-// Extract session-intent signals from one agy transcript entry.
-function inspectAgyEntry(obj) {
-  if (!isAgyEntry(obj)) return null;
-  if (isExplicitUserInput(obj)) {
-    const prompt = extractUserRequest(obj.content);
-    return prompt ? { prompt, toolNames: [], writesFile: false } : null;
-  }
-  if (obj.type === 'PLANNER_RESPONSE' && Array.isArray(obj.tool_calls)) {
-    const toolNames = [];
-    let writesFile = false;
-    for (const call of obj.tool_calls) {
-      if (!isPlainObject(call) || typeof call.name !== 'string') continue;
-      toolNames.push(call.name);
-      if (isFileWrite({ tool_name: call.name, tool_input: normalizeAgyToolInput(call.name, call.args) })) {
-        writesFile = true;
-      }
-    }
-    return { prompt: '', toolNames, writesFile };
-  }
-  return null;
-}
-
 function lastAgyUserMessage(obj) {
   if (!isExplicitUserInput(obj)) return null;
   const text = extractUserRequest(obj.content);
@@ -148,7 +124,6 @@ function lastAgyUserMessage(obj) {
 
 module.exports = {
   extractUserRequest,
-  inspectAgyEntry,
   isAgyEntry,
   isExplicitUserInput,
   lastAgyUserMessage,

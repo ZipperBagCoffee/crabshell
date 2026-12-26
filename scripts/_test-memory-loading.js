@@ -122,6 +122,110 @@ const entries = n => Array.from({ length: n }, (_, i) => `## 2026-09-${String(10
   });
 }
 
+// D240_T005: a session that holds a ticket or discussion gets the recent memory beside it, at its
+// start and after a compaction, on Claude and in Codex's compaction; what does not fit is named,
+// and the prompt hook knows which logbook entries the start carried.
+{
+  const { loadedMemoryHeadings } = require('./core/memory-context');
+  const contextOf = result => { try { return JSON.parse(result.stdout).hookSpecificOutput.additionalContext || ''; } catch { return ''; } };
+  const logbook = Array.from({ length: 30 }, (_, i) => `## 2026-08-${String(1 + (i % 28)).padStart(2, '0')}_${String(1000 + i)} (local x)\n- 항목${i} 서랍 정리 ${'기록 '.repeat(80)}\n`);
+  const held = (name, digest) => {
+    const dir = project(name, `# Logbook\n\n${logbook.join('\n')}`);
+    const put = (file, text) => { fs.mkdirSync(path.dirname(path.join(dir, CRAB, file)), { recursive: true }); fs.writeFileSync(path.join(dir, CRAB, file), text); };
+    put('discussion/INDEX.md', '| ID | Title | Status | Created | Related |\n|---|---|---|---|---|\n| [[D001-board|D001]] | Board header | open | 2026-12-10 | |\n');
+    put('discussion/D001-board.md', '---\ntype: discussion\nid: D001\ntitle: Board header\nstatus: open\n---\n\n# D001 - Board header\n\n## Intent Anchor\n- IA-1: held-work-text\n');
+    put('knowledge/INDEX.md', '| ID | Title | Status |\n|---|---|---|\n| K001 | knowledge-title | active |\n');
+    put('memory/memory-index.json', JSON.stringify({ rotatedFiles: [{ summaryGenerated: true, summary: 'older.json' }] }));
+    put('memory/older.json', JSON.stringify({ overallSummary: `previous-summary-text ${'one long line '.repeat(120)}` }));
+    if (digest) put('moc-digest.md', `# Digest\n${'digest line\n'.repeat(300)}`);
+    h.runHook(root, 'inject-rules.js', [], { hook_event_name: 'UserPromptSubmit', session_id: SID, prompt: 'D001', cwd: dir }, dir);
+    require('./core/held-work').noteDocWrite(dir, SID, '.crabshell/discussion/D001-board.md');
+    return dir;
+  };
+  const dir = held('held-work', true);
+  const start = source => contextOf(h.runHook(root, 'load-memory.js', [], { hook_event_name: 'SessionStart', source, session_id: SID, cwd: dir }, dir));
+  const asked = () => contextOf(h.runHook(root, 'inject-rules.js', [], { hook_event_name: 'UserPromptSubmit', session_id: SID, prompt: '서랍 정리', cwd: dir }, dir));
+  const snippets = context => [...context.matchAll(/^### (2026.*)$/gm)].map(match => match[1]);
+  for (const source of ['startup', 'compact']) {
+    const context = start(source);
+    report.check(`W1 ${source} with held work: the work, the recent logbook, the previous summary and the knowledge list`,
+      ['held-work-text', '## Recent Sessions', '항목29', 'previous-summary-text', 'knowledge-title'].every(text => context.includes(text)) && context.length <= 9500, `len=${context.length}`);
+    report.check(`W2 ${source} with held work: a part that did not fit is cut with a marker or named`,
+      /digest line[\s\S]*chars cut\]/.test(context) || /Left out for the SessionStart budget:[^\n]*digest \(/.test(context), context.slice(-900));
+    const loaded = loadedMemoryHeadings(context);
+    const sent = snippets(asked());
+    report.check(`W3 ${source}: the next prompt brings entries the start left out, never one it carried`,
+      loaded.length > 0 && sent.length > 0 && !sent.some(heading => loaded.includes(heading)), `loaded=${loaded.length} sent=${sent.join(',')}`);
+  }
+  const { recentLogbookHeadings } = require('./core/memory-context');
+  const { readEvidence } = require('./core/turn-state');
+  const recorded = () => {
+    const { recentChars, recentLines } = readEvidence(dir, SID) || {};
+    return JSON.stringify(recentLogbookHeadings(fs.readFileSync(memoryFile(dir, 'logbook.md'), 'utf8'), recentLines, recentChars));
+  };
+  report.check('W4 the record names exactly the entries the start carried', recorded() === JSON.stringify(loadedMemoryHeadings(start('compact'))), recorded());
+  const before = recorded();
+  start('resume');
+  report.check('W5 a resume carries no logbook and leaves the record as it was', recorded() === before && before !== '[]', recorded());
+
+  const codex = contextOf(h.runHook(root, 'adapters/codex/post-compact.js', [], { hook_event_name: 'PostCompact', session_id: SID, cwd: dir, trigger: 'auto' }, dir));
+  report.check('W6 Codex compaction with held work: the work and the recent logbook, and what does not fit is named',
+    codex.includes('held-work-text') && codex.includes('항목29') && codex.length <= 9000 && !codex.includes('compaction context bounded')
+    && ['previous-summary-text', 'knowledge-title'].every((text, i) => codex.includes(text) || codex.includes(['previous (', 'knowledge ('][i])), `len=${codex.length} ${codex.slice(-700)}`);
+  report.check('W7 Codex compaction: the record names exactly the entries it carried', recorded() === JSON.stringify(loadedMemoryHeadings(codex)), recorded());
+  for (let i = 10; i < 99; i++) fs.appendFileSync(path.join(dir, CRAB, 'discussion', 'INDEX.md'), `| D0${i} | ${'long title '.repeat(8)} | open | 2026-12-10 | |\n`);
+  const crowded = contextOf(h.runHook(root, 'adapters/codex/post-compact.js', [], { hook_event_name: 'PostCompact', session_id: SID, cwd: dir, trigger: 'auto' }, dir));
+  report.check('W8 Codex compaction: a long document list keeps both ends around a marker and leaves the logbook its room',
+    crowded.length <= 9000 && /D010: [\s\S]*compaction context bounded[\s\S]*D098: [\s\S]*## Recent Sessions/.test(crowded) && crowded.includes('항목29') && recorded() === JSON.stringify(loadedMemoryHeadings(crowded)), `len=${crowded.length}`);
+
+  const compact = (target, sid = SID) => contextOf(h.runHook(root, 'adapters/codex/post-compact.js', [], { hook_event_name: 'PostCompact', session_id: sid, cwd: target, trigger: 'auto' }, target));
+  const claude = (target, sid = SID) => contextOf(h.runHook(root, 'load-memory.js', [], { hook_event_name: 'SessionStart', source: 'compact', session_id: sid, cwd: target }, target));
+  const OTHER = 'abcd1234-0000-4000-8000-0000000000ff';
+  const broken = held('broken-index', false);
+  const good = { summaryGenerated: true, summary: 'older.json' };
+  fs.writeFileSync(path.join(broken, CRAB, 'memory', 'memory-index.json'), JSON.stringify({ rotatedFiles: [null, 7, good, { summaryGenerated: true, summary: 23 }, { file: {} }, null] }));
+  for (const [host, build] of [['Claude', claude], ['Codex', compact]]) {
+    const [mine, free] = [build(broken), build(broken, OTHER)];
+    report.check(`W9 ${host}: a broken rotated entry is skipped, the held work and the readable parts come`,
+      ['held-work-text', '항목29', 'previous-summary-text', 'knowledge-title'].every(text => mine.includes(text)), `len=${mine.length}`);
+    report.check(`W10 ${host}: the same without held work`, !free.includes('held-work-text') && ['항목29', 'previous-summary-text', 'knowledge-title'].every(text => free.includes(text)), `len=${free.length}`);
+  }
+
+  const memoryContext = require('./core/memory-context');
+  const { composeMemoryContext } = memoryContext;
+  const compactionPath = require.resolve('./core/compaction-context');
+  delete require.cache[compactionPath];
+  memoryContext.composeMemoryContext = () => { throw new Error('unreadable memory'); };
+  let failed = false;
+  try { require('./core/compaction-context').buildCompactionContext(broken, { sessionId: SID }); } catch { failed = true; }
+  memoryContext.composeMemoryContext = composeMemoryContext;
+  delete require.cache[compactionPath];
+  report.check('W11 Codex compaction: a context that could not be built leaves no record of the task as sent', failed && !readEvidence(broken, SID), JSON.stringify(readEvidence(broken, SID)));
+
+  // A full project: a long goal and overview, so the logbook alone would take all that is left.
+  const full = held('full-project', true);
+  fs.writeFileSync(path.join(full, CRAB, 'project.md'), `# P\n\n${'overview line\n'.repeat(120)}\n## Goal\nOutcome: Done\nNot now: ${'y'.repeat(2200)}\nConfirmed: user, 2026-12-13\n`);
+  const lists = ['knowledge-title', '## Open Discussions'];
+  for (const [host, build, limit] of [['Claude', claude, 9500], ['Codex', compact, 9000]]) {
+    const mine = build(full);
+    report.check(`W12 ${host}, work held in a full project: the knowledge list and the open discussions come with the recent logbook`,
+      ['held-work-text', '항목29', ...lists].every(text => mine.includes(text)) && mine.length <= limit, `len=${mine.length} ${mine.slice(-900)}`);
+  }
+  const roomy = held('roomy-project', true);
+  fs.writeFileSync(path.join(roomy, CRAB, 'project.md'), `# P\n\n${'overview line\n'.repeat(120)}`);
+  const roomyStart = claude(roomy);
+  report.check('W15 the room of the two lists comes from the logbook, not from the previous summary', ['previous-summary-text', '항목29', ...lists].every(text => roomyStart.includes(text)), roomyStart.slice(-900));
+  const free = claude(full, OTHER);
+  report.check('W13 without held work the logbook goes first, as before', free.includes('항목29') && /Left out for the SessionStart budget:[^\n]*knowledge \([^\n]*open \(/.test(free), free.slice(-900));
+
+  const many = project('many-documents', '# Logbook\n\n## 2026-12-05_1000 (local x)\n- tiny note\n');
+  fs.mkdirSync(path.join(many, CRAB, 'investigation'), { recursive: true });
+  fs.writeFileSync(path.join(many, CRAB, 'investigation', 'INDEX.md'), '| ID | Title | Status |\n|---|---|---|\n'
+    + Array.from({ length: 90 }, (_, i) => `| I${100 + i} | ${'abc '.repeat(26)} | open |\n`).join(''));
+  const listed = compact(many);
+  report.check('W14 Codex without held work: a long document list keeps its newest documents at the end', ['I100: ', 'I189: ', 'tiny note'].every(text => listed.includes(text)) && listed.length <= 9000, `len=${listed.length}`);
+}
+
 // AC-5: relevant snippets skip what SessionStart already loads, and neither hook
 // writes a file (SessionStart and prompt hooks stay read-only).
 {

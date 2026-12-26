@@ -2185,6 +2185,46 @@
       ]
     },
     {
+      "guard": "session-rules",
+      "kind": "injector",
+      "why": [
+        {
+          "version": "v21.239.2",
+          "ref": "D240_T005",
+          "text": "A brand-new project's first Claude session working without the rules: Claude Code reads the instruction file before the SessionStart hooks, and Crabshell makes that file only at the first request for work."
+        }
+      ],
+      "predicts": [
+        {
+          "case": "In a project whose instruction file holds no Crabshell rules, startup, clear and compact each deliver the whole RULES in pieces under the host's 10,000-character limit, and no file is made.",
+          "source": "_test-session-rules.js: \"S1\", \"S2\", \"S3\""
+        },
+        {
+          "case": "A file that already holds rules, current or older, a resumed or forked conversation, and this plugin's own source checkout get nothing.",
+          "source": "_test-session-rules.js: \"S4\", \"S5\", \"S6\""
+        },
+        {
+          "case": "RULES growing past what the wired commands carry fails a test.",
+          "source": "_test-session-rules.js: \"S7\""
+        }
+      ],
+      "misses": [],
+      "userDecisions": [
+        {
+          "ref": "D240 IA-5",
+          "line": ".crabshell/discussion/D240-세션을-시작하면-크랩쉘-폴더를-항상-만든다.md:32,63",
+          "decision": "IA-5: Claude에서 규칙이 없는 새 프로젝트를 열면 일을 시키기 전에도 세션 시작 때 규칙 전체가 모델에 닿는다 (2026-12-25 추가, I131의 6번)"
+        }
+      ],
+      "history": [
+        {
+          "version": "v21.239.2",
+          "change": "added",
+          "ref": "D240_T005"
+        }
+      ]
+    },
+    {
       "guard": "subagent-context",
       "kind": "injector",
       "why": [

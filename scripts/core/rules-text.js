@@ -7,9 +7,11 @@
 // in shared-context.js so no second copy of these rules exists.
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { getStorageRoot } = require('../utils');
 const claudeMdRules = require('./claude-md-rules');
+const { SESSION_START_MAX_CHARS } = require('./memory-budgets');
 
 const RULE_ANTI_DECEPTION = '- **Anti-Deception**: check every factual claim with a tool, then state it plainly citing the output (no hedging on checked claims; check counter-evidence already in hand). Say "not checked" or "not run" only for what this session truly cannot verify; if run but untried by a person, say "own run passed, not tried by a person".';
 const RULE_SCOPE = "- **Scope & Integrity**: deliver the exact requested items and quantity whole — get explicit user approval before voluntarily reducing scope; if you prefer another approach, build what was asked and note your view. State any hard limit upfront, build the rest, and list every omission, substitution, or unrequested addition/limit/gate in the same reply (never call partial work done). Never record your own standard as the user's or project's. For problem P (the broken assumption, not one case), change only what relates to P; adopted research/decisions count as done only when built or dropped by the user.";
@@ -183,13 +185,64 @@ function sessionStartRulesNotice(projectDir, hostOrFiles) {
   return held ? `${OLDER_COPY_LOADED}\n\n${RULES.trim()}` : RULES.trim();
 }
 
+const partHeading = (part, total) => `# Crabshell working rules, part ${part} of ${total} (this project's instruction file does not hold them yet)\n\n`;
+
+// RULES cut into pieces of at most maxChars with their heading, each cut at a section start, or at a
+// line end when no section fits.
+function rulesParts(maxChars = SESSION_START_MAX_CHARS) {
+  const room = maxChars - partHeading(99, 99).length;
+  const pieces = [];
+  let rest = RULES.trim();
+  while (rest.length > room) {
+    const cut = [rest.lastIndexOf('\n### ', room), rest.lastIndexOf('\n', room)].find(at => at > 0) || room;
+    pieces.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  pieces.push(rest);
+  return pieces.map((piece, index) => partHeading(index + 1, pieces.length) + piece);
+}
+
+// The project's instruction files Claude Code reads at a session start: its CLAUDE.md files, with the
+// AGENTS.md one of them imports, or AGENTS.md when neither the project nor a folder above it has a
+// CLAUDE file (https://code.claude.com/docs/en/memory; the user's own ~/.claude/CLAUDE.md does not count).
+function filesClaudeReads(projectDir) {
+  const has = (dir, name) => fs.existsSync(path.join(dir, name));
+  const importsAgents = name => {
+    try {
+      const file = path.join(projectDir, name);
+      const text = fs.readFileSync(file, 'utf8').replace(/^ {0,3}(`{3,}|~{3,})[\s\S]*?^ {0,3}\1/gm, '');
+      return [...text.matchAll(/(?<!\S)@(\S*AGENTS\.md)(?!\S)/g)]
+        .some(match => path.resolve(path.dirname(file), match[1]) === path.resolve(projectDir, 'AGENTS.md'));
+    } catch { return false; }
+  };
+  const own = ['CLAUDE.md', '.claude/CLAUDE.md'].filter(name => has(projectDir, name));
+  if (own.length) return own.some(importsAgents) ? [...own, 'AGENTS.md'] : own;
+  for (let dir = path.resolve(projectDir), below = ''; dir !== below; below = dir, dir = path.dirname(dir)) {
+    const isHome = path.relative(dir, os.homedir()) === '';
+    if (['CLAUDE.md', 'CLAUDE.local.md', ...(isHome ? [] : ['.claude/CLAUDE.md'])].some(name => has(dir, name))) return [];
+  }
+  return ['AGENTS.md'];
+}
+
+// The rules a Claude session gets at its start, in pieces: only while the files Claude reads hold
+// none, current or older. Claude Code reads them before the SessionStart hooks and the first request
+// for work makes CLAUDE.md, so the project's first session would run without the rules (D240). [] for
+// a source checkout of this plugin.
+function claudeSessionRules(projectDir) {
+  const files = filesClaudeReads(projectDir);
+  if (files.length && filesHoldingRules(projectDir, files).length) return [];
+  return claudeMdRules.isOwnSourceCheckout(projectDir, resolvePluginRoot()) ? [] : rulesParts();
+}
+
 module.exports = {
   HOST_INSTRUCTION_FILES,
   ORCHESTRATION_DEFAULTS,
   RULES,
   WORKER_RULE_LINES,
+  claudeSessionRules,
   hasCurrentRulesBlock,
   resolveInstructionFiles,
+  rulesParts,
   sessionStartRulesNotice,
   syncClaudeMdRules,
   syncHostRules,

@@ -171,10 +171,10 @@ function seedDocs(dir) {
   report.check('H9 Claude SessionStart after compaction carries the goal; the next prompt repeats nothing',
     compactStart.includes('## Project Goal') && /\nNow: G2 — /.test(compactStart) && !afterClaudeCompact.includes('Project Goal'));
 
-  // A task already loaded at the start keeps the goal (the early return keeps it).
+  // A resume keeps the goal and carries no logbook.
   const { buildMemoryContext } = require('./core/memory-context');
-  const loaded = buildMemoryContext(dir, { source: 'resume', taskLoaded: true });
-  report.check('H10 with a loaded task the start context still carries the goal and drops the logbook',
+  const loaded = buildMemoryContext(dir, { source: 'resume' });
+  report.check('H10 a resume without a goal record carries the goal and drops the logbook',
     loaded.includes('## Project Goal') && !loaded.includes('## Recent Sessions'), loaded.slice(0, 300));
 
   // Workers on both hosts.

@@ -68,8 +68,9 @@ function getUnreflectedL1Content(l1Path, memoryContent) {
 // task (D222_T004): the session's selected task resume, a recovery block of its own kind.
 // goal (D226): the confirmed project goal from project.md, admitted first and trimmed last; no
 // cap of its own beyond the host limit (it is shortened by whole lines only when that is full).
-// open (D222_T010): the open discussions' IDs and titles, no cap of its own either (as goal);
-// admitted last and whole or not at all, so it never shortens another part.
+// open (D222_T010): the open discussions' IDs and titles, no cap of its own either (as goal); whole
+// or not at all, and last, so it never shortens another part. In a session that holds work it and the
+// knowledge list go before the recent logbook instead (D240_T005, composeMemoryContext).
 const PART_CAPS = {
   goal: SESSION_START_MAX_CHARS, open: SESSION_START_MAX_CHARS, project: 1200, task: RECOVERY_CONTEXT_CHARS, recovery: 2000, recent: 6000,
   previous: PREVIOUS_SUMMARY_CHARS, pending: 400, unreflected: 800, knowledge: 500, digest: 2500,
@@ -96,6 +97,16 @@ function tailWithin(text, limit) {
 
 function headWithin(text, limit) {
   return keepHead(text, limit, { lineBoundary: true });
+}
+
+// A memory part within the limit. A cut at a line end that keeps only the heading (a summary written
+// as one long line) delivers nothing, so that line is cut inside; '' when not even that fits, so the
+// part is named as left out.
+function partWithin(text, limit) {
+  const kept = headWithin(text, limit);
+  if (kept === text || kept.split('\n').length > 2) return kept;
+  const inside = keepHead(text, limit);
+  return inside.includes('\n') ? inside : '';
 }
 
 // True when an L1 file name carries the session key (counter.js names L1 files
@@ -131,8 +142,8 @@ function collectMemorySections(projectDir, options = {}) {
   const pendingSummaries = [];
 
   // D226: the goal section is read from the same text and never shown inside the overview:
-  // a confirmed goal is its own part (before the early return, so a loaded task keeps it), an
-  // unconfirmed or declined one is not shown at all. A file without one reads as before.
+  // a confirmed goal is its own part, an unconfirmed or declined one is not shown at all.
+  // A file without one reads as before.
   const rawProject = readFileOrDefault(getProjectMemoryPath(projectDir), '');
   const projectGoal = parseProjectGoal(rawProject);
   const goal = projectGoal && projectGoal.confirmed ? projectGoal : null;
@@ -144,12 +155,12 @@ function collectMemorySections(projectDir, options = {}) {
     if (goal) parts.goal = renderProjectGoal(goal, { purpose: SUMMARIZED_SOURCES.has(options.source) ? 'compact' : 'session' });
     else if (options.source === 'startup' && needsGoalOnboarding(projectDir)) parts.goal = GOAL_ONBOARDING;
   }
-  if (options.taskLoaded && !resume) return { sections: [parts.goal, parts.project].filter(Boolean), parts, pendingSummaries, goal };
 
   const index = readJsonOrDefault(path.join(memoryDir, INDEX_FILE), null);
-  const rotatedFiles = index && Array.isArray(index.rotatedFiles) ? index.rotatedFiles : [];
-  for (const entry of rotatedFiles.filter(candidate => !candidate.summaryGenerated)) {
-    if (entry && entry.file) pendingSummaries.push(entry.file);
+  // A broken entry is skipped: it must not cost the session the work it holds and the readable parts.
+  const rotatedFiles = (index && Array.isArray(index.rotatedFiles) ? index.rotatedFiles : []).filter(Boolean);
+  for (const entry of rotatedFiles) {
+    if (!entry.summaryGenerated && entry.file && typeof entry.file === 'string') pendingSummaries.push(entry.file);
   }
   if (pendingSummaries.length > 0) parts.pending = `## Pending Memory Summaries\n${pendingSummaries.map(file => `- ${file}`).join('\n')}`;
   const sessionsDir = path.join(storageRoot, SESSIONS_DIR);
@@ -164,7 +175,7 @@ function collectMemorySections(projectDir, options = {}) {
   }
   if (resume) return { sections: [parts.goal, parts.unreflected].filter(Boolean), parts, pendingSummaries, goal };
 
-  const generated = rotatedFiles.filter(entry => entry && entry.summaryGenerated && entry.summary);
+  const generated = rotatedFiles.filter(entry => entry.summaryGenerated && entry.summary && typeof entry.summary === 'string');
   if (generated.length > 0) {
     const latest = generated[generated.length - 1];
     const summary = readJsonOrDefault(path.join(memoryDir, latest.summary), null);
@@ -234,10 +245,12 @@ function sessionTask(projectDir, options, source) {
 
 // Records what the start context carried for the session's task (core/turn-state), so the
 // next prompt does not repeat it; forgets it when none was carried, so it is sent again.
-function noteTaskSent(projectDir, options, task, sent, recentChars) {
+// loaded: how much logbook it carried (recentLogbookHeadings); absent on a resume, which carries
+// none itself: the start before it did, and its record stays.
+function noteTaskSent(projectDir, options, task, sent, loaded) {
   if (!options.sessionId) return;
   try {
-    if (task && sent) turnState.noteEvidence(projectDir, options.sessionId, { id: task.id, fingerprint: task.fingerprint, recentChars });
+    if (task && sent) turnState.noteEvidence(projectDir, options.sessionId, { id: task.id, fingerprint: task.fingerprint, ...loaded });
     else turnState.forgetEvidence(projectDir, options.sessionId);
     turnState.forgetNamed(projectDir, options.sessionId);
   } catch {}
@@ -255,19 +268,21 @@ function noteGoalDelivered(projectDir, options, goal, delivered, renderedGoal) {
 
 // Assemble the context within the budget: parts are admitted in priority order
 // (each cut to its cap and to what is left), then rendered in reading order.
-function buildMemoryContext(projectDir, options = {}) {
+// Returns { context, recentChars, recentLines }; the last two say how much logbook it carries.
+// options.holdsWork: the caller already placed the held work itself (compaction-context).
+function composeMemoryContext(projectDir, options = {}) {
   const source = options.source || 'unknown';
   const resume = source === 'resume';
   const projectName = path.basename(projectDir);
   const budget = options.maxChars || SESSION_START_MAX_CHARS;
   const task = sessionTask(projectDir, options, source);
-  const { parts, goal } = collectMemorySections(projectDir, { ...options, taskLoaded: Boolean(options.taskLoaded || task) });
+  const { parts, goal } = collectMemorySections(projectDir, options);
   const priorTask = resume && task && turnState.readEvidence(projectDir, options.sessionId);
   const repeatTask = priorTask && priorTask.id === task.id && priorTask.fingerprint === task.fingerprint;
   const priorGoal = resume && goal && turnState.readGoalSent(projectDir, options.sessionId);
   const recovery = options.includeCheckpoint !== false
     ? require('./recovery-context').buildRecoveryContext(projectDir, options.sessionId).trim() : '';
-  const hasMemory = Boolean(task || options.taskLoaded || goal || parts.project || parts.previous || parts.unreflected || parts.recent || parts.digest);
+  const hasMemory = Boolean(task || goal || parts.project || parts.previous || parts.unreflected || parts.recent || parts.digest);
 
   const header = resume || hasMemory ? `=== Crabshell: ${projectName} ===` : `--- Crabshell: No memory for ${projectName} ---`;
   const warning = source === 'compact' && options.includeRecovery !== false
@@ -306,7 +321,7 @@ function buildMemoryContext(projectDir, options = {}) {
     // The goal is shortened by whole lines (its renderer), any other part at a line end.
     const fitted = name === 'goal' && goal && text.length > limit
       ? renderProjectGoal(goal, { purpose: goalPurpose, maxChars: limit })
-      : keepTail ? tailWithin(text, limit) : headWithin(text, limit);
+      : keepTail ? tailWithin(text, limit) : partWithin(text, limit);
     if (!fitted || fitted.length > limit) { leftOut.push(name); return; }
     if (name === 'goal' && priorGoal && turnState.sameGoalSnapshot(priorGoal, goalSnapshot(goal, fitted))) return;
     admitted[name] = fitted;
@@ -316,11 +331,27 @@ function buildMemoryContext(projectDir, options = {}) {
   admit('project', rawParts.project);
   admit('task', rawParts.task);
   admit('recovery', rawParts.recovery);
+  // Whole or not at all.
+  const admitOpen = room => {
+    if (!rawParts.open || rawParts.open.length + 7 > room) return;
+    admitted.open = rawParts.open;
+    remaining -= rawParts.open.length + 7;
+  };
   const recentHeading = '## Recent Sessions (newest last)\n';
   let recentLimit = 0;
   // With the selected task's record loaded, the logbook tail gives up the room that record
   // takes: the task's decisions and sources come from the record, not from recent entries.
-  const recentCap = PART_CAPS.recent - (admitted.task ? admitted.task.length : 0);
+  let recentCap = PART_CAPS.recent - (admitted.task ? admitted.task.length : 0);
+  // While work is held, the logbook also leaves room for the two short lists that tell what else
+  // there is, at most half of its own; a longer list waits for its usual place.
+  const holdsWork = Boolean(task) || options.holdsWork === true;
+  if (holdsWork && rawParts.recent) {
+    const before = remaining;
+    const half = Math.floor(Math.min(recentCap, remaining) / 2);
+    if (rawParts.knowledge && Math.min(rawParts.knowledge.length, PART_CAPS.knowledge) + 7 <= half) admit('knowledge', rawParts.knowledge);
+    admitOpen(half - (before - remaining));
+    recentCap -= before - remaining;
+  }
   if (rawParts.recent) {
     const limit = Math.min(recentCap, remaining) - recentHeading.length;
     if (limit >= MIN_PART_CHARS) {
@@ -332,13 +363,10 @@ function buildMemoryContext(projectDir, options = {}) {
   admit('previous', rawParts.previous);
   admit('pending', rawParts.pending);
   admit('unreflected', rawParts.unreflected);
-  admit('knowledge', rawParts.knowledge);
+  if (!admitted.knowledge) admit('knowledge', rawParts.knowledge);
   admit('digest', rawParts.digest);
-  // Whole or not at all, after every other part.
-  if (rawParts.open) {
-    if (rawParts.open.length + 7 <= remaining) { admitted.open = rawParts.open; remaining -= rawParts.open.length + 7; }
-    else leftOut.push('open');
-  }
+  if (!admitted.open) admitOpen(remaining);
+  if (rawParts.open && !admitted.open) leftOut.push('open');
 
   // A part that did not fit is named, with where to read it; the line is paid
   // for by trimming admitted parts (recent first, then lowest-priority parts)
@@ -362,12 +390,14 @@ function buildMemoryContext(projectDir, options = {}) {
     const body = admitted.recent.slice(recentHeading.length);
     const nextLimit = Math.min(recentLimit, body.length) - overflow - 1;
     if (nextLimit >= MIN_PART_CHARS) {
-      admitted.recent = recentHeading + tailWithin(rawParts.recent, nextLimit);
+      recentLimit = nextLimit;
+      admitted.recent = recentHeading + tailWithin(rawParts.recent, recentLimit);
       output = render();
     }
   }
   if (output.length > budget) {
-    const trimOrder = ['open', 'digest', 'knowledge', 'unreflected', 'pending', 'previous', 'recent', 'recovery', 'task', 'project', 'goal'];
+    const trimOrder = [...(holdsWork ? ['digest', 'unreflected', 'pending', 'previous', 'open', 'knowledge'] : ['open', 'digest', 'knowledge', 'unreflected', 'pending', 'previous']),
+      'recent', 'recovery', 'task', 'project', 'goal'];
     for (const name of trimOrder) {
       if (output.length <= budget) break;
       if (name === 'goal' && includeLeftOutLine) {
@@ -383,16 +413,18 @@ function buildMemoryContext(projectDir, options = {}) {
         const bodyLen = admitted.recent.slice(recentHeading.length).length;
         const nextLimit = Math.min(recentLimit, bodyLen) - overflow - 1;
         if (nextLimit >= MIN_PART_CHARS) {
-          admitted.recent = recentHeading + tailWithin(rawParts.recent, nextLimit);
+          recentLimit = nextLimit;
+          admitted.recent = recentHeading + tailWithin(rawParts.recent, recentLimit);
           output = render();
         }
       } else {
         const nextLimit = admitted[name].length - overflow - 1;
         if (nextLimit >= MIN_PART_CHARS) {
           // The goal is shortened by whole lines (its renderer), any other part at a line end.
-          admitted[name] = name === 'goal' && goal
+          const fitted = name === 'goal' && goal
             ? renderProjectGoal(goal, { purpose: goalPurpose, maxChars: nextLimit })
-            : headWithin(rawParts[name], nextLimit);
+            : partWithin(rawParts[name], nextLimit);
+          if (fitted) admitted[name] = fitted;
           output = render();
         }
       }
@@ -420,10 +452,10 @@ function buildMemoryContext(projectDir, options = {}) {
   }
   // A resume still has the original conversation. Skipping a repeat must not
   // erase its delivery record or the next prompt would send the same text.
-  if (!resume || admitted.task) {
-    noteTaskSent(projectDir, options, task, Boolean(admitted.task),
-      admitted.recent ? admitted.recent.length - recentHeading.length : 0);
-  }
+  // The limit the tail was cut to, not the length of the cut text: cutting again to that length
+  // would lose one more line.
+  const loaded = { recentChars: admitted.recent ? recentLimit : 0, recentLines: Number(options.tailLines || DEFAULT_TAIL_LINES) };
+  if (!resume || admitted.task) noteTaskSent(projectDir, options, task, Boolean(admitted.task), resume ? {} : loaded);
   if (!resume || admitted.goal) {
     noteGoalDelivered(projectDir, options, goal, Boolean(goal && admitted.goal && output.includes(admitted.goal)), admitted.goal);
   }
@@ -433,10 +465,12 @@ function buildMemoryContext(projectDir, options = {}) {
   const extraBlocks = (Array.isArray(options.extraContext) ? options.extraContext : [options.extraContext])
     .map(item => (typeof item === 'string' ? item.trim() : ''))
     .filter(Boolean);
-  if (extraBlocks.length > 0) {
-    return `${output}\n${extraBlocks.join('\n\n')}\n`;
-  }
-  return output;
+  const context = extraBlocks.length > 0 ? `${output}\n${extraBlocks.join('\n\n')}\n` : output;
+  return { context, ...loaded };
+}
+
+function buildMemoryContext(projectDir, options = {}) {
+  return composeMemoryContext(projectDir, options).context;
 }
 
 // Logbook entry headings in a text.
@@ -480,6 +514,7 @@ module.exports = {
   MEMORY_NOTES,
   buildMemoryContext,
   collectMemorySections,
+  composeMemoryContext,
   createSessionStartOutput,
   getUnreflectedL1Content,
   loadedMemoryHeadings,

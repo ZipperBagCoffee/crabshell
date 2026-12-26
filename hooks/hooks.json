@@ -30,6 +30,19 @@
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/load-memory.js\""
           }
         ]
+      },
+      {
+        "matcher": "startup|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/session-rules.js\" --part=1"
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/session-rules.js\" --part=2"
+          }
+        ]
       }
     ],
     "PostToolUse": [

@@ -320,10 +320,12 @@ test('SessionStart ready: the session task comes back, the logbook tail gives up
   assert.ok(ctx.includes('not user authority to resume'), 'authority boundary');
   const { loadedMemoryHeadings } = require('./core/memory-context');
   assert.ok(loadedMemoryHeadings(ctx).length <= loadedMemoryHeadings(old).length, 'the logbook tail is not longer than before');
-  assert.strictEqual(readEvidence(dir, sid).recentChars, 0, 'the ready task has no logbook tail');
-  assert.ok(!ctx.includes(names.other) && old.includes(names.other), 'only the fallback includes unrelated recent work');
+  assert.ok(ctx.includes(names.other) && old.includes(names.other), 'the recent logbook comes with the held work too (D240)');
+  const recent = readEvidence(dir, sid).recentChars;
+  assert.ok(recent > 0, 'the start records how much logbook it carried');
   const resumedSame = buildMemoryContext(dir, { source: 'resume', sessionId: sid });
   assert.ok(!resumedSame.includes('Current Task') && !resumedSame.includes(names.other), 'resume omits unchanged task and logbook tail (D230)');
+  assert.strictEqual(readEvidence(dir, sid).recentChars, recent, 'a resume keeps that record');
   const next = await prompt(dir, sid, 'what is left there?');
   assert.ok(!next.includes('Current Task'), 'not repeated after the start carried it');
 
@@ -352,7 +354,8 @@ test('Compaction: the held work is pinned before the document list; the list nar
   const at = ctx.indexOf('RESUME D777');
   assert.ok(at > 0 && at < ctx.indexOf('### Active Documents'), 'pinned before the bounded part');
   const own = ctx.indexOf('D777: the selected work');
-  assert.ok(own > 0 && !ctx.includes('D010:') && !ctx.includes(names.other), 'only relevant documents and memory remain');
+  assert.ok(own > 0 && !ctx.includes('D010:'), 'only the documents of the held work remain');
+  assert.ok(ctx.includes(names.other), 'the recent logbook stays (D240)');
   assert.strictEqual(readEvidence(dir, sid).id, 'D777');
   noteTurnItems(dir, sid, []);
   const other = buildCompactionContext(dir, { sessionId: sid });

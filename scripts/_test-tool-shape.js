@@ -252,24 +252,6 @@ test('document guard reads shapes: a renamed whole-file write to a ticket under 
   assert.deepStrictEqual(Boolean(renamed && renamed.reason), true, 'a renamed write was not blocked');
 });
 
-test('session memory counts a renamed file write as work done', () => {
-  const { inspectSessionTranscript } = require('./core/session-intent');
-  const root = tempProject('intent');
-  const file = path.join(root, 'session.jsonl');
-  fs.writeFileSync(file, [
-    { type: 'user', message: { content: 'tidy the notes file' } },
-    { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'mcp__fs__write_file', input: { path: 'notes.txt', content: 'x' } }] } },
-  ].map(line => JSON.stringify(line)).join('\n') + '\n');
-  const result = inspectSessionTranscript(file);
-  assert.ok(result.persist === true && ['mutating-tool', 'execution-prompt'].includes(result.reason), JSON.stringify(result));
-  const readOnly = path.join(root, 'read.jsonl');
-  fs.writeFileSync(readOnly, [
-    { type: 'user', message: { content: 'tidy the notes file' } },
-    { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'mcp__fs__read_file', input: { path: 'notes.txt' } }] } },
-  ].map(line => JSON.stringify(line)).join('\n') + '\n');
-  assert.strictEqual(inspectSessionTranscript(readOnly).reason === 'mutating-tool', false);
-});
-
 test('raw log refinement summarizes a PowerShell command and a renamed write by shape', () => {
   const { processLine } = require('./refine-raw');
   const shell = processLine(JSON.stringify({ type: 'assistant', timestamp: 't', message: { content: [transcript['powershell-success'].tool_use] } }));

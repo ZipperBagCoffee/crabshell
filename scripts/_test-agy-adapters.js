@@ -215,6 +215,16 @@ try {
     assert.ok(logbook.includes('### Agy session'), 'working session appended to logbook.md');
     assert.ok(!logbook.includes('Add helper function in app.js'), 'user request not copied into the logbook (D211)');
 
+    // A session that only asked a question is saved too (D240).
+    const askProject = makeProject('stop-question');
+    const askTranscript = path.join(tempRoot, 'agy-stop-question.jsonl');
+    fs.writeFileSync(askTranscript, [
+      { step_index: 0, type: 'USER_INPUT', source: 'USER_EXPLICIT', created_at: '2026-12-05T10:00:00Z', content: '<USER_REQUEST>What does app.js do?</USER_REQUEST>' },
+      { step_index: 1, type: 'PLANNER_RESPONSE', created_at: '2026-12-05T10:01:00Z', content: 'It exports the number one.' },
+    ].map(line => JSON.stringify(line)).join('\n') + '\n');
+    runAdapter('stop.js', { hookEventName: 'Stop', conversationId: 'agy-stop-7777', workspacePaths: [askProject], transcriptPath: askTranscript, terminationReason: 'NO_TOOL_CALL' });
+    assert.match(fs.readFileSync(path.join(askProject, '.crabshell', 'memory', 'logbook.md'), 'utf8'), /It exports the number one\./);
+
     const openProject = makeProject('stop-open-ticket');
     fs.mkdirSync(path.join(openProject, '.crabshell', 'ticket'), { recursive: true });
     fs.writeFileSync(path.join(openProject, '.crabshell', 'ticket', 'INDEX.md'), '| D001_T001 | task | in-progress |');

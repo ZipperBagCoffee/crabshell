@@ -206,7 +206,7 @@ test('resume changes and other session log', dir => {
   assert.ok(unreflected.includes(other));
   checkResumeNotes(unreflected, true);
   write(dir, 'memory/memory-index.json', { rotatedFiles: [{ file: 'pending.md' }] });
-  const opts = { source: 'resume', sessionId: sid, taskLoaded: true, extraContext: ['extra-rules'] };
+  const opts = { source: 'resume', sessionId: sid, extraContext: ['extra-rules'] };
   const ctx = buildMemoryContext(dir, opts);
   for (const marker of [other, 'pending.md', 'extra-rules']) assert.ok(ctx.includes(marker));
   log('2026-12-10_1002', sid);

@@ -3,9 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { claudeConfigDir } = require('./claude-config-dir');
-const { classifyUserIntent } = require('./turn-intent');
-const { isFileWrite, transcriptCall } = require('./tool-shape');
-const { isAgyEntry, inspectAgyEntry } = require('./agy-transcript');
+const { isAgyEntry, lastAgyUserMessage } = require('./agy-transcript');
 
 function contentText(content) {
   if (typeof content === 'string') return content;
@@ -40,93 +38,29 @@ function eachTranscriptLine(transcriptPath, visit) {
   }
 }
 
-// The tool calls in one transcript entry of an assistant.
-function toolCalls(entry) {
-  const content = entry.type === 'assistant' && entry.message && entry.message.content;
-  return Array.isArray(content) ? content.filter(block => block && block.type === 'tool_use') : [];
+// The text of a user message in one transcript entry of any host, '' for every other entry.
+function userText(entry) {
+  if (isAgyEntry(entry)) return lastAgyUserMessage(entry) || '';
+  if (!entry || (entry.type !== 'human' && entry.type !== 'user')) return '';
+  return contentText(entry.message && entry.message.content || entry.content).trim();
 }
 
-// A file write is known by its shape (core/tool-shape), whatever the tool is named. Neither a to-do
-// list nor handing work to an agent is evidence of work: answering a question may use both (D238).
-const writesFileIn = entry => toolCalls(entry).some(block => isFileWrite(transcriptCall(block)));
-
-// What an agent did shows in its own transcript, which Claude Code keeps in <session>/subagents.
-function workerWritesFile(transcriptPath) {
-  const dir = path.join(transcriptPath.replace(/\.jsonl$/i, ''), 'subagents');
-  let names = [];
-  try { names = fs.readdirSync(dir).filter(name => name.endsWith('.jsonl')); } catch { return false; }
-  return names.some(name => {
-    let found = false;
-    try {
-      eachTranscriptLine(path.join(dir, name), line => {
-        if (line.includes('"tool_use"')) try { found = writesFileIn(JSON.parse(line)); } catch {}
-        return found;
-      });
-    } catch {}
-    return found;
-  });
-}
-
-// Decides whether a session's end may write memory. The first execution request
-// settles it, so reading stops there; the lists then hold the lines read so far.
+// Decides whether a session's end may write memory: every session with a user message is
+// saved, whatever it asked for (D240). The first one settles it, so reading stops there.
 function inspectSessionTranscript(transcriptPath) {
-  if (!transcriptPath) return { persist: false, reason: 'missing-transcript', userPrompts: [], toolNames: [] };
-
-  const userPrompts = [];
-  const intents = [];
-  const toolNames = [];
-  let writesFile = false;
-  let validLines = 0;
-  let hasExecutionPrompt = false;
+  if (!transcriptPath) return { persist: false, reason: 'missing-transcript' };
+  let persist = false;
   try {
     eachTranscriptLine(transcriptPath, line => {
-      if (!line.trim()) return false;
       let entry;
-      try {
-        entry = JSON.parse(line);
-        validLines += 1;
-      } catch {
-        return false;
-      }
-      if (isAgyEntry(entry)) {
-        const agy = inspectAgyEntry(entry);
-        if (agy) {
-          if (agy.prompt) {
-            userPrompts.push(agy.prompt);
-            intents.push(classifyUserIntent(agy.prompt));
-            if (intents[intents.length - 1] === 'execution') hasExecutionPrompt = true;
-          }
-          if (agy.toolNames.length) toolNames.push(...agy.toolNames);
-          if (agy.writesFile) writesFile = true;
-        }
-        return hasExecutionPrompt;
-      }
-      if (entry.type === 'human' || entry.type === 'user') {
-        const prompt = contentText(entry.message && entry.message.content || entry.content).trim();
-        if (prompt) {
-          userPrompts.push(prompt);
-          intents.push(classifyUserIntent(prompt));
-          if (intents[intents.length - 1] === 'execution') hasExecutionPrompt = true;
-        }
-      }
-      toolNames.push(...toolCalls(entry).map(block => block.name).filter(name => typeof name === 'string'));
-      if (writesFileIn(entry)) writesFile = true;
-      return hasExecutionPrompt;
+      try { entry = JSON.parse(line); } catch { return false; }
+      persist = userText(entry) !== '';
+      return persist;
     });
   } catch {
-    return { persist: false, reason: 'unreadable-transcript', userPrompts: [], toolNames: [] };
+    return { persist: false, reason: 'unreadable-transcript' };
   }
-
-  if (validLines === 0 || userPrompts.length === 0) {
-    return { persist: false, reason: 'malformed-transcript', userPrompts, toolNames };
-  }
-
-  const latestIntent = intents[intents.length - 1];
-
-  if (hasExecutionPrompt) return { persist: true, reason: 'execution-prompt', userPrompts, toolNames, intents };
-  if (writesFile || workerWritesFile(transcriptPath)) return { persist: true, reason: 'mutating-tool', userPrompts, toolNames, intents };
-  if (latestIntent === 'question') return { persist: false, reason: 'question-only', userPrompts, toolNames, intents };
-  return { persist: false, reason: 'no-execution-evidence', userPrompts, toolNames, intents };
+  return { persist, reason: persist ? 'user-message' : 'no-user-message' };
 }
 
 function resolveClaudeTranscript(hookData = {}, options = {}) {
