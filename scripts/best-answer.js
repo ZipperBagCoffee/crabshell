@@ -7,8 +7,7 @@
 // bullets), and every answer ends with one sentence on what is now true and what the user must decide.
 // The definitions live in the CLAUDE.md rules block (core/rules-text.js, "Before every answer").
 // A rule read before the answer is written has no draft to aim at; this asks after the answer
-// exists. Once per user prompt (prompt_id); deferred while another Stop check blocks; not asked
-// of an empty answer; Claude only. D232 restored DEFAULT_MODE to "always" (D177 IA-1:
+// exists. Once per user prompt (prompt_id); not asked of an empty answer; Claude only. D232 restored DEFAULT_MODE to "always" (D177 IA-1:
 // check every user-started answer regardless of tool use; D229 had switched it to "tools-only");
 // configurable via bestAnswer.mode ("always" | "tools-only" | "off") or legacy bestAnswer.ask.
 
@@ -170,7 +169,7 @@ const sessionOf = payload => (payload && payload.session_id) || LEGACY_SESSION;
 function entryFor(state, payload) {
   const entry = state.sessions[sessionOf(payload)];
   if (entry && entry.promptId === payload.prompt_id) return entry;
-  return { promptId: payload.prompt_id, asked: false, othersBlocked: false };
+  return { promptId: payload.prompt_id, asked: false };
 }
 
 function saveEntry(projectDir, payload, change) {
@@ -215,32 +214,17 @@ function isUserStartedTurn(payload, projectDir) {
 // without the field is asked as before.
 const emptyAnswer = payload => typeof payload.last_assistant_message === 'string' && !payload.last_assistant_message.trim();
 
-// After the question continued the turn, stop_hook_active stays true even past tool calls
-// (measured, D177), which would switch every other Stop check off for the revised answer.
-// They run once more when the question was this prompt's only continuation so far.
-function othersMayRun(payload, projectDir) {
-  if (!isMainStop(payload) || payload.stop_hook_active !== true || !payload.prompt_id) return false;
-  const entry = entryFor(readState(projectDir), payload);
-  return entry.asked === true && entry.othersBlocked !== true;
-}
-
-// The question to send at this Stop, or null. othersBlocked: another check blocks this Stop,
-// so the question waits for the next one instead of joining a different instruction.
-function stopStep(payload, projectDir, othersBlocked) {
+// The question to send at this Stop, or null.
+function stopStep(payload, projectDir) {
   if (!isMainStop(payload) || !enabled(projectDir)) return null;
   if (!isUserStartedTurn(payload, projectDir)) return null;
   const settings = settingsOf(projectDir);
   if (modeOf(settings) === 'tools-only' && turnHadToolUse(payload.transcript_path, turnId(payload)) === false) return null;
   if (!payload.prompt_id) {
     // No prompt id (older host): the continuation flag alone keeps it to one question.
-    return othersBlocked || payload.stop_hook_active === true || emptyAnswer(payload) ? null : questionFor(settings);
+    return payload.stop_hook_active === true || emptyAnswer(payload) ? null : questionFor(settings);
   }
   const entry = entryFor(readState(projectDir), payload);
-  if (othersBlocked) {
-    // Recorded asked or not: after the question, the other checks get one more run only.
-    try { saveEntry(projectDir, payload, { othersBlocked: true }); } catch {}
-    return null;
-  }
   if (entry.asked) return null;
   if (emptyAnswer(payload)) return null; // not recorded as asked, so a later Stop with an answer asks
   try {
@@ -252,4 +236,4 @@ function stopStep(payload, projectDir, othersBlocked) {
   return questionFor(settings);
 }
 
-module.exports = { DEFAULT_MODE, QUESTION, STATE_FILE, enabled, modeOf, questionFor, statePath, othersMayRun, stopStep, turnHadToolUse };
+module.exports = { DEFAULT_MODE, QUESTION, STATE_FILE, enabled, modeOf, questionFor, statePath, stopStep, turnHadToolUse };

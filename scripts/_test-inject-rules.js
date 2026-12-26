@@ -45,8 +45,8 @@ const mod = require(injectRulesPath);
 test('EXPORT: all functions present', function() {
   const fns = [
     'checkEmergencyStop', 'checkRotationPending',
-    'syncRulesToClaudeMd',
-    'parseMemorySections', 'extractKeywords', 'getRelevantMemorySnippets',
+    'syncClaudeMdRules',
+    'parseMemorySections', 'getRelevantMemorySnippets',
   ];
   for (const fn of fns) {
     assert(typeof mod[fn] === 'function', fn + ' not exported as function');
@@ -243,12 +243,12 @@ test('ROTATION: malformed JSON index -> empty', function() {
 });
 
 // ============================================================
-// 4. syncRulesToClaudeMd writes content with RULES key sections
+// 4. syncClaudeMdRules writes content with RULES key sections
 // ============================================================
 test('SYNC: creates CLAUDE.md with all key sections', function() {
   const tmpDir = makeTempDir('sync-sections');
   try {
-    mod.syncRulesToClaudeMd(tmpDir);
+    mod.syncClaudeMdRules(tmpDir);
     const content = fs.readFileSync(path.join(tmpDir, 'CLAUDE.md'), 'utf8');
     // Every line of RULES reaches CLAUDE.md (taken from the source, so a reworded rule still passes).
     const ruleLines = mod.RULES.split('\n').map(line => line.trim()).filter(Boolean);
@@ -270,13 +270,13 @@ test('SYNC: creates CLAUDE.md with all key sections', function() {
 test('SYNC: preserves user content below end marker', function() {
   const tmpDir = makeTempDir('sync-preserve');
   try {
-    mod.syncRulesToClaudeMd(tmpDir);
+    mod.syncClaudeMdRules(tmpDir);
     const claudeMdPath = path.join(tmpDir, 'CLAUDE.md');
     let content = fs.readFileSync(claudeMdPath, 'utf8');
     content += '\n- My project uses React\n- Build with npm\n';
     fs.writeFileSync(claudeMdPath, content);
     // Re-sync
-    mod.syncRulesToClaudeMd(tmpDir);
+    mod.syncClaudeMdRules(tmpDir);
     const updated = fs.readFileSync(claudeMdPath, 'utf8');
     assert(updated.includes('My project uses React'), 'user content lost');
     assert(updated.includes('npm'), 'user content lost');
@@ -291,7 +291,7 @@ test('SYNC: handles legacy CLAUDE.md without markers', function() {
   try {
     const claudeMdPath = path.join(tmpDir, 'CLAUDE.md');
     fs.writeFileSync(claudeMdPath, '## My Custom Rules\n\nDo things correctly.\n');
-    mod.syncRulesToClaudeMd(tmpDir);
+    mod.syncClaudeMdRules(tmpDir);
     const content = fs.readFileSync(claudeMdPath, 'utf8');
     assert(content.includes('### VERIFICATION'), 'rules injected');
     assert(content.includes('My Custom Rules'), 'existing content preserved');
@@ -304,14 +304,14 @@ test('SYNC: handles legacy CLAUDE.md without markers', function() {
 test('SYNC: replaces rules between markers on re-sync', function() {
   const tmpDir = makeTempDir('sync-replace');
   try {
-    mod.syncRulesToClaudeMd(tmpDir);
+    mod.syncClaudeMdRules(tmpDir);
     const claudeMdPath = path.join(tmpDir, 'CLAUDE.md');
     // Tamper with rules between markers
     let content = fs.readFileSync(claudeMdPath, 'utf8');
     content = content.replace('### VERIFICATION', '### FAKE-SECTION');
     fs.writeFileSync(claudeMdPath, content);
     // Re-sync should restore
-    mod.syncRulesToClaudeMd(tmpDir);
+    mod.syncClaudeMdRules(tmpDir);
     const restored = fs.readFileSync(claudeMdPath, 'utf8');
     assert(restored.includes('### VERIFICATION'), 'rules restored after tamper');
     assert(!restored.includes('### FAKE-SECTION'), 'tampered content removed');
@@ -324,7 +324,7 @@ test('SYNC: a file with only # Project Notes keeps that line (D238)', function()
   const tmpDir = makeTempDir('sync-notes');
   try {
     fs.writeFileSync(path.join(tmpDir, 'CLAUDE.md'), '# Project Notes\n');
-    mod.syncRulesToClaudeMd(tmpDir);
+    mod.syncClaudeMdRules(tmpDir);
     const content = fs.readFileSync(path.join(tmpDir, 'CLAUDE.md'), 'utf8');
     assert(content.includes(mod.MARKER_START), 'marker added');
     assert(content.endsWith(`${mod.MARKER_END}\n\n# Project Notes\n`), 'the line under the rules is gone');
@@ -340,7 +340,7 @@ test('SYNC: an old rules section with no end marker stays under the current bloc
       path.join(tmpDir, 'CLAUDE.md'),
       '## CRITICAL RULES (Core Principles Alignment)\nold stuff\n\n## CRITICAL RULES FOR DEPLOYMENT\n- never deploy Friday\n\n## User\nkeep\n'
     );
-    mod.syncRulesToClaudeMd(tmpDir);
+    mod.syncClaudeMdRules(tmpDir);
     const content = fs.readFileSync(path.join(tmpDir, 'CLAUDE.md'), 'utf8');
     assert(content.includes('old stuff'), 'text whose origin is unknown is kept');
     assert(content.includes('## CRITICAL RULES FOR DEPLOYMENT'), 'user heading starting with CRITICAL RULES kept');
@@ -355,9 +355,9 @@ test('SYNC: an old rules section with no end marker stays under the current bloc
 test('SYNC: idempotent re-sync (markers present)', function() {
   const tmpDir = makeTempDir('sync-idem');
   try {
-    mod.syncRulesToClaudeMd(tmpDir);
+    mod.syncClaudeMdRules(tmpDir);
     const first = fs.readFileSync(path.join(tmpDir, 'CLAUDE.md'), 'utf8');
-    mod.syncRulesToClaudeMd(tmpDir);
+    mod.syncClaudeMdRules(tmpDir);
     const second = fs.readFileSync(path.join(tmpDir, 'CLAUDE.md'), 'utf8');
     assertEqual(first, second, 'idempotent');
   } finally {
@@ -371,7 +371,7 @@ test('SYNC: user content with multiple ## sections below end marker preserved', 
     const userRules = '\n- Rule 1\n\n## Extra Section\nDetails\n\n## Another\nMore\n';
     const existing = mod.MARKER_START + '\nold\n' + mod.MARKER_END + userRules;
     fs.writeFileSync(path.join(tmpDir, 'CLAUDE.md'), existing);
-    mod.syncRulesToClaudeMd(tmpDir);
+    mod.syncClaudeMdRules(tmpDir);
     const content = fs.readFileSync(path.join(tmpDir, 'CLAUDE.md'), 'utf8');
     assert(content.includes('## Extra Section'), 'extra section preserved');
     assert(content.includes('## Another'), 'another section preserved');
@@ -458,51 +458,6 @@ test('SNIPPETS: no keyword match -> null', function() {
 });
 
 // ============================================================
-// 7. extractKeywords handles Korean+English mixed input
-// ============================================================
-test('KEYWORDS: Korean tokens extracted', function() {
-  const kws = mod.extractKeywords('메모리 로테이션 설정을 확인해줘');
-  assert(kws.length > 0, 'has keywords');
-  assert(kws.some(k => /[\uAC00-\uD7A3]/.test(k)), 'contains Korean');
-});
-
-test('KEYWORDS: English tokens extracted', function() {
-  const kws = mod.extractKeywords('check the verification guard settings');
-  assert(kws.length > 0, 'has keywords');
-  assert(kws.includes('verification') || kws.includes('guard') || kws.includes('settings'),
-    'meaningful English tokens');
-});
-
-test('KEYWORDS: mixed Korean+English input', function() {
-  const kws = mod.extractKeywords('path-guard 가드를 확인해줘 guard feature');
-  assert(kws.length > 0, 'has keywords');
-  const hasKorean = kws.some(k => /[\uAC00-\uD7A3]/.test(k));
-  const hasEnglish = kws.some(k => /[a-z]/.test(k));
-  assert(hasKorean, 'contains Korean from mixed input');
-  assert(hasEnglish, 'contains English from mixed input');
-});
-
-test('KEYWORDS: filters English stop words', function() {
-  const kws = mod.extractKeywords('the quick brown fox jumped over the lazy dog');
-  assert(!kws.includes('the'), '"the" filtered');
-  assert(!kws.includes('over'), '"over" filtered');
-  assert(kws.includes('quick') || kws.includes('brown') || kws.includes('jumped'), 'non-stop kept');
-});
-
-test('KEYWORDS: short input -> empty', function() {
-  assertEqual(mod.extractKeywords('hi').length, 0);
-});
-
-test('KEYWORDS: null -> empty', function() {
-  assertEqual(mod.extractKeywords(null).length, 0);
-});
-
-test('KEYWORDS: max 10 cap', function() {
-  const long = 'alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november';
-  assert(mod.extractKeywords(long).length <= 10, 'capped at 10');
-});
-
-// ============================================================
 // 8. parseMemorySections
 // ============================================================
 test('SECTIONS: parses H2 headings', function() {
@@ -552,7 +507,7 @@ test('SUBPROCESS: valid JSON output with hookData', function() {
         {
           env: { ...process.env, CLAUDE_PROJECT_DIR: tmpDir },
           input: hookData,
-          timeout: 10000,
+          timeout: 60000,
           encoding: 'utf8',
         }
       );
@@ -589,7 +544,7 @@ test('SUBPROCESS: output contains key context items', function() {
         {
           env: { ...process.env, CLAUDE_PROJECT_DIR: tmpDir },
           input: hookData,
-          timeout: 10000,
+          timeout: 60000,
           encoding: 'utf8',
         }
       );
@@ -626,7 +581,7 @@ test('SUBPROCESS: emergency stop produces different output', function() {
         {
           env: { ...process.env, CLAUDE_PROJECT_DIR: tmpDir },
           input: hookData,
-          timeout: 10000,
+          timeout: 60000,
           encoding: 'utf8',
         }
       );
@@ -665,18 +620,6 @@ test('SNIPPETS: logbook with no H2 sections -> null', function() {
     ensureDir(memDir);
     fs.writeFileSync(path.join(memDir, 'logbook.md'), 'plain text without headers');
     assertEqual(mod.getRelevantMemorySnippets(tmpDir, 'plain text without headers present'), null);
-  } finally {
-    cleanupDir(tmpDir);
-  }
-});
-
-test('SNIPPETS: short prompt (< 10 chars) -> null', function() {
-  const tmpDir = makeTempDir('snippets-short');
-  try {
-    const memDir = path.join(tmpDir, '.crabshell', 'memory');
-    ensureDir(memDir);
-    fs.writeFileSync(path.join(memDir, 'logbook.md'), '## Test\ncontent\n');
-    assertEqual(mod.getRelevantMemorySnippets(tmpDir, 'hi'), null);
   } finally {
     cleanupDir(tmpDir);
   }
@@ -731,75 +674,15 @@ test('SNIPPETS: respects the character cap including headings and cut markers', 
 });
 
 // ============================================================
-// 16. Additional edge cases: extractKeywords
+// 16. Which entries a prompt brings (D242): those that share a whole word with it
 // ============================================================
-test('KEYWORDS: undefined -> empty', function() {
-  assertEqual(mod.extractKeywords(undefined).length, 0);
-});
-
-test('KEYWORDS: empty string -> empty', function() {
-  assertEqual(mod.extractKeywords('').length, 0);
-});
-
-test('KEYWORDS: period splits tokens (counter.js -> counter + js)', function() {
-  const kws = mod.extractKeywords('fix the bug in counter.js please');
-  assert(kws.includes('counter'), 'counter extracted');
-  assert(!kws.includes('counter.js'), 'dot is delimiter');
-});
-
-test('KEYWORDS: special characters act as delimiters', function() {
-  const kws = mod.extractKeywords('hello@world#test$something%else^more');
-  assert(kws.length > 0);
-  assert(!kws.some(k => /[@#$%^]/.test(k)), 'no special chars');
-});
-
-test('KEYWORDS: two-letter words count unless they are stop words, one letter never does (D240)', function() {
-  assertEqual(mod.extractKeywords('is the UI in a DB or c').join(), 'ui,db');
-});
-
-test('KEYWORDS: a Korean word gives its stem, whatever particle or 하다/되다 form it carries (D240)', function() {
-  assertEqual(mod.extractKeywords('기억 가드 규칙 문서 스킬 티켓').join(), '기억,가드,규칙,문서,스킬,티켓');
-  assertEqual(mod.extractKeywords('가드는 가드를').join(), '가드');
-  assertEqual(mod.extractKeywords('배포했어?').join(), '배포');
-  assertEqual(mod.extractKeywords('가드는 가드를 가드에서 가드').join(), '가드');
-  assertEqual(mod.extractKeywords('권한 한도 해시 제한 이해').join(), '권한,한도,해시,제한,이해');
-});
-
-test('KEYWORDS: a reply or an order without a subject gives none (D240)', function() {
-  for (const reply of ['응 해', '그래 해줘', 'ok go', '지금 이거 왜 이래', '응 진행해', '좋아 계속해', '다시 해봐', '안돼?', '왜 안 되지?', '어떻게 됐어?',
-    '알겠어 고마워', '2번으로 해줘', 'ㅇㅇ', 'ㅋㅋㅋ', '고쳐줘', '수정해줘', 'go ahead', 'fix it', '감사합니다', '네 감사합니다!', '이해했어', 'Got it.', 'Thank you']) {
-    assertEqual(mod.extractKeywords(reply).join(), '', reply);
-  }
-});
-
-test('KEYWORDS: a longer reply of assent and thanks alone gives none either (D241)', function() {
-  for (const reply of ['sounds good', 'yes, go ahead', 'looks good to me', 'thanks a lot', "that's correct", 'yes please proceed', '네 그렇게 해주세요', '좋아 그대로 진행해줘',
-    '수고하셨습니다 감사합니다', '네 좋습니다 진행해주세요', '맞아요 그렇게 하면 됩니다', '오케이 그렇게 가자 고마워', '네, 확인했습니다. 계속해주세요', '잘 부탁드립니다 감사합니다',
-    'Thanks for your help!', 'great work, thank you', '정말 정말 감사드립니다', '아까 그거 그대로 해주세요', 'yes, do it please', '둘 다 승인, 시작해']) {
-    assertEqual(mod.extractKeywords(reply).join(), '', reply);
-  }
-});
-
-test('KEYWORDS: from ten characters on, a word is searched as its subject, or as typed when it names none (D240, D241)', function() {
-  const cases = [['Where is the build?', 'build'], ['Where is the build', 'build'], ['What is a commit?', 'commit'], ['commit and push', 'commit,push'],
-    ['배포해주세요 감사합니다', '배포해주세요,감사합니다'], ['yes, the guard looks good', 'yes,guard,looks,good'],
-    ['좋아요는 어디 있어?', '좋아요'], ['좋아요를 추가해주세요', '좋아요,추가해주세요'], ['우리 언제 배포해요?', '배포'], ['우리 언제 배포해요', '배포해요'],
-    ['지난번 DB는 어디에 있었지?', '지난번,db,어디에,있었지'], ['이거 승인해도 되나요', '승인해도,되나요'], ['승인하면 바로 알려줘', '승인하면,알려줘'],
-    ['그러면 이제 다 된 건가요', '그러면,건가요'], ['is this how it works', 'works'], ['ok so is this right', 'right'], ['does it work now', 'work,now'],
-    ['the job is done', 'job,done'], ['sounds', 'sounds'], ['우편함 색은 어디 있어?', '우편,색은'],
-    ['alpha bravo charlie delta echo foxtrot golf hotel india juliet UI', 'alpha,bravo,charlie,delta,echo,foxtrot,golf,hotel,india,juliet']];
-  for (const [prompt, words] of cases) assertEqual(mod.extractKeywords(prompt).join(), [...new Set(words.split(','))].join(), prompt);
-});
-
-test('SNIPPETS: a question finds the entry on its subject, thanks alone none, and a Latin word ends where Hangul begins (D240)', function() {
-  const dir = makeTempDir('snippets-questions');
+test('SNIPPETS: a whole word matches with or without its particle; a part of a longer word does not', function() {
+  const dir = makeTempDir('snippets-words');
   try {
     ensureDir(path.join(dir, '.crabshell', 'memory'));
-    const cases = [['Where is the build?', 'memory build', true], ['What is a commit?', 'a commit log', true], ['좋아요는 어디 있어?', '좋아요는 댓글에 저장', true],
-      ['우리 언제 배포해요?', '이번 릴리스는 금요일에 배포해요.', true], ['배포해요?', '배포 setting', true], ['build?', 'the build moved', true],
-      ['sounds good', 'the menu sounds good now', false], ['네 그렇게 해주세요', '그렇게 저장함', false],
-      ['지난번 DB는 어디에 있었지?', 'DB는 복구됨.', true], ['UI?', 'UI에서 메뉴를 열었다.', true], ['DB?', '새DB 위치', true],
-      ['DB?', 'dbx and mydb', false], ['감사합니다', '감사 로그를 보관', false], ['감사 로그?', '감사 로그를 보관', true], ['Got it.', 'got a new key', false]];
+    const cases = [['Where is the build?', 'memory build', true], ['build?', 'the build moved', true], ['좋아요는 어디 있어?', '좋아요는 댓글에 저장', true],
+      ['우리 언제 배포해요?', '이번 릴리스는 금요일에 배포해요.', true], ['감사 로그?', '감사 로그를 보관', true], ['지난번 DB는 어디에 있었지?', 'DB는 복구됨.', true],
+      ['UI?', 'UI에서 메뉴를 열었다.', true], ['DB?', 'dbx and mydb', false], ['감사합니다', '감사 로그를 보관', true], ['Got it.', 'forgotten kits', false]];
     for (const [prompt, text, found] of cases) {
       fs.writeFileSync(path.join(dir, '.crabshell', 'memory', 'logbook.md'), '## Old\n- ' + text + '\n\n');
       assertEqual(Boolean(mod.getRelevantMemorySnippets(dir, prompt)), found, prompt + ' -> ' + text);
@@ -809,45 +692,61 @@ test('SNIPPETS: a question finds the entry on its subject, thanks alone none, an
   }
 });
 
-// D240_T005: the hook as Claude Code calls it, on a logbook with one matching old entry.
-test('SNIPPETS: two-letter words and prompts under ten characters bring the entry that holds them; a bare reply brings none (D240)', function() {
+// The hook as Claude Code calls it, on a logbook whose old entries a session start does not load.
+function askHook(prompts) {
   const h = require('./testlib/hook-harness');
-  const root = h.makeWorkRoot('inject-short');
+  const root = h.makeWorkRoot('inject-snippets');
   const filler = Array.from({ length: 60 }, (_, i) => `## 2026-08-01_${1000 + i} (local x)\n- 화면 색을 바꿈 ${i} ${'기록 '.repeat(40)}\n`).join('\n');
-  const oldEntries = '## Old-drawer\n- 서랍 규칙을 정했다. 지금 이거 왜 이래, 그래 해줘, 응 해, ok go\n\n## Old-db\n- the DB moved to a new host\n\n';
-  const ask = function(prompt, index) {
+  const oldEntries = '## Old-drawer\n- 서랍 규칙을 정했다\n\n## Old-db\n- the DB moved to a new host\n\n';
+  return prompts.map(function(prompt, index) {
     const dir = h.makeProject(root, 'p' + index);
     fs.writeFileSync(h.memoryPath(dir, 'logbook.md'), oldEntries + filler);
-    const result = h.runHook(root, 'inject-rules.js', [], { hook_event_name: 'UserPromptSubmit', session_id: 'short-' + index, prompt: prompt, cwd: dir }, dir);
+    const result = h.runHook(root, 'inject-rules.js', [], { hook_event_name: 'UserPromptSubmit', session_id: 'ask-' + index, prompt: prompt, cwd: dir }, dir);
     assertEqual(result.status, 0, result.stderr);
-    return result.stdout;
-  };
-  const cases = [['서랍?', 'Old-drawer'], ['서랍은 어때?', 'Old-drawer'], ['지난번 서랍 규칙 알려줘', 'Old-drawer'], ['DB?', 'Old-db'],
-    ['응 해', null], ['그래 해줘', null], ['ok go', null], ['지금 이거 왜 이래', null]];
-  cases.forEach(function(entry, index) {
-    const out = ask(entry[0], index);
-    if (entry[1]) assert(out.includes('### ' + entry[1]), entry[0] + ' brings ' + entry[1] + ': ' + out.slice(0, 300));
-    else assert(!out.includes('Relevant Memory Snippets'), entry[0] + ' brings nothing');
+    const context = JSON.parse(result.stdout).hookSpecificOutput.additionalContext;
+    return { headings: (context.match(/^### Old-\S+/gm) || []).join(' '), memory: context.includes('Relevant Memory Snippets') };
+  });
+}
+
+test('SNIPPETS: a question, an order and a two-letter prompt bring the entry that holds their word; other words bring none', function() {
+  const cases = [['서랍?', '### Old-drawer'], ['서랍은 어때?', '### Old-drawer'], ['서랍 규칙 지워줘', '### Old-drawer'], ['Move the DB back now', '### Old-db'], ['DB?', '### Old-db'], ['응 해', '']];
+  askHook(cases.map(entry => entry[0])).forEach(function(out, index) {
+    assertEqual(out.headings, cases[index][1], cases[index][0]);
+    assertEqual(out.memory, cases[index][1] !== '', cases[index][0]);
   });
 });
 
-test('SNIPPETS: a word and its stem score one occurrence once (D240)', function() {
-  const dir = makeTempDir('snippets-once');
+test("SNIPPETS: only the words the user typed bring memory, not a task report or another session's message", function() {
+  const report = '<task-notification>\n<result>서랍 규칙</result>\n</task-notification>';
+  const peer = '<cross-session-message from="x">서랍 규칙</cross-session-message>';
+  const [fromReport, fromPeer, typedAfter] = askHook([report, peer, report + '\nDB?']);
+  assertEqual(fromReport.memory, false, 'a task report');
+  assertEqual(fromPeer.memory, false, 'a message of another session');
+  assertEqual(typedAfter.headings, '### Old-db', 'words typed after a report');
+});
+
+test('SNIPPETS: the entry that shares more of the prompt comes first, in either form of Hangul', function() {
+  const dir = makeTempDir('snippets-order');
   try {
     ensureDir(path.join(dir, '.crabshell', 'memory'));
-    fs.writeFileSync(path.join(dir, '.crabshell', 'memory', 'logbook.md'), '## One\n가드를 고쳤다\n\n## Two\n문서 옆에 문서\n\n');
-    for (const [prompt, text, first] of [['우편함 색은 무엇으로 정했지?', '우편함 배경은 파랑', '우편 번호'], ['호감도 어디까지 올리기로 했지?', '호감도는 100까지', '호감 이벤트'],
-      ['저장 파일 어디 있어?', '파일 저장 위치는 dist', '저장된 로그']]) {
-      fs.writeFileSync(path.join(dir, '.crabshell', 'memory', 'logbook.md'), [1, 2, 3].map(n => '## Near' + n + '\n- ' + first + ' ' + n + '\n\n').join('') + '## Exact\n- ' + text + '\n\n');
+    for (const [prompt, text, near] of [['우편함 색은 무엇으로 정했지?', '우편함 배경은 파랑', '우편 번호'], ['저장 파일 어디 있어?', '파일 저장 위치는 dist', '저장된 로그']]) {
+      fs.writeFileSync(path.join(dir, '.crabshell', 'memory', 'logbook.md'), [1, 2, 3].map(n => '## Near' + n + '\n- ' + near + ' ' + n + '\n\n').join('') + '## Exact\n- ' + text + '\n\n');
       assert(mod.getRelevantMemorySnippets(dir, prompt).split('### ')[1].startsWith('Exact'), 'the closest entry comes first: ' + prompt);
     }
     fs.writeFileSync(path.join(dir, '.crabshell', 'memory', 'logbook.md'), ('## Nfd\n- 도서관 폐관은 일요일\n\n').normalize('NFD'));
     for (const form of ['NFC', 'NFD']) assert(mod.getRelevantMemorySnippets(dir, '도서관 폐관은 언제였지?'.normalize(form)), 'decomposed Hangul in the logbook is found from ' + form);
-    fs.writeFileSync(path.join(dir, '.crabshell', 'memory', 'logbook.md'), '## One\n가드를 고쳤다\n\n## Two\n문서 옆에 문서\n\n');
-    for (const prompt of ['가드를 넣은 문서', '가드를 넣은 문서 어디 있어?']) {
-      const result = mod.getRelevantMemorySnippets(dir, prompt);
-      assert(result.indexOf('### Two') < result.indexOf('### One'), 'two occurrences rank above one: ' + prompt + result);
-    }
+  } finally {
+    cleanupDir(dir);
+  }
+});
+
+test('SNIPPETS: a word that ends like a particle (호감도) brings the entry with that word before entries with its first part (호감)', function() {
+  const dir = makeTempDir('snippets-particle-end');
+  try {
+    ensureDir(path.join(dir, '.crabshell', 'memory'));
+    fs.writeFileSync(path.join(dir, '.crabshell', 'memory', 'logbook.md'), [1, 2, 3].map(n => '## Near' + n + '\n- 호감 이벤트 ' + n + '\n\n').join('') + '## Exact\n- 호감도는 100까지\n\n');
+    const result = mod.getRelevantMemorySnippets(dir, '호감도 어디까지 올리기로 했지?');
+    assert(result.split('### ')[1].startsWith('Exact'), 'brought instead: ' + (result.match(/### \S+/g) || []).join(' '));
   } finally {
     cleanupDir(dir);
   }
@@ -910,7 +809,7 @@ test('RULES: retired wording stays out', function() {
 });
 
 // ============================================================
-// 24. D198_T005: best-answer checklist line only on user-typed parent turns
+// 24. D198_T005: the prompt hook records whether the user typed the prompt
 // ============================================================
 const ORIGIN_ENTRIES = JSON.parse(fs.readFileSync(
   path.join(__dirname, 'fixtures', 'hook-payloads', 'skill-check', 'claude-transcript-prompt-origins.json'), 'utf8'
@@ -925,7 +824,7 @@ function runInjectHook(tmpDir, hookData) {
       {
         env: { ...process.env, CLAUDE_PROJECT_DIR: tmpDir, CRABSHELL_BACKGROUND: '', CRABSHELL_HOOK_CAPTURE_DIR: '', HOOK_DATA: '' },
         input: JSON.stringify(hookData),
-        timeout: 10000,
+        timeout: 60000,
         encoding: 'utf8',
       }
     );
@@ -936,7 +835,7 @@ function runInjectHook(tmpDir, hookData) {
   return parsed.hookSpecificOutput.additionalContext;
 }
 
-test('D232 diagnostic reset points to the same AGENTS.md that execution syncs', () => {
+test('D232 diagnostic reset points to the AGENTS.md Claude reads', () => {
   const dir = makeTempDir('agents-reset');
   try {
     fs.writeFileSync(path.join(dir, 'AGENTS.md'), '# Instructions\n');

@@ -55,7 +55,7 @@ function run(eventName, command = handler(eventName).commandWindows, pluginRoot 
     env: { ...process.env, PLUGIN_ROOT: pluginRoot },
     input: JSON.stringify(payload(eventName)),
     encoding: 'utf8',
-    timeout: 10000,
+    timeout: 60000,
     windowsHide: true,
   });
 }

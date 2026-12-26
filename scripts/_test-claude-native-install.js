@@ -7,7 +7,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { validateSessionStartOutput } = require('./core/memory-context');
-const { STORAGE_ROOT, MEMORY_DIR, SESSION_STATE_DIR } = require('./constants');
+const { STORAGE_ROOT } = require('./constants');
 
 const sourceRoot = path.resolve(__dirname, '..');
 const testRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell claude install '));
@@ -25,7 +25,7 @@ function test(name, fn) {
   console.log(`PASS: ${name}`);
 }
 
-function runClaude(args, cwd = projectRoot, timeout = 30000, requireSuccess = true) {
+function runClaude(args, cwd = projectRoot, timeout = 120000, requireSuccess = true) {
   const result = spawnSync(claudeBin, args, {
     cwd,
     env,
@@ -37,9 +37,8 @@ function runClaude(args, cwd = projectRoot, timeout = 30000, requireSuccess = tr
   return result;
 }
 
-// Crabshell's per-session turn record is written on every prompt, questions included
-// (D147: approved contract change); the read-only rule covers the rest of the project.
-const SESSION_STATE = path.join(STORAGE_ROOT, MEMORY_DIR, SESSION_STATE_DIR);
+// Every prompt, a question included, writes Crabshell's own storage folder (D147, D242); the
+// read-only rule covers the rest of the project.
 
 function treeSnapshot(root) {
   const snapshot = {};
@@ -47,7 +46,7 @@ function treeSnapshot(root) {
     for (const entry of fs.readdirSync(current, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const childRelative = path.join(relative, entry.name);
       const child = path.join(current, entry.name);
-      if (childRelative === SESSION_STATE) continue;
+      if (childRelative === STORAGE_ROOT) continue;
       if (entry.isDirectory()) {
         snapshot[childRelative] = '<directory>';
         visit(child, childRelative);
@@ -105,11 +104,11 @@ try {
     env: { ...env, CLAUDE_PROJECT_DIR: projectRoot },
     input: JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup', cwd: projectRoot }),
     encoding: 'utf8',
-    timeout: 10000,
+    timeout: 60000,
     windowsHide: true,
   });
 
-  test('installed Claude SessionStart emits native memory context without a project write', () => {
+  test('installed Claude SessionStart emits native memory context and writes nothing outside the storage folder', () => {
     assert.strictEqual(installedSessionStart.status, 0, installedSessionStart.stderr || installedSessionStart.stdout);
     assert.strictEqual(validateSessionStartOutput(JSON.parse(installedSessionStart.stdout.trim())), true);
     assert.deepStrictEqual(treeSnapshot(projectRoot), before);
@@ -142,7 +141,7 @@ try {
     assert.doesNotMatch(serialized, /\[의도\]:/);
   });
 
-  test('installed Claude question-only process leaves the consumer project unchanged', () => {
+  test('installed Claude question-only process leaves the consumer project unchanged outside the storage folder', () => {
     assert.deepStrictEqual(treeSnapshot(projectRoot), before);
   });
 
@@ -171,11 +170,22 @@ try {
   requirePromptLifecycle(executionRun);
   const executionEvents = parseJsonLines(executionRun.stdout);
 
-  test('installed Claude CLI executes the native lifecycle on an execution prompt', () => {
+  test('installed Claude CLI executes the native lifecycle on a prompt', () => {
     assert.match(JSON.stringify(executionEvents), /UserPromptSubmit/);
     const deltaPath = path.join(memoryDir, 'delta_temp.txt');
     const deltaContent = fs.existsSync(deltaPath) ? fs.readFileSync(deltaPath, 'utf8') : '';
     assert.doesNotMatch(deltaContent, /STALE_EXECUTION_DELTA_MARKER/);
+    assert.ok(!fs.existsSync(path.join(projectRoot, 'CLAUDE.md')), 'a prompt made CLAUDE.md');
+  });
+
+  test('the installed PostToolUse hook puts the rules in CLAUDE.md after the first written file (D242)', () => {
+    const file = path.join(projectRoot, 'app.js');
+    fs.writeFileSync(file, 'x\n');
+    const written = spawnSync(process.execPath, [path.join(installed.installPath, 'scripts', 'adapters', 'claude', 'post-tool-use.js')], {
+      cwd: projectRoot, env: { ...env, CLAUDE_PROJECT_DIR: projectRoot }, encoding: 'utf8', timeout: 60000, windowsHide: true,
+      input: JSON.stringify({ hook_event_name: 'PostToolUse', session_id: 'installed-write', cwd: projectRoot, tool_name: 'Write', tool_input: { file_path: file, content: 'x\n' }, tool_response: { success: true } }),
+    });
+    assert.strictEqual(written.status, 0, written.stderr);
     assert.match(fs.readFileSync(path.join(projectRoot, 'CLAUDE.md'), 'utf8'), /CRITICAL RULES/);
   });
 

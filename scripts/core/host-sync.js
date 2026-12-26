@@ -2,7 +2,7 @@
 
 // D227: Cross-host plugin auto-upgrade core (Claude Code <-> Codex / agy).
 // When global config (~/.crabshell/config.json) has autoSyncHosts: true, the first
-// SessionStart of a newly installed plugin version (excluding .git dev checkouts)
+// SessionStart of a newly installed plugin version (a copy of the folder elsewhere does not count)
 // launches scripts/sync-hosts.js in a detached background process to upgrade other
 // installed hosts (agy hooks + skills, Codex native marketplace hooks + skills and
 // any existing install-codex junctions) once per version, then shows a one-line
@@ -217,15 +217,11 @@ function readValidJsonObject(file) {
   return { ok: true, data };
 }
 
+// Installed: the folder is where a host keeps its plugins. A copy elsewhere is not, whatever files
+// came with it.
 function isInstalledPluginCache(pluginRoot = DEFAULT_PLUGIN_ROOT, { home = os.homedir(), env = process.env } = {}) {
   try {
     const resolved = path.resolve(pluginRoot || DEFAULT_PLUGIN_ROOT);
-    if (
-      fs.existsSync(path.join(resolved, '.codex-marketplace-install.json'))
-      || fs.existsSync(path.join(resolved, '.in_use'))
-    ) {
-      return true;
-    }
     const resolvedHome = path.resolve(home || os.homedir());
     const cacheRoots = [
       path.join(resolvedHome, '.codex', 'plugins', 'cache'),
@@ -235,16 +231,6 @@ function isInstalledPluginCache(pluginRoot = DEFAULT_PLUGIN_ROOT, { home = os.ho
       path.join(resolvedHome, '.gemini', 'config', 'plugins'),
     ].filter(Boolean);
     return cacheRoots.some(rootDir => isDescendantPath(resolved, rootDir));
-  } catch {
-    return false;
-  }
-}
-
-function isDevCheckout(pluginRoot = DEFAULT_PLUGIN_ROOT, options = {}) {
-  try {
-    const resolved = path.resolve(pluginRoot || DEFAULT_PLUGIN_ROOT);
-    if (!fs.existsSync(path.join(resolved, '.git'))) return false;
-    return !isInstalledPluginCache(resolved, options);
   } catch {
     return false;
   }
@@ -339,8 +325,8 @@ function shouldAutoSync(options = {}) {
   const version = options.version || readPluginVersion(pluginRoot);
   if (!version) return { run: false, reason: 'no-version' };
   const home = path.resolve(options.home || os.homedir());
-  if (!options.allowDev && isDevCheckout(pluginRoot, { home, env })) {
-    return { run: false, reason: 'dev-checkout' };
+  if (!options.allowDev && !isInstalledPluginCache(pluginRoot, { home, env })) {
+    return { run: false, reason: 'not-installed' };
   }
   const cfg = readAutoSyncConfig(home);
   if (!cfg.autoSyncHosts) return { run: false, reason: 'disabled' };
@@ -392,14 +378,14 @@ function formatSyncNotice(state) {
 }
 
 // Consumes any one-time completion/failure notice from the previous background sync.
-// Skipped for dev checkouts unless an explicit home is passed (keeps repo tests isolated).
+// Skipped for a folder that is not an installed plugin unless an explicit home is passed (keeps repo tests isolated).
 function consumeHostSyncNotice(options = {}) {
   try {
     const env = options.env || process.env;
     if (env.CRABSHELL_BACKGROUND === '1' || env.CRABSHELL_NO_AUTO_SYNC === '1') return '';
     const pluginRoot = path.resolve(options.pluginRoot || DEFAULT_PLUGIN_ROOT);
     const home = options.home || os.homedir();
-    if (!options.home && !options.allowDev && isDevCheckout(pluginRoot, { home, env })) return '';
+    if (!options.home && !options.allowDev && !isInstalledPluginCache(pluginRoot, { home, env })) return '';
     const file = hostSyncStatePath(home);
     if (!fs.existsSync(file)) return '';
     return withStateLock(file, () => {
@@ -1539,7 +1525,6 @@ module.exports = {
   readValidJsonObject,
   isSameOrSubpath,
   isInstalledPluginCache,
-  isDevCheckout,
   withSyncRunLock,
   shouldAutoSync,
   formatSyncNotice,

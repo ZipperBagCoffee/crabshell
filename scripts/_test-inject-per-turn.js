@@ -29,7 +29,7 @@ function project(memoryMd) {
 }
 function section(heading, body) { return '## ' + heading + '\n' + body + '\n\n'; }
 
-// --- AC1: whole-word matching for Latin words, part matching for Korean ---
+// --- AC1: whole-word matching, a Korean word with or without its particle ---
 test('AC1 "you" and "add" inside other words do not match a memory section', () => {
   const root = project(section('Session young', 'the young team will address the open items'));
   assert.strictEqual(mod.getRelevantMemorySnippets(root, 'can you fix the add button'), null);
@@ -42,11 +42,6 @@ test('AC1 twin: the words standing alone still match', () => {
   assert.ok(!out.includes('Session other'), 'the section with only embedded words stays out');
 });
 
-test('AC1 a pronoun alone in a section does not match (stop word)', () => {
-  const root = project(section('Session pronoun', 'you said that you would'));
-  assert.strictEqual(mod.getRelevantMemorySnippets(root, 'can you fix the add button'), null);
-});
-
 test('AC1 punctuation next to a word still counts as a word edge', () => {
   const root = project(section('Session punct', 'the (add-button) and "button," rule'));
   const out = mod.getRelevantMemorySnippets(root, 'fix the button please');
@@ -56,20 +51,8 @@ test('AC1 punctuation next to a word still counts as a word edge', () => {
 test('AC1 Korean keyword "메모리" matches "메모리를" (particle attached)', () => {
   const root = project(section('Session ko', '메모리를 정리했다') + section('Session none', '아무 관련 없는 글'));
   const out = mod.getRelevantMemorySnippets(root, '메모리 정리 작업 해줘');
-  assert.ok(out && out.includes('Session ko'), 'part match for Hangul');
+  assert.ok(out && out.includes('Session ko'), 'a word and its form with a particle are the same word');
   assert.ok(!out.includes('Session none'));
-});
-
-test('AC1 a word of a script without spaces (Japanese) is part-matched like Korean', () => {
-  const root = project(section('Session ja', '設定ファイルを直した'));
-  const out = mod.getRelevantMemorySnippets(root, 'please open 設定ファイル now');
-  assert.ok(out && out.includes('Session ja'));
-});
-
-test('AC1 an emoji or surrogate pair before a keyword is not a word letter', () => {
-  const root = project(section('Session emoji', '\u{1F600}button works'));
-  const out = mod.getRelevantMemorySnippets(root, 'fix the button please');
-  assert.ok(out && out.includes('Session emoji'));
 });
 
 // --- AC2: no repeated section within one turn ---
@@ -107,6 +90,14 @@ test('AC2 twin: a different snippet is added in the same session, the same snipp
   assert.ok(otherSession.includes('Session two'), 'a different session still receives the snippet');
 });
 
+test('AC2 the tone of a prompt changes nothing: a question and an order with the same words get the same context (D242)', () => {
+  const root = project(section('Session one', 'the handler needs a rewrite'));
+  const asked = run(root, { session_id: 'pertrn03-aaaa-bbbb', prompt_id: 'turn-a', prompt: 'Does the handler need a rewrite?' });
+  const ordered = run(root, { session_id: 'pertrn04-aaaa-bbbb', prompt_id: 'turn-a', prompt: 'Rewrite the handler now.' });
+  assert.ok(asked.includes('Session one'), asked);
+  assert.strictEqual(ordered, asked);
+});
+
 test('AC2 without a session id nothing is deduplicated across calls (unchanged fallback)', () => {
   const root = project(section('Session one', 'the handler needs a rewrite'));
   const payload = { prompt: 'please rewrite the handler code' };
@@ -140,7 +131,7 @@ test('AC2 filterRepeatedSections: no session or turn number returns the sections
   assert.deepStrictEqual(filterRepeatedSections(project(), { prompt_id: 'x' }, sections, { sameTurn: true }), sections);
 });
 
-// --- AC3: no index lock with frequency 1 ---
+// --- AC3: no index lock after the session's first turn ---
 // A preload counts the lock acquisitions of the hook process (the lock file is removed again
 // on release, so its absence afterward would prove nothing).
 function lockCalls(root, frequency) {
@@ -158,7 +149,7 @@ function lockCalls(root, frequency) {
   if (frequency !== undefined) {
     fs.writeFileSync(path.join(root, '.crabshell', 'memory', 'config.json'), JSON.stringify({ rulesInjectionFrequency: frequency }));
   }
-  // The session's first execution prompt runs the once-per-session lifecycle (core/execution-lifecycle),
+  // The session's first prompt runs the once-per-session lifecycle (core/execution-lifecycle),
   // which takes the index lock by itself; the count is of the next turn.
   run(root, { session_id: SESSION, prompt_id: 'lock-turn-1', prompt: 'please fix the broken parser now' });
   const options = '--require ' + JSON.stringify(preload);
@@ -166,7 +157,7 @@ function lockCalls(root, frequency) {
   return Number(fs.readFileSync(counterFile, 'utf8'));
 }
 
-test('AC3 frequency 1 on a session\'s second execution turn takes no index lock', () => {
+test('AC3 a session\'s second turn takes no index lock', () => {
   assert.strictEqual(lockCalls(project(section('Session x', 'nothing')), undefined), 0);
 });
 

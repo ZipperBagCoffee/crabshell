@@ -104,10 +104,9 @@ function buildCompactionContext(projectDir, options = {}) {
     turnState.forgetCompactionRestored(projectDir, options.sessionId);
   }
   const rules = '## Crabshell Compaction Recovery Context\n\n' + getPostCompactWarning(projectDir).trim() + '\n\n';
-  const recovery = require('./recovery-context').buildRecoveryContext(projectDir, options.sessionId);
   const maxChars = options.maxChars || MAX_CONTEXT_CHARS;
-  if ((rules + recovery).length > maxChars) throw new Error('Compaction context limit is smaller than the pinned working rules.');
-  const pinnedBase = rules + compactionGoal(projectDir, options.sessionId, maxChars - (rules + recovery).length) + recovery;
+  if (rules.length > maxChars) throw new Error('Compaction context limit is smaller than the pinned working rules.');
+  const pinnedBase = rules + compactionGoal(projectDir, options.sessionId, maxChars - rules.length);
   const task = compactionTask(projectDir, options.sessionId, maxChars - pinnedBase.length);
   const pinned = pinnedBase + (task ? task.text : '');
   // Restrict the document list to the held work's family, when the last turn was about it
@@ -128,7 +127,7 @@ function buildCompactionContext(projectDir, options = {}) {
   // sessionId, so this inner build records nothing.
   const room = maxChars - pinned.length - 2;
   const memory = composeMemoryContext(projectDir, {
-    source: 'compact', tailLines: 30, includeRecovery: false, includeCheckpoint: false, skipGoal: true, holdsWork: Boolean(task),
+    source: 'compact', tailLines: 30, includeRecovery: false, skipGoal: true, holdsWork: Boolean(task),
     maxChars: Math.max(1, room - Math.min(documents.length, Math.floor(room / 2))),
   });
   const list = boundContext(documents, room - memory.context.length);

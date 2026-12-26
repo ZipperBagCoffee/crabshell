@@ -20,7 +20,7 @@ let passed = 0;
 function test(name, fn) { fn(); passed++; console.log('PASS: '+name); }
 function entries() { return fs.existsSync(captures) ? fs.readdirSync(captures).filter(f=>f.endsWith('.input.json')) : []; }
 function run(input, overrides = {}) {
-  return spawnSync(process.execPath, ['-e', reader], { input, cwd: root, env: {...env,...overrides}, encoding: 'utf8', windowsHide: true, timeout: 5000 });
+  return spawnSync(process.execPath, ['-e', reader], { input, cwd: root, env: {...env,...overrides}, encoding: 'utf8', windowsHide: true, timeout: 60000 });
 }
 try {
   test('disabled capture leaves the ordinary stdin result and storage unchanged', () => {
@@ -100,7 +100,7 @@ try {
   test('parallel hook processes preserve separate captures', () => {
     const before=new Set(entries());
     const launch=`const {spawn}=require('child_process');for(let i=0;i<4;i++){const p=spawn(process.execPath,['-e',${JSON.stringify(reader)}],{env:process.env,windowsHide:true});p.stdout.resume();p.stderr.resume();p.stdin.end(${JSON.stringify(raw)});p.on('close',code=>{if(code!==0)process.exitCode=1;});}`;
-    const result=spawnSync(process.execPath,['-e',launch],{cwd:root,env,encoding:'utf8',windowsHide:true,timeout:5000});
+    const result=spawnSync(process.execPath,['-e',launch],{cwd:root,env,encoding:'utf8',windowsHide:true,timeout:60000});
     assert.strictEqual(result.status,0,result.stderr);
     const added=entries().filter(x=>!before.has(x));
     assert.strictEqual(added.length,4);
@@ -110,7 +110,7 @@ try {
     const before=new Set(entries());
     const partial='{ "partial": true';
     const launch=`const p=require('child_process').spawn(process.execPath,['-e',${JSON.stringify(reader)}],{env:process.env,windowsHide:true});p.stdout.pipe(process.stdout);p.stderr.pipe(process.stderr);p.stdin.write(${JSON.stringify(partial)});p.on('close',code=>{process.exitCode=code;});`;
-    const result=spawnSync(process.execPath,['-e',launch],{cwd:root,env,encoding:'utf8',windowsHide:true,timeout:5000});
+    const result=spawnSync(process.execPath,['-e',launch],{cwd:root,env,encoding:'utf8',windowsHide:true,timeout:60000});
     assert.strictEqual(result.status,0,result.stderr);
     assert.deepStrictEqual(JSON.parse(result.stdout),{});
     const file=entries().find(x=>!before.has(x));

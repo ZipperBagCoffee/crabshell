@@ -12,11 +12,11 @@ disable-model-invocation: true
 
 # Clean Crabshell Memory
 
-This skill finds, in this project's `.crabshell/memory/` folder, the files current Crabshell scripts no longer use, `.bak` backup copies and finished save jobs (`delta-jobs/`), and moves them to `.crabshell/backup/<YYYYMMDD_HHMMSS>/memory/`. Nothing is deleted. After confirmation it also bundles session files older than 30 days.
+This skill finds, in this project's `.crabshell/memory/` folder, the files current Crabshell scripts no longer use, `.bak` backup copies and finished save jobs (`delta-jobs/`), and moves them to `.crabshell/backup/<YYYYMMDD_HHMMSS>/memory/`. Nothing is deleted. After confirmation it also moves session logs nothing wrote for 30 days to `.crabshell/memory/sessions/archive/`, where the deep memory search still reads them.
 
 ## Step 1: List what would be cleaned (read-only)
 
-Run it without arguments to show what would move, what stays and which sessions older than 30 days would be bundled:
+Run it without arguments to show what would move, what stays and how many session logs unused for 30 days would be archived:
 
 ```bash
 "{NODE_PATH}" "{SCRIPTS_PATH}/clean-memory.js" --project-dir="{PROJECT_DIR}"
@@ -33,4 +33,4 @@ Run only after the user has explicitly confirmed:
 "{NODE_PATH}" "{SCRIPTS_PATH}/clean-memory.js" --confirm --project-dir="{PROJECT_DIR}"
 ```
 
-Report the backup folder path, the number of items moved and the result of bundling sessions older than 30 days.
+Report the backup folder path, the number of items moved and the number of session logs archived.

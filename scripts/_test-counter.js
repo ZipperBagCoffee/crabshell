@@ -1,15 +1,17 @@
 // _test-counter.js — Comprehensive tests for counter.js
 // Covers: exports, getCounter, setCounter, getConfig, parseArg,
-//         cleanupDuplicateL1, dedupeL1, compress, subprocess (check/reset/final),
+//         archiving of old session logs (compress, SessionEnd), subprocess (check/reset/final),
 //         edge cases, locking
 'use strict';
 
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const { execSync } = require('child_process');
+const { execSync, spawnSync } = require('child_process');
 const counterPath = path.join(__dirname, 'counter.js');
 const nodePath = process.execPath.replace(/\\/g, '/');
+// A summarizer that fails at once, so the background save a hook starts never calls the real one.
+const NO_CLAUDE = path.join(os.tmpdir(), 'crabshell-test-no-claude.js');
 
 let passed = 0;
 let failed = 0;
@@ -50,7 +52,7 @@ function runCheck(tmpDir, hookData) {
   return execSync(`"${nodePath}" "${counterPath}" check --project-dir="${tmpDir}"`, {
     encoding: 'utf8',
     timeout: 10000,
-    env: { ...process.env, CLAUDE_PROJECT_DIR: tmpDir, HOOK_DATA: JSON.stringify(hookData) },
+    env: { ...process.env, CLAUDE_PROJECT_DIR: tmpDir, CLAUDE_BIN: NO_CLAUDE, HOOK_DATA: JSON.stringify(hookData) },
     stdio: ['pipe', 'pipe', 'pipe']
   });
 }
@@ -91,7 +93,7 @@ const mod = require(counterPath);
 // 1. Export checks
 // ============================================================
 test('EXPORT: all functions present', function() {
-  const fns = ['getCounter', 'setCounter', 'getConfig', 'cleanupDuplicateL1', 'parseArg', 'compress'];
+  const fns = ['getCounter', 'setCounter', 'getConfig', 'parseArg', 'compress'];
   for (const fn of fns) {
     assert(typeof mod[fn] === 'function', fn + ' not exported as function');
   }
@@ -314,89 +316,6 @@ test('parseArg: first match wins', function() {
 });
 
 // ============================================================
-// 5. cleanupDuplicateL1
-// ============================================================
-test('cleanupDuplicateL1: removes smaller duplicate from same session', function() {
-  const tmpDir = makeTempDir('cleanup-l1');
-  ensureDir(tmpDir);
-  const ts = '2026-01-01T00:00:00.000Z';
-  const smallContent = JSON.stringify({ ts: ts, role: 'user', content: 'hi' });
-  const bigContent = JSON.stringify({ ts: ts, role: 'user', content: 'hi' }) + '\n' +
-    JSON.stringify({ ts: ts, role: 'assistant', content: 'hello there, how are you doing today?' });
-  const smallFile = path.join(tmpDir, '2026-01-01_0000_abc12345.l1.jsonl');
-  const bigFile = path.join(tmpDir, '2026-01-01_0010_abc12345.l1.jsonl');
-  fs.writeFileSync(smallFile, smallContent);
-  fs.writeFileSync(bigFile, bigContent);
-  mod.cleanupDuplicateL1(bigFile);
-  assert(!fs.existsSync(smallFile), 'smaller file should be deleted');
-  assert(fs.existsSync(bigFile), 'larger file should remain');
-  cleanupDir(tmpDir);
-});
-
-test('cleanupDuplicateL1: keeps files from different sessions', function() {
-  const tmpDir = makeTempDir('cleanup-l1-diff');
-  ensureDir(tmpDir);
-  const file1 = path.join(tmpDir, '2026-01-01_0000.l1.jsonl');
-  const file2 = path.join(tmpDir, '2026-01-02_0000.l1.jsonl');
-  fs.writeFileSync(file1, JSON.stringify({ ts: '2026-01-01T00:00:00Z', role: 'user', content: 'a' }));
-  fs.writeFileSync(file2, JSON.stringify({ ts: '2026-01-02T00:00:00Z', role: 'user', content: 'b' }));
-  mod.cleanupDuplicateL1(file2);
-  assert(fs.existsSync(file1), 'different-session file should remain');
-  assert(fs.existsSync(file2), 'new file should remain');
-  cleanupDir(tmpDir);
-});
-
-test('cleanupDuplicateL1: no crash on empty sessions dir', function() {
-  const tmpDir = makeTempDir('cleanup-l1-empty');
-  ensureDir(tmpDir);
-  const content = JSON.stringify({ ts: '2026-01-01T00:00:00Z', role: 'user', content: 'a' });
-  const file = path.join(tmpDir, 'only.l1.jsonl');
-  fs.writeFileSync(file, content);
-  mod.cleanupDuplicateL1(file);
-  assert(fs.existsSync(file), 'only file should remain');
-  cleanupDir(tmpDir);
-});
-
-test('cleanupDuplicateL1: new file with invalid JSON first line is no-op', function() {
-  const tmpDir = makeTempDir('cleanup-l1-invalid');
-  ensureDir(tmpDir);
-  const badFile = path.join(tmpDir, 'bad.l1.jsonl');
-  fs.writeFileSync(badFile, 'not json');
-  mod.cleanupDuplicateL1(badFile);
-  assert(fs.existsSync(badFile), 'file should remain');
-  cleanupDir(tmpDir);
-});
-
-test('cleanupDuplicateL1: existing file with invalid JSON is skipped', function() {
-  const tmpDir = makeTempDir('cleanup-l1-badexisting');
-  ensureDir(tmpDir);
-  const ts = '2026-01-01T00:00:00Z';
-  const badFile = path.join(tmpDir, 'bad.l1.jsonl');
-  fs.writeFileSync(badFile, 'garbage data here');
-  const goodFile = path.join(tmpDir, 'good.l1.jsonl');
-  fs.writeFileSync(goodFile, JSON.stringify({ ts, role: 'user', content: 'hello world extended text' }));
-  mod.cleanupDuplicateL1(goodFile);
-  assert(fs.existsSync(badFile), 'bad file should remain (skipped)');
-  assert(fs.existsSync(goodFile), 'good file should remain');
-  cleanupDir(tmpDir);
-});
-
-test('cleanupDuplicateL1: does not delete larger file from same session', function() {
-  const tmpDir = makeTempDir('cleanup-l1-larger');
-  ensureDir(tmpDir);
-  const ts = '2026-01-01T00:00:00Z';
-  const largerExisting = path.join(tmpDir, 'existing.l1.jsonl');
-  fs.writeFileSync(largerExisting, JSON.stringify({ ts, role: 'user', content: 'large' }) + '\n' +
-    JSON.stringify({ ts, role: 'assistant', content: 'very large content here to make this file bigger' }));
-  const smallerNew = path.join(tmpDir, 'new.l1.jsonl');
-  fs.writeFileSync(smallerNew, JSON.stringify({ ts, role: 'user', content: 'sm' }));
-  mod.cleanupDuplicateL1(smallerNew);
-  assert(fs.existsSync(largerExisting), 'larger existing file should remain');
-  assert(fs.existsSync(smallerNew), 'new file should remain');
-  cleanupDir(tmpDir);
-});
-
-// ============================================================
 // 6. saveCountSkipTools (D209 W1/F7)
 // ============================================================
 test('saveCountSkipTools: skips Poll by default and counts it when set to []', function() {
@@ -420,106 +339,63 @@ test('saveCountSkipTools: skips Poll by default and counts it when set to []', f
 });
 
 // ============================================================
-// 7. compress
+// 7. Old session logs move to sessions/archive/ (D242): nothing is deleted
 // ============================================================
-test('compress: archives files older than 30 days', function() {
-  const tmpDir = makeTempDir('compress-test');
-  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
-  ensureDir(sessDir);
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
+const OLD_LOG = '2020-02-10_0100_111111111111.l1.jsonl';
+const RESUMED_LOG = '2020-02-10_0200_222222222222.l1.jsonl';
+const logText = name => JSON.stringify({ ts: '2020-02-10T01:00:00Z', role: 'user', text: 'said in ' + name }) + '\n';
+function writeLog(sessDir, name, days, text = logText(name)) {
+  fs.writeFileSync(path.join(sessDir, name), text);
+  const at = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  fs.utimesSync(path.join(sessDir, name), at, at);
+}
+function runCompress(tmpDir) {
+  return execSync(`"${nodePath}" "${counterPath}" compress --project-dir="${tmpDir}"`, { encoding: 'utf8', timeout: 30000 });
+}
+
+test('compress: a session log not written for 30 days moves unchanged to sessions/archive/; the last write decides, not the name', function() {
+  const { tmpDir, sessDir } = setupProject();
   try {
-    const oldDate = new Date();
-    oldDate.setDate(oldDate.getDate() - 60);
-    const pad = n => String(n).padStart(2, '0');
-    const oldName = `${oldDate.getFullYear()}-${pad(oldDate.getMonth()+1)}-${pad(oldDate.getDate())}_session.md`;
-    fs.writeFileSync(path.join(sessDir, oldName), '# Old session\nSome content');
-    mod.compress();
-    assert(!fs.existsSync(path.join(sessDir, oldName)), 'old file should be archived');
-    assert(fs.existsSync(path.join(sessDir, 'archive')), 'archive dir should be created');
+    writeLog(sessDir, OLD_LOG, 31);
+    writeLog(sessDir, '20200215_020000_333333333333.raw.jsonl', 60);
+    writeLog(sessDir, RESUMED_LOG, 29);
+    const out = runCompress(tmpDir);
+    for (const name of [OLD_LOG, '20200215_020000_333333333333.raw.jsonl']) {
+      assert(!fs.existsSync(path.join(sessDir, name)), name + ' moved');
+      assertEqual(fs.readFileSync(path.join(sessDir, 'archive', name), 'utf8'), logText(name), name + ' unchanged');
+      assertIncludes(out, 'Archived: ' + name, 'named in the output');
+    }
+    assertEqual(fs.readFileSync(path.join(sessDir, RESUMED_LOG), 'utf8'), logText(RESUMED_LOG), 'a log written 29 days ago stays');
+    const again = runCompress(tmpDir);
+    assert(!again.includes('Archived:'), 'nothing left to move: ' + again);
+    assertEqual(fs.readdirSync(path.join(sessDir, 'archive')).length, 2, 'the archive stays as it is');
   } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
     cleanupDir(tmpDir);
   }
 });
 
-test('compress: keeps recent files', function() {
-  const tmpDir = makeTempDir('compress-recent');
-  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
-  ensureDir(sessDir);
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
+test('compress: a log whose name the archive already has stays, and neither file is lost', function() {
+  const { tmpDir, sessDir } = setupProject();
   try {
-    const now = new Date();
-    const pad = n => String(n).padStart(2, '0');
-    const recentName = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}_session.md`;
-    fs.writeFileSync(path.join(sessDir, recentName), '# Recent session');
-    mod.compress();
-    assert(fs.existsSync(path.join(sessDir, recentName)), 'recent file should remain');
+    ensureDir(path.join(sessDir, 'archive'));
+    fs.writeFileSync(path.join(sessDir, 'archive', OLD_LOG), 'archived before\n');
+    writeLog(sessDir, OLD_LOG, 60);
+    runCompress(tmpDir);
+    assertEqual(fs.readFileSync(path.join(sessDir, 'archive', OLD_LOG), 'utf8'), 'archived before\n', 'archived file');
+    assertEqual(fs.readFileSync(path.join(sessDir, OLD_LOG), 'utf8'), logText(OLD_LOG), 'newer file');
   } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
     cleanupDir(tmpDir);
   }
 });
 
-test('compress: ignores week- and archive- prefixed files', function() {
-  const tmpDir = makeTempDir('compress-ignore');
-  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
-  ensureDir(sessDir);
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
+test('compress: an empty or missing sessions folder is fine', function() {
+  const { tmpDir, sessDir } = setupProject();
   try {
-    fs.writeFileSync(path.join(sessDir, 'week-2025-01.md'), '# Week summary');
-    fs.writeFileSync(path.join(sessDir, 'archive-note.md'), '# Archive');
-    mod.compress();
-    assert(fs.existsSync(path.join(sessDir, 'week-2025-01.md')), 'week file should remain');
-    assert(fs.existsSync(path.join(sessDir, 'archive-note.md')), 'archive file should remain');
+    assertIncludes(runCompress(tmpDir), 'Archiving complete', 'empty folder');
+    fs.rmSync(sessDir, { recursive: true });
+    const out = runCompress(tmpDir);
+    assert(out.includes('Archiving complete') && !/error/i.test(out), 'missing folder: ' + out);
   } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
-    cleanupDir(tmpDir);
-  }
-});
-
-test('compress: empty sessions dir no crash', function() {
-  const tmpDir = makeTempDir('compress-empty');
-  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
-  ensureDir(sessDir);
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
-  try {
-    mod.compress();
-    assert(true, 'no crash');
-  } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
-    cleanupDir(tmpDir);
-  }
-});
-
-test('compress: archives 30+ day .l1.jsonl and .raw.jsonl files while keeping recent ones', function() {
-  const tmpDir = makeTempDir('compress-jsonl');
-  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
-  ensureDir(sessDir);
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
-  try {
-    const now = new Date();
-    const pad = n => String(n).padStart(2, '0');
-    const oldL1 = '2020-02-10_0100_111111111111.l1.jsonl';
-    const oldRaw = '20200215_020000_222222222222.raw.jsonl';
-    const recentL1 = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}_0100_333333333333.l1.jsonl`;
-    fs.writeFileSync(path.join(sessDir, oldL1), '{"ts":"2020-02-10T01:00:00Z","role":"user","text":"old l1"}\n');
-    fs.writeFileSync(path.join(sessDir, oldRaw), '{"type":"user","text":"old raw"}\n');
-    fs.writeFileSync(path.join(sessDir, recentL1), '{"ts":"2026-12-05T01:00:00Z","role":"user","text":"recent l1"}\n');
-
-    mod.compress();
-
-    assert(!fs.existsSync(path.join(sessDir, oldL1)), 'old l1 archived');
-    assert(!fs.existsSync(path.join(sessDir, oldRaw)), 'old raw archived');
-    assert(fs.existsSync(path.join(sessDir, recentL1)), 'recent l1 preserved');
-    assert(fs.existsSync(path.join(sessDir, 'archive', '2020-02.l1.jsonl')), 'l1 archive created');
-    assert(fs.existsSync(path.join(sessDir, 'archive', '2020-02.raw.jsonl')), 'raw archive created');
-  } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
     cleanupDir(tmpDir);
   }
 });
@@ -837,133 +713,6 @@ test('MODULE: module.exports guard exists', function() {
 });
 
 // ============================================================
-// 16. pruneOldL1
-// ============================================================
-test('pruneOldL1: deletes files older than 30 days', function() {
-  const tmpDir = makeTempDir('prune-old');
-  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
-  ensureDir(sessDir);
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
-  try {
-    // Create old file (60 days ago)
-    const oldDate = new Date();
-    oldDate.setDate(oldDate.getDate() - 60);
-    const pad = n => String(n).padStart(2, '0');
-    const oldName = `${oldDate.getFullYear()}-${pad(oldDate.getMonth()+1)}-${pad(oldDate.getDate())}_0000_abc12345.l1.jsonl`;
-    fs.writeFileSync(path.join(sessDir, oldName), JSON.stringify({ ts: '2025-01-01T00:00:00Z', role: 'user', content: 'old' }));
-
-    // Create recent file (today)
-    const now = new Date();
-    const recentName = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}_0000_def67890.l1.jsonl`;
-    fs.writeFileSync(path.join(sessDir, recentName), JSON.stringify({ ts: now.toISOString(), role: 'user', content: 'recent' }));
-
-    const pruned = mod.pruneOldL1();
-    assertEqual(pruned, 1, 'should prune 1 file');
-    assert(!fs.existsSync(path.join(sessDir, oldName)), 'old file should be deleted');
-    assert(fs.existsSync(path.join(sessDir, recentName)), 'recent file should remain');
-  } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
-    cleanupDir(tmpDir);
-  }
-});
-
-test('pruneOldL1: preserves files within 30 days', function() {
-  const tmpDir = makeTempDir('prune-edge');
-  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
-  ensureDir(sessDir);
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
-  try {
-    // Use 25 days ago (safely within window, avoids midnight boundary ambiguity)
-    const recentDate = new Date();
-    recentDate.setDate(recentDate.getDate() - 25);
-    const pad = n => String(n).padStart(2, '0');
-    const recentName = `${recentDate.getFullYear()}-${pad(recentDate.getMonth()+1)}-${pad(recentDate.getDate())}_0000_abc12345.l1.jsonl`;
-    fs.writeFileSync(path.join(sessDir, recentName), JSON.stringify({ ts: recentDate.toISOString(), role: 'user', content: 'recent' }));
-
-    const pruned = mod.pruneOldL1();
-    assertEqual(pruned, 0, 'should not prune 25-day-old file');
-    assert(fs.existsSync(path.join(sessDir, recentName)), 'recent file should remain');
-  } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
-    cleanupDir(tmpDir);
-  }
-});
-
-test('pruneOldL1: handles YYYYMMDD timestamp format', function() {
-  const tmpDir = makeTempDir('prune-yyyymmdd');
-  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
-  ensureDir(sessDir);
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
-  try {
-    // Old file with YYYYMMDD_HHMMSS format
-    const oldName = '20250101_120000_abc12345.l1.jsonl';
-    fs.writeFileSync(path.join(sessDir, oldName), JSON.stringify({ ts: '2025-01-01T12:00:00Z', role: 'user', content: 'old' }));
-
-    const pruned = mod.pruneOldL1();
-    assertEqual(pruned, 1, 'should prune YYYYMMDD format file');
-    assert(!fs.existsSync(path.join(sessDir, oldName)), 'old file should be deleted');
-  } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
-    cleanupDir(tmpDir);
-  }
-});
-
-test('pruneOldL1: no sessions dir returns 0', function() {
-  const tmpDir = makeTempDir('prune-nodir');
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
-  try {
-    const pruned = mod.pruneOldL1();
-    assertEqual(pruned, 0, 'returns 0');
-  } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
-    cleanupDir(tmpDir);
-  }
-});
-
-test('pruneOldL1: ignores non-l1 files', function() {
-  const tmpDir = makeTempDir('prune-nonl1');
-  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
-  ensureDir(sessDir);
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
-  try {
-    // Old raw file (not L1)
-    const rawName = '20250101_120000_abc12345.raw.jsonl';
-    fs.writeFileSync(path.join(sessDir, rawName), 'raw data');
-
-    const pruned = mod.pruneOldL1();
-    assertEqual(pruned, 0, 'should not prune non-l1 files');
-    assert(fs.existsSync(path.join(sessDir, rawName)), 'raw file should remain');
-  } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
-    cleanupDir(tmpDir);
-  }
-});
-
-test('pruneOldL1: invalid date filename skipped', function() {
-  const tmpDir = makeTempDir('prune-baddate');
-  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
-  ensureDir(sessDir);
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
-  try {
-    const badName = 'not-a-date_xyz.l1.jsonl';
-    fs.writeFileSync(path.join(sessDir, badName), JSON.stringify({ ts: 'x', role: 'user', content: 'x' }));
-
-    const pruned = mod.pruneOldL1();
-    assertEqual(pruned, 0, 'invalid date files skipped');
-    assert(fs.existsSync(path.join(sessDir, badName)), 'file should remain');
-  } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
-    cleanupDir(tmpDir);
-  }
-});
-
-// ============================================================
 // 17. refineRawSync offset mode
 // ============================================================
 test('OFFSET: refineRawSync full read (no offset) returns number', function() {
@@ -1054,139 +803,6 @@ test('OFFSET: refineRawSync offset beyond file size resets to 0 (truncated/rotat
     assert(typeof result === 'object', 'returns object');
     assertEqual(result.lineCount, 1, 'resets to 0 and processes full file');
   } finally {
-    cleanupDir(tmpDir);
-  }
-});
-
-// ============================================================
-// 18. Export: pruneOldL1
-// ============================================================
-test('EXPORT: pruneOldL1 is exported', function() {
-  assert(typeof mod.pruneOldL1 === 'function', 'pruneOldL1 should be exported as function');
-});
-
-// ============================================================
-// 19. L1 PRUNING EDGE CASES
-// ============================================================
-test('PRUNE EDGE: empty sessions directory returns 0', function() {
-  const tmpDir = makeTempDir('prune-empty');
-  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
-  ensureDir(sessDir);
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
-  try {
-    const pruned = mod.pruneOldL1();
-    assertEqual(pruned, 0, 'empty dir returns 0');
-  } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
-    cleanupDir(tmpDir);
-  }
-});
-
-test('PRUNE EDGE: no .l1.jsonl files (only .raw.jsonl and .md)', function() {
-  const tmpDir = makeTempDir('prune-nonl1only');
-  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
-  ensureDir(sessDir);
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
-  try {
-    fs.writeFileSync(path.join(sessDir, '20250101_120000.raw.jsonl'), 'raw data');
-    fs.writeFileSync(path.join(sessDir, '2025-01-01_session.md'), '# Session');
-    const pruned = mod.pruneOldL1();
-    assertEqual(pruned, 0, 'no l1 files means 0 pruned');
-    assert(fs.existsSync(path.join(sessDir, '20250101_120000.raw.jsonl')), 'raw file untouched');
-    assert(fs.existsSync(path.join(sessDir, '2025-01-01_session.md')), 'md file untouched');
-  } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
-    cleanupDir(tmpDir);
-  }
-});
-
-test('PRUNE EDGE: unparseable date in filename skipped gracefully', function() {
-  const tmpDir = makeTempDir('prune-badname');
-  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
-  ensureDir(sessDir);
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
-  try {
-    fs.writeFileSync(path.join(sessDir, 'garbage-name-here.l1.jsonl'), '{}');
-    fs.writeFileSync(path.join(sessDir, 'XXXX-YY-ZZ_abc.l1.jsonl'), '{}');
-    fs.writeFileSync(path.join(sessDir, '.l1.jsonl'), '{}');
-    const pruned = mod.pruneOldL1();
-    assertEqual(pruned, 0, 'unparseable dates skipped');
-    assert(fs.existsSync(path.join(sessDir, 'garbage-name-here.l1.jsonl')), 'file remains');
-    assert(fs.existsSync(path.join(sessDir, 'XXXX-YY-ZZ_abc.l1.jsonl')), 'file remains');
-    assert(fs.existsSync(path.join(sessDir, '.l1.jsonl')), 'file remains');
-  } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
-    cleanupDir(tmpDir);
-  }
-});
-
-test('PRUNE EDGE: exactly 30 calendar days ago boundary keeps file', function() {
-  const tmpDir = makeTempDir('prune-boundary');
-  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
-  ensureDir(sessDir);
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
-  try {
-    // Use local date 30 days ago to match pruneOldL1's local-time Date constructor
-    const now = new Date();
-    const edge = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30);
-    const pad = n => String(n).padStart(2, '0');
-    const name = `${edge.getFullYear()}-${pad(edge.getMonth()+1)}-${pad(edge.getDate())}_1200_session1.l1.jsonl`;
-    fs.writeFileSync(path.join(sessDir, name), '{}');
-
-    const pruned = mod.pruneOldL1();
-    assertEqual(pruned, 0, 'exactly 30 days NOT deleted');
-    assert(fs.existsSync(path.join(sessDir, name)), 'boundary file preserved');
-  } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
-    cleanupDir(tmpDir);
-  }
-});
-
-test('PRUNE EDGE: 31 calendar days ago IS deleted', function() {
-  const tmpDir = makeTempDir('prune-31day');
-  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
-  ensureDir(sessDir);
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
-  try {
-    const now = new Date();
-    const old = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 31);
-    const pad = n => String(n).padStart(2, '0');
-    const name = `${old.getFullYear()}-${pad(old.getMonth()+1)}-${pad(old.getDate())}_1200_session1.l1.jsonl`;
-    fs.writeFileSync(path.join(sessDir, name), '{}');
-
-    const pruned = mod.pruneOldL1();
-    assertEqual(pruned, 1, '31 days old IS deleted');
-    assert(!fs.existsSync(path.join(sessDir, name)), 'old file removed');
-  } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
-    cleanupDir(tmpDir);
-  }
-});
-
-test('PRUNE EDGE: permission error on delete fails gracefully', function() {
-  const tmpDir = makeTempDir('prune-perm');
-  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
-  ensureDir(sessDir);
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
-  try {
-    const oldName = '20240101_120000_abc12345.l1.jsonl';
-    const filePath = path.join(sessDir, oldName);
-    fs.writeFileSync(filePath, '{}');
-    try { fs.chmodSync(filePath, 0o444); } catch (e) { /* skip if chmod not supported */ }
-
-    // Should not throw regardless of whether delete succeeds
-    const pruned = mod.pruneOldL1();
-    assert(typeof pruned === 'number', 'returns number without crash');
-
-    try { fs.chmodSync(filePath, 0o666); } catch (e) {}
-  } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
     cleanupDir(tmpDir);
   }
 });
@@ -1348,110 +964,34 @@ test('OFFSET EDGE: offset=0 on first run processes all content', function() {
 });
 
 // ============================================================
-// 21. INTEGRATION: pruning + offset + pipeline
+// 21. INTEGRATION: archiving + offset + pipeline
 // ============================================================
-
-test('INTEGRATION: pruneOldL1 in final() does NOT delete just-created L1', function() {
-  // Concern 1: pruneOldL1 runs after L1 creation in final(). The L1 created
-  // has today's date, so pruning (>30 days) must never touch it.
-  const tmpDir = makeTempDir('int-prune-safe');
-  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
-  ensureDir(sessDir);
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
+test('SessionEnd: other sessions\' old logs move to the archive, the ending session keeps its own old log and saves its new text', function() {
+  const { tmpDir, memDir, sessDir } = setupProject();
+  const sid = 'endsession-0001-4000-8000-000000000001';
+  const own = `2020-01-01_0000_${sessionKey(sid)}.l1.jsonl`;
   try {
-    // Simulate: a "just created" L1 file with today's date
-    const now = new Date();
-    const pad = n => String(n).padStart(2, '0');
-    const todayName = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}_1200_abc12345.l1.jsonl`;
-    fs.writeFileSync(path.join(sessDir, todayName), JSON.stringify({ ts: now.toISOString(), role: 'user', text: 'hi' }));
-
-    // Also create an old file that SHOULD be pruned
-    const old = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 45);
-    const oldName = `${old.getFullYear()}-${pad(old.getMonth()+1)}-${pad(old.getDate())}_1200_def67890.l1.jsonl`;
-    fs.writeFileSync(path.join(sessDir, oldName), JSON.stringify({ ts: old.toISOString(), role: 'user', text: 'old' }));
-
-    const pruned = mod.pruneOldL1();
-    assertEqual(pruned, 1, 'only old file pruned');
-    assert(fs.existsSync(path.join(sessDir, todayName)), 'today file preserved');
-    assert(!fs.existsSync(path.join(sessDir, oldName)), 'old file deleted');
+    writeLog(sessDir, OLD_LOG, 31);
+    writeLog(sessDir, RESUMED_LOG, 2);
+    writeLog(sessDir, own, 45);
+    const transcript = path.join(tmpDir, 'transcript.jsonl');
+    fs.writeFileSync(transcript, [
+      JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:01.000Z', message: { role: 'user', content: 'resumed after a long time' } }),
+      JSON.stringify({ type: 'assistant', timestamp: '2026-01-01T00:00:02.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'generic reply' }] } }),
+    ].join('\n') + '\n');
+    const result = spawnSync(process.execPath, [counterPath, 'final', `--project-dir=${tmpDir}`], {
+      input: JSON.stringify({ hook_event_name: 'SessionEnd', session_id: sid, transcript_path: transcript, cwd: tmpDir, reason: 'other' }),
+      encoding: 'utf8', timeout: 30000, windowsHide: true, env: { ...process.env, CLAUDE_PROJECT_DIR: tmpDir, CLAUDE_BIN: NO_CLAUDE },
+    });
+    assertEqual(result.status, 0, 'exit code');
+    assertEqual(fs.readFileSync(path.join(sessDir, 'archive', OLD_LOG), 'utf8'), logText(OLD_LOG), 'old log archived unchanged');
+    assert(!fs.existsSync(path.join(sessDir, OLD_LOG)), 'old log left sessions/');
+    assert(fs.existsSync(path.join(sessDir, RESUMED_LOG)), 'a log written two days ago stays');
+    const ownText = fs.readFileSync(path.join(sessDir, own), 'utf8');
+    assert(ownText.includes('said in ' + own) && ownText.includes('resumed after a long time'), 'own log kept and appended: ' + ownText);
+    const index = JSON.parse(fs.readFileSync(path.join(memDir, 'memory-index.json'), 'utf8'));
+    assert(index.deltaReady || index.deltaJob, 'the new text waits to be summarized: ' + JSON.stringify(index));
   } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
-    cleanupDir(tmpDir);
-  }
-});
-
-test('INTEGRATION: search.js still works after pruning reduces file set', function() {
-  // Concern 2: searchL1Sessions reads L1 files. After pruning removes old files,
-  // search should still return results from remaining files.
-  const { searchL1Sessions, createMatcher } = require(path.join(__dirname, 'search.js'));
-  const tmpDir = makeTempDir('int-search-prune');
-  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
-  ensureDir(sessDir);
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
-  try {
-    // Create 2 L1 files: one recent, one old
-    const now = new Date();
-    const pad = n => String(n).padStart(2, '0');
-    const recentName = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}_0900_aaa11111.l1.jsonl`;
-    fs.writeFileSync(path.join(sessDir, recentName),
-      JSON.stringify({ ts: now.toISOString(), role: 'user', text: 'searchable-term-xyz' }));
-
-    const old = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 60);
-    const oldName = `${old.getFullYear()}-${pad(old.getMonth()+1)}-${pad(old.getDate())}_0900_bbb22222.l1.jsonl`;
-    fs.writeFileSync(path.join(sessDir, oldName),
-      JSON.stringify({ ts: old.toISOString(), role: 'user', text: 'searchable-term-xyz in old file' }));
-
-    // Before pruning: both files searchable
-    const beforeResults = searchL1Sessions(tmpDir, createMatcher('searchable-term-xyz'));
-    assertEqual(beforeResults.length, 2, 'before prune: 2 matches');
-
-    // Prune old files
-    mod.pruneOldL1();
-
-    // After pruning: only recent file searchable
-    const afterResults = searchL1Sessions(tmpDir, createMatcher('searchable-term-xyz'));
-    assertEqual(afterResults.length, 1, 'after prune: 1 match');
-    assert(afterResults[0].file.includes('aaa11111'), 'remaining match is from recent file');
-  } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
-    cleanupDir(tmpDir);
-  }
-});
-
-test('INTEGRATION: extractDelta reads L1 unaffected by pruning order', function() {
-  // Concern 3: In final(), pruning runs BEFORE delta extraction.
-  // Delta selects the newest L1. Pruning only removes >30-day files.
-  // So delta should find the just-created L1.
-  const { extractDelta } = require(path.join(__dirname, 'extract-delta.js'));
-  const tmpDir = makeTempDir('int-delta-prune');
-  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
-  const memDir = path.join(tmpDir, '.crabshell', 'memory');
-  ensureDir(sessDir);
-  ensureDir(memDir);
-  fs.writeFileSync(path.join(memDir, 'memory-index.json'), JSON.stringify({
-    version: 1, current: 'logbook.md', rotatedFiles: [], stats: {}
-  }));
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
-  try {
-    const now = new Date();
-    const pad = n => String(n).padStart(2, '0');
-    // Create recent L1 with content
-    const recentName = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}_0900_ses12345.l1.jsonl`;
-    fs.writeFileSync(path.join(sessDir, recentName),
-      JSON.stringify({ ts: now.toISOString(), role: 'user', text: 'delta content here' }));
-
-    // Prune first (as final() now does)
-    mod.pruneOldL1();
-
-    // Delta extraction should still find the recent L1
-    const result = extractDelta('ses12345');
-    assertEqual(result.success, true, 'delta extraction succeeds after pruning');
-    assert(result.entryCount > 0, 'delta has entries');
-  } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
     cleanupDir(tmpDir);
   }
 });
@@ -1481,28 +1021,6 @@ test('INTEGRATION: offset update inside acquireIndexLock in check()', function()
 // after an interval save, SessionEnd appends only the new part and the session's L1
 // equals a full refine of the transcript.
 
-test('pruneOldL1: keep spares the ending session\'s own old L1', function() {
-  const tmpDir = makeTempDir('prune-keep');
-  const sessDir = path.join(tmpDir, '.crabshell', 'memory', 'sessions');
-  ensureDir(sessDir);
-  const old = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000);
-  const stamp = `${old.getFullYear()}-${String(old.getMonth() + 1).padStart(2, '0')}-${String(old.getDate()).padStart(2, '0')}_1200`;
-  const own = `${stamp}_ownsess1.l1.jsonl`;
-  const other = `${stamp}_othersess.l1.jsonl`;
-  fs.writeFileSync(path.join(sessDir, own), '{}\n');
-  fs.writeFileSync(path.join(sessDir, other), '{}\n');
-  const origEnv = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = tmpDir;
-  try {
-    assertEqual(mod.pruneOldL1({ keep: own }), 1, 'only the other old L1 is pruned');
-    assert(fs.existsSync(path.join(sessDir, own)), 'own L1 kept');
-    assert(!fs.existsSync(path.join(sessDir, other)), 'other old L1 pruned');
-  } finally {
-    process.env.CLAUDE_PROJECT_DIR = origEnv;
-    cleanupDir(tmpDir);
-  }
-});
-
 test('INTEGRATION: final() clears offset for fresh next session', function() {
   // final() should delete lastL1TranscriptOffset and lastL1TranscriptMtime
   // so the next session starts from offset 0.
@@ -1513,24 +1031,6 @@ test('INTEGRATION: final() clears offset for fresh next session', function() {
 
   assert(finalBody.includes('delete idx.lastL1TranscriptOffset'), 'final() clears offset');
   assert(finalBody.includes('delete idx.lastL1TranscriptMtime'), 'final() clears mtime');
-});
-
-test('INTEGRATION: pruneOldL1 is called before extractDelta in final()', function() {
-  // Verify ordering: L1 creation → prune → delta
-  const src = fs.readFileSync(counterPath, 'utf8');
-  const finalStart = src.indexOf('async function final()');
-  const finalEnd = src.indexOf('function reset()');
-  const finalBody = src.slice(finalStart, finalEnd);
-
-  const l1CreatePos = finalBody.indexOf('updateL1(idx)');
-  const prunePos = finalBody.indexOf('pruneOldL1({');
-  const deltaPos = finalBody.indexOf('extractDelta(sessionId8)');
-
-  assert(l1CreatePos !== -1, 'L1 creation found');
-  assert(prunePos !== -1, 'pruneOldL1 found');
-  assert(deltaPos !== -1, 'extractDelta found');
-  assert(l1CreatePos < prunePos, 'L1 creation before prune');
-  assert(prunePos < deltaPos, 'prune before delta');
 });
 
 test('INTEGRATION: check() reuses existing session L1 for offset append', function() {
@@ -1597,10 +1097,9 @@ test('INTEGRATION: offset cleared in final() lock block', function() {
   assert(clearPos < unlockPos, 'offset clear before unlock');
 });
 
-// D194_T001: cleanupDuplicateL1 runs only when the save creates this session's L1; appending
-// to the session's own L1 skips the scan of every L1 file. Twins: the same smaller duplicate
-// (an L1 with the same first line) is removed on create and kept on append.
-function cleanupBranchProject() {
+// A save writes this session's own L1 and removes no other: here one with the same first line, under
+// a legacy name (D242: the duplicate cleanup that deleted it is gone).
+function duplicateProject() {
   const { tmpDir, memDir, sessDir } = setupProject();
   fs.writeFileSync(path.join(memDir, 'config.json'), JSON.stringify({ saveInterval: 1 }));
   const transcript = path.join(tmpDir, 'transcript.jsonl');
@@ -1609,27 +1108,26 @@ function cleanupBranchProject() {
     JSON.stringify({ type: 'user', timestamp: first, message: { role: 'user', content: 'generic first prompt' } }),
     JSON.stringify({ type: 'assistant', timestamp: '2026-01-01T00:00:02.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'generic reply' }] } }),
   ].join('\n') + '\n');
-  // A smaller L1 of the same session start (same first-line ts), under a legacy name.
   const duplicate = path.join(sessDir, '20250101_000000.l1.jsonl');
   fs.writeFileSync(duplicate, JSON.stringify({ ts: first, role: 'user', text: 'x' }));
   return { tmpDir, sessDir, transcript, first, duplicate };
 }
 
-test('L1 CLEANUP: a save that creates the session L1 removes a smaller duplicate', function() {
-  const { tmpDir, sessDir, transcript, duplicate } = cleanupBranchProject();
+test('SAVE: a save that creates the session L1 leaves other L1 files alone', function() {
+  const { tmpDir, sessDir, transcript, duplicate } = duplicateProject();
   const key = sessionKey('test1234abcd');
   try {
     runCheck(tmpDir, { tool_name: 'Read', session_id: 'test1234abcd', transcript_path: transcript });
     const own = fs.readdirSync(sessDir).filter(f => f.endsWith(`_${key}.l1.jsonl`));
     assertEqual(own.length, 1, 'session L1 created');
-    assert(!fs.existsSync(duplicate), 'duplicate removed on create');
+    assert(fs.existsSync(duplicate), 'the other L1 is kept');
   } finally {
     cleanupDir(tmpDir);
   }
 });
 
-test('L1 CLEANUP: a save that appends to the session L1 leaves other L1 files alone', function() {
-  const { tmpDir, sessDir, transcript, first, duplicate } = cleanupBranchProject();
+test('SAVE: a save that appends to the session L1 leaves other L1 files alone', function() {
+  const { tmpDir, sessDir, transcript, first, duplicate } = duplicateProject();
   const key = sessionKey('test1234abcd');
   try {
     const own = path.join(sessDir, `2026-01-01_0000_${key}.l1.jsonl`);

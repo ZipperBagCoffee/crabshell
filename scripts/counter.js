@@ -8,7 +8,7 @@ const os = require('os');
 // F1 mitigation: keep inline env check for fail-open invariant — D106 IA-10 RA2
 if (process.env.CRABSHELL_BACKGROUND === '1') { process.exit(0); }
 
-const { getProjectDir, getStorageRoot, readFileOrDefault, readJsonOrDefault, writeJson, ensureDir } = require('./utils');
+const { getProjectDir, getStorageRoot, readJsonOrDefault, writeJson, ensureDir } = require('./utils');
 const { readIndexSafe, getTimestamp } = require('./core/memory-index-file');
 const { tryWithMemoryIndex } = require('./core/memory-lock');
 const { refineRawSync } = require('./refine-raw');
@@ -20,6 +20,7 @@ const { findTranscriptPath } = require('./core/transcript');
 const { inspectSessionTranscript, resolveClaudeTranscript } = require('./core/session-intent');
 const { readSessionState, writeSessionState, removeSessionState, pruneSessionStates, sessionKey, legacySessionKey } = require('./core/session-state');
 const { adoptLegacyEntry, markSessionStarted } = require('./core/session-delta');
+const { archiveSessionLogs } = require('./core/session-archive');
 
 const GLOBAL_CONFIG_PATH = path.join(os.homedir(), STORAGE_ROOT, 'config.json');
 const DEFAULT_INTERVAL = 30;
@@ -130,7 +131,6 @@ function updateSessionL1({ transcriptPath, sessionId, sessionId8, index, session
   // or create a new L1 (fresh session / no existing L1)
   let l1Dest;
   let startOffset = 0;
-  let created = false;
   const existingL1 = findSessionL1(sessionsDir, sessionId8);
   if (existingL1) {
     l1Dest = path.join(sessionsDir, existingL1);
@@ -141,15 +141,11 @@ function updateSessionL1({ transcriptPath, sessionId, sessionId8, index, session
   } else {
     const ts = getTimestamp();
     l1Dest = path.join(sessionsDir, sessionId8 ? `${ts}_${sessionId8}.l1.jsonl` : `${ts}.l1.jsonl`);
-    created = true;
     // First L1 of this session: none of its entries has been summarized.
     markSessionStarted(index, sessionId8);
   }
 
   const result = refineRawSync(transcriptPath, l1Dest, startOffset);
-  // Only a newly created L1 can duplicate another file of the same session (same first
-  // line); appending to this session's own L1 adds none, so the scan of every L1 is skipped.
-  if (created && fs.existsSync(l1Dest)) cleanupDuplicateL1(l1Dest);
   const newOffset = result && typeof result === 'object' && result.newOffset !== undefined
     ? result.newOffset : stat.size;
   writeL1Cursor(sessionId, index, { transcriptPath, offset: newOffset, mtime: stat.mtimeMs, size: stat.size });
@@ -271,7 +267,7 @@ async function final() {
 
   // In one lock hold: bring this session's L1 up to date (the interval save's
   // incremental path, so only what was written since the last save is refined),
-  // prune old L1 files (never this session's own), then extract the delta, so
+  // move session logs nothing wrote for 30 days to the archive, then extract the delta, so
   // extractDelta never selects a stale file.
   const idxPath = path.join(getStorageRoot(), MEMORY_DIR, INDEX_FILE);
   const finalMemoryDir = path.join(getStorageRoot(), MEMORY_DIR);
@@ -293,12 +289,7 @@ async function final() {
     // A session ending before its first save: its L1 holds only its own entries.
     if (sessionId8 && !hadSessionL1 && markSessionStarted(idx, sessionId8)) indexChanged = true;
     if (indexChanged) writeJson(idxPath, idx);
-    try {
-      pruneOldL1({ keep: findSessionL1(sessionsDir, sessionId8) });
-    } catch (e) {
-      fs.appendFileSync(path.join(logsDir, 'error.log'),
-        `${timestamp}: Failed to prune old L1 files: ${e.message}\n`);
-    }
+    archiveSessionLogs(sessionsDir);
     extractDelta(sessionId8);
     if (!sessionId8) {
       // Legacy project-wide position — the next session starts fresh
@@ -329,177 +320,13 @@ function reset() {
   console.log('[CRABSHELL] Counter reset.');
 }
 
-// First line of a file, read in chunks so a large L1 is not read whole.
-function readFirstLine(filePath) {
-  const fd = fs.openSync(filePath, 'r');
-  try {
-    const chunks = [];
-    const buffer = Buffer.alloc(64 * 1024);
-    for (let position = 0; ;) {
-      const read = fs.readSync(fd, buffer, 0, buffer.length, position);
-      if (read === 0) break;
-      const newline = buffer.subarray(0, read).indexOf(0x0a);
-      chunks.push(Buffer.from(buffer.subarray(0, newline === -1 ? read : newline)));
-      if (newline !== -1) break;
-      position += read;
-    }
-    return Buffer.concat(chunks).toString('utf8').replace(/\r$/, '');
-  } finally {
-    fs.closeSync(fd);
-  }
-}
-
-// Remove duplicate L1 files from same session (keep only the largest/latest)
-function cleanupDuplicateL1(newL1Path) {
-  const sessionsDir = path.dirname(newL1Path);
-  const newL1FirstLine = readFirstLine(newL1Path);
-
-  let sessionStartTs;
-  try {
-    sessionStartTs = JSON.parse(newL1FirstLine).ts;
-  } catch (e) {
-    return; // Skip if parsing fails
-  }
-
-  const newL1Size = fs.statSync(newL1Path).size;
-  const newL1Name = path.basename(newL1Path);
-
-  // Find and delete smaller L1 files from same session
-  const l1Files = fs.readdirSync(sessionsDir).filter(f => f.endsWith('.l1.jsonl'));
-
-  for (const fileName of l1Files) {
-    if (fileName === newL1Name) continue;
-
-    const filePath = path.join(sessionsDir, fileName);
-    const firstLine = readFirstLine(filePath);
-
-    try {
-      const fileStartTs = JSON.parse(firstLine).ts;
-      const fileSize = fs.statSync(filePath).size;
-
-      // Same session and smaller than new file = delete
-      if (fileStartTs === sessionStartTs && fileSize < newL1Size) {
-        fs.unlinkSync(filePath);
-      }
-    } catch (e) {
-      continue;
-    }
-  }
-}
-
-// Delete L1 files older than 30 days based on filename date prefix
-// Uses calendar days (Math.floor) matching compress() behavior:
-// exactly 30 days old → keep, >30 days → delete
-// Whole calendar days from a local-midnight date to now. Measured midnight to midnight and
-// rounded, so a day of 23 or 25 hours (a daylight-saving change) still counts as one day.
-function calendarDaysSince(localMidnight, now) {
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  return Math.round((today - localMidnight) / (1000 * 60 * 60 * 24));
-}
-
-// `keep` names an L1 file never to delete: the ending session's own L1, which an
-// incremental update keeps under its start date.
-function pruneOldL1({ keep = null } = {}) {
-  const sessionsDir = path.join(getStorageRoot(), SESSIONS_DIR);
-  if (!fs.existsSync(sessionsDir)) return 0;
-
-  const now = new Date();
-  const l1Files = fs.readdirSync(sessionsDir).filter(f => f.endsWith('.l1.jsonl') && f !== keep);
-  let pruned = 0;
-
-  for (const fileName of l1Files) {
-    // Parse date from filename: YYYY-MM-DD_HHMM or YYYYMMDD_HHMMSS format
-    // Use local-time Date constructor (matching compress() behavior)
-    let fileDate;
-    const dashMatch = fileName.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    const compactMatch = !dashMatch && fileName.match(/^(\d{4})(\d{2})(\d{2})/);
-    if (dashMatch) {
-      fileDate = new Date(parseInt(dashMatch[1]), parseInt(dashMatch[2]) - 1, parseInt(dashMatch[3]));
-    } else if (compactMatch) {
-      fileDate = new Date(parseInt(compactMatch[1]), parseInt(compactMatch[2]) - 1, parseInt(compactMatch[3]));
-    } else {
-      continue;
-    }
-
-    if (isNaN(fileDate.getTime())) continue;
-
-    // Calendar days, as compress() counts them — >30 days means 31+
-    const daysOld = calendarDaysSince(fileDate, now);
-    if (daysOld > 30) {
-      try {
-        fs.unlinkSync(path.join(sessionsDir, fileName));
-        pruned++;
-      } catch (e) {
-        // fail-open: skip files that can't be deleted (permission errors, etc.)
-      }
-    }
-  }
-
-  if (pruned > 0) {
-    console.error(`[CRABSHELL] Pruned ${pruned} old L1 files (>30 days)`);
-  }
-  return pruned;
-}
-
-function parseSessionFileDate(fileName) {
-  const dashMatch = fileName.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  const compactMatch = !dashMatch && fileName.match(/^(\d{4})(\d{2})(\d{2})/);
-  const match = dashMatch || compactMatch;
-  if (!match) return null;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const date = new Date(year, month - 1, day);
-  if (Number.isNaN(date.getTime())) return null;
-  return { date, yearMonth: `${match[1]}-${match[2]}` };
-}
-
-function sessionArchiveExtension(fileName) {
-  if (fileName.includes('week-') || fileName.startsWith('archive')) return null;
-  if (fileName.endsWith('.l1.jsonl')) return '.l1.jsonl';
-  if (fileName.endsWith('.raw.jsonl')) return '.raw.jsonl';
-  if (fileName.endsWith('.md')) return '.md';
-  return null;
-}
-
 function compress() {
-  const projectDir = getProjectDir();
-  const sessionsDir = path.join(getStorageRoot(projectDir), SESSIONS_DIR);
-
-  ensureDir(sessionsDir);
-
-  const now = new Date();
-
   try {
-    const files = fs.readdirSync(sessionsDir).filter(f => sessionArchiveExtension(f) !== null);
-
-    files.forEach(file => {
-      const parsed = parseSessionFileDate(file);
-      if (!parsed) return;
-
-      const daysOld = calendarDaysSince(parsed.date, now);
-
-      if (daysOld > 30) {
-        const ext = sessionArchiveExtension(file);
-        const archiveDir = path.join(sessionsDir, 'archive');
-        ensureDir(archiveDir);
-        const archiveFile = path.join(archiveDir, `${parsed.yearMonth}${ext}`);
-        const content = readFileOrDefault(path.join(sessionsDir, file), '');
-        if (ext === '.md') {
-          fs.appendFileSync(archiveFile, `\n\n---\n\n${content}`);
-        } else {
-          const payload = content.endsWith('\n') || !content ? content : content + '\n';
-          fs.appendFileSync(archiveFile, payload);
-        }
-        fs.unlinkSync(path.join(sessionsDir, file));
-        console.log(`[CRABSHELL] Archived: ${file}`);
-      }
-    });
+    for (const file of archiveSessionLogs(path.join(getStorageRoot(getProjectDir()), SESSIONS_DIR))) console.log(`[CRABSHELL] Archived: ${file}`);
   } catch (e) {
-    console.log(`[CRABSHELL] Compress error: ${e.message}`);
+    console.log(`[CRABSHELL] Archive error: ${e.message}`);
   }
-
-  console.log('[CRABSHELL] Compression complete.');
+  console.log('[CRABSHELL] Archiving complete.');
 }
 
 // Parse --key=value from arguments
@@ -580,6 +407,7 @@ switch (command) {
                   console.log('    [ctx] [' + (c.ts || '?') + '] ' + (c.role || '?') + ': "' + c.text + '"');
                 }
               }
+              if (m.more) console.log('    ... and ' + m.more + ' more in this session');
             } else if (m.line) {
               console.log('  L' + m.line + ': ' + m.text);
             } else if (m.type) {
@@ -603,7 +431,7 @@ Core Commands:
 
 Memory Commands:
   search-memory <query> [--deep]  Search L3/L2/L1 hierarchically
-  compress                        Archive old sessions (30+ days)
+  compress                        Move session logs unused for 30 days to sessions/archive/
 `);
 }
 
@@ -611,5 +439,5 @@ Memory Commands:
 
 // Export for testing (only when required as a module, not when run directly)
 if (require.main !== module) {
-  module.exports = { DEFAULT_INTERVAL, DEFAULT_SAVE_COUNT_SKIP_TOOLS, check, getCounter, setCounter, getConfig, cleanupDuplicateL1, parseArg, compress, pruneOldL1, updateSessionL1, findSessionL1 };
+  module.exports = { DEFAULT_INTERVAL, DEFAULT_SAVE_COUNT_SKIP_TOOLS, check, getCounter, setCounter, getConfig, parseArg, compress, updateSessionL1, findSessionL1 };
 }

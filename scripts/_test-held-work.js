@@ -154,10 +154,10 @@ test('T010: the session start lists open discussions (not ended ones), drops the
   assert.ok(!tight.includes('## Open Discussions') && tight.includes('open (.crabshell/discussion/INDEX.md)'), tight);
 });
 
-test('Review fixes: a failed or deleting write holds nothing; the last ticket of a call is held', () => {
+test('Review fixes: a failed call or a write that leaves no document holds nothing; the last ticket of a call is held', () => {
   const dir = project();
   const s = sid();
-  require('./doc-watchdog').recordEdit(payload(dir, s, '.crabshell/discussion/D001-table.md', { hook_event_name: 'PostToolUseFailure' }), dir);
+  require('./doc-watchdog').recordEdit(payload(dir, s, '.crabshell/discussion/D001-table.md', { tool_response: { success: false } }), dir);
   assert.strictEqual(heldWork.readHeld(dir, s), null, 'a failed call');
   require('./doc-watchdog').recordEdit(payload(dir, s, '.crabshell/ticket/D009_T001-gone.md'), dir);
   assert.strictEqual(heldWork.readHeld(dir, s), null, 'a document that does not exist after the call');

@@ -1,5 +1,38 @@
 # Changelog
 
+## [21.240.0] - 2026-12-26
+
+### Word lists, tone judgement and special cases are gone (D242)
+
+- **Memory is found by your words alone.** A message you type is compared with the logbook the way the document search does it: by whole words, also without their Korean particle. The best entries, three at most, come with it. The lists of agreement, thanks and order words are gone; what stays is the document search's own short list of common English words and Korean particles, so "IT?" is read as the word "it". "DB?" still finds "DB는", and "배포했어?" finds the entry on "배포", because a Korean word starts with its stem. What is different: a thank-you brings a record when one holds that word.
+- **Nothing guesses whether you asked, ordered or stopped something.** The first message of a session prepares the memory files whatever it says. The notice that asks for a pending memory save reads the same for every message: when you asked something it is answered first, otherwise the save comes first. After a save that was skipped, the save comes first.
+- **The rules file is made at the first file change.** `CLAUDE.md` (Claude) or `AGENTS.md` (Codex, agy) used to get the rules at the first request for work. Now they are written when a tool call, a shell command included, first changes a file of the project and no instruction file the host reads holds them. In a project with an `AGENTS.md` and no `CLAUDE.md`, Claude writes them into `AGENTS.md`. Until then each session gets the rules at its start. A file that already holds them is brought up to date at session start. A session with only questions still leaves no such file, unless a command it runs names a file to write (`check || echo missing > note.txt` counts as a change even when the second part did not run).
+- **Interruptions are not recorded.** `completion-control.json` is no longer written or read, and the "Last Work Record" text is gone from session start and compaction. The task the session was working on still comes back. The Stop hook blocks nothing; on Claude it still asks its one question before an answer ends.
+
+### What the checks before a write do now (D242)
+
+- **Investigation documents only.** `## Constraints` is asked of `I###` documents, as a heading. A file kept beside them, such as raw notes, is written without it.
+- **Files outside the ticket.** A file passes when the active ticket or hotfix names it or its folder (two levels or deeper), when it is the `.bak` copy of such a file, or when git ignores it. Two exceptions are gone: a copy with another ending (`a.js.old`), and removing a temporary folder in a worktree that the ticket records. Name it in the ticket or let git ignore it.
+- **One short reader for shell commands.** The three checks that look at shell commands (documents, files outside the ticket, another project's `.crabshell`) now use the same reader. It knows redirects, the common writing commands and cmdlets, `[IO.File]` calls, and code handed to `bash -c` or `powershell -Command`.
+  - Newly refused: a file outside the ticket whose path stands in a Bash variable set in the same command; a write into another project's `.crabshell` after `cd` into that project by its full path, through a PowerShell variable, or with `[IO.File]`; a document written with `[IO.File]` and `$PWD`.
+  - No longer refused: the writes under Limits.
+
+### Session logs are kept, and only an installed plugin syncs (D242)
+
+- **Nothing is deleted from `sessions/`.** A session log not written for 30 days moves unchanged to `.crabshell/memory/sessions/archive/` when a Claude session ends or `clean-memory` runs; Codex and agy leave it where it is, and the deep search finds it either way. Before, a log older than 30 days was deleted, and so was a smaller one of the same session. `search-memory --deep` reads the archive too, newest first, five matches per log file, and says how many more a file holds (Codex does not show that number).
+- **A copy of the plugin never installs itself.** The automatic sync to Codex and agy runs only from the folder where a host keeps its installed plugins. From any other copy, run `sync-hosts` yourself.
+
+### What to do
+
+- Update the plugin as usual. An old `completion-control.json` in `.crabshell/memory/` is not used any more and can be deleted.
+
+### Limits
+
+The checks read the text of a shell command. A write they do not see passes.
+
+- **Seen before this version, not any more:** code handed to an interpreter (`node -e`, `python` with `-c` or a heredoc, `ruby`, `php`, `deno`, `perl`) and `perl -i`; `find -exec`, `find -delete` and `xargs`; `patch`, `dd`, `truncate`, `rsync`, `install`, `scp`, `chmod`, `tar` and `wget -O`; a redirect inside `cmd /c`; in PowerShell `StreamWriter`, `Export-Csv`, `Compress-Archive`, `Export-Clixml`, `Invoke-RestMethod -OutFile` and the new name in `Rename-Item`; a command behind `nice`, or behind `sudo` or `env` with options; an option written together with its value (`curl -oa.js`, `sed -i -es/x/y/ a.js`); a path that starts with `$(pwd)`; a loop over file names; a relative path after a `cd` that cannot be read.
+- **Not seen before either:** `git` subcommands, `unzip`, `del` inside `cmd /c`, a command behind `timeout`, a cmdlet that gets its files from the pipeline, names that come from another command's output, a path to a neighbouring project written with `../`, a variable set in an earlier command, files written by a program the command runs, and on Codex and agy a PowerShell line whose only commands are aliases without a named parameter (`sc`, `ni`).
+
 ## [21.239.3] - 2026-12-25
 
 ### The past records a message brings fit it (D241)

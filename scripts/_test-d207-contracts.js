@@ -1,8 +1,8 @@
 'use strict';
 
 // Tests for D207_T001 contracts:
-// - AC2: Codex and agy SessionStart inject RULES once when missing/stale, omit when current
-// - E6: read-only worklog/ (W) documents do not activate workflow / block Stop
+// - AC2: Codex and agy SessionStart inject RULES when missing/stale, omit when current; the first
+//   file the session writes puts missing rules in AGENTS.md (D242)
 
 const assert = require('assert');
 const fs = require('fs');
@@ -12,12 +12,13 @@ const { spawnSync } = require('child_process');
 const { RULES, syncClaudeMdRules } = require('./core/rules-text');
 const { CONVERTED_HEADING, MARKER_END, MARKER_START, OLDER_COPY_NOTE, convertRules } = require('./core/claude-md-rules');
 const { convert } = require('./claude-to-agents');
-const { decideStop, noteExecutionAuthorization } = require('./core/completion-control');
 
 const codexSession = path.join(__dirname, 'adapters', 'codex', 'session-start.js');
 const agySession = path.join(__dirname, 'adapters', 'agy', 'session-start.js');
 const codexPrompt = path.join(__dirname, 'adapters', 'codex', 'user-prompt-submit.js');
 const agyPrompt = path.join(__dirname, 'adapters', 'agy', 'pre-invocation.js');
+const codexPostTool = path.join(__dirname, 'adapters', 'codex', 'post-tool-use.js');
+const agyPostTool = path.join(__dirname, 'adapters', 'agy', 'post-tool-use.js');
 
 let passed = 0;
 let failed = 0;
@@ -49,9 +50,21 @@ function runAgySession(projectDir) {
   return parsed.injectSteps[0].systemMessage.systemMessage;
 }
 
-function sendPrompt(script, payload, projectDir) {
+function sendEvent(script, payload, projectDir) {
   const res = spawnSync(process.execPath, [script], { cwd: projectDir, encoding: 'utf8', windowsHide: true, input: JSON.stringify(payload), env: { ...process.env, PLUGIN_DATA: path.join(tempRoot, 'plugin data') } });
   assert.strictEqual(res.status, 0, res.stderr);
+}
+
+// The session writes one file of the project, the way each host reports it.
+function writeWithCodex(dir) {
+  fs.writeFileSync(path.join(dir, 'app.js'), 'x\n');
+  sendEvent(codexPostTool, { hook_event_name: 'PostToolUse', session_id: 'ac2-codex', turn_id: 'write', cwd: dir, tool_name: 'apply_patch',
+    tool_input: { command: '*** Begin Patch\n*** Add File: app.js\n+x\n*** End Patch\n' }, tool_response: { exitCode: 0 } }, dir);
+}
+function writeWithAgy(dir) {
+  const file = path.join(dir, 'app.js');
+  fs.writeFileSync(file, 'x\n');
+  sendEvent(agyPostTool, { hookEventName: 'PostToolUse', conversationId: 'ac2-agy', workspacePaths: [dir], toolCall: { id: 'write', name: 'write_file', args: { Path: file, Content: 'x\n' } } }, dir);
 }
 
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell-d207-contracts-'));
@@ -62,23 +75,27 @@ function usedProject(name) {
   return dir;
 }
 try {
-  test('AC2 / D209_T001 B2: Codex & agy SessionStart judge by their own instruction files, sync on first start, omit on second', () => {
-    // Missing AGENTS.md even with current CLAUDE.md -> injects RULES on first start, syncs AGENTS.md, omits on second
+  test('AC2 / D209_T001 B2: Codex & agy SessionStart judge by their own instruction files: rules at every start until a written file puts them in AGENTS.md, then none', () => {
+    // Missing AGENTS.md even with current CLAUDE.md -> each start injects RULES and makes no file
     const claudeOnlyForCodex = usedProject('claude-only-codex');
     syncClaudeMdRules(claudeOnlyForCodex);
     const codexFirst = runCodexSession(claudeOnlyForCodex);
     assert.ok(codexFirst.includes('## CRITICAL RULES (Core Principles Alignment)'), 'codex injects rules when AGENTS.md is missing despite current CLAUDE.md');
-    assert.ok(fs.existsSync(path.join(claudeOnlyForCodex, 'AGENTS.md')), 'codex syncs AGENTS.md');
-    const codexSecond = runCodexSession(claudeOnlyForCodex);
-    assert.ok(!codexSecond.includes('## CRITICAL RULES (Core Principles Alignment)'), 'codex omits rules on second start after sync');
+    assert.ok(runCodexSession(claudeOnlyForCodex).includes(RULES.trim()), 'codex injects rules again while no file holds them');
+    assert.ok(!fs.existsSync(path.join(claudeOnlyForCodex, 'AGENTS.md')), 'a codex start made AGENTS.md');
+    writeWithCodex(claudeOnlyForCodex);
+    assert.ok(fs.existsSync(path.join(claudeOnlyForCodex, 'AGENTS.md')), 'the first file codex writes brings AGENTS.md');
+    assert.ok(!runCodexSession(claudeOnlyForCodex).includes('## CRITICAL RULES (Core Principles Alignment)'), 'codex omits rules once AGENTS.md holds them');
 
     const claudeOnlyForAgy = usedProject('claude-only-agy');
     syncClaudeMdRules(claudeOnlyForAgy);
     const agyFirst = runAgySession(claudeOnlyForAgy);
     assert.ok(agyFirst.includes('## CRITICAL RULES (Core Principles Alignment)'), 'agy injects rules when AGENTS.md/GEMINI.md are missing despite current CLAUDE.md');
-    assert.ok(fs.existsSync(path.join(claudeOnlyForAgy, 'AGENTS.md')), 'agy syncs AGENTS.md');
-    const agySecond = runAgySession(claudeOnlyForAgy);
-    assert.ok(!agySecond.includes('## CRITICAL RULES (Core Principles Alignment)'), 'agy omits rules on second start after sync');
+    assert.ok(runAgySession(claudeOnlyForAgy).includes(RULES.trim()), 'agy injects rules again while no file holds them');
+    assert.ok(!fs.existsSync(path.join(claudeOnlyForAgy, 'AGENTS.md')), 'an agy start made AGENTS.md');
+    writeWithAgy(claudeOnlyForAgy);
+    assert.ok(fs.existsSync(path.join(claudeOnlyForAgy, 'AGENTS.md')), 'the first file agy writes brings AGENTS.md');
+    assert.ok(!runAgySession(claudeOnlyForAgy).includes('## CRITICAL RULES (Core Principles Alignment)'), 'agy omits rules once AGENTS.md holds them');
 
     // Stale AGENTS.md block -> injects once, updates AGENTS.md preserving user tail, omits on second start
     const staleAgents = path.join(tempRoot, 'stale-agents');
@@ -106,19 +123,20 @@ try {
     assert.ok(runCodexSession(geminiProj).includes('## CRITICAL RULES (Core Principles Alignment)'), 'codex still injects when only GEMINI.md is present');
   });
 
-  test('D240 Codex and agy: a session start makes the storage folder; a first session that only asks writes no AGENTS.md, the first request for work does', () => {
+  test('D240 Codex and agy: a session start makes the storage folder; a prompt, a question or an order, writes no AGENTS.md, the first written file does', () => {
     const hosts = {
-      codex: [runCodexSession, (dir, text) => sendPrompt(codexPrompt, { hook_event_name: 'UserPromptSubmit', session_id: 'd238', turn_id: text, cwd: dir, prompt: text }, dir)],
-      agy: [runAgySession, (dir, text) => sendPrompt(agyPrompt, { hookEventName: 'PreInvocation', conversationId: 'd238', workspacePaths: [dir], invocationNum: 0, lastUserInput: text }, dir)],
+      codex: [runCodexSession, writeWithCodex, (dir, text) => sendEvent(codexPrompt, { hook_event_name: 'UserPromptSubmit', session_id: 'd238', turn_id: text, cwd: dir, prompt: text }, dir)],
+      agy: [runAgySession, writeWithAgy, (dir, text) => sendEvent(agyPrompt, { hookEventName: 'PreInvocation', conversationId: 'd238', workspacePaths: [dir], invocationNum: 0, lastUserInput: text }, dir)],
     };
-    for (const [host, [start, send]] of Object.entries(hosts)) {
+    for (const [host, [start, writeFile, send]] of Object.entries(hosts)) {
       const dir = path.join(tempRoot, `d238-new-${host}`);
       fs.mkdirSync(path.join(dir, '.git'), { recursive: true });
       assert.ok(start(dir).includes(RULES.trim()), `${host}: the session has no rules`);
       assert.ok(fs.existsSync(path.join(dir, '.crabshell', 'memory')), `${host}: the session start made no storage folder`);
       send(dir, 'What does this project do?');
-      assert.deepStrictEqual(fs.readdirSync(dir).sort(), ['.crabshell', '.git'], `${host}: a question left other files`);
       send(dir, 'Implement the requested change.');
+      assert.deepStrictEqual(fs.readdirSync(dir).sort(), ['.crabshell', '.git'], `${host}: a prompt left other files`);
+      writeFile(dir);
       assert.strictEqual(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), `${RULES.trim()}\n\n${MARKER_END}\n`);
       assert.ok(!start(dir).includes(RULES.trim()), `${host}: rules given twice`);
     }
@@ -142,7 +160,7 @@ try {
     }
   });
 
-  test('D232_T006 AC3: Codex AGENTS.md conversion and Codex/agy SessionStart sync carry all four restored rules', () => {
+  test('D232_T006 AC3: Codex AGENTS.md conversion and the AGENTS.md a Codex or agy session makes carry all four restored rules', () => {
     const required = [
       "- **No sabotage**: do everything you can fully and to the end, finding another way when one is blocked and making it at least similar when it cannot be the same; pass only what you truly cannot do to another agent the user works with, carrying the user's request unchanged (forward it; write no instructions of your own). Never write a limit or exclusion of your own into a document, brief or instruction file, where other sessions would follow it as a rule. This never excuses hiding: what is still undone, or passed to another agent, is reported and recorded as work still to do, never as something not to do. Never hide work or results, add a constraint nobody asked for, quietly leave something out or undone, or spoil a result: that is sabotage, carries legal risk, and is never allowed.",
       "- **User's words**: never quote the user's words anywhere; restate what they meant as a short, plain generalization that cannot distort or be misread. Confirm a restatement with the user before writing it into a document or brief, and mark your own guesses as guesses; where nobody can answer (a worker), write it marked as a guess.",
@@ -155,14 +173,14 @@ try {
     }
 
     const codexDir = usedProject('d232-t006-codex');
-    runCodexSession(codexDir);
+    writeWithCodex(codexDir);
     const codexAgents = fs.readFileSync(path.join(codexDir, 'AGENTS.md'), 'utf8');
     for (const line of required) {
       assert.ok(codexAgents.includes(line), `codex synced AGENTS.md missing: ${line.slice(0, 40)}`);
     }
 
     const agyDir = usedProject('d232-t006-agy');
-    runAgySession(agyDir);
+    writeWithAgy(agyDir);
     const agyAgents = fs.readFileSync(path.join(agyDir, 'AGENTS.md'), 'utf8');
     for (const line of required) {
       assert.ok(agyAgents.includes(line), `agy synced AGENTS.md missing: ${line.slice(0, 40)}`);
@@ -249,26 +267,6 @@ try {
     fs.writeFileSync(path.join(proj, '.crabshell', 'ticket', 'D200_T001-done.md'), '---\nstatus: todo\n---\n## Acceptance Criteria\n- old\n');
     fs.writeFileSync(path.join(proj, '.crabshell', 'ticket', 'INDEX.md'), '| ID | Title | Status | Created | Parent |\n|---|---|---|---|---|\n| [[D200_T001-done|D200_T001]] | done | verified | 2026-12-05 | D200 |\n');
     assert.ok(!require('./core/compaction-context').getActiveDocs(proj).some(doc => doc.id === 'D200_T001'));
-  });
-
-  test('E5: an assistant question does not change the authorized turn', () => {
-    const proj = path.join(tempRoot, 'e5-proj');
-    fs.mkdirSync(path.join(proj, '.crabshell', 'memory'), { recursive: true });
-    const promptPayload = { session_id: 'e5-sess', prompt_id: 'p1', prompt: 'Implement the plan now.' };
-    noteExecutionAuthorization(proj, promptPayload);
-    const first = decideStop(proj, { ...promptPayload, hook_event_name: 'Stop', last_assistant_message: 'Still working on step 1.' });
-    assert.strictEqual(first.action, 'allow');
-    const question = decideStop(proj, { ...promptPayload, hook_event_name: 'Stop', last_assistant_message: 'Should I delete the old file?' });
-    assert.deepStrictEqual(question, first);
-  });
-
-  test('E6: read-only worklog/ (W) documents do not activate workflow or block Stop', () => {
-    const proj = path.join(tempRoot, 'e6-proj');
-    fs.mkdirSync(path.join(proj, '.crabshell', 'worklog'), { recursive: true });
-    fs.writeFileSync(path.join(proj, '.crabshell', 'worklog', 'W001-old.md'), '---\nid: W001\nstatus: in-progress\n---\n# W001\n');
-    const prompt = { session_id: 'legacy', prompt_id: 'p1', prompt: 'Implement the plan now.' };
-    noteExecutionAuthorization(proj, prompt);
-    assert.strictEqual(decideStop(proj, prompt).action, 'allow');
   });
 } finally {
   fs.rmSync(tempRoot, { recursive: true, force: true });

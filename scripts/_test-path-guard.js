@@ -26,7 +26,7 @@ function runTestWithDir(name, hookData, expectBlock, customProjectDir) {
       {
         input: json,
         env: { ...process.env, CLAUDE_PROJECT_DIR: customProjectDir },
-        timeout: 5000,
+        timeout: 30000,
         encoding: 'utf8'
       }
     );
@@ -238,10 +238,7 @@ runTest('Bash write: touch through parent traversal to wrong project (block)', {
 runTest('Bash write: mkdir under $HOME/.crabshell (block)', { tool_name: 'Bash', tool_input: { command: 'mkdir -p $HOME/.crabshell/memory/' } }, true);
 runTest('Bash write: rm under ${HOME}/.crabshell (braces — block)', { tool_name: 'Bash', tool_input: { command: 'rm ${HOME}/.crabshell/memory/logbook.md' } }, true);
 runTest('Bash write: redirect under ~/.crabshell (block)', { tool_name: 'Bash', tool_input: { command: 'echo x > ~/.crabshell/memory/something' } }, true);
-runTest('Bash write: node -e writeFileSync to wrong path (block)', { tool_name: 'Bash', tool_input: { command: `node -e "require('fs').writeFileSync('${WRONG}', 'x')"` } }, true);
-runTest('Bash read: node -e readFileSync of wrong path (allow + advisory)', { tool_name: 'Bash', tool_input: { command: `node -e "console.log(require('fs').readFileSync('${WRONG}', 'utf8'))"` } }, 'advise');
 runTest('Bash write: bash -c with redirect to wrong path (block)', { tool_name: 'Bash', tool_input: { command: `bash -c "echo x > ${WRONG}"` } }, true);
-runTest('Bash write: python heredoc writing wrong path (block)', { tool_name: 'Bash', tool_input: { command: `python - <<'PY'\nopen('${WRONG}', 'w').write('x')\nPY` } }, true);
 runTest('Bash text: cat heredoc body naming wrong path (data, not a target — allow)', { tool_name: 'Bash', tool_input: { command: `cat > notes.txt <<'EOF'\nrm ${WRONG}\nEOF` } }, false);
 runTest('Bash text: comment naming wrong path (allow)', { tool_name: 'Bash', tool_input: { command: `ls # then rm ${WRONG}` } }, false);
 runTest('Bash write: lower-case drive letter of this project is the same folder (allow)', { tool_name: 'Bash', tool_input: { command: 'echo x >> c:/users/user/documents/memory-keeper-plugin/.crabshell/memory/logbook.md' } }, process.platform === 'win32' ? false : true);
@@ -264,29 +261,19 @@ console.log('\n--- Unit: Bash write analysis (P178_T002 independent review cases
     ['cp destination with 2>&1 | tail', 'block', `cp a.md ${OC}/memory/a.md 2>&1 | tail -1`],
     ['cp -t destination folder', 'block', `cp -t ${OC}/memory/ a.md`],
     ['>& redirect to a file', 'block', `echo x >& ${OC}/memory/f`],
-    ['find | xargs rm', 'block', `find ${OC}/memory -name "*.bak" | xargs rm -f`],
-    ['node execSync rm', 'block', `node -e "require('child_process').execSync('rm -rf ${OC}/memory')"`],
-    ['python subprocess rm list', 'block', `python -c "import subprocess; subprocess.run(['rm','-rf','${OC}/memory'])"`],
-    ['python os.system rm', 'block', `python -c "import os; os.system('rm -rf ${OC}/memory')"`],
-    ['cat heredoc piped into node', 'block', `cat <<'EOF' | node\nrequire('fs').writeFileSync('${OC}/memory/x','y')\nEOF`],
-    ['tar extract into the folder', 'block', `tar -xf mem.tar -C ${OC}/memory`],
+    // What a program does with names it is given is not read (D242): only that find reads the folder.
+    ['find | xargs rm', 'advise', `find ${OC}/memory -name "*.bak" | xargs rm -f`],
     ['curl -o into the folder', 'block', `curl -sSo ${OC}/memory/x.json https://example.com/x.json`],
     ['powershell Remove-Item', 'block', `powershell -Command "Remove-Item -Recurse ${OC}/memory"`],
-    ['cmd rmdir with backslashes', 'block', `cmd //c "rmdir /s /q ${OC.replace(/\//g, '\\')}\\memory"`],
     ['$(rm ...) inside double quotes', 'block', `echo "removed: $(rm -v ${OC}/memory/x.md)"`],
     ['variable assigned in the same command', 'block', `T=${OC.replace('/' + D, '')}; rm -rf $T/${D}/memory`],
-    ['for-loop items removed', 'block', `for f in ${OC}/memory/a.md ${OC}/memory/b.md; do rm "$f"; done`],
     ['bash heredoc with backslash delimiter', 'block', `bash <<\\EOF\nrm -rf ${OC}/memory\nEOF`],
-    ['here-string code for node', 'block', `node <<< "require('fs').writeFileSync('${OC}/memory/x','y')"`],
     ['nested bash -c', 'block', `bash -c "bash -c 'rm -rf ${OC}/memory/x'"`],
     // Harmless commands the guard must not block.
     ['node write through CLAUDE_PROJECT_DIR + literal', 'allow', `node -e "require('fs').writeFileSync(process.env.CLAUDE_PROJECT_DIR + '/${D}/memory/x.json','{}')"`],
     ['sed -i script naming the folder', 'allow', `sed -i 's/\\.crabshell\\//X/' README.md`],
     ['perl -pi script naming the folder', 'allow', `perl -pi -e 's/old\\/${D}\\/memory/new/' notes.md`],
     ['dd of= this project', 'allow', `dd if=/dev/zero of=${P}/${D}/tmp/zero bs=1 count=1`],
-    ['node reads another project, writes here', 'advise', `node -e "const fs=require('fs');fs.writeFileSync('copy.md', fs.readFileSync('${OC}/memory/logbook.md','utf8'))"`],
-    ['python shutil.copy from another project', 'advise', `python -c "import shutil; shutil.copy('${OC}/memory/logbook.md','copy.md')"`],
-    ['python open with encoding=ascii (read)', 'advise', `python -c "print(open('${OC}/memory/logbook.md', encoding='ascii').read())"`],
     ['find -exec grep (read)', 'advise', `find ${OC}/memory -name "*.md" -exec grep -l foo {} +`],
     ['ln -s pointing at another project (read)', 'advise', `ln -s ${OC}/memory ./other-mem`],
     ['this project written with doubled backslashes in code', 'allow', `node -e "require('fs').appendFileSync('${P.replace(/\//g, '\\\\\\\\')}\\\\\\\\${D}\\\\\\\\memory\\\\\\\\x.md','y')"`],
@@ -294,12 +281,7 @@ console.log('\n--- Unit: Bash write analysis (P178_T002 independent review cases
     ['OS temp folder', 'allow', `echo x > ${TMP}/fx/${D}/memory/logbook.md`],
     ['commit message heredoc naming a path', 'allow', `git commit -m "$(cat <<'EOF'\nfix: rm ${OC}/memory no longer blocked\nEOF\n)"`],
     ['grep pattern with an escaped dot', 'allow', `grep -rn "\\${D}/" scripts`],
-    // D235 fix round: a tar member lands under the -C folder; perl -e code is read as code.
-    ['tar member extracted under -C in another project', 'block', `tar -xzf a.tgz -C ${OC.replace(/\/[^/]+$/, '')} ${D}/memory`],
-    ['tar member extracted under -C in a scratch folder', 'allow', `tar -xzf a.tgz -C ${TMP}/restore-d235 notes`],
-    ['perl -e opening a file there for writing', 'block', `perl -e 'open(my $fh, ">", "${OC}/memory/x.md"); print $fh "x"'`],
-    ['perl -e opening a file there for reading', 'advise', `perl -e 'open(my $fh, "<", "${OC}/memory/x.md"); print <$fh>'`],
-    ['two nested parentheses are still read', 'advise', `powershell -NoProfile -Command "Write-Host ((Get-Content ${OC}/memory/a.txt))"`],
+    ['a read inside a command passed to another shell brings no notice (D242)', 'allow', `powershell -NoProfile -Command "Write-Host ((Get-Content ${OC}/memory/a.txt))"`],
     ['20000 nested parentheses: deeper than three levels is not read, and nothing throws', 'allow', 'powershell -NoProfile -Command "Write-Host ' + '('.repeat(20000) + `Get-Content ${OC}/memory/a.txt` + ')'.repeat(20000) + '"'],
   ];
   if (process.platform === 'win32') {

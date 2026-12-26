@@ -206,10 +206,6 @@ function stopAllowOutput() {
   return { decision: 'allow' };
 }
 
-function stopContinueOutput(reason) {
-  return { decision: 'continue', reason: String(reason || '') };
-}
-
 function emptyOutput() {
   return {};
 }
@@ -229,5 +225,4 @@ module.exports = {
   preToolDenyOutput,
   resolveWorkspaceDir,
   stopAllowOutput,
-  stopContinueOutput,
 };

@@ -1,7 +1,7 @@
 'use strict';
 // D230: the anchor is shared across turns, while memory notices go on the
 // turn's first prompt only (D149). The turn
-// state also keeps the latest intent of text the user wrote (used by the Stop hooks).
+// state also keeps whether the user typed one of the turn's prompts (used by the Stop hook).
 // Payload shapes are real captures from Claude Code 2.1.319 (fixtures/hook-payloads).
 
 const assert = require('assert');
@@ -102,26 +102,18 @@ test('a pending memory save is noticed on the turn\'s first prompt only, and aga
   assert.ok(run(claudeEntry, root, { ...turnStart, prompt_id: 'turn-state-next-turn' }).includes('[CRABSHELL_DELTA]'), 'next turn noticed');
 });
 
-test('latest user intent follows text the user wrote, not another session\'s message, within one turn', () => {
+test('a turn counts as typed once the user typed one of its prompts; another turn has no value', () => {
   const root = project();
-  const { notePrompt, latestUserIntent } = require('./core/turn-state');
-  const payload = { session_id: 'intentA1-session', prompt_id: 'turn-a' };
-  notePrompt(root, payload, { intent: 'execution', userAuthored: true, injecting: true });
-  assert.strictEqual(latestUserIntent(root, payload), 'execution');
-  notePrompt(root, payload, { intent: 'question', userAuthored: true, injecting: true });
-  assert.strictEqual(latestUserIntent(root, payload), 'question');
-  notePrompt(root, payload, { intent: 'default', userAuthored: false, injecting: true });
-  assert.strictEqual(latestUserIntent(root, payload), 'question', 'a non-user message does not change it');
-  assert.strictEqual(latestUserIntent(root, { ...payload, prompt_id: 'turn-b' }), null, 'another turn has no value');
-});
-
-test('a prompt skipped by the injection frequency does not count as the turn\'s block', () => {
-  const root = project();
-  const { notePrompt } = require('./core/turn-state');
-  const payload = { session_id: 'intentB2-session', prompt_id: 'turn-c' };
-  assert.strictEqual(notePrompt(root, payload, { intent: 'question', userAuthored: true, injecting: false }).sameTurn, false);
-  assert.strictEqual(notePrompt(root, payload, { intent: 'question', userAuthored: true, injecting: true }).sameTurn, false);
-  assert.strictEqual(notePrompt(root, payload, { intent: 'question', userAuthored: true, injecting: true }).sameTurn, true);
+  const { promptUserTyped } = require('./core/turn-state');
+  const report = '<task-notification>\n<summary>widget finished</summary>\n</task-notification>';
+  const payload = { ...turnStart, session_id: 'typed-turn-session', prompt_id: 'turn-a' };
+  run(claudeEntry, root, { ...payload, prompt: report });
+  assert.strictEqual(promptUserTyped(root, payload), false, 'a task report started it');
+  run(claudeEntry, root, { ...payload, prompt: '고쳐' });
+  assert.strictEqual(promptUserTyped(root, payload), true, 'the user typed into it');
+  run(claudeEntry, root, { ...payload, prompt: report });
+  assert.strictEqual(promptUserTyped(root, payload), true, 'a later report does not change it');
+  assert.strictEqual(promptUserTyped(root, { ...payload, prompt_id: 'turn-b' }), null);
 });
 
 for (const root of created) { try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {} }

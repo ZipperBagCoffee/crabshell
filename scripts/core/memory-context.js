@@ -73,7 +73,7 @@ function getUnreflectedL1Content(l1Path, memoryContent) {
 // or not at all, and last, so it never shortens another part. In a session that holds work it and the
 // knowledge list go before the recent logbook instead (D240_T005, composeMemoryContext).
 const PART_CAPS = {
-  goal: SESSION_START_MAX_CHARS, open: SESSION_START_MAX_CHARS, project: 1200, task: RECOVERY_CONTEXT_CHARS, recovery: 2000, recent: 6000,
+  goal: SESSION_START_MAX_CHARS, open: SESSION_START_MAX_CHARS, project: 1200, task: RECOVERY_CONTEXT_CHARS, recent: 6000,
   previous: PREVIOUS_SUMMARY_CHARS, pending: 400, unreflected: 800, knowledge: 500, digest: 2500,
 };
 const MIN_PART_CHARS = 80;
@@ -81,7 +81,7 @@ const MIN_PART_CHARS = 80;
 const MIN_NOTICE_CHARS = 40;
 // Where to read a part that did not fit the budget.
 const PART_SOURCES = {
-  goal: '.crabshell/project.md (## Goal)', open: '.crabshell/discussion/INDEX.md', project: '.crabshell/project.md', task: 'the progress skill (current task)', recovery: 'the last work record',
+  goal: '.crabshell/project.md (## Goal)', open: '.crabshell/discussion/INDEX.md', project: '.crabshell/project.md', task: 'the progress skill (current task)',
   recent: '.crabshell/memory/logbook.md', previous: 'the rotated memory summaries', pending: 'the pending memory summaries',
   unreflected: 'the last session log in .crabshell/memory/sessions/', knowledge: '.crabshell/knowledge/INDEX.md',
   digest: '.crabshell/moc-digest.md',
@@ -279,8 +279,6 @@ function composeMemoryContext(projectDir, options = {}) {
   const priorTask = resume && task && turnState.readEvidence(projectDir, options.sessionId);
   const repeatTask = priorTask && priorTask.id === task.id && priorTask.fingerprint === task.fingerprint;
   const priorGoal = resume && goal && turnState.readGoalSent(projectDir, options.sessionId);
-  const recovery = options.includeCheckpoint !== false
-    ? require('./recovery-context').buildRecoveryContext(projectDir, options.sessionId).trim() : '';
   const hasMemory = Boolean(task || goal || parts.project || parts.previous || parts.unreflected || parts.recent || parts.digest);
 
   const header = resume || hasMemory ? `=== Crabshell: ${projectName} ===` : `--- Crabshell: No memory for ${projectName} ---`;
@@ -301,7 +299,6 @@ function composeMemoryContext(projectDir, options = {}) {
     goal: parts.goal,
     project: parts.project,
     task: task && !repeatTask ? task.text : '',
-    recovery,
     recent: parts.recent,
     previous: parts.previous,
     pending: parts.pending,
@@ -329,7 +326,6 @@ function composeMemoryContext(projectDir, options = {}) {
   admit('goal', rawParts.goal);
   admit('project', rawParts.project);
   admit('task', rawParts.task);
-  admit('recovery', rawParts.recovery);
   // Whole or not at all.
   const admitOpen = room => {
     if (!rawParts.open || rawParts.open.length + 7 > room) return;
@@ -379,8 +375,8 @@ function composeMemoryContext(projectDir, options = {}) {
     const memoryBody = ['goal', 'project', 'open', 'previous', 'pending', 'recent', 'unreflected', 'knowledge', 'digest']
       .filter(name => admitted[name]).map(name => admitted[name]).join('\n\n---\n\n');
     const leftOutLine = includeLeftOutLine ? formatLeftOut() : '';
-    const resumeNotes = resume && (memoryBody || admitted.task || admitted.recovery) ? RESUME_NOTES : '';
-    return [header, warning, memoryBody, admitted.task, admitted.recovery, leftOutLine, resumeNotes, ...footer, ...admittedNotices].filter(Boolean).join('\n\n') + '\n';
+    const resumeNotes = resume && (memoryBody || admitted.task) ? RESUME_NOTES : '';
+    return [header, warning, memoryBody, admitted.task, leftOutLine, resumeNotes, ...footer, ...admittedNotices].filter(Boolean).join('\n\n') + '\n';
   };
   let output = render();
   if (output.length > budget && admitted.recent) {
@@ -396,7 +392,7 @@ function composeMemoryContext(projectDir, options = {}) {
   }
   if (output.length > budget) {
     const trimOrder = [...(holdsWork ? ['digest', 'unreflected', 'pending', 'previous', 'open', 'knowledge'] : ['open', 'digest', 'knowledge', 'unreflected', 'pending', 'previous']),
-      'recent', 'recovery', 'task', 'project', 'goal'];
+      'recent', 'task', 'project', 'goal'];
     for (const name of trimOrder) {
       if (output.length <= budget) break;
       if (name === 'goal' && includeLeftOutLine) {

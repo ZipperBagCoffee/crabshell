@@ -28,10 +28,9 @@ module.exports = {
   // sessionDelta) use a SHA-256 prefix of the session id (SESSION_KEY_LENGTH hex
   // chars) so time-ordered UUIDv7 ids (Codex) started seconds apart never collide;
   // session-state readers still fall back to legacy 8-char prefix folders.
-  // JSON maps of completion-control sessions use the full id.
   SESSION_STATE_DIR: 'session-state',
   SESSION_KEY_LENGTH: 12,
-  SESSION_STATE_MAX_AGE_MS: 30 * 24 * 60 * 60 * 1000,  // same retention as L1 files
+  SESSION_STATE_MAX_AGE_MS: 30 * 24 * 60 * 60 * 1000,  // also when a session log moves to the archive
   // D217: the session start line gives each git worktree's age in these units (days).
   WORKTREE_AGE_UNIT_MS: 24 * 60 * 60 * 1000,
 

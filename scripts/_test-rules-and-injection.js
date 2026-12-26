@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const h = require('./testlib/hook-harness');
-const { syncRulesToClaudeMd } = require('./inject-rules');
+const { syncClaudeMdRules } = require('./core/rules-text');
 const { convert } = require('./claude-to-agents');
 const { SUBAGENT_CHECKLIST } = require('./shared-context');
 const { buildFirstTurnContext } = require('./core/first-turn-context');
@@ -34,7 +34,7 @@ function wordingGaps(text) {
 
 // 1. Rules written into CLAUDE.md, and the Codex AGENTS.md conversion of that file.
 const rulesProject = h.makeProject(root, 'rules');
-syncRulesToClaudeMd(rulesProject);
+syncClaudeMdRules(rulesProject);
 const claudeMd = fs.readFileSync(path.join(rulesProject, 'CLAUDE.md'), 'utf8');
 const agentsMd = convert(claudeMd);
 report.check('R1 synced CLAUDE.md rules carry exactly one advisor line (each Verify list and before a hard-to-reverse choice, never in workers)',

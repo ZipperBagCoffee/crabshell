@@ -1,10 +1,10 @@
-# Crabshell Plugin Structure (v21.239.3)
+# Crabshell Plugin Structure (v21.240.0)
 
-**Version**: 21.239.3 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.240.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
-Crabshell is a multi-runtime Claude Code / Codex / Antigravity CLI (`agy`) plugin. All hosts use native lifecycle hooks backed by shared turn-state, memory, workflow, compaction, subagent, and completion cores. Behavioral rules live in one source (`scripts/core/rules-text.js`), synced into `CLAUDE.md` or an existing `AGENTS.md` on Claude and into `AGENTS.md` (or an already marked `GEMINI.md`) on Codex and agy, with `RULES` injected once at `SessionStart` outside the 9,500-char memory budget only when that host's instruction file is missing or stale. Claude gets them at `SessionStart` through `scripts/session-rules.js` while its instruction file holds none (v21.239.2). Claude retains automatic SessionEnd capture; Codex supplies synchronous native lifecycle and Interrupt events; agy saves working sessions to `logbook.md` at Stop. All hosts share the D/T/I/K document system (with existing P/H/W readable) and `.crabshell/` storage. Version 21.193.0 replaces the verification runner, manifest and check-watching hooks with direct-use verification (`skills/verifying/SKILL.md`); shared foundations include the single-source document-type/status table (`scripts/core/doc-types.js`), session loaded-skill tracking (`scripts/core/skill-flag.js`), lock wrappers (`scripts/core/memory-lock.js`), one-process Claude event dispatchers (`scripts/adapters/claude/`), write-only Bash, Write/Edit, and Codex `apply_patch` path protection (`scripts/core/path-policy.js`, `scripts/core/shell-writes.js`), 12-char hashed per-session state (`scripts/core/session-state.js`, `scripts/core/session-delta.js`), the SessionStart budget, and the failure/capture/finalization/recovery components.
+Crabshell is a multi-runtime Claude Code / Codex / Antigravity CLI (`agy`) plugin. All hosts use native lifecycle hooks backed by shared turn-state, memory, workflow, compaction, and subagent cores. Behavioral rules live in one source (`scripts/core/rules-text.js`), kept in `CLAUDE.md` or an existing `AGENTS.md` on Claude and in `AGENTS.md` (or an already marked `GEMINI.md`) on Codex and agy. Files that hold them are updated at session start; a project without them gets them when a tool call, a shell command included, first changes one of its files (v21.240.0), and until then each session gets them at its start. Claude retains automatic SessionEnd capture; Codex supplies synchronous native lifecycle events; agy saves sessions to `logbook.md` at Stop. All hosts share the D/T/I/K document system (with existing P/H/W readable) and `.crabshell/` storage. Version 21.193.0 replaces the verification runner, manifest and check-watching hooks with direct-use verification (`skills/verifying/SKILL.md`); shared foundations include the single-source document-type/status table (`scripts/core/doc-types.js`), session loaded-skill tracking (`scripts/core/skill-flag.js`), lock wrappers (`scripts/core/memory-lock.js`), one-process Claude event dispatchers (`scripts/adapters/claude/`), path protection against shell, Write/Edit, and Codex `apply_patch` writes (`scripts/core/path-policy.js`, `scripts/core/shell-writes.js`), 12-char hashed per-session state (`scripts/core/session-state.js`, `scripts/core/session-delta.js`), the SessionStart budget, and the capture and finalization components.
 
 Codex compatibility is provided in the same repository through a separate `.codex-plugin/plugin.json`, `codex-skills/`, and explicit wrapper scripts. Claude Code and Codex ship from the same repo but activate different manifests; both can share the `.crabshell/` memory and document store.
 
@@ -20,13 +20,12 @@ crabshell/
 │   │   ├── *.summary.json            # L3 summaries (Haiku-generated)
 │   │   ├── memory-index.json         # Rotation tracking & delta state
 │   │   ├── delta-jobs/               # Fixed delta inputs and attempt-specific summaries
-│   │   ├── completion-control.json   # Execution authorization, Stop decisions and interruptions, and bounded recovery information, one entry per session (v21.124.0)
 │   │   ├── counter.json              # Legacy PostToolUse counter for payloads without a session id
 │   │   ├── session-state/<key>/      # Per-session counter, L1 cursor, loaded skills, turn record, prompt-dedup & compact-restored markers (v21.227.0), goal-sent snapshot (v21.224.0), injected snippets, doc-watchdog edits, path-advisory (12-char SHA-256 hex key; legacy 8-char fallback, v21.205.0)
 │   │   ├── project.md                # Preserved legacy description; copied to ../project.md only when absent
 │   │   ├── logs/                     # Refine logs
-│   │   └── sessions/                 # Per-session archive
-│   │       └── *.l1.jsonl            # L1 session transcripts (deduplicated)
+│   │   └── sessions/                 # L1 session transcripts (*.l1.jsonl)
+│   │       └── archive/              # Session logs not written for 30 days, moved unchanged (v21.240.0)
 │   ├── discussion/                   # Discussion documents (D001, D002...)
 │   │   └── INDEX.md
 │   ├── plan/                         # Existing plan documents (P001, P002...)
@@ -65,7 +64,7 @@ crabshell/
 │
 ├── hooks/                            # Lifecycle hooks
 │   ├── hooks.json                    # Claude Code hook config
-│   └── codex-hooks.json              # Codex-native lifecycle + Interrupt, fail-open launchers
+│   └── codex-hooks.json              # Codex-native lifecycle events, fail-open launchers (Interrupt is registered but does nothing since v21.240.0)
 │
 ├── scripts/                          # Core implementation (Node.js)
 │   ├── find-node.sh                         # Fallback Node.js locator utility (v18.0.0, hardened v21.99.3)
@@ -73,7 +72,7 @@ crabshell/
 │   ├── load-memory.js                       # Load memory on session start
 │   ├── session-rules.js                     # Claude SessionStart: RULES in pieces (--part=1, --part=2) while the project's instruction file holds none (v21.239.2)
 │   ├── memory-worker.js                     # Detached memory save without the model (v21.220.0)
-│   ├── inject-rules.js                      # Turn-state injection (anchors, emergency stop, memory notices, goal updates, task evidence and snippets) and Claude project rules sync (v21.203.0)
+│   ├── inject-rules.js                      # Turn-state injection (anchors, emergency stop, memory notices, goal updates, task evidence and snippets) and memory files at a session's first prompt
 │   ├── _test-project-memory.js              # Setter-to-reader continuity and legacy/conflict preservation
 │   ├── _test-project-goal.js                # Project ## Goal parser/gate/stripper/renderer, document Goal: inheritance, and compaction bound (v21.224.0, v21.225.0)
 │   ├── _test-goal-hooks.js                  # Cross-host Claude/Codex/agy goal delivery, prompt diffs, worker saturation, codex-memory and progress board/resume (v21.224.0, v21.225.0)
@@ -85,17 +84,17 @@ crabshell/
 │   ├── extract-delta.js                     # L1 delta extraction
 │   ├── constants.js                         # Centralized configuration
 │   ├── init.js                              # Project initialization
-│   ├── search.js                            # L1/L2/L3 integrated search
+│   ├── search.js                            # L1/L2/L3 integrated search; the deep search reads sessions/ and sessions/archive/
 │   ├── memory-rotation.js                   # Token-based rotation
 │   ├── transcript-utils.js                  # Shared stdin/transcript utilities (v21.0.0)
 │   ├── refine-raw.js                        # raw.jsonl -> l1.jsonl conversion
 │   ├── append-memory.js                     # Prepare/finalize CLI and legacy summary append
-│   ├── path-guard.js                        # Path guard entry: blocks Bash and Write/Edit writes into another project's .crabshell (v21.203.0), notices reads, logbook Edit/shrink block directing to scripts/append-memory.js
+│   ├── path-guard.js                        # Path guard entry: blocks shell and Write/Edit writes into another project's .crabshell (v21.203.0), notices reads, logbook Edit/shrink block directing to scripts/append-memory.js
 │   ├── web-guard.js                         # PreToolUse WebFetch/WebSearch guard — raw-fetch redirect, ordered searchOrder (exa → tavily → gemini → gpt → WebSearch, v21.203.0), block/warn/off modes
 │   ├── best-answer.js                       # Interactive Claude Stop review once per user prompt, default always (also tools-only or off)
 │   ├── clean-claude.js                      # /crabshell:clean-claude: --list and --apply global CLAUDE.md/rules/*.md cleanup + settings.json merge (autoMemoryEnabled: false, permissions.deny with //abs under CLAUDE_CONFIG_DIR) + timestamped settings.json backup (v21.203.0, v21.205.0)
 │   ├── clear-claude-memory.js               # /crabshell:clear-claude-memory: lists and moves <config>/projects/*/memory/ to backup without deleting (v21.203.0)
-│   ├── clean-memory.js                      # /crabshell:clean-memory: lists unused .crabshell/memory/ files, .bak copies, and finished delta-jobs/ (keeping live .lock/.tmp/.steal), locks memory-index, moves to .crabshell/backup/<timestamp>/memory/ continuing past per-item errors, and runs counter.js compress for .l1.jsonl/.raw.jsonl/.md (v21.204.0, v21.205.0)
+│   ├── clean-memory.js                      # /crabshell:clean-memory: lists unused .crabshell/memory/ files, .bak copies, and finished delta-jobs/ (keeping live .lock/.tmp/.steal), locks memory-index, moves to .crabshell/backup/<timestamp>/memory/ continuing past per-item errors, and moves session logs unused for 30 days to sessions/archive/ through counter.js compress
 │   ├── progress.js                          # /crabshell:progress command: board, show, history, evidence, resume (read only) and correct, alias, unlink (append a change, then read the item again)
 │   ├── core/progress-sources.js             # Lists a project's record files (documents, INDEX.md lists, logbook and archives) and reads one file into evidence records; read only
 │   ├── core/progress.js                     # getProgress links evidence, decisions, pending checks and corrections by ID, title, alias or changed path (finished title and alias matches are listed only)
@@ -119,29 +118,29 @@ crabshell/
 │   ├── fixtures/one-discussion/             # Two real-session scenarios with a shared setup and judge: a new discussion asked while one is open with its round over (then close and carry over), and asked in the middle of a round (v21.234.0)
 │   ├── core/claude-backup.js                # Shared timestamped backup helper for clean-claude, clear-claude-memory, and clean-memory (v21.203.0)
 │   ├── core/memory-usage.js                 # Derives used .crabshell/memory/ entry names, prefixes, and runtime suffixes (.lock/.tmp/.steal) from runtime scripts without a hardcoded leftover list (v21.204.0, v21.205.0)
-│   ├── core/path-policy.js                  # Host-neutral memory path policy: blocks Bash, Write/Edit, and Codex apply_patch writes into another project's .crabshell or logbook.md (v21.203.0, v21.205.0); other-project read advisory once per session and target project (v21.202.0)
-│   ├── core/shell-writes.js                 # Static Bash analysis: .crabshell paths named and whether written (v21.125.0); writtenShellPaths, the files a command writes (v21.212.0; downloaders write only their output option, option values and chmod modes are not files, v21.213.2). Filters grep patterns before writing xargs and detects literal removals; shellWriteTargets: every written path with the folder at that point, a removal mark and an unknown-folder mark (v21.236.0)
+│   ├── core/path-policy.js                  # Host-neutral memory path policy: blocks shell, Write/Edit, and Codex apply_patch writes into another project's .crabshell or logbook.md (v21.203.0, v21.205.0); other-project read advisory once per session and target project (v21.202.0); shellCallTargets/shellCallFiles: what a shell call writes, for every check that asks (v21.240.0)
+│   ├── core/shell-writes.js                 # Which files one Bash or PowerShell command writes (shellWriteTargets): each path in the folder the command is in at that point, with a removal mark and a made-folder mark; one parser since v21.240.0
 │   ├── core/post-compact-effects.js         # Compaction log; Claude SessionStart(compact), Codex PostCompact (v21.125.0)
 │   ├── core/codex-app-server.js             # Codex JSON-RPC/CLI capability client (v21.104.0)
 │   ├── core/first-turn-context.js           # Runtime anchors (Node.js Path, Project Root Anchor, Timezone) and post-compaction warning (per-turn rules copy removed v21.203.0)
 │   ├── core/turn-id.js                      # The host's session and turn numbers (prompt_id / turn_id) (v21.154.0)
-│   ├── core/turn-state.js                   # Per-session turn record, latest user intent (v21.154.0), session-scoped prompt-dedup & Codex compact-restored markers (v21.227.0), goal-sent/progress-sent snapshots, the turn's items and the last named item (v21.233.0)
-│   ├── core/memory-notice.js                # Memory notices once per turn: answer-first on questions, a skipped save comes back first (v21.156.0)
+│   ├── core/turn-state.js                   # Per-session turn record: rules injected, whether the user typed the prompt, session-scoped prompt-dedup & Codex compact-restored markers (v21.227.0), goal-sent/progress-sent snapshots, the turn's items and the last named item (v21.233.0)
+│   ├── core/memory-notice.js                # Memory notices once per turn: answer first when the user asked something, otherwise the save first; a skipped save comes back first
 │   ├── core/memory-context.js               # Shared SessionStart selection with preserving legacy-description copy and slimmed resume mode (v21.227.0). On resume, adds both reminders only alongside memory
-│   ├── core/execution-lifecycle.js          # Shared execution-authorized cleanup/reset with host data isolation (Claude MEMORY.md warning write removed v21.203.0)
+│   ├── core/execution-lifecycle.js          # Runs at a session's first prompt, whatever it says: memory files, and a stale delta queue dropped
 │   ├── core/claude-md-rules.js              # Managed rules block sync for CLAUDE.md/AGENTS.md/GEMINI.md (Claude uses an existing AGENTS.md if CLAUDE.md is absent), own-source-checkout guard (v21.155.0, v21.205.0); finds every rules section by its heading and replaces one only when its end marker or a shipped text shows where it ends; otherwise a current block goes on top and nothing is removed; `withCurrentRules` gives the text a sync leaves, in the file's own line ending (v21.238.0, v21.238.1)
 │   ├── core/shipped-conversions.json        # Line count and hash of rules texts Crabshell wrote; lets the sync replace an unedited one that has no end marker (v21.238.0)
 │   ├── core/workflow-context.js             # buildTaskContext frames the selected task for session start, prompts, compaction and workers
-│   ├── core/compaction-context.js           # Shared compact/restart recovery context
+│   ├── core/compaction-context.js           # Shared compact/restart context
 │   ├── core/subagent-context.js             # Worker contract and rules first, then project concept, goal and the parent session’s selected task
-│   ├── core/completion-control.js           # Execution authorization, Stop decisions, and interruption handling (v21.193.0: parent check-evidence gate and subagent start/stop tracking removed)
+│   ├── core/session-archive.js              # Moves session logs not written for 30 days to sessions/archive/, unchanged (v21.240.0)
 │   ├── core/tool-shape.js                   # Shell calls and file writes known by payload shape, plus isGitCommit and isToolFailure (v21.153.0, v21.193.0); apply_patch run through a shell heredoc is read as the patch (v21.236.0)
 │   ├── core/dispatch.js                     # One check runner for Claude and Codex hooks: lazy load and try per check (v21.153.0)
 │   ├── core/guard-fires.js                  # One line per guard block or notice a hook sent, after the output (v21.179.0)
-│   ├── core/rules-text.js                   # Sole source of behavioral rules (RULES, WORKER_RULE_LINES, hasCurrentRulesBlock, sessionStartRulesNotice, claudeSessionRules) and project rules sync wrapper (v21.203.0). Workers also receive Rare errors, No sabotage and User's words
+│   ├── core/rules-text.js                   # Sole source of behavioral rules (RULES, WORKER_RULE_LINES, hasCurrentRulesBlock, sessionStartRulesNotice, claudeSessionRules), project rules sync (syncHostRules: only files that already hold them) and addMissingRules at the first file change (v21.240.0). Workers also receive Rare errors, No sabotage and User's words
 │   ├── core/doc-types.js                    # Single source of DOC_TYPES (creatable D/T/I/H/K, H again since v21.212.0), terminal/active status sets, emergency keywords, ticket sources, and document path patterns (v21.203.0); documentCommand/documentPathsIn — documents a codex-docs.js call created (v21.228.0)
 │   ├── core/limits.js                       # Time limits: HOST_SYNC_STALE_MS (v21.225.0; SKILL_ACTIVE_TTL_MS removed v21.203.0)
-│   ├── core/host-sync.js                    # Cross-host auto-upgrade core: global autoSyncHosts config, cache detection, semver guard, run lock, agy/Codex sync and one-time startup notice (v21.225.0). retireSkillLinks verifies old link targets against the plugin manifest
+│   ├── core/host-sync.js                    # Cross-host auto-upgrade core: global autoSyncHosts config, installed-plugin check (isInstalledPluginCache; no other copy syncs by itself, v21.240.0), semver guard, run lock, agy/Codex sync and one-time startup notice (v21.225.0). retireSkillLinks verifies old link targets against the plugin manifest
 │   ├── sync-hosts.js                        # Cross-host sync CLI and detached SessionStart background worker (--status/--enable/--disable/--dry-run/--force, v21.225.0)
 │   ├── core/memory-budgets.js               # Memory size budgets (PREVIOUS_SUMMARY_CHARS: 1200, v21.203.0; GOAL_WORKER_MIN_CHARS: 60 for saturated host fallback, v21.224.0) and archive timestamps. Prompt and shared task/snippet limits below
 │   ├── core/memory-index-file.js            # Memory index read/update, token estimates, L1 timestamps (from utils, v21.158.0)
@@ -161,22 +160,21 @@ crabshell/
 │   ├── core/index-rows.js                   # One reader for INDEX.md rows: bare or wikilinked ID, status, cells, link target (v21.131.0); indexStatusChanges — the status changes of one write (an edit applied to the file, a whole write, a Codex patch), shared by docs-guard and log-guard (v21.214.0)
 │   ├── core/discussion-close.js             # Closing Check before a discussion is concluded or abandoned: closingCheckProblems — a row per Intent Anchor item, carried-over item, log entry and ticket; rows left need Why not done and Next time (v21.234.0, before: a dated user decision, v21.214.0). Also the one-open lookups: openDiscussions, roundDone, newTicketProblem, untakenLeftovers, carriedRows (v21.234.0)
 │   ├── core/plan-entry.js                   # Plan, ticket details and design fields. acceptanceCriteria reads numbered criteria, planTickets reads the Plan's **Tickets:** block, criterionVerdicts reads each current verdict and its evidence (v21.237.0)
-│   ├── core/work-gate.js                    # Checks the active ticket or hotfix, planned paths and skills opened in this session. A file entry excludes its parent folders. scratchOwners checks temporary directory cleanup against ticket worktrees and the Git index
+│   ├── core/work-gate.js                    # Checks the active ticket or hotfix, planned paths and skills opened in this session. A file entry excludes its parent folders and covers its .bak copy; git-ignored files pass
 │   ├── core/memory-entry.js                 # Shared summary timestamp format
-│   ├── core/recovery-context.js             # Bounded historical request/check/pause context
 │   ├── core/support-state.js                # Seven-state live doctor model
-│   ├── adapters/codex/                      # Native synchronous lifecycle and Interrupt adapters
+│   ├── adapters/codex/                      # Native synchronous lifecycle adapters
 │   ├── adapters/agy/                        # agy hooks: session-start, pre-invocation, pre-tool-use, post-tool-use, stop; hook-contract.js maps agy's camelCase payloads (v21.195.0)
 │   ├── core/agy-transcript.js               # Reads agy transcript_full.jsonl for memory and session intent (v21.195.0)
 │   ├── adapters/claude/                     # One process per Claude event: pre-tool-use.js, post-tool-use.js, dispatch.js (v21.125.0); post-tool-batch.js, prompt-expansion.js (v21.184.0)
-│   ├── completion-controller.js             # Single Claude Stop owner for interruptions and Best answer
+│   ├── completion-controller.js             # Stop on Claude and Codex: Best answer question (Claude), observed file changes as progress (Codex); never blocks for open work
 │   ├── codex-doctor.js                      # Cross-runtime source/cache/hook/trust/behavior/drift diagnostics
 │   ├── codex-memory.js                      # Manual Codex memory load/save/search/status
 │   ├── _test-cross-platform-native-hosts.js # Windows/Linux clean-profile CLI matrix
 │   ├── _test-codex-windows-hook-command.js  # Windows hook output + loader/rejection fail-open regression
 │   ├── _test-linux-native-hosts.sh          # Disposable Linux Node/current-CLI provisioner
 │   ├── run-orchestration-corpus.js          # Live Codex A/B orchestration behavior runner (v21.105.0)
-│   ├── docs-guard.js                        # Checks discussion Plans, new ticket details and numbered criteria, investigation constraints and discussion Closing Checks including worktrees; one open discussion at a time and no new ticket after the round (v21.234.0); a shell command that writes a workflow document is refused, removals pass (v21.236.0)
+│   ├── docs-guard.js                        # Checks discussion Plans, new ticket details and numbered criteria, the ## Constraints heading of I### investigation documents and discussion Closing Checks including worktrees; one open discussion at a time and no new ticket after the round (v21.234.0); a shell command that writes a workflow document is refused, removals pass (v21.236.0)
 │   ├── log-guard.js                         # PreToolUse ticket status check — done/verified need filled result sections (v21.131.0; Intent Fidelity v21.135.0); planned skills need a Result and a passing Check (v21.200.0); combines both failures into one block reason (v21.202.0); a numbered ticket is verified only with a current pass with action and observation per criterion, gaps handed on, Intent Fidelity as a table and no empty Final Verification sub-heading; on Codex and agy too (v21.214.0)
 │   ├── skill-check.js                       # Unwired since v21.226.0. Loaded skills still feed the work gate
 │   ├── core/prompt-origin.js                # Whether the user typed this prompt, from its transcript entries (promptSource/turnOrigin; v21.188.0)
@@ -193,18 +191,18 @@ crabshell/
 │   ├── rule-source-notice.js                # After rules are added to a rule file or a new [Project] line: where they must come from (PostToolUse, v21.189.0; Claude auto-memory branch removed v21.203.0)
 │   ├── _test-clean-claude.js                # /crabshell:clean-claude list/apply, backup, strict settings.json validation and deduplicated deny merge (v21.203.0)
 │   ├── _test-clear-claude-memory.js         # /crabshell:clear-claude-memory preview, backup move, isolation from .crabshell/memory/ and <config>/memory/ (v21.203.0)
-│   ├── _test-clean-memory.js                # /crabshell:clean-memory script-derived usage classification, live lock/tmp preservation, partial-failure continuation, real .l1.jsonl/.raw.jsonl bundling, and empty/missing folder handling (v21.204.0, v21.205.0)
+│   ├── _test-clean-memory.js                # /crabshell:clean-memory script-derived usage classification, live lock/tmp preservation, partial-failure continuation, session logs moved to sessions/archive/, and empty/missing folder handling (v21.204.0, v21.205.0)
 │   ├── _test-agy-adapters.js                # Basic payload tests for all 5 agy adapters, root hooks.json, and install-agy.js --dry-run (v21.205.0)
 │   ├── _test-d209-t003.js                   # Regression tests for saveCountSkipTools, once-per-session snippets, SessionEnd mutating tools, agy Stop/PostToolUse/Edits, Codex apply_patch logbook, 12-char session keys, and web-guard searchTools (v21.205.0)
 │   ├── _test-d207-contracts.js              # Single-source rules, Codex/agy AGENTS.md/GEMINI.md sync and SessionStart rules injection, completion handling, D207 guard contracts (v21.203.0, v21.205.0)
 │   ├── _test-path-guard.js                  # Path-guard unit tests + shell var resolution tests (v20.0.0, v21.8.0)
-│   ├── _test-best-answer.js                 # Question once per prompt, deferral, other checks after it, settings, -p skip (v21.178.0), mode defaults and newer-state fallback
+│   ├── _test-best-answer.js                 # Question once per prompt, settings, -p skip (v21.178.0), mode defaults and newer-state fallback
 │   ├── _test-skill-check.js                 # Reminder once per prompt, opened-skill records, subagents skipped, real payloads (v21.184.0)
 │   ├── _test-home-path-notice.js            # Spellings of the home path, added lines only, no git call off a finished commit, the Claude hook output (v21.186.0)
 │   ├── _test-rule-source-notice.js          # Rule files, memory and [Project] lines noticed once per file and prompt; none declared; earlier layout read only (v21.189.0)
 │   ├── _test-user-words.js                  # Comparison form, in-order quotes in one message, new sources and their twins, index resume and time budget (v21.190.0)
 │   ├── _test-cut-markers.js                 # Markers at the limit, at limit+1, and at each cutting place of the memory path (v21.185.0)
-│   ├── _test-state-files.js                 # Corrupt copy, newer file not overwritten, delta queue kept, completion-control cuts (v21.185.0)
+│   ├── _test-state-files.js                 # Corrupt copy, newer file not overwritten, delta queue kept (v21.185.0)
 │   ├── _test-guard-experiment.js            # Guard switch per name, self-test that fails on a broken harness (v21.185.0)
 │   ├── _test-doc-commands.js                # Options of documented node commands against the script's parser or source (v21.185.0)
 │   ├── _test-guard-fires.js                 # Fire record from real hook processes, fail-open, rotation, keys, model (v21.179.0)
@@ -212,15 +210,15 @@ crabshell/
 │   ├── _test-web-guard.js                   # Web-guard subprocess + unit tests — block/warn/off, MCP detection, plugin servers (v21.174.0), fail-open (v21.114.0)
 │   ├── _test-log-guard.js                   # Log-guard unit/integration tests (v21.4.0, v21.11.0)
 │   ├── _test-inject-rules.js                # inject-rules.js export + behavioral tests (v21.6.0)
-│   ├── _test-inject-per-turn.js             # Memory snippets match whole words (Latin scripts) and skip pronouns; a same-turn message gets only changed sections; no index lock at frequency 1 (v21.191.0)
-│   ├── _test-counter.js                     # counter.js export + subprocess + lock + pruning + offset tests (v21.10.0)
+│   ├── _test-inject-per-turn.js             # Memory snippets match whole words, also without a Korean particle; a same-turn message gets only changed sections; no index lock at frequency 1 (v21.191.0)
+│   ├── _test-counter.js                     # counter.js export + subprocess + lock + session archive + offset tests (v21.10.0)
 │   ├── _test-extract-delta-skip.js          # Skipping the committed L1 prefix equals reading from the start: renamed, shrunk, rewritten, mid-line, abandoned job, earlier baseline (v21.191.0)
 │   ├── _test-refine-raw-sources.js          # L1 keeps typed and queued messages (a late-delivered one timed after the lines before it), notes task notifications, drops compact and meta text, names skills (v21.191.0)
 │   ├── doc-watchdog.js                      # Records project edits and document writes per session for the work gate (recordEdit, recordDocWrite)
 │   ├── _test-doc-watchdog.js                # Checks per-session edit and document records
 │   ├── _test-post-tool-hot-path.js          # Project edit counting, document resets and out-of-project paths
 │   ├── _test-restriction-controls.js        # Lifted restrictions paired with writes that stay blocked (v21.125.0)
-│   ├── _test-work-gate.js                   # work-gate through real Claude, Codex and agy hook processes; codex-docs hotfix and the docs-guard H check (v21.212.0); W9 session and subagent skills across compaction, W6b/W6c downloader and option values (v21.213.2); U1-U6 unplanned files (v21.214.0), parent directory operations, grep pipelines and worktree cleanup
+│   ├── _test-work-gate.js                   # work-gate through real Claude, Codex and agy hook processes; codex-docs hotfix and the docs-guard H check (v21.212.0); W9 session and subagent skills across compaction; U1-U6 unplanned files (v21.214.0), parent directory operations
 │   ├── _test-worktree-check.js              # Real git worktrees in temp repos: list, ticket lines, new-worktree and cleanup notices on Claude/Codex/agy, close gate, session-start line (v21.215.0)
 │   ├── _test-one-discussion.js              # One open discussion, round end, why/next closing and carry-over through the CLI and real Claude, Codex and agy hook processes, session-start leftover line (v21.234.0)
 │   ├── _test-discussion-close.js            # Closing Check, numbered criteria and user decisions through real Claude, Codex and agy hook processes; partial-row INDEX edits (v21.214.0)
@@ -228,17 +226,17 @@ crabshell/
 │   ├── _test-skill-text-contract.js         # Skill texts match the plugin (v21.153.0)
 │   ├── _test-turn-state.js                  # Turn-state & session-scoped anchor dedup + compaction reset tests (v21.154.0, updated v21.227.0)
 │   ├── _test-prompt-cache-dedup.js          # Static-first subagent prefix, session prompt dedup, Codex compaction dedup, and slim resume regression tests (v21.227.0)
-│   ├── _test-stop-latest-user.js            # A question or reprimand after a request ends the turn without "continue" (v21.154.0)
-│   ├── _test-memory-notice.js               # Memory notice decisions: turn's first prompt, wording by intent, skipped save comes back first (v21.156.0)
+│   ├── _test-memory-notice.js               # Memory notice decisions: turn's first prompt, answer-first and before-other-work wordings, skipped save comes back first (v21.156.0)
 │   ├── _test-memory-notice-timing.js        # The prompt hook with real captures: once per turn, answer first, injection frequency, error fallback (v21.156.0)
 │   ├── _test-single-source.js               # One definition per shared value across shipped scripts (v21.127.0)
 │   ├── _test-rules-and-injection.js         # Advisor line and unified rule wording; where the project description is injected (v21.127.0); this repository's CLAUDE.md matches RULES (v21.155.0)
-│   ├── _test-claude-md-sync.js              # CLAUDE.md or an existing AGENTS.md follows the installed rules at SessionStart and every execution prompt; questions read-only; own source checkout kept (v21.155.0)
+│   ├── _test-claude-md-sync.js              # CLAUDE.md or an existing AGENTS.md follows the installed rules at SessionStart; missing rules come with the first file written, never with a prompt; own source checkout kept
 │   ├── _test-d-parent-tickets.js            # Guards and the Codex document tool treat D###_T### like P###_T### (v21.130.0)
 │   ├── _test-d-t-skills.js                  # Skill instructions for D (with the plan) -> T; existing P/H updates kept (v21.130.0)
 │   ├── _test-index-rows.js                  # INDEX rows copied from this repository; every consumer; unfinished ticket sections (v21.131.0)
 │   ├── _test-compaction-skills.js           # Skill bodies within the compaction re-attach budget; docs-guard update-call hint (v21.132.0)
 │   ├── _test-memory-loading.js              # Hand-save path, SessionStart memory notes/dropped parts/knowledge, snippet de-duplication (v21.132.0), recent memory beside held work (v21.239.2), entries another session added on the three hosts (v21.239.3)
+│   ├── _test-search-docs.js                 # Records found by the words they share with a question, and the deep search of current and archived session logs (v21.240.0)
 │   ├── _test-session-rules.js               # The wired SessionStart commands deliver the whole RULES to a project without them, and nothing to one that holds some (v21.239.2)
 │   ├── _test-rule-wording.js                # Rule wording from I091 (v21.132.0); git-record rule (v21.134.0); diff-only verification (v21.139.0)
 │   ├── _test-memory-save-directive.js       # Mandatory memory-save/rotation notices, 20KB cadence, backlog parts (v21.133.0)
@@ -252,7 +250,7 @@ crabshell/
 │   ├── _test-shared-context.js              # shared-context.js test suite (v21.21.0)
 │   ├── _test-subagent-context.js            # subagent-context.js test suite (v21.21.0)
 │   ├── _test-plugin-agents.js               # This plugin's summarizer agents get no worker context; other agents unchanged (v21.191.0)
-│   ├── _test-inject-rules-classification.js
+│   ├── _test-inject-rules-classification.js # Which text counts as the user's words; the same snippets whatever the tone, none for host-wrapped text (v21.240.0)
 │   ├── _test-parallel-reminder.js           # Shared guidance reaches workers without a per-turn reminder
 │   ├── utils.js                      # Shared utilities (getStorageRoot, getProjectDir)
 │   ├── lint-obsidian.js              # 5-check Obsidian document linter (orphans, wikilinks, stale, frontmatter, INDEX) (v21.70.0)
@@ -273,7 +271,7 @@ crabshell/
 │   ├── save-memory/SKILL.md          # /crabshell:save-memory
 │   ├── load-memory/SKILL.md          # /crabshell:load-memory
 │   ├── search-memory/SKILL.md        # /crabshell:search-memory
-│   ├── clean-memory/SKILL.md         # /crabshell:clean-memory (user-only: move unused .crabshell/memory/ items to backup + compress 30+ day sessions) (v21.204.0)
+│   ├── clean-memory/SKILL.md         # /crabshell:clean-memory (user-only: move unused .crabshell/memory/ items to backup + session logs unused for 30 days to the archive) (v21.204.0)
 │   ├── setup-project/SKILL.md        # /crabshell:setup-project
 │   ├── discussing/SKILL.md           # /crabshell:discussing (D documents)
 │   ├── discussing/references/pipeline.md # one table of what each D/T/H stage needs before the next (v21.214.0)
@@ -328,18 +326,18 @@ The repository intentionally keeps Claude and Codex runtime surfaces side by sid
 | `skills/` | Claude Code | Claude-oriented skill instructions |
 | `.agents/plugins/marketplace.json` | Codex | Repo-scoped native marketplace entry (`source.path: "./"`) |
 | `.codex-plugin/plugin.json` | Codex | Codex metadata plus explicit `codex-skills/` and `hooks/codex-hooks.json` paths |
-| `hooks/codex-hooks.json` | Codex | Synchronous native lifecycle and Interrupt events with loader/rejection fail-open launchers; prevents default Claude-hook discovery |
+| `hooks/codex-hooks.json` | Codex | Synchronous native lifecycle events with loader/rejection fail-open launchers; prevents default Claude-hook discovery |
 | `codex-skills/` | Codex | Memory/doctor wrappers and seven document launchers requiring an absolute project target |
 | `scripts/codex-memory.js` | Codex | Explicit memory load/save/search/status with shared project-description resolution |
 | `scripts/codex-docs.js` | Claude, Codex, agy | Shared document engine (creates D/T/I/K since v21.203.0, H again since v21.212.0 with required `--skills`; P/W stay readable/log-only); `tickets --parent=D###` creates a Plan's `**Tickets:**` block at once and fills the discussion Related cell (v21.228.0); Claude/agy skills call it directly, Codex launchers; absolute `--project-dir` |
 | `scripts/codex-doctor.js` | Shared status | Live Claude/Codex installed, activated, trusted, behavior-verified, degraded, drifted, and unsupported diagnosis |
 | `scripts/core/path-policy.js` | Shared | Host-neutral path policy used by Claude and Codex adapters |
-| `scripts/core/{first-turn-context,memory-context,workflow-context,compaction-context,subagent-context,completion-control}.js` | Shared | Runtime anchors, canonical project memory, task recovery and completion control consumed by native hook manifests |
+| `scripts/core/{first-turn-context,memory-context,workflow-context,compaction-context,subagent-context}.js` | Shared | Runtime anchors, canonical project memory and the task a session is working on, used by the native hooks |
 | `scripts/claude-to-agents.js` | Codex | `CLAUDE.md` to `AGENTS.md` conversion |
 | `scripts/install-agy.js` | Claude Code -> agy | Installs the Claude-installed copy with its agy hooks |
 | `scripts/install-codex.js` | Claude Code -> Codex | Legacy/development manual bridge; native marketplace installation is the default |
 
-Installing one runtime does not activate the other runtime. Claude and Codex each load their own manifest and native adapters; neither launches or requires the other. Both load shared memory and the selected task, and track execution authorization and interruptions; a legacy-only project description may be copied to the canonical path during a read. Claude retains automatic SessionEnd capture; behavioral pressure/sycophancy/scope hooks are unwired. Fixed-count, role-collapse, and behavior-verifier hooks are retired from both runtimes.
+Installing one runtime does not activate the other runtime. Claude and Codex each load their own manifest and native adapters; neither launches or requires the other. Both load shared memory and the selected task; a legacy-only project description may be copied to the canonical path during a read. Claude retains automatic SessionEnd capture; behavioral pressure/sycophancy/scope hooks are unwired. Fixed-count, role-collapse, and behavior-verifier hooks are retired from both runtimes.
 
 Document launchers resolve the shared engine from the installed plugin and require an absolute `--project-dir`. For new work, `discussing` records the plan and `ticketing` passes the confirmed discussion ID as `--parent`. The `planning` folder still contains a launcher, but its skill only updates existing P logs.
 
@@ -354,10 +352,10 @@ Fallback Node.js locator utility:
 ### scripts/counter.js
 Main automation engine with commands:
 - `check`: Increment counter (default interval 30 since v21.201.0; skips subagent `agent_id` payloads and `saveCountSkipTools`, default `["Poll"]`, since v21.205.0), create/update L1 + trigger save at threshold, check rotation
-- `final`: Session end handler (persists sessions in which the agent or an agent it started changed a file, even on a trailing question; v21.205.0, v21.238.1), create L1, cleanup duplicates, prune old L1 (>30 days)
+- `final`: Session end handler: saves any session with a user message (v21.239.2), creates or updates its L1, moves session logs not written for 30 days to `sessions/archive/`
 - `reset`: Reset counter to 0
-- `search-memory`: Search L1/L2/L3 layers (--deep for L1)
-- `compress`: Archive 30+ day session files (`.l1.jsonl`, `.raw.jsonl`, and legacy `.md`) into `sessions/archive/`
+- `search-memory`: Search L1/L2/L3 layers (--deep for L1, archived logs included)
+- `compress`: Move session logs not written for 30 days into `sessions/archive/`, unchanged (`core/session-archive.js`)
 
 ### scripts/refine-raw.js
 L1 generation:
@@ -371,6 +369,7 @@ Centralized configuration:
 - `CARRYOVER_TOKENS`: 2375 (2500 * 0.95)
 - `MEMORY_DIR`, `SESSIONS_DIR`, `INDEX_FILE`, `MEMORY_FILE`
 - `DELTA_TEMP_FILE`, `HAIKU_SAFE_TOKENS`, `FIRST_RUN_MAX_ENTRIES`
+- `SESSION_STATE_MAX_AGE_MS`: 30 days, for unused session state and for session logs that move to the archive
 
 ### scripts/core/memory-budgets.js
 - `PROMPT_MAX_CHARS` limits prompt context to 32,768 characters. The separate `SESSION_START_MAX_CHARS` is 9,500.
@@ -383,7 +382,7 @@ Token-based rotation logic:
 
 ### scripts/search.js
 Multi-layer search:
-- `searchMemory()`: Search across L1/L2/L3
+- `searchMemory()`: Search across L1/L2/L3. The deep search reads `sessions/` and `sessions/archive/` newest first, five matches per log file with the number of further ones
 
 ### scripts/load-memory.js
 Session start loader:
@@ -401,15 +400,15 @@ UserPromptSubmit hook (v21.203.0: turn state and runtime anchors only — behavi
 - Inject runtime anchors (`Node.js Path`, `Project Root Anchor`, `Timezone` via `core/first-turn-context.js`) and changing turn state via `additionalContext` (no per-turn rules checklist copy)
 - Resolve Current Task by ID, continuation or matching text. A title or alias alone cannot select a `done`, `verified`, `concluded`, `abandoned` or `closed` document. An explicit `progress show` lookup still finds finished titles. Suppress unchanged task evidence after delivery.
 - `RULES` (in `core/rules-text.js`, synced to `CLAUDE.md` / `AGENTS.md` / `GEMINI.md`): includes **No sabotage**, **Rows and columns**, **Memory**, **Asking & Human Oversight** (replacing the standalone `UNDERSTANDING-FIRST` section), four-slot **Simple Communication**, direct-use **VERIFICATION**, `"Before every answer and handover"` self-check (referenced by `best-answer.js`, whose Stop question asks for corrections only and one closing sentence), commit rules, and heartbeat/skill rules
-- Search the logbook even with a selected task. `extractKeywords` takes, from ten characters on, up to ten words of three characters or more, and from any prompt up to ten subjects: words of two letters or more, none for a reply or an order alone (v21.239.2). A Korean word is searched in one form, without its particle or 하다/되다 form, or as typed when it names nothing; entries with an equal score are ordered by the word as written (`closerForms`); a longer text of assent and thanks alone gives none (v21.239.3).
+- Search the logbook even with a selected task, for prompts the user typed only: `search-docs.js` `rankByWords` ranks the entries by the whole words of the message, also without their Korean particle; words need two characters, the later entry comes first on a tie, up to three entries (v21.240.0).
 - Leave out only the entries the session holds: `session-state/<key>/injected-snippets.json` (`core/logbook-seen.js`) names those its start or compaction carried, the snippets that fit and reached a prompt, and the summaries of its own conversation (v21.239.3).
-- Auto-sync rules to `CLAUDE.md` (an existing `AGENTS.md` if `CLAUDE.md` is absent) via `syncClaudeMdRules()` (marker-based; every execution prompt, and SessionStart through `load-memory.js`, when it differs; v21.155.0). Codex and agy `SessionStart` adapters judge their own instruction files (`AGENTS.md` / `GEMINI.md`), sync the managed block on first start (a missing one in a project without `.crabshell` at the first request for work, v21.238.1), and append `RULES` outside the 9,500-char memory budget for that session only (v21.205.0)
-- Detect pending delta / rotation → memory notice from `core/memory-notice.js` on the turn's first prompt: before other work on a work request or after a skipped save, otherwise answer first and run it in the same response; summarizers in the background (v21.156.0)
+- Write no rules file: session start updates a file that already holds Crabshell rules (`syncHostRules()`), and the PostToolUse check `rules-file` writes them into `CLAUDE.md` (an existing `AGENTS.md` if `CLAUDE.md` is absent), or `AGENTS.md` on Codex and agy, when a tool call, a shell command included, first changes a project file and none of the host's files holds them (`addMissingRules()`, v21.240.0). Codex and agy append `RULES` at SessionStart outside the 9,500-char memory budget for that session only (v21.205.0)
+- Detect pending delta / rotation → memory notice from `core/memory-notice.js` on the turn's first prompt: answer first when the user asked something, otherwise start with it; after a skipped save, before other work; summarizers in the background
 - Emergency stop keywords (from `core/doc-types.js`) → replace context with concise stop notice
 
 ### scripts/path-guard.js
 Path guard (v19.31.0; v21.125.0 write-only Bash blocking; v21.203.0 Write/Edit cross-project blocking). The Claude PreToolUse dispatcher calls the same policy; the script also runs alone:
-- Bash: block only a write into another project's `.crabshell` — redirects, rm/mv/mkdir/tee, cp/rsync/ln destinations, sed -i, find -delete, xargs rm, tar/curl/dd, powershell/cmd strings, `$(…)`, and interpreter code that writes (`core/shell-writes.js`)
+- Shell calls: block only a write into another project's `.crabshell`, as `core/shell-writes.js` reads it. Writes it does not see, such as code handed to an interpreter, are listed under Limits in CHANGELOG 21.240.0
 - Write/Edit: block file writes targeting another project's `.crabshell` (v21.203.0)
 - Reads of another project's `.crabshell` (Bash, and Read/Grep/Glob via the PostToolUse dispatcher): notice once per session and target project (v21.202.0); `~/.crabshell/config.json` gets none
 - Not judged: prose, grep patterns, sed scripts, heredoc text, comments, OS temp folder (incl. Git Bash /tmp), variables the command does not define, relative paths
@@ -465,7 +464,7 @@ L1 generation:
 
 | Layer | File | Description |
 |-------|------|-------------|
-| L1 | `sessions/*.l1.jsonl` | Raw session transcripts |
+| L1 | `sessions/*.l1.jsonl` | Session transcripts; `sessions/archive/` holds those unused for 30 days |
 | L2 | `logbook.md` | Active rolling memory (auto-rotates at 23,750 tokens) |
 | L2 | `logbook_*.md` | Archived memory files |
 | L3 | `*.summary.json` | Haiku-generated JSON summaries |
@@ -476,8 +475,8 @@ L1 generation:
 1. SessionStart
    └─> load-memory.js (Claude) / adapters/{codex,agy}/session-start.js
        ├─> Load project files, selected task and recent memory (both within the one budget, v21.239.2)
-       ├─> On resume, add both memory reminders only if memory, a task or recovery text remains
-       └─> Sync the managed project rules block on Claude when it differs; Codex/agy judge AGENTS.md/GEMINI.md, sync the managed block on first start, and append RULES outside the 9,500-char memory budget when missing or stale (v21.205.0)
+       ├─> On resume, add both memory reminders only if memory or a task remains
+       └─> Sync the managed project rules block on Claude when it differs; Codex/agy judge AGENTS.md/GEMINI.md, update a managed block that is already there, and append RULES outside the 9,500-char memory budget when missing or stale (v21.205.0)
    └─> session-rules.js --part=1, --part=2 (Claude; startup, clear, compact): RULES in pieces while the project's instruction file holds none (v21.239.2)
 
 2. UserPromptSubmit (every prompt)
@@ -485,40 +484,36 @@ L1 generation:
        ├─> Inject runtime anchors and turn state via additionalContext (no per-turn rules copy, v21.203.0)
        ├─> Select task evidence and independently search for logbook snippets
        ├─> Check for pending delta (delta_temp.txt exists)
-       │   └─> If yes, on the turn's first prompt: memory notice → Claude runs memory-delta (first on a work request or after a skipped save, else after answering; background summarizers; v21.156.0)
+       │   └─> If yes, on the turn's first prompt: memory notice → Claude runs memory-delta (after answering when the user asked something, else first; first after a skipped save; background summarizers)
        ├─> Check for pending rotation (summaryGenerated: false)
        │   └─> If yes, on the turn's first prompt: memory notice → Claude runs memory-rotate (same timing as memory-delta)
        └─> Output indicator: [rules injected], [rules + delta pending], [rules + rotation pending]
 
 3. PreToolUse (every tool except Read|Grep|Glob) — one process: adapters/claude/pre-tool-use.js (v21.125.0)
    Each guard in its own try/catch; stdout redirected to stderr while they run; one JSON object out (deny = exit 0 + permissionDecision "deny")
-   ├─> path-guard (shell calls & file writes) — block Bash and Write/Edit writes into another project's .crabshell (v21.203.0); notice reads once per session and target project (v21.202.0); logbook Edit/shrink block directing to scripts/append-memory.js
+   ├─> path-guard (shell calls & file writes) — block shell and Write/Edit writes into another project's .crabshell (v21.203.0); notice reads once per session and target project (v21.202.0); logbook Edit/shrink block directing to scripts/append-memory.js
    ├─> web-guard (WebFetch|WebSearch) — raw-source enforcement (v21.114.0) + ordered searchOrder (exa → tavily → gemini → gpt → WebSearch, v21.203.0)
-   ├─> docs-guard (file writes) — content-only checks (skill-first gate removed v21.203.0): new discussion tickets need Plan, Implementation Details, Reader Structure, design/Skills lines (combined reason); investigations require ## Constraints on incoming Write/Edit content (v21.205.0); closing a discussion needs its Closing Check, new D tickets need numbered criteria (v21.214.0)
+   ├─> docs-guard (file writes; shell writes to documents refused) — content-only checks (skill-first gate removed v21.203.0): new discussion tickets need Plan, Implementation Details, Reader Structure, design/Skills lines (combined reason); an I### investigation document needs a ## Constraints heading (v21.240.0); closing a discussion needs its Closing Check, new D tickets need numbered criteria (v21.214.0)
    ├─> log-guard (file writes) — block a ticket marked done/verified while its result sections are still template text, or a planned skill has no Result (done) or no passing Check (verified), combined into one reason (v21.202.0); a numbered ticket is verified only with a record per criterion (v21.214.0)
-   └─> work-gate — check project writes against the session's open ticket or hotfix and its skills
-       ├─> grep feeding a writing xargs contributes file operands only
-       └─> A standalone rm or rmdir of one literal, untracked directory directly under a worktree marked active
-           in an open ticket's Worktrees uses that ticket's skill checks. Its name starts with a dot and ends in tmp or temp.
+   └─> work-gate — check project writes against the session's open ticket or hotfix and its skills; a planned file's .bak copy and git-ignored files pass
    (pressure-guard unwired v21.113.0 — I083 R4/R5, deleted v21.130.0; sycophancy-guard restored for file writes v21.166.0, removed v21.180.0; check-watching guards and commit reminder removed v21.193.0; user-quote-guard deleted v21.206.0; Read|Grep|Glob have no PreToolUse hook since v21.125.0)
 
 3.5. Stop
    └─> completion-controller.js (single Stop owner, v21.107.0)
-       ├─> decideStop — check authorization and interruptions. Open documents do not block Stop
+       ├─> Codex: store the observed file changes as progress evidence. Open documents and interruptions do not block Stop
        └─> Best answer — once per nonempty user-started answer in interactive Claude by default
 
-4. PostToolUse (.*) and PostToolUseFailure (every tool except Read|Grep|Glob) — one process: adapters/claude/post-tool-use.js (v21.125.0)
+4. PostToolUse (.*) — one process: adapters/claude/post-tool-use.js (v21.125.0)
    ├─> counter check (skips subagent `agent_id` payloads since v21.201.0 and `saveCountSkipTools`, default `["Poll"]`, since v21.205.0; default interval 30)
    │   ├─> Increment this session's counter (no shared lock)
    │   └─> At this session's threshold (memory-index lock): checkAndRotate() → update this session's L1 from its own position → extractDelta(key) → "session=<key>" block in delta_temp.txt
-   ├─> completion-controller (interrupted calls) — suspend active work on interruption
+   ├─> rules-file (file writes) — while no file Claude reads holds Crabshell rules, write them into CLAUDE.md or an existing AGENTS.md (v21.240.0)
    ├─> doc-watchdog record (file writes) — track in-project code edits (any file outside .git/ and .crabshell/) and D/P/T/I/H document writes (skips subagent `agent_id` payloads since v21.201.0)
    ├─> rule-source-notice (file writes) — notice when rules are added to rule files or [Project] lines (v21.189.0; Claude auto-memory branch removed v21.203.0)
    ├─> special-case-record (file writes) — queue one-case edit candidates (core/special-case-notice, v21.213.0)
    ├─> skills-loaded-record (Skill, a subagent's Read of a SKILL.md) — record loaded skills in session state via core/skill-flag.noteSkillLoaded, a subagent's in skills-loaded-agent-<id> (skill-tracker.js deleted v21.203.0; renamed v21.213.0; subagents and SKILL.md reads v21.213.2)
    ├─> path notice (non-write, non-shell calls) — reading another project's .crabshell (once per session and target project since v21.202.0)
    └─> home-path-notice (shell calls) — after a successful git commit, name added lines holding the home folder path (v21.186.0)
-   PostToolUseFailure runs only completion-controller (interrupted calls).
 
 4.5. PostToolBatch — one process: adapters/claude/post-tool-batch.js (v21.184.0)
    ├─> special-case-notice — the queued one-case edits, one line per prompt
@@ -535,7 +530,7 @@ L1 generation:
 8. SessionEnd
    └─> counter.js final
        ├─> updateSessionL1 — refine only what was written since the last save (one lock hold, up to 800 ms wait)
-       ├─> pruneOldL1({ keep: this session's L1 }) — delete other L1 files >30 days old
+       ├─> archiveSessionLogs — move session logs not written for 30 days to sessions/archive/ (v21.240.0)
        ├─> extractDelta(sid8) for remaining content
        └─> Record this session's read position at transcript end; remove its counter
 ```
@@ -544,6 +539,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.240.0 | Word lists, tone judgement, special cases and the long shell-command interpreter are gone (D242). `inject-rules.js` ranks logbook entries with `search-docs.js` `rankByWords`; `core/turn-intent.js` keeps only `userAuthoredText`. `core/shell-writes.js` is one short reader for `docs-guard.js`, `core/work-gate.js` and `core/path-policy.js` (`shellCallTargets`, `shellCallFiles`). `core/session-archive.js` (new) moves session logs unused for 30 days to `sessions/archive/`. The rules file is made at the first file change (`core/rules-text.js` `addMissingRules`), automatic host sync runs only from an installed plugin, and `core/completion-control.js`, `core/recovery-context.js` and `completion-control.json` are gone |
 | 21.239.3 | The past records a message brings fit it (D241). `scripts/core/logbook-seen.js` (new) keeps, per session, the headings of the logbook entries its conversation holds: `resetLogbookSeen` at a start and a compaction (`core/memory-context.js`, `core/compaction-context.js`), `addLogbookSeen` for snippets, saves by hand (`append-memory.js`, `codex-memory.js`) and agy's Stop save, `noteSummarized` for an automatic save of one session's conversation (`core/delta-transaction.js`). `inject-rules.js` leaves only those out, where it took the logbook's current tail; `recentChars` and `recentLines` are gone from the task evidence. `extractKeywords` searches a word in one form, `closerForms` orders entries with an equal score by the word as written, and a message of assent and thanks alone (`saysOnlyAssent`) brings nothing at any length |
 | 21.239.2 | Every session is saved and summarized when it ends, one that only asked questions included, on Claude and agy (D240). `scripts/core/session-intent.js` `inspectSessionTranscript` answers yes for any session with a user message; the check for a work request or a changed file is gone, and with it `core/agy-transcript.js` `inspectAgyEntry`. It also brings three memory and rules fixes (D240_T005). `core/memory-context.js` and `core/compaction-context.js` no longer leave the logbook, previous summary and knowledge list out for a session that holds work (`taskLoaded` removed; `composeMemoryContext` also says how much logbook it carried, recorded as `recentChars` and `recentLines`). `scripts/session-rules.js` (new, two SessionStart commands) sends `RULES` in pieces while the project files Claude reads hold none (`core/rules-text.js` `claudeSessionRules`, `rulesParts`). `inject-rules.js` `extractKeywords` takes words from `search-docs.js` `tokenize` and `stemToken`: two-letter words and prompts under ten characters count, short replies and orders without a subject do not; words of three characters or more in longer prompts stay as typed. While work is held, the recent logbook leaves room for the knowledge list and the open discussions. `_test-session-rules.js` added |
 | 21.239.1 | Every session start makes the project's `.crabshell` folder when it is missing, whatever the session is for, on Claude, Codex and agy; the next message makes it in a session that was already open (D240). `scripts/init.js` `ensureStorage`, called by `load-memory.js`, both `session-start.js` adapters and `inject-rules.js` |

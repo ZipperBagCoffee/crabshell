@@ -1,11 +1,12 @@
 'use strict';
-// D119 P177_T001: one session's activity must not change another session's verification,
-// completion or skill decisions, and harmless work must not be blocked. Real hook
-// scripts, temp projects only.
+// D119 P177_T001: one session's activity must not change what another session is asked or
+// which skills it has loaded, and harmless work must not be blocked. Real hook scripts, temp
+// projects only.
 const fs = require('fs');
 const path = require('path');
 const h = require('./testlib/hook-harness');
 const { getPostCompactWarning } = require('./core/first-turn-context');
+const { readSessionState } = require('./core/session-state');
 
 const A = 'aaaaaaaa-1111-4111-8111-111111111111';
 const B = 'bbbbbbbb-2222-4222-8222-222222222222';
@@ -28,46 +29,33 @@ function modelContext(result) {
   report.check('S22 Codex allows the commit and adds no declare-a-check prompt (D143)', result.status === 0 && !/\/verifying/.test(context), `exit=${result.status} stdout=${result.stdout.slice(0, 160)}`);
 }
 
-// --- Completion decision ---
-function transcript(name, prompt) {
-  const file = path.join(root, `${name}.jsonl`);
-  h.writeTranscript(file, [h.userLine(prompt, new Date().toISOString())]);
-  return file;
-}
-const prompt = (project, sid, text, file) => h.runHook(root, 'inject-rules.js', [], { hook_event_name: 'UserPromptSubmit', session_id: sid, prompt: text, transcript_path: file, cwd: project }, project);
-const stop = (project, sid, file) => h.runHook(root, 'completion-controller.js', [], { hook_event_name: 'Stop', session_id: sid, transcript_path: file, stop_hook_active: false }, project);
+// --- The answer question at Stop, and the turn it belongs to ---
+const promptId = sid => `${sid}-turn-1`;
+const prompt = (project, sid, text) => h.runHook(root, 'inject-rules.js', [], { hook_event_name: 'UserPromptSubmit', session_id: sid, prompt_id: promptId(sid), prompt: text, cwd: project }, project);
+// An interactive session, without this machine's own ~/.crabshell settings.
+const stop = (project, sid) => modelContext(h.runHook(root, 'completion-controller.js', [], {
+  hook_event_name: 'Stop', session_id: sid, prompt_id: promptId(sid), stop_hook_active: false, last_assistant_message: 'Done.',
+}, project, { CLAUDE_CODE_ENTRYPOINT: 'cli', HOME: root, USERPROFILE: root }));
 {
-    const project = h.makeProject(root, 's10-other-session');
-    prompt(project, A, 'Implement the A fixture change.', transcript('s10-A', 'Implement the A fixture change.'));
-  const tB = transcript('s10-B', 'Implement the unrelated B fixture change.');
-  prompt(project, B, 'Implement the unrelated B fixture change.', tB);
-  const result = stop(project, B, tB);
-    const { loadState } = require('./core/completion-control');
-    report.check('S10 B can stop without overwriting A', result.status === 0 && loadState(project, A).authorizedSessionId === A && !loadState(project, A).lastStop);
-}
-{
-  const project = h.makeProject(root, 's20-readonly-worklog');
-  fs.mkdirSync(path.join(project, '.crabshell', 'worklog'), { recursive: true });
-  fs.writeFileSync(path.join(project, '.crabshell', 'worklog', 'W900-fixture.md'), '---\nid: W900\nstatus: in-progress\n---\n# W900\n\n## Outcomes\n- [ ] finish the fixture\n');
-  const tB = transcript('s20-B', 'Implement the B fixture change.');
-  prompt(project, B, 'Implement the B fixture change.', tB);
-  const result = stop(project, B, tB);
-  report.check('S20 (E6) read-only legacy worklog does not block Stop', result.status === 0, `exit=${result.status}`);
+  const project = h.makeProject(root, 's10-other-session');
+  prompt(project, A, 'Implement the A fixture change.');
+  prompt(project, B, 'Implement the unrelated B fixture change.');
+  const asked = [stop(project, A), stop(project, B), stop(project, A), stop(project, B)].map(text => text.includes('Best answer'));
+  report.check('S10 each session is asked about its own answer once', JSON.stringify(asked) === '[true,true,false,false]', JSON.stringify(asked));
 }
 {
   const project = h.makeProject(root, 's23-no-session-payload');
-  const tA = transcript('s23-A', 'Implement the A fixture change.');
-  prompt(project, A, 'Implement the A fixture change.', tA);
+  prompt(project, A, 'Implement the A fixture change.');
+  const before = readSessionState(project, A, 'turn');
   h.runHook(root, 'inject-rules.js', [], { hook_event_name: 'UserPromptSubmit', prompt: 'Implement something without a session.', cwd: project }, project);
-    report.check('S23 a payload without a session id preserves the authorized session', stop(project, A, tA).status === 0 &&
-      require('./core/completion-control').loadState(project, A).lastStop?.reason === 'execution-authorized');
+  report.check('S23 a payload without a session id leaves the other session\'s turn as it was',
+    Boolean(before) && JSON.stringify(readSessionState(project, A, 'turn')) === JSON.stringify(before), JSON.stringify(before));
 }
 {
   const project = h.makeProject(root, 's11-notification');
-  const note = '<task-notification>\n<task-id>abc</task-id>\n<status>completed</status>\n<summary>Agent "Implement fixture" finished</summary>\n<result>Implemented the parser fix and ran tests.</result>\n</task-notification>';
-  prompt(project, C, note, transcript('s11-C', note));
-  const start = h.runHook(root, 'load-memory.js', [], { hook_event_name: 'SessionStart', session_id: C, source: 'resume', cwd: project }, project);
-  report.check('S11 (R8) a background-task notification is not recorded as the user\'s request', !start.stdout.includes('task-notification'), start.stdout.slice(0, 200));
+  prompt(project, C, '<task-notification>\n<task-id>abc</task-id>\n<status>completed</status>\n<summary>Agent "Implement fixture" finished</summary>\n<result>Implemented the parser fix and ran tests.</result>\n</task-notification>');
+  report.check('S11 (R8) a turn a background-task notification started is not the user\'s: its answer is not asked about',
+    readSessionState(project, C, 'turn').userTyped === false && stop(project, C) === '');
 }
 
 // --- Loaded skills & document guard (D207: skill-first block retired; content checks remain) ---

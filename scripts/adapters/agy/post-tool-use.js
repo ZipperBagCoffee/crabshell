@@ -82,10 +82,11 @@ async function main() {
     process.stderr.write(`[AGY WORKTREE RECORD ERROR] ${error.message}\n`);
   }
 
+  // A project with no rules in its instruction files gets them when its first file changes.
   try {
-    require('../../completion-controller').handlePayload(hookData, { host: 'agy', projectDir });
+    require('../../core/rules-text').addMissingRules(hookData, projectDir, 'agy');
   } catch (error) {
-    process.stderr.write(`[AGY COMPLETION TRACK ERROR] ${error.message}\n`);
+    process.stderr.write(`[AGY RULES FILE ERROR] ${error.message}\n`);
   }
 
   try {

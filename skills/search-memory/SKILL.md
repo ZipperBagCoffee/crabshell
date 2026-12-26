@@ -17,7 +17,7 @@ Usage: `/crabshell:search-memory [query]`
 # Search across all memory layers
 "{NODE_PATH}" "{SCRIPTS_PATH}/counter.js" search-memory "query" --project-dir="{PROJECT_DIR}"
 
-# Include L1 raw sessions (slower but thorough)
+# Include L1 raw sessions and the archived ones (slower but thorough)
 "{NODE_PATH}" "{SCRIPTS_PATH}/counter.js" search-memory "query" --deep --project-dir="{PROJECT_DIR}"
 
 # Match with a regular expression

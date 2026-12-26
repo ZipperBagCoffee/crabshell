@@ -11,7 +11,7 @@ description: Search Crabshell memory and archived session context. Use when the 
 node "{SKILL_DIR}/scripts/codex-memory.js" search "query" --project-dir="{PROJECT_ROOT}"
 ```
 
-For a detailed L1 session search:
+For a detailed L1 session search, which also reads the older session logs archived in `sessions/archive/`:
 
 ```bash
 node "{SKILL_DIR}/scripts/codex-memory.js" search "query" --deep --project-dir="{PROJECT_ROOT}"

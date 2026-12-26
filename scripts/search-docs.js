@@ -64,25 +64,27 @@ function tokenize(text) {
     .filter(t => t.length > 1 && !STOPWORDS.has(t));
 }
 
-// The word without its trailing Korean particle (twice at most, for stacked ones such as
-// "화면에서는"), or the word itself.
-function stemToken(token) {
-  let word = String(token || '');
-  for (let round = 0; round < 2 && ENDS_HANGUL.test(word); round++) {
+// The word and what is left as its trailing Korean particles go one by one (two at most, for
+// stacked ones such as "화면에서는"). Every step counts: "호감도는" is also "호감도".
+function wordForms(token) {
+  const forms = [String(token || '')];
+  while (forms.length < 3 && ENDS_HANGUL.test(forms.at(-1))) {
+    const word = forms.at(-1);
     const particle = PARTICLES.find(p => word.endsWith(p) && word.length - p.length >= MIN_STEM);
     if (!particle) break;
-    word = word.slice(0, -particle.length);
+    forms.push(word.slice(0, -particle.length));
   }
-  return word;
+  return forms;
 }
 
-// The search terms of a text: each token and its particle-free stem, without repeats.
+// The word without its trailing particles, or the word itself.
+function stemToken(token) {
+  return wordForms(token).at(-1);
+}
+
+// The search terms of a text: each token in all its forms, without repeats.
 function queryTerms(text) {
-  const terms = [];
-  for (const token of tokenize(text)) {
-    for (const term of [token, stemToken(token)]) if (term.length >= MIN_STEM && !terms.includes(term)) terms.push(term);
-  }
-  return terms;
+  return [...new Set(tokenize(text).flatMap(wordForms))];
 }
 
 // The content stems of a text (particles removed), for "does this text talk about X" checks.
@@ -210,16 +212,14 @@ function scanDocs(projectDir) {
 
 // ---------------------------------------------------------------------------
 // buildIndex(docs): inverted index Map<term, Map<docIdx, fieldFreqs>>
-// Also computes per-doc total token count for BM25 avgdl
+// Also computes per-doc total token count for BM25 avgdl. grams: false leaves the
+// two-syllable pieces out.
 // ---------------------------------------------------------------------------
-function buildIndex(docs) {
+function buildIndex(docs, { grams = true } = {}) {
   // Map<term, Map<docIdx, {titleFreq, tagsFreq, idFreq, bodyFreq, gramFreq}>>
   const index = new Map();
   const docLengths = new Array(docs.length).fill(0);
-  const withStems = tokens => tokens.flatMap(t => {
-    const stem = stemToken(t);
-    return stem !== t && stem.length >= MIN_STEM ? [t, stem] : [t];
-  });
+  const withStems = tokens => tokens.flatMap(wordForms);
 
   for (let i = 0; i < docs.length; i++) {
     const doc = docs[i];
@@ -228,7 +228,7 @@ function buildIndex(docs) {
     const tagsTokens  = withStems((doc.tags || []).flatMap(t => tokenize(t)));
     const idTokens    = tokenize(doc.id);
     const bodyTokens  = withStems(tokenize(doc.body));
-    const gramTokens  = hangulBigrams(`${doc.title} ${doc.body}`);
+    const gramTokens  = grams ? hangulBigrams(`${doc.title} ${doc.body}`) : [];
 
     docLengths[i] = titleTokens.length + tagsTokens.length + idTokens.length + bodyTokens.length;
 
@@ -258,7 +258,7 @@ function buildIndex(docs) {
 // k1=1.5, b=0.75; boosts: title 3x, tags 2x, id 1.5x, body 1x. Two-syllable pieces (the
 // spacing fallback) weigh least, so a whole-word match outranks them.
 // ---------------------------------------------------------------------------
-function bm25Score(queryStr, index, docs, docLengths) {
+function bm25Score(queryStr, index, docs, docLengths, { grams = true, terms = queryTerms(queryStr) } = {}) {
   const k1 = 1.5;
   const b  = 0.75;
   const N  = docs.length;
@@ -268,7 +268,7 @@ function bm25Score(queryStr, index, docs, docLengths) {
   const avgdl = docLengths.reduce((s, l) => s + l, 0) / (N || 1);
   const scores = new Array(N).fill(0);
 
-  const queryTermList = [...new Set([...queryTerms(queryStr), ...hangulBigrams(queryStr)])];
+  const queryTermList = [...new Set([...terms, ...(grams ? hangulBigrams(queryStr) : [])])];
 
   for (const term of queryTermList) {
     const postings = index.get(term);
@@ -292,6 +292,23 @@ function bm25Score(queryStr, index, docs, docLengths) {
   }
 
   return scores;
+}
+
+// ---------------------------------------------------------------------------
+// rankByWords(query, texts): the texts ({ body }) that share a whole word with the
+// query, best first, the later one first on an equal score. The two-syllable pieces are left
+// out: on the logbook's few long entries they match nearly every prompt (419 of 646, D242).
+// ---------------------------------------------------------------------------
+function rankByWords(query, texts) {
+  const { index, docLengths } = buildIndex(texts, { grams: false });
+  // A Korean word starts with its stem, so its beginnings count too: "배포했어" finds "배포".
+  const terms = [...new Set(queryTerms(query).flatMap(term => (/^[가-힣]+$/.test(term)
+    ? Array.from({ length: term.length - MIN_STEM + 1 }, (_, cut) => term.slice(0, term.length - cut)) : [term])))];
+  return bm25Score(query, index, texts, docLengths, { grams: false, terms })
+    .map((score, at) => ({ score, at }))
+    .filter(entry => entry.score > 0)
+    .sort((a, b) => b.score - a.score || b.at - a.at)
+    .map(entry => texts[entry.at]);
 }
 
 // ---------------------------------------------------------------------------
@@ -401,6 +418,7 @@ module.exports = {
   scanDocs,
   buildIndex,
   bm25Score,
+  rankByWords,
   searchDocs,
   formatResults,
 };

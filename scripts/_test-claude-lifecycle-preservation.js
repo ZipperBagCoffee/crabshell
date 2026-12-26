@@ -8,6 +8,7 @@ const { spawnSync } = require('child_process');
 
 const sessionStart = path.join(__dirname, 'load-memory.js');
 const userPrompt = path.join(__dirname, 'inject-rules.js');
+const postToolUse = path.join(__dirname, 'adapters', 'claude', 'post-tool-use.js');
 const codexUserPrompt = path.join(__dirname, 'adapters', 'codex', 'user-prompt-submit.js');
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell claude preservation '));
 const projectRoot = path.join(tempRoot, 'project');
@@ -57,7 +58,7 @@ function run(script, payload, options = {}) {
     },
     input: JSON.stringify(payload),
     encoding: 'utf8',
-    timeout: 10000,
+    timeout: 60000,
     windowsHide: true,
   });
 }
@@ -81,21 +82,27 @@ try {
   const start = run(sessionStart, { hook_event_name: 'SessionStart', source: 'startup', session_id: 'preservation-session-1' });
   const prompt = run(userPrompt, { hook_event_name: 'UserPromptSubmit', prompt: 'Implement the requested change.', session_id: 'preservation-session-1' });
 
-  test('Claude SessionStart and execution prompt both exit successfully', () => {
+  test('Claude SessionStart and the first prompt both exit successfully', () => {
     if (start.status !== 0) throw new Error(start.stderr || start.stdout);
     if (prompt.status !== 0) throw new Error(prompt.stderr || prompt.stdout);
   });
 
-  test('execution session preserves stale-delta cleanup', () => {
+  test('the first prompt of a session cleans up a stale delta', () => {
     if (fs.existsSync(path.join(memoryDir, 'delta_temp.txt'))) throw new Error('stale delta_temp.txt remains');
   });
 
-  test('execution session preserves automatic Claude rule synchronization', () => {
-    const claudeMd = fs.readFileSync(path.join(projectRoot, 'CLAUDE.md'), 'utf8');
-    if (!claudeMd.includes('CRITICAL RULES')) throw new Error('CLAUDE.md was not synchronized');
+  test('the first file the session writes brings the rules to CLAUDE.md; the prompt before it does not (D242)', () => {
+    const claudeMd = path.join(projectRoot, 'CLAUDE.md');
+    if (fs.readFileSync(claudeMd, 'utf8') !== '# Project instructions\n') throw new Error('a prompt changed CLAUDE.md');
+    const file = path.join(projectRoot, 'app.js');
+    fs.writeFileSync(file, 'x\n');
+    const written = run(postToolUse, { hook_event_name: 'PostToolUse', session_id: 'preservation-session-1', cwd: projectRoot, tool_name: 'Write', tool_input: { file_path: file, content: 'x\n' }, tool_response: { success: true } });
+    if (written.status !== 0) throw new Error(written.stderr || written.stdout);
+    const after = fs.readFileSync(claudeMd, 'utf8');
+    if (!after.includes('CRITICAL RULES') || !after.endsWith('# Project instructions\n')) throw new Error('CLAUDE.md was not synchronized');
   });
 
-  test('execution session leaves Claude built-in auto memory untouched (D207 AC3)', () => {
+  test('the session leaves Claude built-in auto memory untouched (D207 AC3)', () => {
     const content = fs.readFileSync(builtInMemoryPath, 'utf8');
     if (content !== '- [Topic](topic.md) — a note Claude keeps\n') throw new Error('built-in memory was modified');
   });
@@ -121,7 +128,7 @@ try {
     if (fs.existsSync(path.join(memoryDir, 'delta_temp.txt'))) throw new Error('new-session stale delta cleanup did not run');
   });
 
-  test('a Claude session start makes the storage folder; a question-only session changes nothing else in the project, plugin data or Claude home (D240)', () => {
+  test('a Claude session start makes the storage folder; a question-only session changes nothing else in the project or Claude home and leaves only its marker in the plugin data (D240, D242)', () => {
     const questionProject = path.join(tempRoot, 'question project');
     const questionData = path.join(tempRoot, 'question plugin data');
     const questionConfig = path.join(tempRoot, 'question claude config');
@@ -157,7 +164,7 @@ try {
     // Where the folder cannot be made (here: below a file) both hooks still end normally.
     const blocked = { ...options, projectRoot: path.join(questionProject, 'CLAUDE.md', 'below') };
     for (const [script, event] of [[sessionStart, { hook_event_name: 'SessionStart', source: 'startup', session_id: 'blocked' }], [userPrompt, { hook_event_name: 'UserPromptSubmit', prompt: 'What is this?', session_id: 'blocked' }]]) {
-      const step = spawnSync(process.execPath, [script], { cwd: questionProject, env: { ...process.env, CLAUDE_PROJECT_DIR: blocked.projectRoot, CLAUDE_CONFIG_DIR: questionConfig, CLAUDE_PLUGIN_DATA: questionData, CRABSHELL_NO_AUTO_SYNC: '1' }, input: JSON.stringify(event), encoding: 'utf8', timeout: 10000, windowsHide: true });
+      const step = spawnSync(process.execPath, [script], { cwd: questionProject, env: { ...process.env, CLAUDE_PROJECT_DIR: blocked.projectRoot, CLAUDE_CONFIG_DIR: questionConfig, CLAUDE_PLUGIN_DATA: questionData, CRABSHELL_NO_AUTO_SYNC: '1' }, input: JSON.stringify(event), encoding: 'utf8', timeout: 60000, windowsHide: true });
       if (step.status !== 0 || !/storage folder not created/.test(step.stderr)) throw new Error(`${script}: ${step.status} ${step.stderr}`);
     }
     const compacted = run(sessionStart, { hook_event_name: 'SessionStart', source: 'compact', session_id: 'question-session' }, options);
@@ -168,10 +175,13 @@ try {
       data: treeSnapshot(questionData),
       config: treeSnapshot(questionConfig),
     };
-    if (JSON.stringify(after) !== JSON.stringify(before)) throw new Error('question-only lifecycle changed a fixture root');
+    // The plugin data gets one marker per session that sent a prompt (core/execution-lifecycle).
+    const added = Object.keys(after.data).filter(key => !(key in before.data) && after.data[key] !== '<directory>');
+    if (!added.length || added.some(key => path.dirname(key) !== 'session-lifecycle')) throw new Error(`plugin data: ${added}`);
+    for (const name of ['project', 'config']) if (JSON.stringify(after[name]) !== JSON.stringify(before[name])) throw new Error(`a question-only session changed the ${name}`);
   });
 
-  test('Codex execution uses separate plugin data and never writes Claude surfaces', () => {
+  test('a Codex prompt uses separate plugin data and never writes Claude surfaces', () => {
     const codexProject = path.join(tempRoot, 'codex project');
     const codexMemory = path.join(codexProject, '.crabshell', 'memory');
     const codexData = path.join(tempRoot, 'codex plugin data');

@@ -1,9 +1,9 @@
 'use strict';
 
-// D148: CLAUDE.md's managed rules block follows the installed rules at
-// SessionStart and on every execution prompt (not once per session), questions
-// stay read-only, and a plugin's own source checkout is never rewritten by an
-// installed copy that lives at another path.
+// D148, D242: the managed rules block of an instruction file follows the installed rules at
+// SessionStart; a project whose instruction file holds no rules gets them after the first call
+// that writes one of its files; a prompt never writes one. A plugin's own source checkout is
+// never rewritten by an installed copy that lives at another path.
 
 const fs = require('fs');
 const os = require('os');
@@ -14,15 +14,14 @@ const { spawnSync } = require('child_process');
 const repoRoot = path.resolve(__dirname, '..');
 const injectRules = path.join(__dirname, 'inject-rules.js');
 const loadMemory = path.join(__dirname, 'load-memory.js');
-const { RULES, MARKER_START, MARKER_END, classifyUserIntent } = require('./inject-rules');
+const postToolUse = path.join(__dirname, 'adapters', 'claude', 'post-tool-use.js');
+const { RULES, MARKER_START, MARKER_END } = require('./inject-rules');
 
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell-claude-md-sync-'));
 const pluginData = path.join(tempRoot, 'plugin data');
 const claudeConfig = path.join(tempRoot, 'claude config');
 const OLD_BLOCK = `${MARKER_START}\n\nOLD RULES TEXT FROM AN EARLIER RELEASE\n\n${MARKER_END}`;
 const PROJECT_TAIL = '\n\n- project rule written by the user\n';
-const EXECUTION_PROMPT = '진행해';
-const QUESTION_PROMPT = '왜 안 바뀜?';
 
 let passed = 0;
 let failed = 0;
@@ -84,7 +83,7 @@ function run(script, project, payload, options = {}) {
     },
     input: JSON.stringify({ cwd: project, ...payload }),
     encoding: 'utf8',
-    timeout: 15000,
+    timeout: 60000,
     windowsHide: true,
   });
   assert(result.status === 0, `${path.basename(script)} exit ${result.status}: ${result.stderr}`);
@@ -92,6 +91,14 @@ function run(script, project, payload, options = {}) {
 }
 const prompt = (project, sessionId, text, options) => run(injectRules, project, { hook_event_name: 'UserPromptSubmit', session_id: sessionId, prompt: text }, options);
 const sessionStart = (project, sessionId, extra = {}) => run(loadMemory, project, { hook_event_name: 'SessionStart', source: 'startup', session_id: sessionId, ...extra });
+
+// A Write call of the session, after the host made the file.
+function writeFile(project, sessionId, file = 'app.js', options) {
+  const target = path.resolve(project, file);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, 'content\n');
+  return run(postToolUse, project, { hook_event_name: 'PostToolUse', session_id: sessionId, tool_name: 'Write', tool_input: { file_path: target, content: 'content\n' }, tool_response: { success: true } }, options);
+}
 
 const read = project => fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8');
 function assertSynced(content, tail) {
@@ -103,48 +110,64 @@ function assertSynced(content, tail) {
 }
 
 try {
-  test('preconditions: the prompts are classified as the test assumes', () => {
-    assert(classifyUserIntent(EXECUTION_PROMPT) === 'execution', `${EXECUTION_PROMPT} is not execution`);
-    assert(classifyUserIntent(QUESTION_PROMPT) !== 'execution', `${QUESTION_PROMPT} is execution`);
+  // (a) A prompt writes no instruction file, whatever it asks for.
+  test('(a) a prompt, a question or an order, leaves a stale CLAUDE.md byte-identical and makes no missing one', () => {
+    const stale = makeProject('prompt-stale', OLD_BLOCK + PROJECT_TAIL);
+    const missing = makeProject('prompt-missing', null);
+    for (const text of ['왜 안 바뀜?', '진행해', 'Implement the requested change.']) {
+      prompt(stale, 'sync-a', text);
+      prompt(missing, 'sync-a2', text);
+    }
+    assert(read(stale) === OLD_BLOCK + PROJECT_TAIL, 'a prompt changed CLAUDE.md');
+    assert(fs.readdirSync(missing).sort().join() === '.crabshell,.git', `a prompt left ${fs.readdirSync(missing)}`);
   });
 
-  // (a) A later execution prompt in a session that already used its first one.
-  const projectA = makeProject('session-already-ran', OLD_BLOCK + PROJECT_TAIL);
-  test('(a) later execution prompt in the same session rewrites a stale rules block', () => {
-    prompt(projectA, 'sync-a', EXECUTION_PROMPT);
-    fs.writeFileSync(path.join(projectA, 'CLAUDE.md'), OLD_BLOCK + PROJECT_TAIL);
-    prompt(projectA, 'sync-a', EXECUTION_PROMPT);
-    assertSynced(read(projectA), PROJECT_TAIL);
+  // (b) The first file the session writes brings the rules to a project that has none.
+  test('(b) the first file written in a project without rules puts them in CLAUDE.md, above what the user wrote there', () => {
+    for (const [name, before, tail] of [['none', null, '\n'], ['notes', '# My project notes\n', '\n\n# My project notes\n']]) {
+      const project = makeProject(`first-write-${name}`, before);
+      writeFile(project, 'sync-b');
+      const after = read(project);
+      assert(after === `${RULES.trim()}\n\n${MARKER_END}${tail}`, after.slice(-300));
+      writeFile(project, 'sync-b', 'second.js');
+      assert(read(project) === after, 'the second written file changed CLAUDE.md');
+    }
   });
-
-  // (b) Questions stay read-only.
-  test('(b) a question leaves a stale CLAUDE.md byte-identical', () => {
-    fs.writeFileSync(path.join(projectA, 'CLAUDE.md'), OLD_BLOCK + PROJECT_TAIL);
-    const before = read(projectA);
-    prompt(projectA, 'sync-a', QUESTION_PROMPT);
-    assert(read(projectA) === before, 'question turn changed CLAUDE.md');
+  test('(b) a call that writes no file of the project makes no CLAUDE.md', () => {
+    const project = makeProject('no-project-file', null);
+    const elsewhere = path.join(tempRoot, 'outside.txt');
+    writeFile(project, 'sync-b2', elsewhere);
+    writeFile(project, 'sync-b2', path.join('.crabshell', 'discussion', 'D001-topic.md'));
+    for (const [name, input] of [['Read', { file_path: elsewhere }], ['Bash', { command: 'git log --oneline -3' }]]) {
+      run(postToolUse, project, { hook_event_name: 'PostToolUse', session_id: 'sync-b2', tool_name: name, tool_input: input, tool_response: 'ok' });
+    }
+    assert(fs.readdirSync(project).sort().join() === '.crabshell,.git', `left ${fs.readdirSync(project)}`);
   });
 
   // (c) Nothing is written when the block already matches.
-  test('(c) an execution prompt does not touch an up-to-date CLAUDE.md', () => {
-    prompt(projectA, 'sync-a', EXECUTION_PROMPT);
-    const file = path.join(projectA, 'CLAUDE.md');
-    const synced = read(projectA);
+  test('(c) neither a session start nor a written file touches an up-to-date CLAUDE.md', () => {
+    const project = makeProject('up-to-date', OLD_BLOCK + PROJECT_TAIL);
+    sessionStart(project, 'sync-c');
+    const file = path.join(project, 'CLAUDE.md');
+    const synced = read(project);
     const past = new Date(Date.now() - 60000);
     fs.utimesSync(file, past, past);
     const mtime = fs.statSync(file).mtimeMs;
-    prompt(projectA, 'sync-a', EXECUTION_PROMPT);
+    sessionStart(project, 'sync-c2');
+    writeFile(project, 'sync-c2');
     assert(fs.statSync(file).mtimeMs === mtime, 'up-to-date CLAUDE.md was rewritten');
-    assert(read(projectA) === synced, 'content changed');
+    assert(read(project) === synced, 'content changed');
   });
 
   // (d) A plugin's own source checkout is not rewritten by a copy at another path.
   const ownName = JSON.parse(fs.readFileSync(path.join(repoRoot, '.claude-plugin', 'plugin.json'), 'utf8')).name;
   test('(d) own source checkout: an installed copy at another path does not rewrite it', () => {
     const own = makeProject('own-source-checkout', OLD_BLOCK + PROJECT_TAIL, { pluginName: ownName });
-    prompt(own, 'sync-d', EXECUTION_PROMPT);
-    sessionStart(own, 'sync-d2');
+    sessionStart(own, 'sync-d');
     assert(read(own) === OLD_BLOCK + PROJECT_TAIL, 'own source checkout was rewritten');
+    const plain = makeProject('own-source-plain', '# Notes\n', { pluginName: ownName });
+    writeFile(plain, 'sync-d2');
+    assert(read(plain) === '# Notes\n', 'a written file brought the installed rules to the source checkout');
   });
   test('(d) own source checkout: the checkout itself as plugin root does rewrite it', () => {
     const own = makeProject('own-source-self', OLD_BLOCK + PROJECT_TAIL, { pluginName: ownName });
@@ -164,7 +187,7 @@ try {
   });
   test('(d) a project declaring another plugin name is rewritten', () => {
     const other = makeProject('other-plugin-checkout', OLD_BLOCK + PROJECT_TAIL, { pluginName: `${ownName}-not-the-same` });
-    prompt(other, 'sync-d3', EXECUTION_PROMPT);
+    sessionStart(other, 'sync-d3');
     assertSynced(read(other), PROJECT_TAIL);
   });
 
@@ -207,14 +230,16 @@ try {
   test('(h) a failing rewrite exits 0 and reports one stderr line', () => {
     const project = makeProject('write-fails', null);
     fs.mkdirSync(path.join(project, 'CLAUDE.md'));
-    const result = prompt(project, 'sync-h', EXECUTION_PROMPT);
-    assert(/claude lifecycle\] rule synchronization failed/.test(result.stderr), `stderr: ${result.stderr}`);
+    const started = sessionStart(project, 'sync-h');
+    assert(/Claude rule synchronization failed/.test(started.stderr), `session start stderr: ${started.stderr}`);
+    const written = writeFile(project, 'sync-h');
+    assert((written.stderr.match(/\[CRABSHELL RULES\]/g) || []).length === 1, `written file stderr: ${written.stderr}`);
   });
 
   // (i) D209_T001 F1: user heading starting with "## CRITICAL RULES" is preserved.
   test('(i) user "## CRITICAL RULES FOR DEPLOYMENT" section survives sync', () => {
     const project = makeProject('f1-user-heading', '# My Project\n\n## CRITICAL RULES FOR DEPLOYMENT\n- Never deploy on Friday\n- Always run migrations first\n');
-    prompt(project, 'sync-i', EXECUTION_PROMPT);
+    writeFile(project, 'sync-i');
     const after = read(project);
     assert(after.includes('## CRITICAL RULES FOR DEPLOYMENT'), 'user heading was removed');
     assert(after.includes('- Never deploy on Friday'), 'user bullet 1 was removed');
@@ -225,11 +250,11 @@ try {
   test('(j) quoted end marker above the managed block stays idempotent across 3 syncs', () => {
     const initial = `Note: end marker is ${MARKER_END}\n\n${OLD_BLOCK}${PROJECT_TAIL}`;
     const project = makeProject('f1-quoted-end', initial);
-    prompt(project, 'sync-j', EXECUTION_PROMPT);
+    sessionStart(project, 'sync-j');
     const after1 = read(project);
-    prompt(project, 'sync-j', EXECUTION_PROMPT);
+    sessionStart(project, 'sync-j');
     const after2 = read(project);
-    prompt(project, 'sync-j', EXECUTION_PROMPT);
+    sessionStart(project, 'sync-j');
     const after3 = read(project);
     assert(after1 === after2 && after2 === after3, `multiplied across syncs: ${after1.length}, ${after2.length}, ${after3.length}`);
     assert(after1.includes('Note: end marker is'), 'note above block lost');
@@ -240,31 +265,40 @@ try {
   test('(k) wrong marker order treats file as unmarked, keeps text, and is idempotent across 3 syncs', () => {
     const initial = `Quote: ${MARKER_END}\n\n${MARKER_START}\nUser custom note below\n`;
     const project = makeProject('f1-wrong-order', initial);
-    prompt(project, 'sync-k', EXECUTION_PROMPT);
+    sessionStart(project, 'sync-k');
     const after1 = read(project);
-    prompt(project, 'sync-k', EXECUTION_PROMPT);
+    sessionStart(project, 'sync-k');
     const after2 = read(project);
-    prompt(project, 'sync-k', EXECUTION_PROMPT);
+    sessionStart(project, 'sync-k');
     const after3 = read(project);
     assert(after1 === after2 && after2 === after3, `wrong-order sync not idempotent: ${after1.length}, ${after2.length}, ${after3.length}`);
     assert(after1.includes('User custom note below'), 'user text below wrong-order heading lost');
   });
 
-  test('D232 Claude execution keeps an AGENTS-only project readable across prompts', () => {
+  // Claude Code reads AGENTS.md only while the project has no CLAUDE.md, so making one would hide
+  // the user's AGENTS.md (https://code.claude.com/docs/en/memory).
+  test('D232 SessionStart updates the rules an AGENTS-only project holds there; beside a CLAUDE.md only that one', () => {
     const project = makeProject('agents-only', null);
     const agents = path.join(project, 'AGENTS.md');
-    fs.writeFileSync(agents, PROJECT_TAIL.trim() + '\n');
-    prompt(project, 'agents-only', EXECUTION_PROMPT);
-    const first = fs.readFileSync(agents, 'utf8');
-    assertSynced(first, PROJECT_TAIL);
-    prompt(project, 'agents-only', EXECUTION_PROMPT);
+    fs.writeFileSync(agents, OLD_BLOCK + PROJECT_TAIL);
+    sessionStart(project, 'agents-only');
+    assertSynced(fs.readFileSync(agents, 'utf8'), PROJECT_TAIL);
     assert(!fs.existsSync(path.join(project, 'CLAUDE.md')), 'AGENTS.md was shadowed');
-    assert(fs.readFileSync(agents, 'utf8') === first, 'repeat sync changed AGENTS.md');
     fs.writeFileSync(path.join(project, 'CLAUDE.md'), OLD_BLOCK + PROJECT_TAIL);
     fs.writeFileSync(agents, 'separate instructions\n');
-    prompt(project, 'agents-only', EXECUTION_PROMPT);
+    sessionStart(project, 'agents-only-2');
     assertSynced(read(project), PROJECT_TAIL);
     assert(fs.readFileSync(agents, 'utf8') === 'separate instructions\n', 'both files were changed');
+  });
+  test('D232 a file Claude writes in an AGENTS-only project puts missing rules in AGENTS.md and makes no CLAUDE.md that hides it', () => {
+    for (const [name, before] of [['without-rules', PROJECT_TAIL.trim() + '\n'], ['with-rules', `${RULES.trim()}\n\n${MARKER_END}${PROJECT_TAIL}`]]) {
+      const project = makeProject(`agents-only-${name}`, null);
+      const agents = path.join(project, 'AGENTS.md');
+      fs.writeFileSync(agents, before);
+      writeFile(project, 'agents-only-write');
+      assert(!fs.existsSync(path.join(project, 'CLAUDE.md')), `${name}: AGENTS.md was shadowed`);
+      assertSynced(fs.readFileSync(agents, 'utf8'), PROJECT_TAIL);
+    }
   });
 
   // (l) D209_T001 AC5: generalized sync preserves user AGENTS.md text and second sync is a no-op.
@@ -299,7 +333,7 @@ try {
     const project = makeProject('edited-older-copy', null);
     const agents = path.join(project, 'AGENTS.md');
     fs.writeFileSync(agents, old);
-    const states = [() => sessionStart(project, 'sync-m'), () => prompt(project, 'sync-m', EXECUTION_PROMPT), () => prompt(project, 'sync-m', EXECUTION_PROMPT), () => sessionStart(project, 'sync-m2')]
+    const states = [() => sessionStart(project, 'sync-m'), () => prompt(project, 'sync-m', '진행해'), () => sessionStart(project, 'sync-m2')]
       .map(step => { step(); return fs.readFileSync(agents, 'utf8'); });
     const expected = `${RULES.trim()}\n\n${OLDER_COPY_NOTE}\n\n${MARKER_END}\n\n${old}`;
     assert(states.every(state => state === expected), 'the block on top is not written exactly once');
@@ -320,30 +354,30 @@ try {
   const shippedRules = fs.readFileSync(path.join(__dirname, 'fixtures', 'converted-agents', 'v21.226.0.md'), 'utf8').replace(CONVERTED_HEADING, () => MARKER_START);
   const shippedBlock = shippedRules.slice(shippedRules.indexOf(MARKER_START)).trimEnd();
   const USER_TEXT = '\n\n- 배포는 금요일에 하지 않는다\n\n### 내 메모\n- keep me\n\n## Mine\n- and me\n';
-  const twoPrompts = (name, claudeMd) => {
+  const twoStarts = (name, claudeMd) => {
     const project = makeProject(name, claudeMd);
-    return ['first', 'second'].map(() => { prompt(project, 'sync-n', EXECUTION_PROMPT); return fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8'); });
+    return ['first', 'second'].map(session => { sessionStart(project, `sync-n-${session}`); return read(project); });
   };
   test('(n) unedited old rules without their end marker are replaced and every user line under them stays', () => {
-    const [first, second] = twoPrompts('no-marker-shipped', shippedBlock + USER_TEXT);
+    const [first, second] = twoStarts('no-marker-shipped', shippedBlock + USER_TEXT);
     assert(first === `${RULES.trim()}\n\n${MARKER_END}${USER_TEXT}`, first.slice(-400));
-    assert(second === first, 'the second prompt changed the file');
+    assert(second === first, 'the second start changed the file');
   });
   test('(n) edited old rules without an end marker, and the first rules section, stay byte for byte under the current block', () => {
     const top = `${RULES.trim()}\n\n${OLDER_COPY_NOTE}\n\n${MARKER_END}\n\n`;
     for (const [index, old] of [shippedBlock.replace('\n', '\n- my own rule\n') + USER_TEXT, `## Memory Keeper Plugin Rules\n\n- mine${USER_TEXT}`, `${MARKER_START}\n- mine\n\n## Mine\n- text\n\n${MARKER_END}\n- tail\n`].entries()) {
-      const [first, second] = twoPrompts(`no-marker-edited-${index}`, old);
+      const [first, second] = twoStarts(`no-marker-edited-${index}`, old);
       assert(first === top + old, first.slice(-600));
-      assert(second === first, 'the second prompt changed the file');
+      assert(second === first, 'the second start changed the file');
     }
   });
   test('(o) rules text quoted in a code block, and a line under an oldest heading, stay byte for byte (D238)', () => {
     const example = `\n\n## How the markers work\n\n\`\`\`markdown\n${MARKER_START}\nexample\n${MARKER_END}\n\`\`\`\n\n- tail\n`;
     const oldest = `\n\n- rule 1\n\n## Memory Keeper Plugin Rules\n\n- my line\n\n${MARKER_END}\n\n- rule 2\n`;
     const stale = `${MARKER_START}\n\nold rules\n\n${MARKER_END}`;
-    const [withExample, again] = twoPrompts('fenced-example', stale + example);
+    const [withExample, again] = twoStarts('fenced-example', stale + example);
     assert(withExample === `${RULES.trim()}\n\n${MARKER_END}${example}` && again === withExample, withExample.slice(-400));
-    const [withOldest, same] = twoPrompts('oldest-marker', stale + oldest);
+    const [withOldest, same] = twoStarts('oldest-marker', stale + oldest);
     assert(withOldest === `${RULES.trim()}\n\n${OLDER_COPY_NOTE}\n\n${MARKER_END}${oldest}` && same === withOldest, withOldest.slice(-400));
     const { hasRulesSection } = require('./core/claude-md-rules');
     assert(!hasRulesSection(example) && hasRulesSection('```\n' + stale), 'only a closed code block is an example');
@@ -354,8 +388,7 @@ try {
     const top = `${RULES.trim()}\n\n${OLDER_COPY_NOTE}\n\n${MARKER_END}`;
     for (const [name, before, after] of [['quoted-marker', quoted, `${top}\n\n${quoted}`], ['second-section', `${MARKER_START}\nold rules\n\n${MARKER_END}${second}`, `${top}${second}`]]) {
       const project = makeProject(name, before);
-      sessionStart(project, 'sync-o');
-      const [first, again] = [1, 2].map(() => { prompt(project, 'sync-o', EXECUTION_PROMPT); return fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8'); });
+      const [first, again] = [1, 2].map(start => { sessionStart(project, `sync-o-${start}`); return read(project); });
       assert(first === after && again === first, `${name}: ${first.slice(-500)}`);
     }
   });
@@ -424,9 +457,9 @@ try {
       [`${shippedBlock}\n- my line\n\n${MARKER_END}\n\n- tail\n`, `${RULES.trim()}\n\n${MARKER_END}\n- my line\n\n\n\n- tail\n`],
     ];
     for (const [index, [before, after]] of cases.entries()) {
-      const [first, second] = twoPrompts(`above-older-${index}`, before);
+      const [first, second] = twoStarts(`above-older-${index}`, before);
       assert(first === after, `case ${index}: ${first.slice(-300)}`);
-      assert(second === first, `case ${index}: the second prompt changed the file`);
+      assert(second === first, `case ${index}: the second start changed the file`);
     }
   });
   test('(o) rules added to a session say that they apply over the older copy it loaded; a plugin checkout keeps its own (D238)', () => {

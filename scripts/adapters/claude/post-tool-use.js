@@ -1,6 +1,6 @@
 'use strict';
 
-// Claude PostToolUse and PostToolUseFailure (every tool): all observers in this one
+// Claude PostToolUse (every tool): all observers in this one
 // process instead of one process per script, routed by the call's shape
 // (core/tool-shape), not by the tool's name.
 if (process.env.CRABSHELL_BACKGROUND === '1') process.exit(0);
@@ -11,12 +11,6 @@ const { runChecks } = require('../../core/dispatch');
 const { isFileWrite, isShellCall } = require('../../core/tool-shape');
 
 const shellOrWrite = payload => isShellCall(payload) || isFileWrite(payload);
-const isInterrupted = payload => Boolean(payload && (payload.is_interrupt === true || payload.tool_response?.interrupted === true));
-
-function controllerResult(payload, projectDir) {
-  const handled = require('../../completion-controller').handlePayload(payload, { host: 'claude', projectDir });
-  return handled && handled.result && handled.result.systemMessage ? { systemMessage: handled.result.systemMessage } : null;
-}
 
 const POST_CHECKS = [
   {
@@ -27,7 +21,12 @@ const POST_CHECKS = [
       return notices && notices.length ? { log: notices.join('\n') } : null;
     },
   },
-  { name: 'completion-controller', accepts: isInterrupted, run: controllerResult },
+  {
+    // A project with no rules in its instruction file gets them when its first file changes.
+    name: 'rules-file',
+    accepts: shellOrWrite,
+    run: (payload, projectDir) => { require('../../core/rules-text').addMissingRules(payload, projectDir, 'claude'); return null; },
+  },
   { name: 'doc-watchdog', accepts: isFileWrite, run: (payload, projectDir) => { require('../../doc-watchdog').recordEdit(payload, projectDir); return null; } },
   {
     name: 'doc-watchdog-command',
@@ -110,17 +109,12 @@ const POST_CHECKS = [
   },
 ];
 
-const FAILURE_CHECKS = [
-  { name: 'completion-controller', accepts: isInterrupted, run: controllerResult },
-];
-
 async function main() {
   const payload = await readStdin(2000);
   if (!payload || !payload.tool_name) return;
   const projectDir = require('../../utils').getProjectDir();
-  const failure = payload.hook_event_name === 'PostToolUseFailure';
-  const collected = await runChecks(failure ? FAILURE_CHECKS : POST_CHECKS, payload, projectDir);
-  emit(failure ? 'PostToolUseFailure' : 'PostToolUse', collected, { payload, projectDir });
+  const collected = await runChecks(POST_CHECKS, payload, projectDir);
+  emit('PostToolUse', collected, { payload, projectDir });
 }
 
 if (require.main === module) {
@@ -129,4 +123,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { FAILURE_CHECKS, POST_CHECKS, main };
+module.exports = { POST_CHECKS, main };

@@ -334,7 +334,7 @@ function matchWithCollectedSuffixes(name, used, depth = 0) {
       const pidBase = matchUsedBase(pidMatch[1], used);
       if (pidBase) return pidBase;
     }
-    // Chained runtime suffixes (e.g. `completion-control.json.lock.steal`).
+    // Chained runtime suffixes (e.g. `best-answer.json.lock.steal`).
     const chained = matchWithCollectedSuffixes(base, used, depth + 1);
     if (chained) return chained;
   }

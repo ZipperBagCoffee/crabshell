@@ -106,7 +106,7 @@ Multi-runtime plugin (Claude Code, Codex, Antigravity CLI) with two core pillars
 - \`/crabshell:save-memory\` — Manual memory save
 - \`/crabshell:load-memory\` — Load full memory context
 - \`/crabshell:search-memory\` — Search past sessions
-- \`/crabshell:clean-memory\` — Move unused memory files, \`.bak\` copies, and finished delta jobs to backup and bundle 30+ day sessions (user-only)
+- \`/crabshell:clean-memory\` — Move unused memory files, \`.bak\` copies, and finished delta jobs to backup, and session logs unused for 30 days to the archive (user-only)
 - \`/crabshell:clean-claude\` — Back up and clean global Claude instructions and configure settings (user-only)
 - \`/crabshell:clear-claude-memory\` — Move Claude built-in auto memory folders to backup without deleting (user-only)
 - \`/crabshell:setup-project\` — Generate project.md concept and constraints

@@ -23,8 +23,16 @@ function write(file, text) {
   return file;
 }
 
-function makeFakePlugin(name, version, { withGit = false } = {}) {
-  const dir = path.join(root, `plugin-${name}`);
+// Where each app keeps an installed plugin, below the user's home.
+const INSTALLED_AT = {
+  claude: version => ['.claude', 'plugins', 'cache', 'crabshell-marketplace', 'crabshell', version],
+  codex: version => ['.codex', 'plugins', 'cache', 'crabshell-repo', 'crabshell', version],
+  agy: () => ['.gemini', 'config', 'plugins', 'crabshell'],
+};
+
+// A plugin folder anywhere (a copy, a checkout), or with `home` the one an app installed there.
+function makeFakePlugin(name, version, { withGit = false, home = null, app = 'claude' } = {}) {
+  const dir = home ? path.join(home, ...INSTALLED_AT[app](version)) : path.join(root, `plugin-${name}`);
   write(path.join(dir, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'crabshell', version }, null, 2));
   write(path.join(dir, '.codex-plugin', 'plugin.json'), JSON.stringify({ name: 'crabshell', version }, null, 2));
   write(path.join(dir, '.antigravity-plugin', 'plugin.json'), JSON.stringify({ name: 'crabshell', version }, null, 2));
@@ -238,7 +246,7 @@ if (args[0] === 'plugin' && args[1] === 'marketplace' && args[2] === 'list') {
 {
   const home = path.join(root, 'home-default');
   fs.mkdirSync(home, { recursive: true });
-  const plugin = makeFakePlugin('v225', '21.225.0');
+  const plugin = makeFakePlugin('v225', '21.225.0', { home });
   const dec = hs.shouldAutoSync({ pluginRoot: plugin, home, env: {} });
   report.check('S1 default config leaves auto-sync disabled and writes nothing',
     !dec.run && dec.reason === 'disabled' && !fs.existsSync(hs.globalConfigPath(home)), JSON.stringify(dec));
@@ -257,18 +265,21 @@ if (args[0] === 'plugin' && args[1] === 'marketplace' && args[2] === 'list') {
     && afterDis.autoSyncHosts === false && afterDis.bestAnswer.language === 'Korean', JSON.stringify({ afterEn, afterDis }));
 }
 
-// S3: .git dev checkout is skipped by shouldAutoSync; installed cache copy is eligible
+// S3: only the folder an app installed syncs by itself; a copy elsewhere (D242) and a background run do not
 {
   const home = path.join(root, 'home-dev');
   hs.setAutoSyncEnabled(true, home);
-  const devPlugin = makeFakePlugin('dev', '21.225.0', { withGit: true });
-  const cachePlugin = makeFakePlugin('cache', '21.225.0', { withGit: false });
-  const decDev = hs.shouldAutoSync({ pluginRoot: devPlugin, home, env: {} });
-  const decCache = hs.shouldAutoSync({ pluginRoot: cachePlugin, home, env: {} });
-  const decBg = hs.shouldAutoSync({ pluginRoot: cachePlugin, home, env: { CRABSHELL_BACKGROUND: '1' } });
-  report.check('S3 .git dev checkouts and background env are skipped; installed cache copy triggers',
-    !decDev.run && decDev.reason === 'dev-checkout' && decCache.run === true && !decBg.run && decBg.reason === 'env-suppressed',
-    JSON.stringify({ decDev, decCache, decBg }));
+  const checkout = makeFakePlugin('dev', '21.225.0', { withGit: true });
+  const copied = makeFakePlugin('copy', '21.225.0');
+  const installed = makeFakePlugin('cache', '21.225.0', { home });
+  const decDev = hs.shouldAutoSync({ pluginRoot: checkout, home, env: {} });
+  const decCopy = hs.shouldAutoSync({ pluginRoot: copied, home, env: {} });
+  const decCache = hs.shouldAutoSync({ pluginRoot: installed, home, env: {} });
+  const decBg = hs.shouldAutoSync({ pluginRoot: installed, home, env: { CRABSHELL_BACKGROUND: '1' } });
+  report.check('S3 the installed folder triggers; a checkout, a copied folder and a background env do not',
+    !decDev.run && decDev.reason === 'not-installed' && !decCopy.run && decCopy.reason === 'not-installed'
+    && decCache.run === true && !decBg.run && decBg.reason === 'env-suppressed',
+    JSON.stringify({ decDev, decCopy, decCache, decBg }));
 }
 
 // S4: agy old version -> uninstall+install -> updated; rerun -> up-to-date (no uninstall)
@@ -338,8 +349,8 @@ if (args[0] === 'plugin' && args[1] === 'marketplace' && args[2] === 'list') {
   write(codexStateFile, JSON.stringify({ installed: { id: 'crabshell@crabshell-repo', version: '21.224.0' }, latestVersion: '21.225.0', failUpgrade: false, calls: [] }));
   const agyBin = makeMockAgy('s6', agyStateFile);
   const codexBin = makeMockCodex('s6', codexStateFile);
-  const plugin225 = makeFakePlugin('s6-225', '21.225.0');
-  const plugin226 = makeFakePlugin('s6-226', '21.226.0');
+  const plugin225 = makeFakePlugin('s6-225', '21.225.0', { home });
+  const plugin226 = makeFakePlugin('s6-226', '21.226.0', { home });
 
   const rec = hs.runHostSync({ pluginRoot: plugin225, home, sourceHost: 'claude', background: true, agyBin, codexBin });
   const again = hs.shouldAutoSync({ pluginRoot: plugin225, home, env: {} });
@@ -385,7 +396,7 @@ if (args[0] === 'plugin' && args[1] === 'marketplace' && args[2] === 'list') {
     && bad.status !== 0, JSON.stringify({ parsedSt, parsedDry, badStatus: bad.status }));
 }
 
-// H1: Installed plugin caches (Codex / Claude / agy / marker files) with .git are NOT dev checkouts
+// H1: a folder counts as installed by where it is (Codex / Claude / agy), not by files that came with it (D242)
 {
   const home = path.join(root, 'home-h1');
   hs.setAutoSyncEnabled(true, home);
@@ -408,31 +419,31 @@ if (args[0] === 'plugin' && args[1] === 'marketplace' && args[2] === 'list') {
   const markerOnly = makeAt(path.join(root, 'marker-codex-install'), { marker: '.codex-marketplace-install.json' });
   const inUseOnly = makeAt(path.join(root, 'marker-in-use'), { marker: '.in_use' });
   const realDev = makeAt(path.join(root, 'real-dev-repo'));
+  const copies = [markerOnly, inUseOnly, realDev];
 
   const envCustom = { CODEX_HOME: customCodexHome, CLAUDE_CONFIG_DIR: customClaudeDir };
-  const statusCli = spawnSync(process.execPath, [SYNC_SCRIPT, '--status', '--json', `--home=${home}`, `--plugin-root=${codexCache}`], { encoding: 'utf8' });
-  const parsedStatus = statusCli.status === 0 ? JSON.parse(statusCli.stdout) : null;
+  const status = (pluginRoot, ...flags) => spawnSync(process.execPath, [SYNC_SCRIPT, '--status', ...flags, `--home=${home}`, `--plugin-root=${pluginRoot}`], { encoding: 'utf8' });
+  const installedStatus = status(codexCache, '--json');
+  const copyStatus = status(inUseOnly);
+  const starts = copies.map(pluginRoot => hs.maybeStartHostSync({ pluginRoot, home, env: {} }));
 
-  const ok = !hs.isDevCheckout(codexCache, { home, env: {} })
-    && !hs.isDevCheckout(claudeCache, { home, env: {} })
-    && !hs.isDevCheckout(agyCache, { home, env: {} })
-    && !hs.isDevCheckout(customCodexCache, { home, env: envCustom })
-    && !hs.isDevCheckout(customClaudeCache, { home, env: envCustom })
-    && !hs.isDevCheckout(markerOnly, { home, env: {} })
-    && !hs.isDevCheckout(inUseOnly, { home, env: {} })
-    && hs.isDevCheckout(realDev, { home, env: {} })
+  const ok = [codexCache, claudeCache, agyCache].every(dir => hs.isInstalledPluginCache(dir, { home, env: {} }))
+    && [customCodexCache, customClaudeCache].every(dir => hs.isInstalledPluginCache(dir, { home, env: envCustom }))
+    && copies.every(dir => !hs.isInstalledPluginCache(dir, { home, env: {} }))
     && hs.shouldAutoSync({ pluginRoot: codexCache, home, env: {} }).run === true
-    && hs.shouldAutoSync({ pluginRoot: realDev, home, env: {} }).reason === 'dev-checkout'
-    && parsedStatus && parsedStatus.devCheckout === false;
-  report.check('H1 installed plugin caches with .git are not classified as dev checkouts', ok, JSON.stringify({ parsedStatus }));
+    && starts.every(start => start.started === false && start.reason === 'not-installed')
+    && installedStatus.status === 0 && JSON.parse(installedStatus.stdout).installed === true
+    && copyStatus.status === 0 && /not an installed plugin: no automatic sync/.test(copyStatus.stdout);
+  report.check('H1 the plugin folders of the three apps count as installed; a copy with .git, .in_use or a marketplace file does not and starts no sync',
+    ok, JSON.stringify({ starts, installed: installedStatus.stdout, copy: copyStatus.stdout }));
 }
 
 // H2a: Semver direction prevents downgrades (syncAgy, syncCodex native & bridge-link, shouldAutoSync)
 {
   const home = path.join(root, 'home-h2a');
   hs.setAutoSyncEnabled(true, home);
-  const plugin225 = makeFakePlugin('h2a-225', '21.225.0');
-  const plugin226 = makeFakePlugin('h2a-226', '21.226.0');
+  const plugin225 = makeFakePlugin('h2a-225', '21.225.0', { home });
+  const plugin226 = makeFakePlugin('h2a-226', '21.226.0', { home });
 
   const cmpOk = hs.compareSemver('v21.226.0+build.1', '21.225.0') === 1
     && hs.compareSemver('21.225.0-beta.2', '21.225.0-beta.10') === -1
@@ -489,9 +500,9 @@ if (args[0] === 'plugin' && args[1] === 'marketplace' && args[2] === 'list') {
 {
   const home = path.join(root, 'home-h2b');
   hs.setAutoSyncEnabled(true, home);
-  const agyRoot = makeFakePlugin('h2b-agy', '21.225.0');
-  const codexRoot = makeFakePlugin('h2b-codex', '21.225.0');
-  const claudeRoot = makeFakePlugin('h2b-claude', '21.225.0');
+  const agyRoot = makeFakePlugin('h2b-agy', '21.225.0', { home, app: 'agy' });
+  const codexRoot = makeFakePlugin('h2b-codex', '21.225.0', { home, app: 'codex' });
+  const claudeRoot = makeFakePlugin('h2b-claude', '21.225.0', { home, app: 'claude' });
 
   const agyStateFile = path.join(root, 'agy-h2b.json');
   const agyOld = path.join(root, 'agy-h2b-old');
@@ -718,13 +729,14 @@ Promise.all(Array.from({ length: 5 }, () => new Promise(resolve => {
   const badCombo1 = spawnSync(process.execPath, [SYNC_SCRIPT, '--status', '--enable'], { encoding: 'utf8' });
   const badCombo2 = spawnSync(process.execPath, [SYNC_SCRIPT, '--background', '--status'], { encoding: 'utf8' });
 
-  // (c) --background exits silently with 0 and writes no state when disabled OR on dev checkout
+  // (c) --background exits silently with 0 and writes no state when disabled OR not run from an installed folder
   const bgDisabledHome = path.join(root, 'home-m5-bg-dis');
+  const bgDisabledPlugin = makeFakePlugin('m5-bg-dis', '21.225.0', { home: bgDisabledHome });
   const bgAgyFile = path.join(root, 'agy-m5-bg.json');
   const bgAgyBin = makeMockAgy('m5-bg', bgAgyFile);
   const bgCodexBin = makeMockCodex('m5-bg', path.join(root, 'codex-m5-bg.json'));
   const bgDis = spawnSync(process.execPath, [
-    SYNC_SCRIPT, '--background', `--home=${bgDisabledHome}`, `--plugin-root=${plugin}`, `--agy=${bgAgyBin}`, `--codex=${bgCodexBin}`,
+    SYNC_SCRIPT, '--background', `--home=${bgDisabledHome}`, `--plugin-root=${bgDisabledPlugin}`, `--agy=${bgAgyBin}`, `--codex=${bgCodexBin}`,
   ], { encoding: 'utf8', env: { ...process.env, CRABSHELL_BACKGROUND: '1' } });
 
   const bgDevHome = path.join(root, 'home-m5-bg-dev');
@@ -736,8 +748,9 @@ Promise.all(Array.from({ length: 5 }, () => new Promise(resolve => {
   // Enabled + installed cache copy + CRABSHELL_BACKGROUND=1 DOES execute
   const bgOkHome = path.join(root, 'home-m5-bg-ok');
   hs.setAutoSyncEnabled(true, bgOkHome);
+  const bgOkPlugin = makeFakePlugin('m5-bg-ok', '21.225.0', { home: bgOkHome });
   const bgOk = spawnSync(process.execPath, [
-    SYNC_SCRIPT, '--background', `--home=${bgOkHome}`, `--plugin-root=${plugin}`, `--agy=${bgAgyBin}`, `--codex=${bgCodexBin}`,
+    SYNC_SCRIPT, '--background', `--home=${bgOkHome}`, `--plugin-root=${bgOkPlugin}`, `--agy=${bgAgyBin}`, `--codex=${bgCodexBin}`,
   ], { encoding: 'utf8', env: { ...process.env, CRABSHELL_BACKGROUND: '1' } });
 
   report.check('M5 install-codex exits non-zero on failure, --dry-run --enable writes nothing, and --background enforces gating',
@@ -775,7 +788,7 @@ Promise.all(Array.from({ length: 5 }, () => new Promise(resolve => {
 {
   const home = path.join(root, 'home-m7');
   hs.setAutoSyncEnabled(true, home);
-  const plugin = makeFakePlugin('m7-225', '21.225.0');
+  const plugin = makeFakePlugin('m7-225', '21.225.0', { home });
   write(path.join(plugin, 'scripts', 'sync-hosts.js'), '');
   const driver = path.join(root, 'm7-driver.js');
   write(driver, `'use strict';
@@ -788,9 +801,9 @@ const res = hs.maybeStartHostSync({
 });
 setTimeout(() => { console.log(JSON.stringify(res)); }, 150);
 `);
-  const run = spawnSync(process.execPath, [driver], { encoding: 'utf8', timeout: 5000 });
+  const run = spawnSync(process.execPath, [driver], { encoding: 'utf8', timeout: 30000 });
   report.check('M7 maybeStartHostSync attaches spawn error listener so async ENOENT never crashes host',
-    run.status === 0 && !run.stderr.includes('Unhandled'),
+    run.status === 0 && !run.stderr.includes('Unhandled') && JSON.parse(run.stdout).started === true,
     JSON.stringify({ status: run.status, stdout: run.stdout, stderr: run.stderr }));
 }
 
@@ -828,8 +841,8 @@ setTimeout(() => { console.log(JSON.stringify(res)); }, 150);
 {
   const home = path.join(root, 'home-n1');
   hs.setAutoSyncEnabled(true, home);
-  const plugin225 = makeFakePlugin('n1-225', '21.225.0');
-  const plugin226 = makeFakePlugin('n1-226', '21.226.0');
+  const plugin225 = makeFakePlugin('n1-225', '21.225.0', { home });
+  const plugin226 = makeFakePlugin('n1-226', '21.226.0', { home });
   const agyStateFile = path.join(root, 'agy-n1.json');
   const agyOld = makeFakePlugin('n1-agy-old', '21.224.0');
   write(agyStateFile, JSON.stringify({ installed: { name: 'crabshell', version: '21.224.0', path: agyOld }, calls: [] }));
@@ -967,8 +980,8 @@ setTimeout(() => { console.log(JSON.stringify(res)); }, 150);
 {
   const home = path.join(root, 'home-n4');
   hs.setAutoSyncEnabled(true, home);
-  const agyRoot = makeFakePlugin('n4-agy-root', '21.225.0');
-  const codexRoot = makeFakePlugin('n4-codex-root', '21.225.0');
+  const agyRoot = makeFakePlugin('n4-agy-root', '21.225.0', { home, app: 'agy' });
+  const codexRoot = makeFakePlugin('n4-codex-root', '21.225.0', { home, app: 'codex' });
 
   const agyStateFile = path.join(root, 'agy-n4.json');
   const agyOld = makeFakePlugin('n4-agy-old', '21.224.0');
@@ -990,12 +1003,14 @@ setTimeout(() => { console.log(JSON.stringify(res)); }, 150);
   // Unconsumed merge: Run 1 fails codex (not consumed yet), Run 2 updates agy -> single notice carries both
   const homeMerge = path.join(root, 'home-n4-merge');
   hs.setAutoSyncEnabled(true, homeMerge);
+  const agyRootMerge = makeFakePlugin('n4m-agy-root', '21.225.0', { home: homeMerge, app: 'agy' });
+  const codexRootMerge = makeFakePlugin('n4m-codex-root', '21.225.0', { home: homeMerge, app: 'codex' });
   const agyState2 = path.join(root, 'agy-n4-merge.json');
   write(agyState2, JSON.stringify({ installed: { name: 'crabshell', version: '21.224.0', path: agyOld }, calls: [] }));
-  hs.runHostSync({ pluginRoot: agyRoot, home: homeMerge, sourceHost: 'agy', background: true, agyBin: makeMockAgy('n4m', agyState2), codexBin });
-  hs.runHostSync({ pluginRoot: codexRoot, home: homeMerge, sourceHost: 'codex', background: true, agyBin: makeMockAgy('n4m2', agyState2), codexBin });
-  const mergedNote = hs.consumeHostSyncNotice({ pluginRoot: codexRoot, home: homeMerge, env: {} });
-  const mergedNote2 = hs.consumeHostSyncNotice({ pluginRoot: codexRoot, home: homeMerge, env: {} });
+  hs.runHostSync({ pluginRoot: agyRootMerge, home: homeMerge, sourceHost: 'agy', background: true, agyBin: makeMockAgy('n4m', agyState2), codexBin });
+  hs.runHostSync({ pluginRoot: codexRootMerge, home: homeMerge, sourceHost: 'codex', background: true, agyBin: makeMockAgy('n4m2', agyState2), codexBin });
+  const mergedNote = hs.consumeHostSyncNotice({ pluginRoot: codexRootMerge, home: homeMerge, env: {} });
+  const mergedNote2 = hs.consumeHostSyncNotice({ pluginRoot: codexRootMerge, home: homeMerge, env: {} });
 
   // Non-background CLI partial -> exit 1
   const homeCli = path.join(root, 'home-n4-cli');

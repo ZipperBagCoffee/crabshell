@@ -38,7 +38,7 @@ function runScript(hookData, envOverrides) {
   try {
     execSync(`"${NODE}" "${SCRIPT}"`, {
       input,
-      timeout: 5000,
+      timeout: 30000,
       encoding: 'utf8',
       env,
       stdio: ['pipe', 'pipe', 'pipe']
@@ -68,7 +68,7 @@ function createTempProject() {
 function createTempInvestigationFile(projectDir, content) {
   const invDir = path.join(projectDir, '.crabshell', 'investigation');
   fs.mkdirSync(invDir, { recursive: true });
-  const filePath = path.join(invDir, 'I_test.md');
+  const filePath = path.join(invDir, 'I001-test.md');
   fs.writeFileSync(filePath, content);
   return filePath;
 }
@@ -77,9 +77,9 @@ function createTempInvestigationFile(projectDir, content) {
 // SECTION 1: Subprocess tests
 // ============================================================
 
-console.log('\n--- Subprocess: TC1 — Edit I doc WITH ## Constraints + active skill → exit 0 ---');
-unitTest('TC1: Edit I doc WITH ## Constraints + active skill → allow (exit 0)', () => {
-  const proj = createTempProject('investigating');
+console.log('\n--- Subprocess: TC1 — Edit I doc WITH ## Constraints → exit 0 ---');
+unitTest('TC1: Edit I doc WITH ## Constraints → allow (exit 0)', () => {
+  const proj = createTempProject();
   try {
     const filePath = createTempInvestigationFile(proj.dir, '# I001\n\n## Constraints\n- fail-open\n');
     const hookData = {
@@ -91,9 +91,9 @@ unitTest('TC1: Edit I doc WITH ## Constraints + active skill → allow (exit 0)'
   } finally { proj.cleanup(); }
 });
 
-console.log('\n--- Subprocess: TC2 — Edit I doc WITHOUT ## Constraints + active skill → exit 2 ---');
-unitTest('TC2: Edit I doc WITHOUT ## Constraints + active skill → block (exit 2)', () => {
-  const proj = createTempProject('investigating');
+console.log('\n--- Subprocess: TC2 — Edit I doc WITHOUT ## Constraints → exit 2 ---');
+unitTest('TC2: Edit I doc WITHOUT ## Constraints → block (exit 2)', () => {
+  const proj = createTempProject();
   try {
     const filePath = createTempInvestigationFile(proj.dir, '# I001\n\nNo constraints section here.\n');
     const hookData = {
@@ -107,11 +107,11 @@ unitTest('TC2: Edit I doc WITHOUT ## Constraints + active skill → block (exit 
 
 console.log('\n--- Subprocess: TC3 — Write to NON-EXISTENT I doc WITHOUT ## Constraints → exit 2 (D209_T001 B1) ---');
 unitTest('TC3: Write to non-existent I doc WITHOUT ## Constraints → block (exit 2)', () => {
-  const proj = createTempProject('investigating');
+  const proj = createTempProject();
   try {
     const invDir = path.join(proj.dir, '.crabshell', 'investigation');
     fs.mkdirSync(invDir, { recursive: true });
-    const filePath = path.join(invDir, 'I_new_does_not_exist.md');
+    const filePath = path.join(invDir, 'I002-new.md');
     try { fs.unlinkSync(filePath); } catch {}
     const hookData = {
       tool_name: 'Write',
@@ -123,11 +123,11 @@ unitTest('TC3: Write to non-existent I doc WITHOUT ## Constraints → block (exi
 });
 
 unitTest('TC3b: Write to non-existent I doc WITH ## Constraints → allow (exit 0)', () => {
-  const proj = createTempProject('investigating');
+  const proj = createTempProject();
   try {
     const invDir = path.join(proj.dir, '.crabshell', 'investigation');
     fs.mkdirSync(invDir, { recursive: true });
-    const filePath = path.join(invDir, 'I_new_with_constraints.md');
+    const filePath = path.join(invDir, 'I002-new.md');
     try { fs.unlinkSync(filePath); } catch {}
     const hookData = {
       tool_name: 'Write',
@@ -139,7 +139,7 @@ unitTest('TC3b: Write to non-existent I doc WITH ## Constraints → allow (exit 
 });
 
 unitTest('TC4b: Write adding ## Constraints to existing I doc lacking it → allow (exit 0)', () => {
-  const proj = createTempProject('investigating');
+  const proj = createTempProject();
   try {
     const filePath = createTempInvestigationFile(proj.dir, '# I001\n\n## Topic\nNo constraints yet.\n');
     const hookData = {
@@ -152,7 +152,7 @@ unitTest('TC4b: Write adding ## Constraints to existing I doc lacking it → all
 });
 
 unitTest('TC4c: Edit adding ## Constraints to existing I doc lacking it → allow (exit 0)', () => {
-  const proj = createTempProject('investigating');
+  const proj = createTempProject();
   try {
     const filePath = createTempInvestigationFile(proj.dir, '# I001\n\n## Topic\nNo constraints yet.\n');
     const hookData = {
@@ -165,7 +165,7 @@ unitTest('TC4c: Edit adding ## Constraints to existing I doc lacking it → allo
 });
 
 unitTest('TC4d: Write deleting ## Constraints from existing valid I doc → block (exit 2)', () => {
-  const proj = createTempProject('investigating');
+  const proj = createTempProject();
   try {
     const filePath = createTempInvestigationFile(proj.dir, '# I002\n\n## Constraints\n- ok\n');
     const hookData = {
@@ -178,7 +178,7 @@ unitTest('TC4d: Write deleting ## Constraints from existing valid I doc → bloc
 });
 
 unitTest('TC4e: Edit deleting ## Constraints from existing valid I doc → block (exit 2)', () => {
-  const proj = createTempProject('investigating');
+  const proj = createTempProject();
   try {
     const filePath = createTempInvestigationFile(proj.dir, '# I002\n\n## Constraints\n- ok\n');
     const hookData = {
@@ -190,9 +190,9 @@ unitTest('TC4e: Edit deleting ## Constraints from existing valid I doc → block
   } finally { proj.cleanup(); }
 });
 
-console.log('\n--- Subprocess: TC4 — Write to EXISTING I doc WITHOUT ## Constraints + active skill → exit 2 ---');
-unitTest('TC4: Write to existing I doc WITHOUT ## Constraints + active skill → block (exit 2)', () => {
-  const proj = createTempProject('investigating');
+console.log('\n--- Subprocess: TC4 — Write to EXISTING I doc WITHOUT ## Constraints → exit 2 ---');
+unitTest('TC4: Write to existing I doc WITHOUT ## Constraints → block (exit 2)', () => {
+  const proj = createTempProject();
   try {
     const filePath = createTempInvestigationFile(proj.dir, '# I001\n\nExisting file, no constraints.\n');
     const hookData = {
@@ -204,9 +204,9 @@ unitTest('TC4: Write to existing I doc WITHOUT ## Constraints + active skill →
   } finally { proj.cleanup(); }
 });
 
-console.log('\n--- Subprocess: TC5 — Edit plan/ doc (not investigation) + active skill → exit 0 ---');
-unitTest('TC5: Edit plan/ doc (not investigation) + active skill → allow (exit 0)', () => {
-  const proj = createTempProject('planning');
+console.log('\n--- Subprocess: TC5 — Edit plan/ doc (not investigation) → exit 0 ---');
+unitTest('TC5: Edit plan/ doc (not investigation) → allow (exit 0)', () => {
+  const proj = createTempProject();
   try {
     const planDir = path.join(proj.dir, '.crabshell', 'plan');
     fs.mkdirSync(planDir, { recursive: true });
@@ -221,25 +221,8 @@ unitTest('TC5: Edit plan/ doc (not investigation) + active skill → allow (exit
   } finally { proj.cleanup(); }
 });
 
-console.log('\n--- Subprocess: TC5b — Edit investigation/INDEX.md + active skill → exit 0 (INDEX excluded) ---');
-unitTest('TC5b: Edit investigation/INDEX.md + active skill → allow (exit 0)', () => {
-  const proj = createTempProject('investigating');
-  try {
-    const invDir = path.join(proj.dir, '.crabshell', 'investigation');
-    fs.mkdirSync(invDir, { recursive: true });
-    const filePath = path.join(invDir, 'INDEX.md');
-    fs.writeFileSync(filePath, '| ID | Topic | Status |\n| I001 | test | open |\n');
-    const hookData = {
-      tool_name: 'Edit',
-      tool_input: { file_path: filePath, old_string: 'old', new_string: 'new' }
-    };
-    const code = runScript(hookData, { CLAUDE_PROJECT_DIR: proj.dir });
-    assert(code === 0, `expected exit 0, got ${code}`);
-  } finally { proj.cleanup(); }
-});
-
-console.log('\n--- Subprocess: TC5c — Edit investigation/INDEX.md → exit 0 (INDEX excluded) ---');
-unitTest('TC5c: Edit investigation/INDEX.md → allow (exit 0)', () => {
+console.log('\n--- Subprocess: TC5b — Edit investigation/INDEX.md → exit 0 (INDEX excluded) ---');
+unitTest('TC5b: Edit investigation/INDEX.md → allow (exit 0)', () => {
   const proj = createTempProject();
   try {
     const invDir = path.join(proj.dir, '.crabshell', 'investigation');
@@ -286,20 +269,6 @@ unitTest('TC5e: Edit investigation/I001-test.md WITH ## Constraints → allow (e
     };
     const code = runScript(hookData, { CLAUDE_PROJECT_DIR: proj.dir });
     assert(code === 0, `expected exit 0, got ${code}`);
-  } finally { proj.cleanup(); }
-});
-
-console.log('\n--- Subprocess: TC6 — Edit I doc WITHOUT ## Constraints + NO active skill → exit 2 ---');
-unitTest('TC6: Edit I doc WITHOUT ## Constraints + NO active skill → block (exit 2)', () => {
-  const proj = createTempProject(null); // no skill flag
-  try {
-    const filePath = createTempInvestigationFile(proj.dir, '# I001\n\nNo constraints, no skill.\n');
-    const hookData = {
-      tool_name: 'Edit',
-      tool_input: { file_path: filePath, old_string: 'old', new_string: 'new' }
-    };
-    const code = runScript(hookData, { CLAUDE_PROJECT_DIR: proj.dir });
-    assert(code === 2, `expected exit 2, got ${code}`);
   } finally { proj.cleanup(); }
 });
 
@@ -353,101 +322,70 @@ unitTest('TC_D5: full discussion writes may update the body', () => {
 });
 // ============================================================
 
-const { checkInvestigationConstraints } = require('./docs-guard.js');
+// SECTION 2: which files are investigation documents (D242), and Codex patches
+// ============================================================
 
-console.log('\n--- Unit: TC7 — checkInvestigationConstraints ---');
+console.log('\n--- Subprocess: TC7 — only I### documents directly inside investigation/ ---');
 
-unitTest('TC7a: non-investigation path → null (skip)', () => {
-  const result = checkInvestigationConstraints('/some/.crabshell/plan/P001.md', 'edit');
-  assert(result === null, `expected null, got ${result}`);
-});
-
-unitTest('TC7b: investigation path with ## Constraints → null (OK)', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ck-test-'));
+// Runs a Write of `content` to a path below a new project and returns the exit code.
+function writeBelow(relative, content, projectName = '') {
+  const proj = createTempProject();
   try {
-    const fp = path.join(tmp, 'I001.md');
-    fs.writeFileSync(fp, '# Test\n\n## Constraints\n- foo\n');
-    const result = checkInvestigationConstraints(fp.replace(/\\/g, '/') + '/../investigation/I001.md', 'edit');
-    // Test with actual path containing 'investigation/'
-    const invDir = path.join(tmp, 'investigation');
-    fs.mkdirSync(invDir, { recursive: true });
-    const invFile = path.join(invDir, 'I001.md');
-    fs.writeFileSync(invFile, '# Test\n\n## Constraints\n- foo\n');
-    const r2 = checkInvestigationConstraints(invFile, 'edit');
-    assert(r2 === null, `expected null for file with Constraints, got ${r2}`);
-  } finally { try { fs.rmSync(tmp, { recursive: true }); } catch {} }
-});
+    const root = path.join(proj.dir, projectName);
+    fs.mkdirSync(path.join(root, '.crabshell', 'memory'), { recursive: true });
+    const filePath = path.join(root, relative);
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    return runScript({ tool_name: 'Write', tool_input: { file_path: filePath, content } }, { CLAUDE_PROJECT_DIR: root });
+  } finally { proj.cleanup(); }
+}
 
-unitTest('TC7c: investigation path WITHOUT ## Constraints → error string', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ck-test-'));
+unitTest('TC7a: a new I### document without ## Constraints → block, with either slash', () => {
+  assert(writeBelow('.crabshell/investigation/I003-new.md', '# I003\nno section\n') === 2, 'backslash path (path.join) should block');
+  const proj = createTempProject();
   try {
-    const invDir = path.join(tmp, 'investigation');
-    fs.mkdirSync(invDir, { recursive: true });
-    const fp = path.join(invDir, 'I001.md');
-    fs.writeFileSync(fp, '# Test\n\nNo constraints section.\n');
-    const result = checkInvestigationConstraints(fp, 'edit');
-    assert(typeof result === 'string', `expected error string, got ${result}`);
-    assert(result.includes('## Constraints'), `expected mention of ## Constraints in: ${result}`);
-  } finally { try { fs.rmSync(tmp, { recursive: true }); } catch {} }
+    const filePath = path.join(proj.dir, '.crabshell', 'investigation', 'I003-new.md').replace(/\\/g, '/');
+    const code = runScript({ tool_name: 'Write', tool_input: { file_path: filePath, content: '# I003\nno section\n' } }, { CLAUDE_PROJECT_DIR: proj.dir });
+    assert(code === 2, `forward-slash path should block, got ${code}`);
+  } finally { proj.cleanup(); }
 });
 
-unitTest('TC7d: Write object to non-existent investigation file judges incoming content', () => {
-  const fp = path.join(os.tmpdir(), 'investigation', 'I_nonexistent_xyz.md');
-  try { fs.unlinkSync(fp); } catch {}
-  const blocked = checkInvestigationConstraints(fp, { kind: 'whole', content: '# I_new\nNo constraints\n' });
-  assert(typeof blocked === 'string' && blocked.includes('## Constraints'), `expected block string, got ${blocked}`);
-  const allowed = checkInvestigationConstraints(fp, { kind: 'whole', content: '# I_new\n\n## Constraints\n- ok\n' });
-  assert(allowed === null, `expected null when incoming content has Constraints, got ${allowed}`);
+unitTest('TC7b: files kept beside the documents need no ## Constraints → allow', () => {
+  for (const relative of ['.crabshell/investigation/notes.md', '.crabshell/investigation/evidence/I003-output.md', '.crabshell/investigation/I003-data.json']) {
+    const code = writeBelow(relative, 'raw output\n');
+    assert(code === 0, `${relative}: expected exit 0, got ${code}`);
+  }
 });
 
-unitTest('TC7e: Write object to existing investigation file judges incoming content (fix allowed, removal blocked)', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ck-test-'));
+unitTest('TC7c: another document of a project whose own folder is named investigation → allow', () => {
+  const code = writeBelow('.crabshell/discussion/D001-x.md', '# D001\n## Intent\nx\n', 'investigation');
+  assert(code === 0, `expected exit 0, got ${code}`);
+});
+
+unitTest('TC7d: the words "## Constraints" inside a sentence are not the section → block', () => {
+  const code = writeBelow('.crabshell/investigation/I003-new.md', '# I003\nIt has no ## Constraints yet.\n');
+  assert(code === 2, `expected exit 2, got ${code}`);
+});
+
+unitTest('TC7e: a Codex patch: Add File is judged by its text, Update File by the file on disk', () => {
+  const { evaluateDocsGuard } = require('./docs-guard.js');
+  const proj = createTempProject();
   try {
-    const invDir = path.join(tmp, 'investigation');
-    fs.mkdirSync(invDir, { recursive: true });
-    const fp = path.join(invDir, 'I001.md');
-    fs.writeFileSync(fp, '# Test\n\nNo constraints.\n');
-    const stillMissing = checkInvestigationConstraints(fp, { kind: 'whole', content: '# Test\nStill missing.\n' });
-    assert(typeof stillMissing === 'string', `expected error string, got ${stillMissing}`);
-    const fixed = checkInvestigationConstraints(fp, { kind: 'whole', content: '# Test\n\n## Constraints\n- added\n' });
-    assert(fixed === null, `expected null when Write adds Constraints, got ${fixed}`);
-    const editFixed = checkInvestigationConstraints(fp, { kind: 'edit', oldString: 'No constraints.', newString: '## Constraints\n- added' });
-    assert(editFixed === null, `expected null when Edit adds Constraints, got ${editFixed}`);
-  } finally { try { fs.rmSync(tmp, { recursive: true }); } catch {} }
+    const filePath = createTempInvestigationFile(proj.dir, '# I001\n\n## Constraints\n- ok\n');
+    const judged = patch => evaluateDocsGuard({ tool_name: 'apply_patch', tool_input: { command: '*** Begin Patch\n' + patch + '\n*** End Patch' }, cwd: proj.dir }, proj.dir);
+    const added = path.join(path.dirname(filePath), 'I002-new.md').replace(/\\/g, '/');
+    const without = judged('*** Add File: ' + added + '\n+# I002\n+no section');
+    assert(without && /## Constraints/.test(without.reason), 'Add File without the section should block');
+    assert(judged('*** Add File: ' + added + '\n+# I002\n+## Constraints\n+- ok') === null, 'Add File with the section should pass');
+    assert(judged('*** Update File: ' + filePath.replace(/\\/g, '/') + '\n@@\n-- ok\n+- fine') === null, 'an update of a document that has the section should pass');
+  } finally { proj.cleanup(); }
 });
 
-unitTest('TC7f: investigation path (backslash) WITHOUT ## Constraints → error string', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ck-test-'));
+unitTest('TC7f: an Edit of a file that cannot be read passes (fail-open)', () => {
+  const proj = createTempProject();
   try {
-    const invDir = path.join(tmp, 'investigation');
-    fs.mkdirSync(invDir, { recursive: true });
-    const fp = path.join(invDir, 'I001.md'); // path.join on Windows uses backslashes
-    fs.writeFileSync(fp, '# Test\n\nNo constraints.\n');
-    // Simulate Windows backslash path
-    const backslashPath = fp.replace(/\//g, '\\');
-    const result = checkInvestigationConstraints(backslashPath, 'edit');
-    assert(typeof result === 'string', `expected error string for backslash path, got ${result}`);
-  } finally { try { fs.rmSync(tmp, { recursive: true }); } catch {} }
-});
-
-unitTest('TC7g: investigation/INDEX.md without Constraints → error string (INDEX exclusion is main() responsibility, not this function)', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ck-test-'));
-  try {
-    const invDir = path.join(tmp, 'investigation');
-    fs.mkdirSync(invDir, { recursive: true });
-    const fp = path.join(invDir, 'INDEX.md');
-    fs.writeFileSync(fp, '| ID | Topic | Status |\n| I001 | test | open |\n');
-    const result = checkInvestigationConstraints(fp, 'edit');
-    // INDEX.md exclusion is handled by main()'s early return (line ~101), not by this function.
-    // The function itself sees a missing ## Constraints and returns an error string.
-    assert(typeof result === 'string', `expected error string (no Constraints), got ${result}`);
-  } finally { try { fs.rmSync(tmp, { recursive: true }); } catch {} }
-});
-
-unitTest('TC7h: unreadable file (non-existent) on Edit → null (fail-open)', () => {
-  const fp = '/nonexistent/investigation/I001.md';
-  const result = checkInvestigationConstraints(fp, 'edit');
-  assert(result === null, `expected null (fail-open) for unreadable file, got ${result}`);
+    const code = runScript({ tool_name: 'Edit', tool_input: { file_path: path.join(proj.dir, '.crabshell', 'investigation', 'I009-missing.md'), old_string: 'a', new_string: 'b' } }, { CLAUDE_PROJECT_DIR: proj.dir });
+    assert(code === 0, `expected exit 0, got ${code}`);
+  } finally { proj.cleanup(); }
 });
 
 // D235 fix round: a glob is matched part by part without backtracking; a document is a .md

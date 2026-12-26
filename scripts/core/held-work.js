@@ -191,7 +191,7 @@ function documentWrites(payload, projectDir) {
     const { documentCommand, documentPathsIn } = require('./doc-types');
     const command = documentCommand(payload);
     paths = command && command.stdout ? documentPathsIn(command.stdout).map(doc => doc.path) : [];
-    try { paths = paths.concat(require('./shell-writes').writtenShellPaths(require('./tool-shape').shellCommand(payload) || '')); } catch {}
+    try { paths = paths.concat(require('./path-policy').shellCallFiles(payload, projectDir)); } catch {}
   }
   const root = path.resolve(projectDir);
   return paths.map(file => path.relative(root, path.resolve(root, file)).split(path.sep).join('/'))

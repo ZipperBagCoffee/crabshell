@@ -1,8 +1,8 @@
 'use strict';
 // D149_T002: the UserPromptSubmit hook as the host runs it. A pending memory save is
-// noticed on the turn's first prompt only; a question turn gets the answer-first wording,
-// an execution turn and a turn after a skipped save get before-other-work; the injection
-// frequency and the hook's error fallback do not drop the notice. Turn numbers are real
+// noticed on the turn's first prompt only; a question and an order get the same answer-first
+// wording, a turn after a skipped save gets before-other-work; the hook's error fallback does
+// not drop the notice. Turn numbers are real
 // Claude Code 2.1.319 captures (fixtures/hook-payloads); only the prompt text is varied.
 
 const assert = require('assert');
@@ -95,21 +95,21 @@ const request = (payload, promptId) => ({ ...payload, prompt_id: promptId || pay
     assert.ok(next.context.includes(DELTA), 'next turn has the notice again');
   });
 
-  await test('a question turn gets the answer-first wording, an execution turn before-other-work', () => {
-    const asked = run(project(), question(turnStart)).context;
-    assert.ok(asked.includes(answerFirst) && !asked.includes(firm), asked);
-    const requested = run(project(), request(turnStart)).context;
-    assert.ok(requested.includes(firm) && !requested.includes(answerFirst), requested);
+  await test('a question and an order get the same first save notice', () => {
+    for (const payload of [question(turnStart), request(turnStart)]) {
+      const { context } = run(project(), payload);
+      assert.ok(context.includes(answerFirst) && !context.includes(firm), context);
+    }
   });
 
-  await test('a question turn after a skipped save gets before-other-work', () => {
+  await test('a turn after a skipped save gets before-other-work', () => {
     const root = project();
     run(root, question(turnStart));
     const next = run(root, question(turnStart, 'd149-timing-after-skip')).context;
     assert.ok(next.includes(firm), next);
   });
 
-  await test('with legacy rulesInjectionFrequency 2 in config, an execution prompt still emits both the per-turn anchor and the save notice', () => {
+  await test('with legacy rulesInjectionFrequency 2 in config, a prompt still emits both the per-turn anchor and the save notice', () => {
     const out = run(project({ config: { rulesInjectionFrequency: 2 } }), request(turnStart));
     assert.ok(out.context.includes(ANCHOR), 'per-turn anchor is no longer suppressed by removed rulesInjectionFrequency');
     assert.ok(out.context.includes(DELTA), 'save notice is present');
@@ -144,7 +144,7 @@ const request = (payload, promptId) => ({ ...payload, prompt_id: promptId || pay
   await test('after memory-delta is opened the save notice asks for no new Skill call; after compaction it asks again', async () => {
     const root = project();
     const before = run(root, request(turnStart, 'd189-t003-before-skill')).context;
-    assert.ok(before.includes(firm), 'first notice asks for the Skill call');
+    assert.ok(before.includes(answerFirst), 'first notice asks for the Skill call');
     hook(root, path.join(__dirname, 'adapters', 'claude', 'post-tool-use.js'), {
       hook_event_name: 'PostToolUse', session_id: turnStart.session_id, tool_name: 'Skill',
       tool_input: { skill: 'crabshell:memory-delta' }, tool_response: { success: true }, tool_use_id: 'd189-t003-skill-call',
@@ -154,7 +154,7 @@ const request = (payload, promptId) => ({ ...payload, prompt_id: promptId || pay
     hook(root, path.join(__dirname, 'load-memory.js'), { hook_event_name: 'SessionStart', source: 'compact', session_id: turnStart.session_id });
     await waitForWorker(root);
     const compacted = run(root, request(turnStart, 'd189-t003-after-compact')).context;
-    assert.ok(compacted.includes(firm) && !compacted.includes(loadedFirm), compacted);
+    assert.ok(compacted.includes(answerFirst), compacted);
   });
 
   await test('a pending save the worker has not failed gives the prompt no save notice', () => {

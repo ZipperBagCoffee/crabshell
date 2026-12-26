@@ -3,6 +3,7 @@ const path = require('path');
 const { getProjectDir, getStorageRoot, readJsonOrDefault } = require('./utils');
 const { MEMORY_DIR, SESSIONS_DIR, INDEX_FILE, MEMORY_FILE, ARCHIVE_PREFIX } = require('./constants');
 const { queryStems, compactText } = require('./search-docs');
+const { ARCHIVE_DIR } = require('./core/session-archive');
 
 // Archives written before the logbook rename (memory_<stamp>.md) are still searched.
 const LEGACY_ARCHIVE_PREFIX = 'memory_';
@@ -179,12 +180,12 @@ function searchL1Sessions(projectDir, matcher, options = {}) {
   const contextWindow = options.contextWindow != null ? options.contextWindow : 2;
   const maxPerFile = options.maxPerFile != null ? options.maxPerFile : 5;
   const sessionsDir = path.join(getStorageRoot(projectDir), SESSIONS_DIR);
-  if (!fs.existsSync(sessionsDir)) return [];
-
-  // Get files sorted newest-first by filename timestamp
-  const files = fs.readdirSync(sessionsDir)
-    .filter(f => f.endsWith('.l1.jsonl'))
-    .sort((a, b) => b.localeCompare(a));
+  const logsIn = folder => {
+    try { return fs.readdirSync(path.join(sessionsDir, folder)).filter(f => f.endsWith('.l1.jsonl')).map(f => folder + f); } catch { return []; }
+  };
+  // The archived logs too, newest first by the time in the file name
+  const files = [...logsIn(''), ...logsIn(`${ARCHIVE_DIR}/`)]
+    .sort((a, b) => path.basename(b).localeCompare(path.basename(a)));
 
   const matches = [];
   const TEXT_MAX = 200;
@@ -213,7 +214,7 @@ function searchL1Sessions(projectDir, matcher, options = {}) {
       const entry = entries[i];
       const searchable = getSearchableText(entry);
       if (!matcher.test(searchable)) continue;
-      if (++fileMatchCount > maxPerFile) break;
+      if (++fileMatchCount > maxPerFile) { matches[matches.length - 1].more = fileMatchCount - maxPerFile; continue; }
 
       // Build context window (entries before and after the match)
       const ctxStart = Math.max(0, i - contextWindow);

@@ -1,6 +1,6 @@
 'use strict';
 
-// Agy Stop adapter: enforces shared completion control and captures the session
+// Agy Stop adapter: captures the session
 // into Crabshell's L1 store and logbook.md (agy has no SessionEnd hook).
 // Fail-open: prints {"decision":"allow"} and exits 0 on error.
 
@@ -211,7 +211,7 @@ function captureSessionMemory(projectDir, hookData) {
 
 async function main() {
   const { readStdin } = require('../../transcript-utils');
-  const { normalizeStop, stopAllowOutput, stopContinueOutput } = require('./hook-contract');
+  const { normalizeStop, stopAllowOutput } = require('./hook-contract');
 
   const payload = await readStdin(2000, { host: 'agy' });
   const normalized = normalizeStop(payload);
@@ -221,26 +221,6 @@ async function main() {
   }
 
   const { projectDir, hookData, terminationReason } = normalized;
-  let handled = null;
-  try {
-    handled = require('../../completion-controller').handlePayload(hookData, { host: 'agy', projectDir });
-  } catch (error) {
-    process.stderr.write(`[AGY STOP COMPLETION ERROR] ${error.message}\n`);
-  }
-
-  if (handled && handled.result && handled.result.action === 'block') {
-    process.stdout.write(JSON.stringify(stopContinueOutput(handled.result.reason)) + '\n');
-    try {
-      require('../../core/guard-fires').recordFires(projectDir, {
-        host: 'agy',
-        event: 'Stop',
-        fired: (handled.result.blockedBy || []).map(block => ({ ...block, channel: 'reason' })),
-        payload: hookData,
-      });
-    } catch {}
-    return;
-  }
-
   let captured = null;
   if (terminationReason !== 'USER_CANCELED') {
     try {

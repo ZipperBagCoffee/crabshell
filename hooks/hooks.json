@@ -56,17 +56,6 @@
         ]
       }
     ],
-    "PostToolUseFailure": [
-      {
-        "matcher": "^(?!(?:Read|Grep|Glob)$).*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/adapters/claude/post-tool-use.js\""
-          }
-        ]
-      }
-    ],
     "PostToolBatch": [
       {
         "hooks": [

@@ -7,7 +7,6 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { inspectSessionTranscript } = require('./core/session-intent');
-const { classifyUserIntent } = require('./core/turn-intent');
 const { sessionKey } = require('./core/session-state');
 const { DEFAULT_INTERVAL } = require('./counter');
 
@@ -104,12 +103,6 @@ try {
   ]);
   const malformedTranscript = transcript('malformed', ['not-json', '{']);
   const noUserTranscript = transcript('no-user', [tool('Read'), { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tool-Read', content: 'text' }] } }]);
-
-  test('shared classifier is question-first for action words', () => {
-    assert.strictEqual(classifyUserIntent('What does applying this change mean?'), 'question');
-    assert.strictEqual(classifyUserIntent('이걸 어떻게 적용해?'), 'question');
-    assert.strictEqual(require('./inject-rules').classifyUserIntent, classifyUserIntent);
-  });
 
   test('every session with a user message is saved, whatever it asked for (D240)', () => {
     for (const transcriptPath of [questionTranscript, executionTranscript, koreanQuestionEditTranscript, transcript('tidy', [user('이 폴더 정리해줘')])]) {

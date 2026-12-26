@@ -16,9 +16,8 @@ const root = h.makeWorkRoot('dispatcher-parity');
 const report = h.createReporter('dispatcher-parity');
 const fwd = value => value.replace(/\\/g, '/');
 
-// The PreToolUse wiring before cycle 2 (hooks/hooks.json at v21.124.0).
+// The PreToolUse guards wired one by one before cycle 2 (hooks/hooks.json at v21.124.0).
 const OLD_PRE = [
-  { matcher: /^Bash$/, script: 'completion-controller.js', args: [] },
   { matcher: /^(Read|Grep|Glob|Bash|Write|Edit)$/, script: 'path-guard.js', args: [] },
   { matcher: /^(WebFetch|WebSearch)$/, script: 'web-guard.js', args: [] },
   { matcher: /^(Write|Edit)$/, script: 'docs-guard.js', args: [] },

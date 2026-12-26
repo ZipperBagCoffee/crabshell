@@ -1,10 +1,10 @@
 'use strict';
 // Memory notices (D149): a pending memory save, pending archive summaries, and the Codex
 // note about them. They go on a host turn's first prompt only, so queued messages and task
-// reports of the same turn do not repeat them. An execution request saves before other
-// work; any other turn answers first and calls the skill in the same response. A notice
-// given answer-first whose work saw no progress by the next turn comes back as
-// before-other-work, so a save is at most one turn late. The save itself is never optional:
+// reports of the same turn do not repeat them. The first notice asks for the save right after
+// the answer to what the user asked, or before other work when nothing was asked; one whose
+// work saw no progress by the next turn comes back as before-other-work, so a save is at most
+// one turn late. The save itself is never optional:
 // v21.123.0 made it optional and the logbook got no entries for days. Once the session's
 // main agent has opened the notice's skill (core/skill-flag loadedSkills, cleared at
 // compaction), the notice asks for its steps without a new Skill call (D189).
@@ -108,11 +108,11 @@ function leadText(row, { firm, loaded }) {
     const steps = `the ${row.skill} steps you already loaded in this session (no new Skill call needed; if they are no longer in your context, open the skill again)`;
     return firm
       ? `${row.situation} Run ${steps} now, before other work.`
-      : `${row.situation} If the user asked something, answer first. Then, in this same response, run ${steps}. Do not end the response without running them; if you skip them, the next turn's notice asks for them first.`;
+      : `${row.situation} If the user asked something, answer first; otherwise start with this, before other work. In this same response, run ${steps}. Do not end the response without running them; if you skip them, the next turn's notice asks for them first.`;
   }
   return firm
     ? `${row.situation} Invoke the Skill tool now: skill="${row.skill}", before other work.`
-    : `${row.situation} If the user asked something, answer first. Then, in this same response, invoke the Skill tool: skill="${row.skill}". Do not end the response without that call; if you skip it, the next turn's notice asks for it first.`;
+    : `${row.situation} If the user asked something, answer first; otherwise start with this, before other work. In this same response, invoke the Skill tool: skill="${row.skill}". Do not end the response without that call; if you skip it, the next turn's notice asks for it first.`;
 }
 
 function noticeText(name, { firm = true, files = [], loaded = false } = {}) {
@@ -134,7 +134,7 @@ function render(host, pending, isFirm, loaded = []) {
   };
 }
 
-// The per-session record of notices given answer-first: {} when there is none yet, null
+// The per-session record of notices given once: {} when there is none yet, null
 // when the file exists but cannot be read (then nothing is known, so the save comes first).
 function readRecord(projectDir, session) {
   if (!fs.existsSync(stateFile(projectDir, session, STATE_NAME))) return {};
@@ -143,8 +143,8 @@ function readRecord(projectDir, session) {
 }
 
 // The memory notices for this prompt: { context, stderr }. newTurn comes from
-// core/turn-state notePrompt; intent is the latest intent of text the user wrote this turn.
-function memoryNotices(projectDir, payload = {}, { host = 'claude', intent = 'default', newTurn = true, index = {} } = {}) {
+// core/turn-state notePrompt.
+function memoryNotices(projectDir, payload = {}, { host = 'claude', newTurn = true, index = {} } = {}) {
   let pending = [];
   try {
     if (!newTurn) return { context: '', stderr: [] };
@@ -161,7 +161,7 @@ function memoryNotices(projectDir, payload = {}, { host = 'claude', intent = 'de
     const result = render(host, pending, item => {
       const before = record && record[item.name];
       const missed = Boolean(before && before.turnId !== turn && before.signature === item.signature);
-      const firm = record === null || intent === 'execution' || missed;
+      const firm = record === null || missed;
       if (!firm) next[item.name] = { turnId: turn, signature: item.signature };
       return firm;
     }, loaded);

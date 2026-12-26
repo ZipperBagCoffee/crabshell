@@ -1,7 +1,7 @@
 'use strict';
 
-// Codex PostToolUse: the work-gate recorders (D214), then the completion controller's answer.
-// Each recorder runs inside core/dispatch's try/catch, so a broken one never changes the reply.
+// Codex PostToolUse: the recorders (D214). Each runs inside core/dispatch's try/catch, so a
+// broken one never stops the others. Nothing is written to stdout.
 
 const { readStdin } = require('../../transcript-utils');
 const { runChecks } = require('../../core/dispatch');
@@ -20,7 +20,7 @@ function recordProgressChange(payload, projectDir) {
   const baseDir = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : projectDir;
   const write = isFileWrite(payload);
   const command = write ? '' : shellCommand(payload) || '';
-  const named = write ? writtenPaths(payload) : require('../../core/shell-writes').writtenShellPaths(command);
+  const named = write ? writtenPaths(payload) : require('../../core/path-policy').shellCallFiles(payload, projectDir);
   // A call whose response carries no failure mark may still have failed (a rejected patch is
   // plain text): a written path counts when the file is there, a deleted one when it is gone.
   const patchText = write && payload.tool_input && typeof payload.tool_input.command === 'string' ? payload.tool_input.command : '';
@@ -39,6 +39,12 @@ function recordProgressChange(payload, projectDir) {
 }
 
 const CHECKS = [
+  {
+    // A project with no rules in its instruction file gets them when its first file changes.
+    name: 'rules-file',
+    accepts: payload => isShellCall(payload) || isFileWrite(payload),
+    run: (payload, projectDir) => { require('../../core/rules-text').addMissingRules(payload, projectDir, 'codex'); return null; },
+  },
   // A document written with apply_patch counts as this session's work document.
   { name: 'doc-watchdog', accepts: isFileWrite, run: (payload, projectDir) => { require('../../doc-watchdog').recordEdit(payload, projectDir); return null; } },
   {
@@ -82,7 +88,7 @@ const CHECKS = [
   },
 ];
 
-async function main(options = { host: 'codex' }) {
+async function main() {
   const payload = await readStdin(2000, { host: 'codex' });
   if (!payload || Object.keys(payload).length === 0) return;
   try {
@@ -92,11 +98,10 @@ async function main(options = { host: 'codex' }) {
   } catch (error) {
     process.stderr.write(`[CODEX POST TOOL RECORD ERROR] ${error.message}\n`);
   }
-  require('../../completion-controller').respond(payload, options);
 }
 
 if (require.main === module) {
-  main({ host: 'codex' }).catch(error => {
+  main().catch(error => {
     process.stderr.write(`[CODEX POST TOOL HOOK ERROR] ${error.message}\n`);
   });
 }

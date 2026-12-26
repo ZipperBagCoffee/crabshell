@@ -25,12 +25,11 @@ const {
 const { formatBackupTimestamp, moveDirToBackup } = require('./core/claude-backup');
 const { tryWithMemoryIndex } = require('./core/memory-lock');
 const { collectUsedNames, classifyEntry } = require('./core/memory-usage');
+const { oldSessionLogs } = require('./core/session-archive');
 
 const BACKUP_DIR_NAME = 'backup';
 const PLUGIN_ROOT = path.join(__dirname, '..');
 const DELTA_MARKER_RE = /<!--\s*crabshell-delta:([0-9a-f-]+):[0-9a-f]+\s*-->/gi;
-const SESSION_DASH_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})/;
-const SESSION_COMPACT_DATE_RE = /^(\d{4})(\d{2})(\d{2})/;
 const DELTA_JOB_SUMMARY_LIMIT = 5;
 
 function parseArgs(argv = []) {
@@ -86,36 +85,13 @@ function measureSize(targetPath) {
   return total;
 }
 
-function calendarDaysSince(localMidnight, now) {
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  return Math.round((today - localMidnight) / (1000 * 60 * 60 * 24));
-}
-
-function isArchivableSessionFile(file) {
-  if (file.includes('week-') || file.startsWith('archive')) return false;
-  return file.endsWith('.l1.jsonl') || file.endsWith('.raw.jsonl') || file.endsWith('.md');
-}
-
-// Read-only count matching counter.js compress() selection (>30 calendar days old).
+// Read-only count of what counter.js compress would move to sessions/archive/.
 function countCompressibleSessions(projectDir, now = new Date()) {
-  const sessionsDir = path.join(projectDir, STORAGE_ROOT, SESSIONS_DIR);
-  if (!fs.existsSync(sessionsDir)) return 0;
-  let files;
   try {
-    files = fs.readdirSync(sessionsDir);
+    return oldSessionLogs(path.join(projectDir, STORAGE_ROOT, SESSIONS_DIR), now.getTime()).length;
   } catch {
     return 0;
   }
-  let count = 0;
-  for (const file of files) {
-    if (!isArchivableSessionFile(file)) continue;
-    const match = SESSION_DASH_DATE_RE.exec(file) || SESSION_COMPACT_DATE_RE.exec(file);
-    if (!match) continue;
-    const fileDate = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-    if (Number.isNaN(fileDate.getTime())) continue;
-    if (calendarDaysSince(fileDate, now) > 30) count += 1;
-  }
-  return count;
 }
 
 // Reads append-memory.js / core/delta-transaction.js completion markers from
@@ -385,7 +361,7 @@ function formatPreviewOutput(result) {
   const lines = [];
   const totalBytes = result.toMove.reduce((sum, item) => sum + item.bytes, 0);
   lines.push(
-    `정리 미리보기: 옮길 것 ${result.toMove.length}개 (${formatSize(totalBytes)}), 남길 것 ${result.kept.length}개, 30일 지난 세션 묶기 대상 ${result.compressCount}개`
+    `정리 미리보기: 옮길 것 ${result.toMove.length}개 (${formatSize(totalBytes)}), 남길 것 ${result.kept.length}개, 30일 넘게 쓰지 않아 보관함으로 옮길 대화 기록 ${result.compressCount}개`
   );
 
   lines.push('');
@@ -423,7 +399,7 @@ function formatPreviewOutput(result) {
   lines.push(`- ${keptLabels.join(', ')}`);
 
   lines.push('');
-  lines.push(`30일 지난 세션 묶기 대상: ${result.compressCount}개`);
+  lines.push(`30일 넘게 쓰지 않아 보관함으로 옮길 대화 기록: ${result.compressCount}개`);
   lines.push('아무 파일도 바뀌지 않았습니다. 백업 폴더로 옮기려면 "확인"(또는 --confirm)을 붙여 다시 실행하세요.');
   return lines.join('\n');
 }
@@ -458,9 +434,9 @@ function formatConfirmOutput(result) {
   }
   const archivedCount = result.compressResult ? result.compressResult.archived.length : 0;
   if (result.compressResult && !result.compressResult.ok) {
-    lines.push(`30일 지난 세션 묶기: 실행 중 오류 발생 (${result.compressResult.stderr || `종료 코드 ${result.compressResult.status}`})`);
+    lines.push(`30일 넘게 쓰지 않은 대화 기록 보관: 실행 중 오류 발생 (${result.compressResult.stderr || `종료 코드 ${result.compressResult.status}`})`);
   } else {
-    lines.push(`30일 지난 세션 묶기: ${archivedCount}개 묶음`);
+    lines.push(`30일 넘게 쓰지 않은 대화 기록 보관: ${archivedCount}개 옮김`);
   }
   if (result.moved.length > 0) {
     lines.push('되돌리려면 백업 폴더의 항목을 .crabshell/memory로 다시 옮기면 됩니다.');

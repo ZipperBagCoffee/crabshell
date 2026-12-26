@@ -35,7 +35,7 @@ function run(payload) {
     cwd: projectRoot,
     input: JSON.stringify(payload),
     encoding: 'utf8',
-    timeout: 5000,
+    timeout: 60000,
   });
 }
 
@@ -44,7 +44,7 @@ function runPrompt(payload) {
     cwd: projectRoot,
     input: JSON.stringify(payload),
     encoding: 'utf8',
-    timeout: 5000,
+    timeout: 60000,
   });
 }
 
@@ -53,7 +53,7 @@ function runSession(payload) {
     cwd: projectRoot,
     input: JSON.stringify(payload),
     encoding: 'utf8',
-    timeout: 5000,
+    timeout: 60000,
   });
 }
 
@@ -62,7 +62,7 @@ function runCompaction(script, payload) {
     cwd: projectRoot,
     input: JSON.stringify(payload),
     encoding: 'utf8',
-    timeout: 5000,
+    timeout: 60000,
   });
 }
 

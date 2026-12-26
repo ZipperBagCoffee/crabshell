@@ -16,7 +16,7 @@ const {
   setAutoSyncEnabled,
   readSyncState,
   readPluginVersion,
-  isDevCheckout,
+  isInstalledPluginCache,
   shouldAutoSync,
   runHostSync,
 } = require('./core/host-sync');
@@ -89,7 +89,7 @@ Options:
 
 function printHumanStatus(info) {
   console.log(`Auto-sync: ${info.autoSyncHosts ? 'enabled' : 'disabled'} (${normalizePath(String(info.configPath))})`);
-  console.log(`Plugin version: ${info.version || 'unknown'} (${normalizePath(String(info.pluginRoot))}${info.devCheckout ? ', dev checkout' : ''})`);
+  console.log(`Plugin version: ${info.version || 'unknown'} (${normalizePath(String(info.pluginRoot))}${info.installed ? '' : ', not an installed plugin: no automatic sync'})`);
   const last = info.state || {};
   if (!last.lastAttemptVersion) {
     console.log('Last sync: none recorded yet');
@@ -146,7 +146,7 @@ function runMain(args) {
       statePath: hostSyncStatePath(args.home),
       version: readPluginVersion(args.pluginRoot),
       pluginRoot: args.pluginRoot,
-      devCheckout: isDevCheckout(args.pluginRoot, { home: args.home }),
+      installed: isInstalledPluginCache(args.pluginRoot, { home: args.home }),
       state: readSyncState(args.home),
     };
     if (args.json) console.log(JSON.stringify(info, null, 2));

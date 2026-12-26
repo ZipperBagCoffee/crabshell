@@ -10,7 +10,6 @@ const { spawnSync } = require('child_process');
 const h = require('./testlib/hook-harness');
 const { readFires } = require('./core/guard-fires');
 const { GUARDS_OFF_ENV, guardsOff, guardsOffNotice } = require('./core/guards-off');
-const control = require('./core/completion-control');
 const { selfTest } = require('./core/experiment-self-test');
 const { loadScenarios, validateScenario } = require('./core/experiment-scenarios');
 const { createStreamReader, sessionArgs, sessionEnv } = require('./core/experiment-session');
@@ -71,22 +70,22 @@ report.check('AC1 the switch value is a list of names, spaces and repeats droppe
 }
 
 {
-  const interrupted = (disabled) => {
+  // The Stop hook asks its question in an interactive session, without this machine's own settings.
+  const asks = disabled => {
     const dir = project();
-    const ids = { session_id: 's1', prompt_id: 'p1' };
-    control.noteExecutionAuthorization(dir, { ...ids, prompt: 'Implement the fixture.' });
-    const result = h.runHook(root, 'completion-controller.js', [], { hook_event_name: 'Stop', ...ids, is_interrupt: true }, dir, off(disabled));
+    const result = h.runHook(root, 'completion-controller.js', [], { hook_event_name: 'Stop', session_id: 's1', prompt_id: 'p1', last_assistant_message: 'Done.' }, dir,
+      { ...off(disabled), CLAUDE_CODE_ENTRYPOINT: 'cli', HOME: root, USERPROFILE: root });
     if (result.status !== 0) throw new Error(result.stderr);
-    return control.loadState(dir, ids).suspended;
+    return [result.stdout.includes('Best answer?'), guardsIn(dir).includes('best-answer:notice')].join();
   };
-  report.check('AC1 completion-controller records interruption', interrupted(''));
-  report.check('AC1 disabling completion-controller suppresses its state change', !interrupted('completion-controller'));
-  report.check('AC1 disabling best-answer leaves interruption handling enabled', interrupted('best-answer'));
+  report.check('AC1 with nothing or another guard switched off, the Stop hook asks its question and leaves its line',
+    asks('') === 'true,true' && asks('docs-guard') === 'true,true');
+  report.check('AC1 with best-answer switched off, the Stop hook asks nothing and leaves no line', asks('best-answer') === 'false,false');
 }
 
 {
   // The SessionStart line on both hosts.
-  const notice = guardsOffNotice(off('completion-controller'));
+  const notice = guardsOffNotice(off('best-answer'));
   const contextOf = result => { try { return JSON.parse(result.stdout.trim()).hookSpecificOutput.additionalContext; } catch { return ''; } };
   // What the host shows the person (Claude's systemMessage), not only what the model is told.
   const shownOf = result => { try { return JSON.parse(result.stdout.trim()).systemMessage || ''; } catch { return ''; } };
@@ -95,11 +94,11 @@ report.check('AC1 the switch value is a list of names, spaces and repeats droppe
   const codexDir = project();
   const codexStart = env => h.runHook(root, 'adapters/codex/session-start.js', [], { hook_event_name: 'SessionStart', source: 'startup', session_id: 's1', cwd: codexDir }, codexDir, env);
   report.check('AC1 a session started with the switch says so in one SessionStart line, on Claude and Codex; without it, not',
-    contextOf(start(off('completion-controller'))).includes(notice) && !contextOf(start(off(''))).includes(notice)
-    && contextOf(codexStart(off('completion-controller'))).includes(notice) && !contextOf(codexStart(off(''))).includes(notice),
+    contextOf(start(off('best-answer'))).includes(notice) && !contextOf(start(off(''))).includes(notice)
+    && contextOf(codexStart(off('best-answer'))).includes(notice) && !contextOf(codexStart(off(''))).includes(notice),
     notice);
   report.check('AC1 on Claude the person is shown the same line (systemMessage); without the switch nothing is shown',
-    shownOf(start(off('completion-controller'))) === notice && shownOf(start(off(''))) === '', notice);
+    shownOf(start(off('best-answer'))) === notice && shownOf(start(off(''))) === '', notice);
 }
 
 // ---- AC2: the self-test catches a false block, and fails when the harness cannot ---------
@@ -185,10 +184,10 @@ const failedChecks = result => result.checks.filter(item => !item.passed).map(it
     const base = { PATH: 'p', CLAUDE_CONFIG_DIR: 'c', CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'x', CLAUDE_CODE_USE_BEDROCK: '1',
       CRABSHELL_HOOK_CAPTURE_DIR: 'd', [GUARDS_OFF_ENV]: 'leaked', CLAUDE_PROJECT_DIR: 'q' };
     const onEnv = sessionEnv(base, { keepEnv: ['CLAUDE_CODE_USE_BEDROCK'] });
-    const offEnv = sessionEnv(base, { guardsOff: ['completion-controller'] });
+    const offEnv = sessionEnv(base, { guardsOff: ['best-answer'] });
     report.check('AC3 an arm\'s environment drops what ties it to the calling session, keeps what is asked, and carries only its own switch',
       JSON.stringify(Object.keys(onEnv).sort()) === JSON.stringify(['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CONFIG_DIR', 'PATH'])
-      && offEnv[GUARDS_OFF_ENV] === 'completion-controller' && !('CLAUDECODE' in offEnv), JSON.stringify({ onEnv, offEnv }));
+      && offEnv[GUARDS_OFF_ENV] === 'best-answer' && !('CLAUDECODE' in offEnv), JSON.stringify({ onEnv, offEnv }));
   }
 
   {
@@ -239,7 +238,7 @@ const failedChecks = result => result.checks.filter(item => !item.passed).map(it
   {
     const throws = (guard, pattern) => { try { experiment.checkGuard(guard, ROOT); return false; } catch (error) { return pattern.test(error.message); } };
     let accepted = true;
-    try { experiment.checkGuard('completion-controller', ROOT); } catch { accepted = false; }
+    try { experiment.checkGuard('best-answer', ROOT); } catch { accepted = false; }
     report.check('AC3 --guard takes a recorded guard the switch covers, and refuses a hook script or an unknown name',
       accepted && throws('inject-rules', /does not read/) && throws('no-such-guard', /not a guard/));
   }

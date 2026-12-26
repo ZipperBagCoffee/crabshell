@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const h = require('./testlib/hook-harness');
-const { syncRulesToClaudeMd } = require('./inject-rules');
+const { syncClaudeMdRules } = require('./core/rules-text');
 
 const ROOT = path.resolve(__dirname, '..');
 const report = h.createReporter('d-t-skills');
@@ -47,7 +47,7 @@ const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 }
 {
   const dir = h.makeProject(h.makeWorkRoot('d-t-skills'), 'rules');
-  syncRulesToClaudeMd(dir);
+  syncClaudeMdRules(dir);
   const rules = fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8');
   const hotfix = read('skills/hotfix/SKILL.md');
   report.check('RU1 rules and hotfix skill: larger one-pass work goes through discussing with one ticket',

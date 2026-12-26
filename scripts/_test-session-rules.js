@@ -60,12 +60,14 @@ for (const [name, files] of [['empty', {}], ['own-notes', { 'CLAUDE.md': '# My n
 }
 
 {
-  const dir = project('question-only');
+  const dir = project('prompts-only');
   start(dir, 'startup');
-  h.runHook(root, 'inject-rules.js', [], { hook_event_name: 'UserPromptSubmit', session_id: SID, prompt: '이 폴더에는 뭐가 있어?', cwd: dir }, dir);
-  report.check('S3 a session with only a question leaves no instruction file', !fs.existsSync(path.join(dir, 'CLAUDE.md')) && !fs.existsSync(path.join(dir, 'AGENTS.md')), fs.readdirSync(dir).join(','));
-  h.runHook(root, 'inject-rules.js', [], { hook_event_name: 'UserPromptSubmit', session_id: SID, prompt: 'README를 만들어줘', cwd: dir }, dir);
-  report.check('S4 once the first request for work made CLAUDE.md, the next start sends no rules',
+  for (const prompt of ['이 폴더에는 뭐가 있어?', 'README를 만들어줘']) h.runHook(root, 'inject-rules.js', [], { hook_event_name: 'UserPromptSubmit', session_id: SID, prompt, cwd: dir }, dir);
+  report.check('S3 a prompt, a question or an order, leaves no instruction file, so the next start sends the rules again', !fs.existsSync(path.join(dir, 'CLAUDE.md')) && !fs.existsSync(path.join(dir, 'AGENTS.md')) && holdsRules(start(dir, 'startup')), fs.readdirSync(dir).join(','));
+  const readme = path.join(dir, 'README.md');
+  fs.writeFileSync(readme, '# Fixture\n');
+  h.runHook(root, 'adapters/claude/post-tool-use.js', [], { hook_event_name: 'PostToolUse', session_id: SID, cwd: dir, tool_name: 'Write', tool_input: { file_path: readme, content: '# Fixture\n' }, tool_response: { success: true } }, dir);
+  report.check('S4 once the first written file brought the rules to CLAUDE.md, the next start sends none',
     fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8').includes(MARKER_START) && !holdsRules(start(dir, 'startup')));
 }
 

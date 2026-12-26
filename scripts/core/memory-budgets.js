@@ -3,7 +3,7 @@
 // Memory size budgets: when the logbook rotates and how much carries over, what a
 // delta summary and the SessionStart context may hold; and the archive timestamp.
 
-const RECOVERY_CONTEXT_CHARS = 3500; // the whole last-work-record block
+const RECOVERY_CONTEXT_CHARS = 3500; // one task record in a context
 
 module.exports = {
   // Token thresholds (with 5% safety margin)
@@ -25,7 +25,7 @@ module.exports = {
   L1_DIFF_LINES: 3,             // first lines of each side of an edit kept in the L1 diff summary
   L1_DIFF_CHARS: 100,           // characters of each side kept in the L1 diff summary
 
-  // Memory context pieces (core/memory-context.js, recovery-context.js)
+  // Memory context pieces (core/memory-context.js)
   UNREFLECTED_SCAN_ENTRIES: 50, // newest L1 lines checked for unreflected assistant text
   UNREFLECTED_TEXT_CHARS: 200,  // each unreflected assistant text
   PREVIOUS_SUMMARY_CHARS: 1200, // latest rotated archive overallSummary cap (matches memory-summarizer.md)
@@ -35,7 +35,7 @@ module.exports = {
   // missing goal lines in one prompt (32,300 chars including the anchor).
   // Round up to the next 1,024 chars. This is separate from SessionStart.
   PROMPT_MAX_CHARS: 32 * 1024,
-  // Task and snippets together get the space of one recovery block.
+  // Task and snippets together get the space of one task record.
   PROMPT_MEMORY_MAX_CHARS: RECOVERY_CONTEXT_CHARS,
   SNIPPET_MAX_SECTIONS: 3,
   SNIPPET_CAP_CHARS: 2000,

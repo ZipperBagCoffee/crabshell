@@ -24,6 +24,6 @@ node "{SKILL_DIR}/scripts/sync-hosts.js" --dry-run
 node "{SKILL_DIR}/scripts/sync-hosts.js" --force
 ```
 
-- Automatic SessionStart sync runs once per new installed version (skipping `.git` dev checkouts) and never edits `~/.claude/plugins/cache/`.
+- Automatic SessionStart sync runs once per new installed version, only from the folder where a host keeps its installed plugins (a copy elsewhere never installs itself), and never edits `~/.claude/plugins/cache/`.
 - For Codex native marketplace installs, `codex plugin marketplace upgrade` must succeed before `remove`/`add`; on failure the existing install stays intact.
 - Start a new Codex session if Codex asks to trust an updated `hooks/codex-hooks.json` hash.

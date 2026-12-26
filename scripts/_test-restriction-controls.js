@@ -89,9 +89,7 @@ const stopHook = project => h.runHook(root, 'completion-controller.js', [], { ho
   fs.mkdirSync(path.join(project, 'src'), { recursive: true });
   fs.writeFileSync(path.join(project, 'src', 'x.js'), 'module.exports = 1;\n');
   record(project, path.join(project, 'src', 'x.js'));
-  require('./core/completion-control').noteExecutionAuthorization(project, { session_id: A, prompt_id: 'dw-turn', prompt: 'Implement the fixture change.' });
-  const result = h.runHook(root, 'completion-controller.js', [], { hook_event_name: 'Stop', session_id: A, prompt_id: 'dw-turn', stop_hook_active: false }, project);
-  report.check('DWc1 an in-project edit is recorded without forcing continuation', result.status === 0 &&
+  report.check('DWc1 an in-project edit is recorded and does not block the Stop', stopHook(project).status === 0 &&
     require('./core/session-state').readSessionState(project, A, 'doc-watchdog', {}).editsSinceDocUpdate === 1);
 }
 

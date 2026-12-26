@@ -141,12 +141,12 @@ test('Claude PreToolUse routes PowerShell to the shell checks and NotebookEdit t
   assert.deepStrictEqual(routed(CHECKS, { tool_name: 'WebFetch', tool_input: { url: 'https://example.com', prompt: 'x' } }), ['web-guard']);
 });
 
-test('Claude PostToolUse and PostToolUseFailure route PowerShell results to the recorders', () => {
-  const { POST_CHECKS, FAILURE_CHECKS } = require('./adapters/claude/post-tool-use');
-  assert.ok(routed(POST_CHECKS, powershellPost).includes('home-path-notice'));
-  assert.ok(routed(POST_CHECKS, call(transcript['notebook-edit'], { tool_response: transcript['notebook-edit'].toolUseResult })).includes('doc-watchdog'));
-  assert.deepStrictEqual(routed(FAILURE_CHECKS, powershellFailure), []);
-  assert.deepStrictEqual(routed(FAILURE_CHECKS, { ...powershellFailure, is_interrupt: true }), ['completion-controller']);
+test('Claude PostToolUse routes PowerShell results and notebook writes to the recorders', () => {
+  const { POST_CHECKS } = require('./adapters/claude/post-tool-use');
+  const shellChecks = routed(POST_CHECKS, powershellPost);
+  assert.ok(shellChecks.includes('home-path-notice') && shellChecks.includes('rules-file') && !shellChecks.includes('doc-watchdog'), shellChecks.join(','));
+  const writeChecks = routed(POST_CHECKS, call(transcript['notebook-edit'], { tool_response: transcript['notebook-edit'].toolUseResult }));
+  for (const name of ['doc-watchdog', 'rules-file']) assert.ok(writeChecks.includes(name), `${name} in ${writeChecks}`);
 });
 
 test('a payload that is neither a shell call nor a write loads no guard module', () => {
@@ -179,7 +179,7 @@ function codexMatches(matcher, tool) {
 
 test('host hook settings hand every tool to the shape checks, except the read tools the hook cost budget names', () => {
   const claude = JSON.parse(fs.readFileSync(path.join(scripts, '..', 'hooks', 'hooks.json'), 'utf8')).hooks;
-  for (const event of ['PreToolUse', 'PostToolUse', 'PostToolUseFailure']) {
+  for (const event of ['PreToolUse', 'PostToolUse']) {
     for (const tool of ['Bash', 'PowerShell', 'Write', 'Edit', 'NotebookEdit', 'mcp__box__run', 'mcp__fs__read_file', 'WebFetch']) {
       assert.ok(claude[event].some(group => claudeMatches(group.matcher, tool)), `Claude ${event} does not reach ${tool}`);
     }

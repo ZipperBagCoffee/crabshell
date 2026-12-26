@@ -93,7 +93,7 @@ function documentCommand(payload) {
   for (const segment of parse(command).flat()) {
     const words = segment.words.filter(word => !word.redirect).map(word => word.text);
     if (words[0] === '&') words.shift();
-    // shell-writes' describe() is internal. Only env and assignments apply here.
+    // Only env and assignments apply here.
     while (words.length) {
       if (/^[A-Za-z_]\w*=/.test(words[0])) { words.shift(); continue; }
       if (!/(?:^|[\\/])env(?:\.exe)?$/i.test(words[0])) break;

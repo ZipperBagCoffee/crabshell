@@ -68,6 +68,13 @@ function run(dir, script, data, env) {
   return json.hookSpecificOutput.additionalContext;
 }
 
+// The first file a Codex session writes puts the rules in AGENTS.md (core/rules-text addMissingRules).
+function codexWrite(dir) {
+  fs.writeFileSync(path.join(dir, 'app.js'), 'x\n');
+  run(dir, 'adapters/codex/post-tool-use.js', { hook_event_name: 'PostToolUse', turn_id: 'write', tool_name: 'apply_patch',
+    tool_input: { command: '*** Begin Patch\n*** Add File: app.js\n+x\n*** End Patch\n' }, tool_response: { exitCode: 0 } });
+}
+
 function goal(dir, outcome) {
   write(dir, 'project.md', [
     '# Shared notebook', 'Shared concept', '', '## Goal', 'Outcome: ' + outcome,
@@ -130,6 +137,7 @@ test('Claude turns and compact', dir => {
 test('Codex duplicate and fallback', dir => {
   const memory = /codex-memory-marker/;
   write(dir, 'memory/logbook.md', 'codex-memory-marker');
+  codexWrite(dir);
   const compact = (extra = {}) => run(dir, 'adapters/codex/session-start.js', { ...start('compact'), ...extra });
   const post = () => run(dir, 'adapters/codex/post-compact.js', { hook_event_name: 'PostCompact', trigger: 'auto' });
   const send = turn_id => run(dir, 'adapters/codex/user-prompt-submit.js', { hook_event_name: 'UserPromptSubmit', turn_id, prompt: 'Why?' });
@@ -149,9 +157,10 @@ test('Codex duplicate and fallback', dir => {
   assert.match(compact(), memory, 'new compaction without PostCompact');
 });
 
-test('Codex keeps missing rules', dir => {
+test('Codex sends missing rules after each compaction until AGENTS.md holds them', dir => {
   run(dir, 'adapters/codex/post-compact.js', { hook_event_name: 'PostCompact', trigger: 'auto' });
-  assert.match(run(dir, 'adapters/codex/session-start.js', start('compact')), /## CRITICAL RULES/);
+  for (let i = 0; i < 2; i++) assert.match(run(dir, 'adapters/codex/session-start.js', start('compact')), /## CRITICAL RULES/);
+  codexWrite(dir);
   assert.equal(run(dir, 'adapters/codex/session-start.js', start('compact')), '');
 });
 

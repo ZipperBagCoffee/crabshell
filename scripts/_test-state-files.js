@@ -1,7 +1,6 @@
 'use strict';
 // D187_T003: a corrupt state file is copied aside before it is overwritten, a file written
-// by a newer Crabshell is never overwritten, an unreadable index keeps delta_temp.txt, and
-// completion-control's cut excerpts say they were cut.
+// by a newer Crabshell is never overwritten, and an unreadable index keeps delta_temp.txt.
 
 const assert = require('assert');
 const fs = require('fs');
@@ -10,13 +9,14 @@ const path = require('path');
 
 const { readState } = require('./core/state-file');
 const { readIndexSafe, updateIndex } = require('./core/memory-index-file');
-const { writeJson } = require('./utils');
-const control = require('./core/completion-control');
+const best = require('./best-answer');
 const { runExecutionLifecycle } = require('./core/execution-lifecycle');
-const { keepHead } = require('./core/cut');
 const { INDEX_FILE, DELTA_TEMP_FILE } = require('./constants');
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell-state-files-'));
+// An interactive session, without this machine's own ~/.crabshell settings.
+Object.assign(process.env, { CLAUDE_CODE_ENTRYPOINT: 'cli', HOME: base, USERPROFILE: base });
+const stopPayload = { hook_event_name: 'Stop', session_id: 'session-1', prompt_id: 'p1', last_assistant_message: 'Done.' };
 let passed = 0;
 let failed = 0;
 function check(name, fn) {
@@ -30,7 +30,7 @@ function project() {
   return { dir, mem: path.join(dir, '.crabshell', 'memory') };
 }
 const copiesOf = (mem, name) => fs.readdirSync(mem).filter(f => f.startsWith(name + '.corrupt-'));
-function quiet(fn) { // returns what writeJson printed to stderr
+function quiet(fn) { // returns what fn printed to stderr
   const write = process.stderr.write;
   let out = '';
   process.stderr.write = chunk => { out += chunk; return true; };
@@ -81,38 +81,29 @@ try {
     assert.ok(/newer Crabshell \(version 7\); not overwritten/.test(err), err);
   });
 
-  check('AC2: a newer completion-control.json is not overwritten', () => {
+  check('AC2: a newer best-answer.json is not overwritten; the question still comes once per turn', () => {
     const { dir, mem } = project();
-    const file = path.join(mem, control.STATE_FILE);
-    const original = '{"schemaVersion":5,"sessions":{"a":{"x":1}},"lastSessionId":"a"}';
-    fs.writeFileSync(file, original);
-    const err = quiet(() => control.saveState(dir, { suspended: true }, 's1'));
-    assert.strictEqual(fs.readFileSync(file, 'utf8'), original);
-    assert.ok(/not overwritten/.test(err), err);
-  });
-
-  check('AC2: a newer best-answer.json is not overwritten', () => {
-    const { dir, mem } = project();
-    const best = require('./best-answer');
     const file = path.join(mem, best.STATE_FILE);
     const original = '{"schemaVersion":3,"sessions":{}}';
     fs.writeFileSync(file, original);
-    // stopStep records "asked" through saveEntry; any write path ends in writeJson
-    const state = require('./core/state-file').readState(file, { version: 1, versionField: 'schemaVersion' });
-    assert.strictEqual(state.status, 'newer');
-    const err = quiet(() => writeJson(file, state.value));
+    let asked;
+    const err = quiet(() => { asked = best.stopStep(stopPayload, dir); });
+    assert.strictEqual(asked, best.QUESTION);
     assert.strictEqual(fs.readFileSync(file, 'utf8'), original);
     assert.ok(/not overwritten/.test(err), err);
-    assert.ok(dir);
+    quiet(() => { asked = best.stopStep({ ...stopPayload, stop_hook_active: true }, dir); });
+    assert.strictEqual(asked, null);
   });
 
-  check('a corrupt completion-control.json is copied aside before saveState overwrites it', () => {
+  check('a corrupt best-answer.json is copied aside before the Stop overwrites it', () => {
     const { dir, mem } = project();
-    const file = path.join(mem, control.STATE_FILE);
+    const file = path.join(mem, best.STATE_FILE);
     fs.writeFileSync(file, '{broken');
-    control.saveState(dir, { suspended: true }, 's1');
-    assert.strictEqual(copiesOf(mem, control.STATE_FILE).length, 1);
-    assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).sessions.s1.suspended, true);
+    best.stopStep(stopPayload, dir);
+    const copies = copiesOf(mem, best.STATE_FILE);
+    assert.strictEqual(copies.length, 1);
+    assert.strictEqual(fs.readFileSync(path.join(mem, copies[0]), 'utf8'), '{broken');
+    assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).sessions['session-1'].asked, true);
   });
 
   check('AC3: delta_temp.txt stays when the index is corrupt or newer, goes when it is fine', () => {
@@ -123,18 +114,6 @@ try {
       runExecutionLifecycle(dir, { session_id: 's' }, { host: 'claude' });
       assert.strictEqual(fs.existsSync(path.join(mem, DELTA_TEMP_FILE)), kept, content);
     }
-  });
-
-  check('AC4: completion-control cuts carry the marker', () => {
-    const { dir, mem } = project();
-    const long = 'x'.repeat(5000);
-    control.saveState(dir, {
-      lastStop: { action: 'block', reason: long },
-    }, 's1');
-    const entry = JSON.parse(fs.readFileSync(path.join(mem, control.STATE_FILE), 'utf8')).sessions.s1;
-    assert.ok(/\[… \d+ chars cut\]$/.test(entry.recovery.remaining));
-    assert.ok(entry.recovery.remaining.length <= 700);
-    assert.strictEqual(keepHead('short', 10), 'short');
   });
 } finally {
   fs.rmSync(base, { recursive: true, force: true });

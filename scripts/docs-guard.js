@@ -139,59 +139,15 @@ function checkOneOpen(filePath, write, projectDir) {
 
 const INVESTIGATION_CONSTRAINTS_ERROR = 'Investigation documents need a ## Constraints section. Include ## Constraints in the text and try again.';
 
-/**
- * For investigation documents: verify the resulting document text has a
- * ## Constraints section.
- * - Write (whole) / patch Add File: judge incoming write.content (including new files).
- * - Edit: judge on-disk text with oldString replaced by newString.
- * - Legacy string kind (no write object): fall back to on-disk text (fail-open if unreadable).
- * Returns null if OK, error string if missing.
- */
-function checkInvestigationConstraints(filePath, writeOrKind) {
-  if (!filePath.includes('investigation/') && !filePath.includes('investigation\\')) {
-    return null;
-  }
-  const nativePath = filePath.replace(/\//g, path.sep);
-  let targetText = null;
+const INVESTIGATION_DOC = /(?:^|\/)investigation\/I\d{3}[^/]*\.md$/;
 
-  if (writeOrKind && typeof writeOrKind === 'object') {
-    if ((writeOrKind.kind === 'whole' || writeOrKind.kind === 'patch') && typeof writeOrKind.content === 'string') {
-      targetText = writeOrKind.content;
-    } else if (writeOrKind.kind === 'edit') {
-      try {
-        const existing = fs.readFileSync(nativePath, 'utf8');
-        let next = existing;
-        if (typeof writeOrKind.oldString === 'string' && typeof writeOrKind.newString === 'string' && writeOrKind.oldString && existing.includes(writeOrKind.oldString)) {
-          next = writeOrKind.replaceAll
-            ? existing.split(writeOrKind.oldString).join(writeOrKind.newString)
-            : existing.slice(0, existing.indexOf(writeOrKind.oldString)) + writeOrKind.newString + existing.slice(existing.indexOf(writeOrKind.oldString) + writeOrKind.oldString.length);
-        }
-        targetText = next;
-      } catch {
-        return null; // fail-open when unreadable
-      }
-    } else {
-      try {
-        targetText = fs.readFileSync(nativePath, 'utf8');
-      } catch {
-        return null;
-      }
-    }
-  } else {
-    if (writeOrKind === 'whole') {
-      try {
-        if (!fs.existsSync(nativePath)) return null;
-      } catch { return null; }
-    }
-    try {
-      targetText = fs.readFileSync(nativePath, 'utf8');
-    } catch { return null; }
-  }
-
-  if (typeof targetText === 'string' && !targetText.includes('## Constraints')) {
-    return INVESTIGATION_CONSTRAINTS_ERROR;
-  }
-  return null;
+// An investigation document (not a file kept beside it) holds a ## Constraints section after the
+// write. An edit or patch whose result is not known is judged by the file on disk.
+function checkInvestigationConstraints(filePath, write) {
+  if (!INVESTIGATION_DOC.test(filePath)) return null;
+  const before = readText(filePath);
+  const text = typeof write.content === 'string' ? write.content : writtenText(before || '', write) || before;
+  return text === null || /^## Constraints\b/m.test(text) ? null : INVESTIGATION_CONSTRAINTS_ERROR;
 }
 
 /**
@@ -326,30 +282,27 @@ function writtenDocument(projectDir, relative, folder, documents) {
 
 // Returns { reason, log } when a shell call would create or change a workflow document of
 // this project (INDEX.md included), otherwise null. What a command will write cannot be read
-// before it runs (sed -i, a heredoc, code), so the change is sent to the tools the checks
+// before it runs (sed -i, a heredoc), so the change is sent to the tools the checks
 // in this file and in log-guard read. The shell reader (core/shell-writes shellWriteTargets)
 // gives every written path, placed in the folder the command was in at that point; a path
-// the command only removes passes (the file tools cannot delete); a relative path named
-// after a move that cannot be read is taken as below the folder the call started in (D235).
-// Best effort: see the limits in CHANGELOG 21.236.0.
+// the command only removes passes (the file tools cannot delete).
+// Best effort: see the limits in CHANGELOG 21.240.0.
 function checkShellWrite(hookData, projectDir) {
   try {
-    const command = shellCommand(hookData);
-    if (!command) return null;
-    const { shellWriteTargets, toolDialect } = require('./core/shell-writes');
-    const { canonicalPath, knownFolders } = require('./core/path-policy');
+    if (!shellCommand(hookData)) return null;
+    const { shellCallTargets } = require('./core/path-policy');
     const base = typeof hookData.cwd === 'string' && hookData.cwd ? hookData.cwd : projectDir;
     const fold = value => (process.platform === 'win32' ? value.toLowerCase() : value);
     const project = normalizePath(path.resolve(projectDir)) + '/';
-    const targets = shellWriteTargets(command, { dialect: toolDialect(hookData.tool_name), folders: knownFolders(normalizePath(path.resolve(projectDir))) });
+    const targets = shellCallTargets(hookData, projectDir);
     // The documents on disk are listed once, and only when a glob is judged.
     let listed = null;
     const documents = () => listed || (listed = listedDocuments(projectDir));
     const judged = new Set();
     for (const target of targets) {
-      if (target.remove || judged.has(target.path)) continue;
+      if (target.remove || target.folder || judged.has(target.path)) continue;
       judged.add(target.path);
-      const absolute = normalizePath(path.resolve(base, canonicalPath(target.path)));
+      const absolute = normalizePath(path.resolve(base, target.path));
       if (!fold(absolute).startsWith(fold(project))) continue;
       const what = writtenDocument(projectDir, absolute.slice(project.length), /[\\/]$/.test(target.path), documents);
       if (!what) continue;

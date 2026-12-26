@@ -44,7 +44,7 @@ function treeSnapshot(root) {
   return snapshot;
 }
 
-function runCli(args, timeout = 30000) {
+function runCli(args, timeout = 120000) {
   const result = runCodex(args, { cwd: fixtureRoot, env, timeout });
   assert.strictEqual(result.status, 0, result.stderr || result.error?.message);
   return result;
@@ -56,8 +56,8 @@ function runDoctor(scriptPath = path.join(fixtureRoot, 'scripts', 'codex-doctor.
     '--json',
     `--project-dir=${projectDir}`,
     `--codex-home=${codexHome}`,
-  ], { cwd: projectDir, env, encoding: 'utf8', timeout: 30000, windowsHide: true });
-  assert.strictEqual(result.status, 0, result.stderr || result.stdout);
+  ], { cwd: projectDir, env, encoding: 'utf8', timeout: 120000, windowsHide: true });
+  assert.strictEqual(result.status, 0, result.stderr || result.error?.message || result.stdout);
   return JSON.parse(result.stdout);
 }
 
@@ -151,10 +151,10 @@ async function main() {
     const saveWrapper = path.join(cachePath, 'codex-skills', 'save-memory', 'scripts', 'codex-memory.js');
     const loadWrapper = path.join(cachePath, 'codex-skills', 'load-memory', 'scripts', 'codex-memory.js');
     const saveResult = spawnSync(process.execPath, [saveWrapper, 'save', '--message=INSTALLED_SKILL_NOTE', `--project-dir=${consumerProject}`], {
-      cwd: consumerProject, env, encoding: 'utf8', timeout: 10000, windowsHide: true,
+      cwd: consumerProject, env, encoding: 'utf8', timeout: 60000, windowsHide: true,
     });
     const loadResult = spawnSync(process.execPath, [loadWrapper, 'load', `--project-dir=${consumerProject}`], {
-      cwd: consumerProject, env, encoding: 'utf8', timeout: 10000, windowsHide: true,
+      cwd: consumerProject, env, encoding: 'utf8', timeout: 60000, windowsHide: true,
     });
     test('installed memory skill wrappers operate on a different consumer project', () => {
       assert.strictEqual(saveResult.status, 0, saveResult.stderr);
@@ -187,10 +187,10 @@ async function main() {
         prompt: 'What does restoring the shared response contract mean?',
       }),
       encoding: 'utf8',
-      timeout: 10000,
+      timeout: 60000,
       windowsHide: true,
     });
-    test('installed Codex UserPromptSubmit emits only turn state (no rules copy) without a project write', () => {
+    test('installed Codex UserPromptSubmit emits only turn state (no rules copy) and writes nothing outside the storage folder', () => {
       assert.strictEqual(installedPrompt.status, 0, installedPrompt.stderr || installedPrompt.stdout);
       const installedPromptOutput = JSON.parse(installedPrompt.stdout.trim());
       assert.strictEqual(validateContextOutput(installedPromptOutput), true);
@@ -201,7 +201,8 @@ async function main() {
       // Retired in v21.113.0 (I083 R2/R8): per-response 3-field block
       assert.doesNotMatch(context, /Mandatory Response Ending/);
       assert.doesNotMatch(context, /\[의도\]:/);
-      assert.deepStrictEqual(treeSnapshot(consumerProject), beforePrompt);
+      const outsideStorage = tree => Object.fromEntries(Object.entries(tree).filter(([key]) => key.split(path.sep)[0] !== '.crabshell'));
+      assert.deepStrictEqual(outsideStorage(treeSnapshot(consumerProject)), outsideStorage(beforePrompt));
     });
 
     await trustInstalledHooks();

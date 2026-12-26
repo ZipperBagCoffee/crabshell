@@ -1,6 +1,6 @@
 'use strict';
 // What one host turn has seen so far (D147_T002): whether the fixed rule block was already
-// added, and the intent of the latest text the user wrote. Kept per session
+// added, and whether the user typed one of its prompts. Kept per session
 // (core/session-state), so sessions in one project never share it. A payload without a
 // session or turn number has no turn state: callers fall back to their old behavior.
 // The memory notices (core/memory-notice) go on the turn's first prompt only (D149).
@@ -16,14 +16,12 @@ const COMPACT_RESTORE_WINDOW_MS = 60000; // D230: PostCompact followed by Sessio
 const sessionOf = from => (typeof from === 'string' ? from : sessionId(from || {}));
 const sha1 = text => crypto.createHash('sha1').update(text).digest('hex');
 
-// Records one prompt of the current turn. `injecting`: this prompt is the one that may add
-// the block (the injection frequency did not skip it). `userAuthored`: the prompt holds
-// text the user wrote (core/turn-intent userAuthoredText). `userTyped`: optional boolean
+// Records one prompt of the current turn. `userTyped`: optional boolean
 // from UserPromptSubmit (isUserTypedPrompt); once true in a turn, later non-user prompts
 // under the same turnId do not overwrite it. Returns { sameTurn, newTurn }:
 // sameTurn — the block was already added earlier in this turn; newTurn — this is the
 // turn's first prompt (always true without a session or turn number).
-function notePrompt(projectDir, payload = {}, { intent = 'default', userAuthored = false, injecting = true, userTyped } = {}) {
+function notePrompt(projectDir, payload = {}, { userTyped } = {}) {
   try {
     const session = sessionId(payload);
     const turn = turnId(payload);
@@ -34,37 +32,15 @@ function notePrompt(projectDir, payload = {}, { intent = 'default', userAuthored
     const next = {
       ...(continuing ? stored : {}),
       turnId: turn,
-      rulesInjected: sameTurn || Boolean(injecting),
-      lastUserIntent: continuing ? stored.lastUserIntent || null : null,
-      lastUserAt: continuing ? stored.lastUserAt || null : null,
+      rulesInjected: true,
     };
-    if (userAuthored) {
-      next.lastUserIntent = intent;
-      next.lastUserAt = new Date().toISOString();
-    }
     if (typeof userTyped === 'boolean') {
       next.userTyped = continuing && stored.userTyped === true ? true : userTyped;
     }
-    // The storage folder is made just before (init ensureStorage, D240); a request for work makes
-    // it here as well where that did not run.
-    writeSessionState(projectDir, session, STATE_NAME, next, { create: userAuthored && intent === 'execution' });
+    writeSessionState(projectDir, session, STATE_NAME, next);
     return { sameTurn, newTurn: !continuing };
   } catch (_) {
     return { sameTurn: false, newTurn: true };
-  }
-}
-
-// The intent of the latest text the user wrote in this turn, or null when this turn has
-// no record (another turn, or no session/turn number).
-function latestUserIntent(projectDir, payload = {}) {
-  try {
-    const session = sessionId(payload);
-    const turn = turnId(payload);
-    if (!session || !turn) return null;
-    const stored = readSessionState(projectDir, session, STATE_NAME, null);
-    return stored && stored.turnId === turn ? stored.lastUserIntent || null : null;
-  } catch (_) {
-    return null;
   }
 }
 
@@ -300,7 +276,7 @@ function forgetGoalSent(projectDir, from) {
 }
 
 module.exports = {
-  notePrompt, latestUserIntent, promptUserTyped, filterRepeatedSections, STATE_NAME,
+  notePrompt, promptUserTyped, filterRepeatedSections, STATE_NAME,
   PROMPT_DEDUP_STATE, filterAnchor, forgetPromptDedup,
   COMPACT_RESTORED_STATE, COMPACT_RESTORE_WINDOW_MS, noteCompactionRestored, wasCompactionRecentlyRestored, forgetCompactionRestored,
   EVIDENCE_STATE, readEvidence, noteEvidence, forgetEvidence,

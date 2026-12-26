@@ -131,6 +131,11 @@
           "version": "v21.238.1",
           "change": "agy: the note about reading another project's .crabshell is not shown in a project that has no .crabshell folder of its own (a question leaves nothing behind); blocks are unchanged. No prediction was recorded before measuring.",
           "ref": "D238"
+        },
+        {
+          "version": "v21.240.0",
+          "change": "shell targets come from the shared shellCallTargets (home and project folders known)",
+          "ref": "D242"
         }
       ],
       "userDecisions": [
@@ -148,6 +153,13 @@
           "ref": "D209 IA-4",
           "line": ".crabshell/discussion/D209-I111-문제-고치기.md:30,59,80",
           "decision": "IA-4: 기억 저장·주입의 낭비와 다른 호스트(agy, Codex) 경로의 결함이 고쳐진다 (W1/F7, F9, F4, B4-B7, B9, B10/F12, F6, C2). / B4: agy Stop은 logbook에 쓴 뒤 같은 입력의 대기 표시(deltaReady/delta_temp)를 정리하고 회전 검사를 하며, 다른 세션 L1으로 넘어가지 않는다. B5: agy 단계 진행에 skillArgs 전달. B6: agy edit_file의 모든 Edits를 검사. B7: Codex apply_patch도 logbook 보호를 받는다."
+        }
+      ],
+      "observed": [
+        {
+          "date": "2026-12-26",
+          "text": "Same replay: 7 blocks of other projects the same, 2 new (real writes); 490 read notices the same, 39 lost, 12 new.",
+          "source": "D242"
         }
       ]
     },
@@ -478,6 +490,11 @@
           "version": "v21.221.0",
           "change": "Stop message adds: an item the Verify flow reported as still failing or as work still to do waits for the user. Predicted: same blocks; the model does not reopen reported items as unmet outcomes.",
           "ref": "D221"
+        },
+        {
+          "version": "v21.240.0",
+          "change": "unwired: it told requests from questions by wording lists and blocked a Stop on them; the file now only asks the best-answer question (Claude) and stores observed changes (Codex)",
+          "ref": "D242"
         }
       ],
       "userDecisions": [
@@ -500,8 +517,14 @@
           "ref": "D221 IA-4",
           "line": ".crabshell/discussion/D221-검사-흐름을-한-번만-돌게-하고-상식·Depth·unverified-규칙-정리.md:36,95,128",
           "decision": "IA-4: 같은 반복 구조(즉시 고치기, 3번 반복, 이상한 게 없을 때까지)를 가진 다른 규칙, 스킬, 훅 문구, 양식, 문서, 시험이 새 흐름과 맞는다. / `scripts/core/completion-control.js` 160행 → 끝에 \"검사 흐름이 실패나 남은 일로 보고한 항목은 사용자를 기다린다\". / **User confirmation:** 사용자가 통합 수정 목록 18줄과 정할 것 4가지(모두 예)를 승인하고 디스커션으로 진행하라고 했다, 2026-12-11."
+        },
+        {
+          "ref": "D242 IA-2",
+          "line": ".crabshell/discussion/D242-땜질로-붙은-목록과-예외-일곱-가지를-걷어낸다.md",
+          "decision": "IA-2: 말투로 지시와 질문을 가르는 판정이 없다"
         }
-      ]
+      ],
+      "unwired": "v21.240.0"
     },
     {
       "guard": "commit-reminder",
@@ -1027,6 +1050,10 @@
           "case": "After the one fix round. Denied now: cd -- <dir> before a document write; xargs with separate-word options (-I {}, -n 1, -P 4, -L 1, -d, --max-args 1) running sed -i or perl -pi over documents; perl -0pi, -0777pi, -l012pi; a cmdlet after \"$x =\" ($null = New-Item, $r = Copy-Item); cmdlets inside if / try / function blocks on Codex and agy; New-Object StreamWriter on the three hosts, [IO.StreamWriter]::new and WriteAllTextAsync on the PowerShell tool; ruby File.write, php file_put_contents, deno writeTextFileSync, perl open(FH, \">\", path); nice -n, sudo -u, env -u before a writing command. Not denied any more: a node/deno/bun template string that only looks like a command; mkdirSync / os.makedirs / Path().mkdir of a document folder; perl -Mstrict -ne on a document (a read); a /* */ comment holding a write; files in a subfolder of a document folder (archive/x.md, mv into archive/); tar -x -C <other folder> with a member named like a document folder. Speed: a glob of 25 stars, 2000 globs, 30000 pipeline stages and 20000 nested parentheses each end the hook in under 2 s. Declared limits (pass): timeout, busybox, eval wrappers; gsed, awk -i inplace, sponge, ex, ruby -pi; FileStream, [IO.File]::Open, Invoke-Expression, Start-Transcript; names from a command's output (cat list | xargs, git ls-files | xargs); a variable or loop holding a relative name after cd into a document folder; $t > $f and [IO.…]:: alone on Codex and agy; nesting deeper than three levels.",
           "source": "D235 fix round (predicted before measuring, 2026-12-19 03:21)",
           "observed": "D235 fix round (2026-12-19): as predicted, checked by a separate reviewer on the three host processes (outputs opened by the parent: review5 items.json and REPORT.md) and by _test-one-discussion.js E9-E13, _test-shell-writes.js (231), _test-docs-guard.js (27): every listed item fixed or as decided; of the earlier 719 cases 106 changed decision, all in the intended groups, none in a wrong direction. Speed: 25-star glob 78-178 ms (not finished in 120 s before), 7 stars against a 72-character name 80-84 ms (15.6 s), 30000 pipeline stages 373-396 ms (17-19 s), PowerShell 30000 stages 652-796 ms, 2000 globs 197-293 ms (1.1 s), 20000 nested parentheses 125-128 ms with no stack message; 30000 names handed to xargs 0.8-0.9 s (2.2 s), 60000 names 1.47 s. Real Claude session rerun after the round: same as before (removal through, sed refused). Differs from the prediction (found by the separate reviewer, reproduced by the parent, not fixed — no second round): a .NET file write whose path is written with a known folder variable and whose call holds no other variable is not refused ([IO.File]::WriteAllText(\"$PWD\\\\.crabshell\\\\discussion\\\\D001-first.md\", \"x\") on the PowerShell tool; with a cmdlet beside it, on the three hosts). Refused although a limit sentence says it may pass: brace expansion over documents, git ls-files '.crabshell/discussion/*.md' | xargs sed -i, ni on Codex and agy."
+        },
+        {
+          "case": "A document written through a redirect, cp, mv, tee, sed -i, Set-Content or [IO.File] is blocked, also when the path stands in a variable set in the same command.",
+          "source": "D242"
         }
       ],
       "misses": [
@@ -1059,6 +1086,11 @@
           "date": "2026-12-19",
           "text": "A .NET file write whose path is written with a known folder variable ($PWD, $env:CLAUDE_PROJECT_DIR) and whose call holds no other variable is not refused: [IO.File]::WriteAllText(\"$PWD\\.crabshell\\discussion\\D001-first.md\", \"x\") and [IO.StreamWriter]::new(\"$PWD\\…\") on the PowerShell tool; with a cmdlet beside it, on Codex and agy too. The reader resolves the folder variable, marks the word as no longer dynamic, and the .NET reading takes dynamic words only (core/shell-writes.js resolveKnownFolders, dotnetFileTargets). Also passing, named by no limit sentence: unzip -d into a document folder, python os.replace onto a document, a path with a trailing dot, Bun.write. Found after the one fix round, not fixed: waiting for the user's decision.",
           "source": "D235_T002 Final Verification (separate reviewer; the .NET case reproduced by the parent with shellWriteTargets)"
+        },
+        {
+          "date": "2026-12-26",
+          "text": "Writes from inside node or python code, find -exec, xargs, dd, ed and patch are not read.",
+          "source": "D242"
         }
       ],
       "history": [
@@ -1146,6 +1178,11 @@
           "version": "v21.234.0",
           "change": "one discussion open at a time (new file and reopening denied while another is open); no new ticket once the round is over or the discussion is closed; rows left undone need Why not done and Next time instead of a user decision; carried-over items need their own row",
           "ref": "D233"
+        },
+        {
+          "version": "v21.240.0",
+          "change": "shell writes are read by the shorter shell-writes.js; the Constraints check applies only to investigation/I###*.md, not to files kept beside it",
+          "ref": "D242"
         }
       ],
       "userDecisions": [
@@ -1189,6 +1226,18 @@
           "line": ".crabshell/discussion/D233-디스커션은-하나만-열고-한-바퀴-돌면-닫기.md:51-54,186",
           "decision": "IA-1: 열린 디스커션이 있으면 새 디스커션을 만들 수 없다(생성 명령, 새 문서 직접 쓰기, 닫힌 것을 다시 열기 모두). 막을 때 어떤 디스커션이 열려 있는지와 닫는 방법을 알려 준다. Claude·Codex·agy 모두. / IA-2: 한 바퀴(계획한 티켓 작업과 검증 한 번)가 끝나 기록된 디스커션과 닫힌 디스커션에는 새 티켓을 만들 수 없다. / IA-3: 디스커션을 닫을 때 못 끝낸 항목마다 왜 못 끝냈는지와 다음에는 어떻게 할지가 적혀 있어야 닫힌다. 그 둘이 있으면 항목마다 사용자 결정을 따로 받지 않아도 닫힌다. 티켓의 남김 줄(Verification Results의 left, Intent Fidelity의 partial·departed)도 같다: 맡을 티켓이나 사용자 결정이 없어도 이유와 다음 방법이 있으면 넘긴 것으로 친다. / IA-4: 새 디스커션은 앞 디스커션을 가리키며 그 못 끝낸 항목과 사용자 제약을 가져온다. 가져온 항목은 그 디스커션을 닫을 때 하나하나 줄이 있어야 한다(끝냄, 또는 이유와 다음 방법과 함께 다시 남김) — 한 번 넘겼다고 사라지지 않는다. 열린 디스커션이 없을 때는 닫힌 디스커션에 남은 일이 있다는 것을 세션 시작과 새 디스커션을 만들 때 알려 준다. / **User confirmation:** 2026-12-18 사용자가 디스커션을 만들어 진행하라고 했고, 네 가지(순서, 열린 10개를 한 번에 정리, 한 바퀴의 끝은 검증까지, 이유와 다음 방법으로 닫기)를 추천대로 승인했다. IA-4의 세션 시작 안내와 IA-5는 내가 더한 것이라 표시해 두었다(IA Source Mapping). 2026-12-18 결과 보고 뒤: 사용자가 내가 더한 다섯 가지(한 바퀴 끝난 디스커션에 새 티켓 거절, 닫힌 디스커션의 티켓으로는 파일 수정 불가, 세션 시작 때 아무도 이어받지 않은 남은 일 안내, 가져온 항목마다 닫는 줄, 티켓의 남김 줄에 이유와 다음 방법)를 그대로 두기로 했고, 더 문제가 없으면 v21.234.0으로 커밋하고 푸시하라고 했다. 같은 답으로 열린 디스커션 10개를 이유와 다음 방법과 함께 닫는 것과 D220 작업 사본 둘을 지우는 것도 승인했다.",
           "note": "Refusing a new ticket once the round is over, a closing row per carried-over item, the session-start line for leftovers nobody took up, and why/next on ticket left lines began as Claude's inference (D233 IA Source Mapping); the user approved keeping them on 2026-12-18 (the User confirmation line quoted above)."
+        },
+        {
+          "ref": "D242 IA-4, IA-5",
+          "line": ".crabshell/discussion/D242-땜질로-붙은-목록과-예외-일곱-가지를-걷어낸다.md",
+          "decision": "IA-4: 터미널 명령 해석기가 실제로 쓰인 쓰기 방식만 짧게 읽는다 / IA-5: 조사 문서 검사가 조사 문서에만 걸린다"
+        }
+      ],
+      "observed": [
+        {
+          "date": "2026-12-26",
+          "text": "Replayed 266,113 recorded shell commands, old reader against new: 233 document blocks the same, 1 new (a real write through a variable), 6 lost.",
+          "source": "D242"
         }
       ]
     },
@@ -1631,6 +1680,18 @@
           "version": "v21.172.0",
           "change": "changed",
           "ref": "D169"
+        },
+        {
+          "version": "v21.240.0",
+          "change": "session logs not written for 30 days move to sessions/archive/ instead of being deleted",
+          "ref": "D242"
+        }
+      ],
+      "userDecisions": [
+        {
+          "ref": "D242 IA-7",
+          "line": ".crabshell/discussion/D242-땜질로-붙은-목록과-예외-일곱-가지를-걷어낸다.md",
+          "decision": "IA-7: 오래된 대화 기록이 지워지지 않고 보관되며 검색된다"
         }
       ]
     },
@@ -2122,6 +2183,18 @@
           "change": "changed",
           "ref": "D207",
           "note": "per-turn output is turn state only; rules stay in the CLAUDE.md block"
+        },
+        {
+          "version": "v21.240.0",
+          "change": "memory is found by ranking whole words like the document search; the word lists, the assent and question lists and the request/question split are gone",
+          "ref": "D242"
+        }
+      ],
+      "userDecisions": [
+        {
+          "ref": "D242 IA-1, IA-2",
+          "line": ".crabshell/discussion/D242-땜질로-붙은-목록과-예외-일곱-가지를-걷어낸다.md",
+          "decision": "IA-1: 기억 검색이 낱말 목록 없이 관련된 기억을 찾는다 / IA-2: 말투로 지시와 질문을 가르는 판정이 없다"
         }
       ]
     },
@@ -3235,6 +3308,10 @@
           "case": "After the one fix round (the shared reader). No longer denied without a ticket: perl -Mstrict -ne on a code file (a read); find <outside> … | xargs sed -i, printf … | xargs sed -i, git ls-files | xargs (option values and words that are not names were taken as project files: *.txt, %s\\n, ls-files); cat list | xargs rm and find . | xargs rm stay not denied (names come from output). Newly denied without a ticket: perl -0pi on a code file; ls src/*.js | xargs -n 1 sed -i; sudo -u x rm src/a.js; $null = New-Item … src\\b.js; a PowerShell literal variable or [IO.File] / StreamWriter write of a code file (already since the first D235 change). cd -- <dir> places the write in that folder. _test-work-gate.js keeps its 96 decisions. 30000 names handed to a writing xargs end the hook in about 1 s (2.2 s before).",
           "source": "D235 fix round (predicted before measuring, 2026-12-19 03:21)",
           "observed": "D235 fix round (2026-12-19): as predicted: _test-work-gate.js R1 (find / printf / git before xargs with outside names, perl -Mstrict -ne, cd -- outside: not denied), R2 (perl -0pi, ls | xargs -n 1 sed -i, sudo -u rm, $null = New-Item, rm: denied, naming the file), R3 (30000 names within 2 s). Separate reviewer, HEAD against the working tree on the three hosts: 20 cases went from a denial on a non-file word to passing, 3 cases from passing to a denial ($f = 'src\\\\a.js'; Set-Content $f; [IO.File] writes on the PowerShell tool; $null = New-Item src\\\\b.js). Also seen by the reviewer: find . -name '*.orig' | xargs rm -f was denied at HEAD (on the word *.orig) and passes now (the only name read is \".\"), find src … | xargs sed -i went from passing to a denial; write calls in ruby, php, deno, perl, node and python code on a project file pass the work gate at HEAD and now (the CHANGELOG line that says the gates see them is wider than this)."
+        },
+        {
+          "case": "An unplanned project file written through a variable or ~ path is blocked; a planned file, a file under a planned folder, its .bak and a git-ignored file pass.",
+          "source": "D242"
         }
       ],
       "misses": [
@@ -3272,6 +3349,11 @@
           "date": "2026-12-16",
           "text": "When a plan names src/main.js, rm -rf src is allowed because the parent folder matches by name (found in D232_T005, same on the old code; left for a later ticket).",
           "source": "D232_T005 report"
+        },
+        {
+          "date": "2026-12-26",
+          "text": "tar, chmod, patch, find -delete and the new name in Rename-Item are not read as writes.",
+          "source": "D242"
         }
       ],
       "history": [
@@ -3299,6 +3381,11 @@
           "version": "v21.234.0",
           "change": "tickets whose discussion is closed are not active work",
           "ref": "D233"
+        },
+        {
+          "version": "v21.240.0",
+          "change": "the exception for temporary folders that belong to a ticket is gone (D232_T005, a worker's choice); copies pass only as <planned file>.bak",
+          "ref": "D242"
         }
       ],
       "setupBlocking": true,
@@ -3307,6 +3394,11 @@
           "date": "2026-12-10",
           "text": "729 blocks from 2026-12-07 to 2026-12-11 in the fire log (569 under claude-opus-5-5, 160 with no model recorded), 0 repeats; none reviewed yet for caught or false alarm (guard-record --summary).",
           "source": "D218_T001"
+        },
+        {
+          "date": "2026-12-26",
+          "text": "Same replay: 124 new targets (all real writes through variables or ~), 78 lost.",
+          "source": "D242"
         }
       ],
       "userDecisions": [
@@ -3334,6 +3426,11 @@
           "ref": "D233 IA-5",
           "line": ".crabshell/discussion/D233-디스커션은-하나만-열고-한-바퀴-돌면-닫기.md:55,186",
           "decision": "IA-5: 닫힌 디스커션의 티켓으로는 파일 수정이 허용되지 않는다. / **User confirmation:** 2026-12-18 사용자가 디스커션을 만들어 진행하라고 했고, 네 가지(순서, 열린 10개를 한 번에 정리, 한 바퀴의 끝은 검증까지, 이유와 다음 방법으로 닫기)를 추천대로 승인했다. IA-4의 세션 시작 안내와 IA-5는 내가 더한 것이라 표시해 두었다(IA Source Mapping). 2026-12-18 결과 보고 뒤: 사용자가 내가 더한 다섯 가지(한 바퀴 끝난 디스커션에 새 티켓 거절, 닫힌 디스커션의 티켓으로는 파일 수정 불가, 세션 시작 때 아무도 이어받지 않은 남은 일 안내, 가져온 항목마다 닫는 줄, 티켓의 남김 줄에 이유와 다음 방법)를 그대로 두기로 했고, 더 문제가 없으면 v21.234.0으로 커밋하고 푸시하라고 했다. 같은 답으로 열린 디스커션 10개를 이유와 다음 방법과 함께 닫는 것과 D220 작업 사본 둘을 지우는 것도 승인했다."
+        },
+        {
+          "ref": "D242 IA-3",
+          "line": ".crabshell/discussion/D242-땜질로-붙은-목록과-예외-일곱-가지를-걷어낸다.md",
+          "decision": "IA-3: 계획에 없는 파일을 막는 규칙이 이름, 폴더, git이 무시하는 파일로만 정해진다"
         }
       ]
     },
@@ -3650,6 +3747,38 @@
           "version": "v21.233.0",
           "change": "added; observed: lookup incomplete → ready after the hook on this repository, 0.4–0.5 s added per document write; a document-write call 1106–1191 ms against 647–875 ms for other calls",
           "ref": "D222_T007"
+        }
+      ]
+    },
+    {
+      "guard": "rules-file",
+      "kind": "notice",
+      "why": [
+        {
+          "version": "v21.240.0",
+          "ref": "D242",
+          "text": "Rules were created at the first message whose wording looked like a request for work. The wording check is gone, so the first edit of a project file is what makes the rules file; a session that only asks leaves none."
+        }
+      ],
+      "predicts": [
+        {
+          "case": "The first edit of a project file, in a project whose instruction files hold no Crabshell rules, creates CLAUDE.md, AGENTS.md or GEMINI.md for the host; a session that only asks creates none.",
+          "source": "D242"
+        }
+      ],
+      "misses": [],
+      "history": [
+        {
+          "version": "v21.240.0",
+          "change": "added",
+          "ref": "D242"
+        }
+      ],
+      "userDecisions": [
+        {
+          "ref": "D242 IA-2",
+          "line": ".crabshell/discussion/D242-땜질로-붙은-목록과-예외-일곱-가지를-걷어낸다.md",
+          "decision": "IA-2: 말투로 지시와 질문을 가르는 판정이 없다"
         }
       ]
     }

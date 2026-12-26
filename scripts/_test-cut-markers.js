@@ -119,17 +119,6 @@ test('memory-context: unreflected text, logbook tail and the budgeted parts carr
   assert.ok(context.length <= B.SESSION_START_MAX_CHARS);
   assert.ok(/earlier lines left out\]/.test(context) || CUT.test(context), 'no marker in the recent sessions');
 });
-test('recovery-context: a record over the block limit ends with the marker', () => {
-  const c = require('./core/completion-control');
-  const root = project('recovery');
-  c.noteExecutionAuthorization(root, { session_id: 'session', prompt_id: 'turn1', prompt: 'Implement the goal', cwd: root });
-  const file = c.statePath(root);
-  const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-  for (const state of Object.values(data.sessions || {})) if (state.recovery) state.recovery.remaining = 'r'.repeat(5000);
-  fs.writeFileSync(file, JSON.stringify(data));
-  const out = require('./core/recovery-context').buildRecoveryContext(root, 'session');
-  assert.ok(out.length <= B.RECOVERY_CONTEXT_CHARS + 1 && CUT.test(out), out.slice(-200));
-});
 test('inject-rules: matching sections beyond the shown ones are counted', () => {
   const { getRelevantMemorySnippets } = require('./inject-rules');
   const root = project('snippets');

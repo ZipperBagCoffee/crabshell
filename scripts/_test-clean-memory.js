@@ -59,6 +59,12 @@ function snapshotTree(rootDir) {
   return out.join('\n');
 }
 
+// Sets a file's last write to `days` ago (what decides whether a session log is archived).
+function writtenDaysAgo(file, days) {
+  const at = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  fs.utimesSync(file, at, at);
+}
+
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell-clean-memory-'));
 try {
   test('skills/clean-memory/SKILL.md declares disable-model-invocation: true and clear-memory is removed', () => {
@@ -205,7 +211,7 @@ try {
     assert.ok(loadRes.stdout.includes('Sample memory entry'), 'load-memory must load logbook content after cleanup');
   });
 
-  test('undetermined delta job without marker is kept; --confirm also archives 30+ day sessions', () => {
+  test('undetermined delta job without marker is kept; --confirm also archives session logs unused for 30 days', () => {
     const proj = path.join(tempRoot, 'proj-extra');
     const mem = path.join(proj, '.crabshell', 'memory');
     const sessions = path.join(mem, 'sessions');
@@ -216,63 +222,58 @@ try {
     fs.writeFileSync(path.join(mem, 'logbook.md'), '## 2026-01-02_0000\n- Active\n');
     fs.writeFileSync(path.join(mem, 'stray.tmp'), 'leftover\n');
     fs.writeFileSync(path.join(sessions, '2020-01-15_0100.md'), 'Old session log\n');
+    writtenDaysAgo(path.join(sessions, '2020-01-15_0100.md'), 40);
 
     const preview = runClean([`--project-dir=${proj}`]);
     assert.strictEqual(preview.status, 0, preview.stderr);
     assert.ok(preview.stdout.includes('stray.tmp'), preview.stdout);
     assert.ok(!preview.stdout.includes(unknownJobId), 'undetermined delta job must not be listed to move');
-    assert.ok(preview.stdout.includes('30일 지난 세션 묶기 대상: 1개'), preview.stdout);
+    assert.ok(preview.stdout.includes('30일 넘게 쓰지 않아 보관함으로 옮길 대화 기록: 1개'), preview.stdout);
 
     const apply = runClean(['--confirm', `--project-dir=${proj}`]);
     assert.strictEqual(apply.status, 0, apply.stderr);
     assert.strictEqual(fs.existsSync(path.join(mem, 'delta-jobs', unknownJobId)), true);
     assert.strictEqual(fs.existsSync(path.join(mem, 'stray.tmp')), false);
     assert.strictEqual(fs.existsSync(path.join(sessions, '2020-01-15_0100.md')), false);
-    assert.strictEqual(fs.existsSync(path.join(sessions, 'archive', '2020-01.md')), true);
+    assert.strictEqual(fs.readFileSync(path.join(sessions, 'archive', '2020-01-15_0100.md'), 'utf8'), 'Old session log\n');
   });
 
-  test('D209_T004 T5: 30+ day .l1.jsonl and .raw.jsonl session files are counted and bundled into archive/ while recent ones stay', () => {
-    const proj = path.join(tempRoot, 'proj-t5-real-sessions');
-    const mem = path.join(proj, '.crabshell', 'memory');
-    const sessions = path.join(mem, 'sessions');
+  test('session logs not written for 30 days are counted and moved unchanged to sessions/archive/; the last write decides, not the name', () => {
+    const proj = path.join(tempRoot, 'proj-archive');
+    const sessions = path.join(proj, '.crabshell', 'memory', 'sessions');
     fs.mkdirSync(path.join(proj, '.git'), { recursive: true });
     fs.mkdirSync(sessions, { recursive: true });
-    fs.writeFileSync(path.join(mem, 'logbook.md'), '## 2026-12-05_0000\n- Active\n');
+    fs.writeFileSync(path.join(proj, '.crabshell', 'memory', 'logbook.md'), '## 2026-12-05_0000\n- Active\n');
 
-    const oldL1 = '2020-01-15_0100_aaaaaaaaaaaa.l1.jsonl';
-    const oldCompactL1 = '20200120_120000_bbbbbbbbbbbb.l1.jsonl';
-    const oldRaw = '2020-01-15_0100_aaaaaaaaaaaa.raw.jsonl';
-    const now = new Date();
-    const pad = n => String(n).padStart(2, '0');
-    const recentL1 = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_1000_cccccccccccc.l1.jsonl`;
-    const recentRaw = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_1000_cccccccccccc.raw.jsonl`;
-
-    fs.writeFileSync(path.join(sessions, oldL1), '{"ts":"2020-01-15T01:00:00Z","role":"user","text":"old dash l1"}\n');
-    fs.writeFileSync(path.join(sessions, oldCompactL1), '{"ts":"2020-01-20T12:00:00Z","role":"user","text":"old compact l1"}\n');
-    fs.writeFileSync(path.join(sessions, oldRaw), '{"type":"user","text":"old raw"}\n');
-    fs.writeFileSync(path.join(sessions, recentL1), '{"ts":"2026-12-05T10:00:00Z","role":"user","text":"recent l1"}\n');
-    fs.writeFileSync(path.join(sessions, recentRaw), '{"type":"user","text":"recent raw"}\n');
+    const logs = {
+      '2020-01-15_0100_aaaaaaaaaaaa.l1.jsonl': 40,
+      '20200120_120000_bbbbbbbbbbbb.l1.jsonl': 31,
+      '2020-01-15_0100_aaaaaaaaaaaa.raw.jsonl': 40,
+      '2020-01-15_0100_cccccccccccc.l1.jsonl': 1, // an old session resumed yesterday
+      '2099-01-01_1000_dddddddddddd.l1.jsonl': 29,
+    };
+    const textOf = name => `{"ts":"2020-01-15T01:00:00Z","role":"user","text":"${name}"}\n`;
+    for (const [name, days] of Object.entries(logs)) {
+      fs.writeFileSync(path.join(sessions, name), textOf(name));
+      writtenDaysAgo(path.join(sessions, name), days);
+    }
 
     const preview = runClean([`--project-dir=${proj}`]);
     assert.strictEqual(preview.status, 0, preview.stderr);
-    assert.ok(preview.stdout.includes('30일 지난 세션 묶기 대상: 3개'), preview.stdout);
+    assert.ok(preview.stdout.includes('보관함으로 옮길 대화 기록: 3개'), preview.stdout);
+    assert.strictEqual(fs.existsSync(path.join(sessions, 'archive')), false, 'the preview moves nothing');
 
     const apply = runClean(['--confirm', `--project-dir=${proj}`]);
     assert.strictEqual(apply.status, 0, apply.stderr);
-    assert.ok(apply.stdout.includes('30일 지난 세션 묶기: 3개 묶음'), apply.stdout);
+    assert.ok(apply.stdout.includes('30일 넘게 쓰지 않은 대화 기록 보관: 3개 옮김'), apply.stdout);
+    for (const [name, days] of Object.entries(logs)) {
+      const [here, gone] = days > 30 ? [path.join(sessions, 'archive', name), path.join(sessions, name)] : [path.join(sessions, name), path.join(sessions, 'archive', name)];
+      assert.strictEqual(fs.readFileSync(here, 'utf8'), textOf(name), name);
+      assert.strictEqual(fs.existsSync(gone), false, name);
+    }
 
-    assert.strictEqual(fs.existsSync(path.join(sessions, oldL1)), false);
-    assert.strictEqual(fs.existsSync(path.join(sessions, oldCompactL1)), false);
-    assert.strictEqual(fs.existsSync(path.join(sessions, oldRaw)), false);
-    assert.strictEqual(fs.existsSync(path.join(sessions, recentL1)), true);
-    assert.strictEqual(fs.existsSync(path.join(sessions, recentRaw)), true);
-
-    const archivedL1 = fs.readFileSync(path.join(sessions, 'archive', '2020-01.l1.jsonl'), 'utf8');
-    const archivedRaw = fs.readFileSync(path.join(sessions, 'archive', '2020-01.raw.jsonl'), 'utf8');
-    assert.ok(archivedL1.includes('old dash l1') && archivedL1.includes('old compact l1'), archivedL1);
-    assert.ok(archivedRaw.includes('old raw'), archivedRaw);
-    for (const line of archivedL1.trim().split('\n')) JSON.parse(line);
-    for (const line of archivedRaw.trim().split('\n')) JSON.parse(line);
+    const again = runClean([`--project-dir=${proj}`]);
+    assert.ok(again.stdout.includes('None (없음)'), again.stdout);
   });
 
   test('(d) folder without .crabshell/memory exits 0 and writes nothing', () => {
@@ -292,7 +293,7 @@ try {
     fs.mkdirSync(mem, { recursive: true });
     fs.writeFileSync(path.join(mem, 'logbook.md'), '## 2026-12-05_0000\n- Active\n');
     const runtimeFiles = [
-      'completion-control.json.lock',
+      'counter.json.lock',
       'logbook.md.tmp',
       `memory-index.json.${process.pid}.tmp`,
       '.memory-index.lock.steal',
@@ -328,7 +329,7 @@ try {
     });
   });
 
-  test('D209_T002 F3: per-item move failure continues, prints moved/failed summary, runs bundling, exits 0', () => {
+  test('D209_T002 F3: per-item move failure continues, prints moved/failed summary, still archives session logs, exits 0', () => {
     const { spawn } = require('child_process');
     const proj = path.join(tempRoot, 'proj-f3');
     const mem = path.join(proj, '.crabshell', 'memory');
@@ -341,6 +342,7 @@ try {
     fs.writeFileSync(path.join(mem, 'a-first-leftover.json'), '{"first":true}\n');
     fs.writeFileSync(path.join(lockedDir, 'held.txt'), 'locked\n');
     fs.writeFileSync(path.join(sessions, '2020-01-15_0100.md'), 'Old session log\n');
+    writtenDaysAgo(path.join(sessions, '2020-01-15_0100.md'), 40);
 
     if (process.platform === 'win32') {
       // Spawn a child whose cwd is lockedDir so Windows blocks renaming lockedDir (EBUSY).
@@ -363,7 +365,7 @@ try {
         assert.ok(res.stdout.includes('옮긴 것 1개'), res.stdout);
         assert.ok(res.stdout.includes('못 옮긴 것 1개'), res.stdout);
         assert.ok(res.stdout.includes('z-locked-leftover'), res.stdout);
-        assert.strictEqual(fs.existsSync(path.join(sessions, 'archive', '2020-01.md')), true, 'bundling must still run');
+        assert.strictEqual(fs.existsSync(path.join(sessions, 'archive', '2020-01-15_0100.md')), true, 'session logs must still be archived');
       } finally {
         holder.kill();
       }
@@ -385,7 +387,7 @@ try {
         assert.strictEqual(res.moved.length, 1);
         assert.strictEqual(res.failed.length, 1);
         assert.strictEqual(res.failed[0].name, 'z-locked-leftover');
-        assert.strictEqual(fs.existsSync(path.join(sessions, 'archive', '2020-01.md')), true);
+        assert.strictEqual(fs.existsSync(path.join(sessions, 'archive', '2020-01-15_0100.md')), true);
       } finally {
         fs.renameSync = origRename;
       }

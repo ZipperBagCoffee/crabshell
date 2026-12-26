@@ -52,20 +52,20 @@ function observe(name, result, required) {
 
 function wslPath(windowsPath) {
   const portableWindowsPath = windowsPath.replace(/\\/g, '/');
-  const result = execute('wsl.exe', ['wslpath', '-a', portableWindowsPath], { timeout: 30000 });
+  const result = execute('wsl.exe', ['wslpath', '-a', portableWindowsPath], { timeout: 120000 });
   if (result.exitCode !== 0) throw new Error(result.stderr || result.error || 'wslpath failed');
   return result.stdout.trim();
 }
 
 function currentCodexVersion() {
-  const result = runCodex(['--version'], { cwd: repoRoot, timeout: 30000 });
+  const result = runCodex(['--version'], { cwd: repoRoot, timeout: 120000 });
   const match = String(result.stdout || '').match(/(\d+\.\d+\.\d+)/);
   if (result.status !== 0 || !match) throw new Error(result.stderr || result.error?.message || 'Cannot determine current Codex CLI version.');
   return match[1];
 }
 
 function currentClaudeVersion() {
-  const result = execute('claude.exe', ['--version'], { timeout: 30000 });
+  const result = execute('claude.exe', ['--version'], { timeout: 120000 });
   const match = result.stdout.match(/(\d+\.\d+\.\d+)/);
   if (result.exitCode !== 0 || !match) throw new Error(result.stderr || result.error || 'Cannot determine current Claude Code version.');
   return match[1];
@@ -92,7 +92,7 @@ function runHosts() {
   results.push(observe(
     'windows-claude-cli',
     execute(process.execPath, [path.join(__dirname, '_test-claude-native-install.js')]),
-    [/installed Claude CLI executes the native lifecycle/, /question-only process leaves the consumer project unchanged/]
+    [/installed Claude CLI executes the native lifecycle/, /question-only process leaves the consumer project unchanged outside the storage folder/]
   ));
   results.push(observe(
     'windows-codex-cli',

@@ -9,7 +9,6 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { getStorageRoot } = require('../utils');
 const claudeMdRules = require('./claude-md-rules');
 const { SESSION_START_MAX_CHARS } = require('./memory-budgets');
 
@@ -104,15 +103,26 @@ function syncClaudeMdRules(projectDir, options = {}) {
   return claudeMdRules.syncRulesToClaudeMd(projectDir, { ...options, rules: RULES, pluginRoot: resolvePluginRoot() });
 }
 
-// Syncs every file of the host that should carry the current rules (rulesFiles). In a project with
-// no storage folder only a file that already holds rules is written: in a project's first session
-// the first request for work makes the file (inject-rules), a question does not (D238).
+// Brings the rules each instruction file of the host already holds up to date (a session's start).
 // Returns { written: file names, error: the first error or null }.
-function syncHostRules(projectDir, hostOrFiles) {
-  const updateOnly = !fs.existsSync(getStorageRoot(projectDir));
+function syncHostRules(projectDir, hostOrFiles, { updateOnly = true } = {}) {
   const results = rulesFiles(projectDir, hostOrFiles).map(fileName => ({ fileName, ...syncClaudeMdRules(projectDir, { fileName, updateOnly }) }));
   const failed = results.find(result => result.error);
   return { written: results.filter(result => result.written).map(result => result.fileName), error: failed ? failed.error : null };
+}
+
+// Puts the rules into the host's instruction file when no file the host reads holds them yet and
+// the call changed a file of the project: a session of questions alone leaves no such file (D238).
+function addMissingRules(payload, projectDir, host) {
+  const { isToolFailure, shellCommand, writtenPaths } = require('./tool-shape');
+  const missing = host === 'claude' ? claudeSessionRules(projectDir).length : !filesHoldingRules(projectDir, host).length;
+  if (!missing || isToolFailure(payload.tool_response)) return;
+  const { isCodeFile } = require('../doc-watchdog');
+  const base = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : projectDir;
+  const files = shellCommand(payload) ? require('./path-policy').shellCallFiles(payload, projectDir) : writtenPaths(payload);
+  if (!files.some(file => isCodeFile(projectDir, path.resolve(base, file)))) return;
+  const { error } = host === 'claude' ? syncClaudeMdRules(projectDir) : syncHostRules(projectDir, host, { updateOnly: false });
+  if (error) process.stderr.write(`[CRABSHELL RULES] ${error}\n`);
 }
 
 // Normalizes line endings for comparing managed rule blocks on disk.
@@ -225,8 +235,8 @@ function filesClaudeReads(projectDir) {
 }
 
 // The rules a Claude session gets at its start, in pieces: only while the files Claude reads hold
-// none, current or older. Claude Code reads them before the SessionStart hooks and the first request
-// for work makes CLAUDE.md, so the project's first session would run without the rules (D240). [] for
+// none, current or older. CLAUDE.md gets the rules when the first file of the project changes
+// (addMissingRules), so until then a session would run without them (D240). [] for
 // a source checkout of this plugin.
 function claudeSessionRules(projectDir) {
   const files = filesClaudeReads(projectDir);
@@ -239,6 +249,7 @@ module.exports = {
   ORCHESTRATION_DEFAULTS,
   RULES,
   WORKER_RULE_LINES,
+  addMissingRules,
   claudeSessionRules,
   hasCurrentRulesBlock,
   resolveInstructionFiles,

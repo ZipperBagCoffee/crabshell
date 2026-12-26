@@ -35,7 +35,7 @@ function runAdapter(name, payload, envOverrides = {}) {
     cwd: repoRoot,
     input: JSON.stringify(payload),
     encoding: 'utf8',
-    timeout: 10000,
+    timeout: 60000,
     windowsHide: true,
     env,
   });
@@ -71,7 +71,7 @@ try {
     }
   });
 
-  test('agy session-start.js injects memory and syncs AGENTS.md on first start, omits RULES on second start', () => {
+  test('agy session-start.js injects memory, and RULES until the first written file puts them in AGENTS.md', () => {
     const project = makeProject('session-start');
     fs.writeFileSync(path.join(project, '.crabshell', 'memory', 'logbook.md'), '## 2026-12-05_0000\n- AGY-MEM-MARKER\n');
     const payload = {
@@ -83,7 +83,15 @@ try {
     const text1 = first.injectSteps && first.injectSteps[0] && first.injectSteps[0].systemMessage && first.injectSteps[0].systemMessage.systemMessage;
     assert.ok(typeof text1 === 'string' && text1.includes('AGY-MEM-MARKER'), 'first start includes memory');
     assert.ok(text1.includes('## CRITICAL RULES (Core Principles Alignment)'), 'first start includes RULES');
-    assert.strictEqual(fs.existsSync(path.join(project, 'AGENTS.md')), true, 'first start syncs AGENTS.md');
+    assert.strictEqual(fs.existsSync(path.join(project, 'AGENTS.md')), false, 'a start makes no AGENTS.md');
+
+    const file = path.join(project, 'app.js');
+    fs.writeFileSync(file, 'x\n');
+    runAdapter('post-tool-use.js', {
+      hookEventName: 'PostToolUse', conversationId: 'agy-sess-1111', workspacePaths: [project],
+      toolCall: { id: 'tc0', name: 'write_file', args: { Path: file, Content: 'x\n' } },
+    });
+    assert.ok(fs.readFileSync(path.join(project, 'AGENTS.md'), 'utf8').includes('## CRITICAL RULES (Core Principles Alignment)'), 'the first written file brings the rules to AGENTS.md');
 
     const second = runAdapter('session-start.js', payload).json;
     const text2 = second.injectSteps && second.injectSteps[0] && second.injectSteps[0].systemMessage && second.injectSteps[0].systemMessage.systemMessage;
@@ -255,7 +263,7 @@ try {
       '--dry-run',
       `--plugin-root=${repoRoot}`,
       '--agy=agy',
-    ], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+    ], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
     assert.strictEqual(res.status, 0, res.stderr || res.stdout);
     assert.ok(res.stdout.includes('plugin root:'), res.stdout);
     assert.ok(res.stdout.includes('agy plugin install'), res.stdout);

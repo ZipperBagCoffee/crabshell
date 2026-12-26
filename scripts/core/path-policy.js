@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { normalizePath } = require('../transcript-utils');
-const { analyzeBashCommand } = require('./shell-writes');
+const { shellWords, shellWriteTargets, toolDialect } = require('./shell-writes');
 const { fileWrites, shellCommand } = require('./tool-shape');
 const { readSessionState, writeSessionState } = require('./session-state');
 const { sessionId } = require('./turn-id');
@@ -157,6 +157,21 @@ function adviseOnce(hookData, targetPath, projectDir, diagnostic) {
   return advise(targetPath, projectDir, diagnostic);
 }
 
+// What a shell call writes (core/shell-writes), with this project's and the user's folders known:
+// [{ path, remove, folder }], paths in the form the checks compare.
+function shellCallTargets(hookData, projectDir) {
+  const command = shellCommand(hookData);
+  if (!command) return [];
+  const folders = knownFolders(normalizePath(path.resolve(projectDir)));
+  return shellWriteTargets(command, { dialect: toolDialect(hookData.tool_name), folders })
+    .map(target => ({ ...target, path: canonicalPath(target.path) }));
+}
+
+// The files among them, as paths (a folder that is only made is not one).
+function shellCallFiles(hookData, projectDir) {
+  return shellCallTargets(hookData, projectDir).filter(target => !target.folder).map(target => target.path);
+}
+
 // The call is read by its shape (core/tool-shape), whatever the tool is named: a shell
 // call, a file write, or — a call with a path that is neither — a read.
 function evaluatePathPolicy(hookData, projectDir) {
@@ -178,28 +193,27 @@ function evaluatePathPolicy(hookData, projectDir) {
     return adviseOnce(hookData, normalizedFile, projectDir, `[PATH_GUARD] ${toolName} of another project's .crabshell: ${normalizedFile}`);
   }
 
-  // A shell call: block only when another project's .crabshell path is a write target.
+  // A shell call: block only when another project's .crabshell path is a write target; a word
+  // that names one otherwise is a read.
   if (command) {
-    const readCandidates = [];
-    for (const candidate of analyzeBashCommand(command)) {
-      const result = checkPath(candidate.path, projectDir);
-      if (!result.targets || result.valid || result.unresolved) continue;
-      const normalizedMemoryPath = normalizePath(candidate.path);
-      if (candidate.write) {
-        return deny(
-          `Wrong .crabshell/ path in ${toolName} command. The command writes "${normalizedMemoryPath}" but the project root is "${normalizedProject}". Use "${normalizedProject}/.crabshell/" instead.`,
-          `[PATH_GUARD] Blocked ${toolName} write to another project's .crabshell: ${normalizedMemoryPath}`
-        );
-      }
-      if (!isPluginGlobalConfig(normalizedMemoryPath)) {
-        readCandidates.push({
-          path: normalizedMemoryPath,
-          diagnostic: `[PATH_GUARD] ${toolName} reads another project's .crabshell: ${normalizedMemoryPath}`,
-        });
-      }
+    if (!/\.crabshell/i.test(command)) return null;
+    const foreign = value => {
+      const result = checkPath(value, projectDir);
+      return result.targets && !result.valid && !result.unresolved;
+    };
+    const written = shellCallTargets(hookData, projectDir).find(target => foreign(target.path));
+    if (written) {
+      const target = normalizePath(written.path);
+      return deny(
+        `Wrong .crabshell/ path in ${toolName} command. The command writes "${target}" but the project root is "${normalizedProject}". Use "${normalizedProject}/.crabshell/" instead.`,
+        `[PATH_GUARD] Blocked ${toolName} write to another project's .crabshell: ${target}`
+      );
     }
-    for (const candidate of readCandidates) {
-      const result = adviseOnce(hookData, candidate.path, projectDir, candidate.diagnostic);
+    for (const word of shellWords(command, { dialect: toolDialect(toolName) })) {
+      const target = normalizePath(word);
+      // A drive's root is no project: "\.crabshell/" is a search pattern.
+      if (/^(?:[a-z]:)?\/+\.crabshell\b/i.test(target) || !foreign(word) || isPluginGlobalConfig(target)) continue;
+      const result = adviseOnce(hookData, target, projectDir, `[PATH_GUARD] ${toolName} reads another project's .crabshell: ${target}`);
       if (result) return result;
     }
     return null;
@@ -262,13 +276,13 @@ function isPluginGlobalConfig(normalizedPath) {
 }
 
 module.exports = {
-  analyzeBashCommand, // re-exported from core/shell-writes
   canonicalPath,
   checkPath,
   evaluatePathPolicy,
   hasShellVariable,
   hasUnresolvedVariables,
-  knownFolders,
   resolveDotsInPath,
   resolveShellVariables,
+  shellCallFiles,
+  shellCallTargets,
 };

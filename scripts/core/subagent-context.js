@@ -10,8 +10,7 @@ const { keepHead } = require('./cut');
 // This plugin's own agents (the memory summarizers, the files .claude-plugin/plugin.json declares), as the host names them in
 // the SubagentStart and SubagentStop agent_type field: "<plugin name>:<agent name>" (recorded
 // on Claude Code 2.1.335, scripts/fixtures/hook-payloads/subagent/). They run a fixed memory
-// job for the plugin, not a task of the user's: they get no worker rules, and their stop is
-// not a worker's report (core/completion-control). A bare agent name is not matched: a user's
+// job for the plugin, not a task of the user's: they get no worker rules. A bare agent name is not matched: a user's
 // own agent may have the same name. The names come from the plugin's own files, read from this
 // script's location; any read error gives no names, so every agent is treated as before.
 const PLUGIN_ROOT = path.join(__dirname, '..', '..');

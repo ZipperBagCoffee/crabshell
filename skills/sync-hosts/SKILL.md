@@ -12,7 +12,7 @@ description: "Syncs Crabshell across Claude Code, Codex and Antigravity CLI (agy
 
 Keeps installed **agy** and **Codex** copies of Crabshell (hooks and skills) matched to the active plugin version. Never modifies `~/.claude/plugins/cache/` (Claude Code manages its own cache).
 
-When enabled (`autoSyncHosts: true` in `~/.crabshell/config.json`), the first `SessionStart` of a newly installed version spawns `sync-hosts.js` in the background once per version (skipping `.git` development checkouts) and shows a one-line result on the next startup.
+When enabled (`autoSyncHosts: true` in `~/.crabshell/config.json`), the first `SessionStart` of a newly installed version spawns `sync-hosts.js` in the background once per version (only from the folder where a host keeps its installed plugins; a copy elsewhere never installs itself) and shows a one-line result on the next startup.
 
 ## Commands
 

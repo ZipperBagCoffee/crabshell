@@ -7,7 +7,6 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const h = require('./testlib/hook-harness');
 const { evaluateWorkGate } = require('./core/work-gate');
-const { writtenShellPaths } = require('./core/shell-writes');
 const { evaluateDocsGuard } = require('./docs-guard');
 
 const report = h.createReporter('work-gate');
@@ -107,11 +106,12 @@ const hotfix = (skills) => `---\ntype: hotfix\nid: H001\nstatus: in-progress\n--
   report.check('U3 a file the Implementation Details does not name is denied (a name elsewhere in the ticket does not count)', denied(blocked), blocked.stdout);
   report.check('U4 the reason names the file, the ticket, both ways out and the hotfix skill',
     /src\/b\.js/.test(reasonOf(blocked)) && /D001_T001/.test(reasonOf(blocked)) && /D001's Plan and D001_T001's ## Implementation Details/.test(reasonOf(blocked)) && /\/hotfix|hotfix/.test(reasonOf(blocked)), reasonOf(blocked));
-  report.check('U5 a top folder alone ("src/") names nothing; a backup beside a named file (a.js.bak) counts as named', (() => {
-    const { namesFile } = require('./core/work-gate');
-    return namesFile('- src/a.js → x', 'src/a.js.bak') && !namesFile('- src/a.js → x', 'src/b.js.bak') && !namesFile('- a.js', 'src/a.bak')
-      && !namesFile('- src/ → anything', 'src/b.js') && namesFile('- src/core/ → x', 'src/core/b.js') && !namesFile('- xa.js', 'src/a.js') && namesFile('edit `a.js`', 'src/a.js');
-  })());
+  const { namesFile } = require('./core/work-gate');
+  report.check('U5 a top folder alone ("src/") names nothing; the .bak beside a named file counts as named, that of another file does not',
+    namesFile('- src/a.js → x', 'src/a.js.bak') && !namesFile('- src/a.js → x', 'src/b.js.bak')
+    && !namesFile('- src/ → anything', 'src/b.js') && namesFile('- src/core/ → x', 'src/core/b.js') && !namesFile('- xa.js', 'src/a.js') && namesFile('edit `a.js`', 'src/a.js'));
+  report.check('U5b "a.js" names neither a folder "src/a" nor the backup of a file "a" (src/a.bak)',
+    !namesFile('- a.js', 'src/a') && !namesFile('- a.js', 'src/a.bak'), JSON.stringify([namesFile('- a.js', 'src/a'), namesFile('- a.js', 'src/a.bak')]));
   indexRow(dir, 'hotfix', '| [[H001-x|H001]] | t | in-progress | 2026-12-07 |');
   writeDoc(dir, '.crabshell/hotfix/H001-x.md', hotfix(' none: tiny').replace('## Fix\nsrc/a.js', '## Fix\nsrc/b.js → fix the typo'));
   report.check('U6 a hotfix naming the file under ## Fix lets it through while the ticket stays active', !denied(pre(dir, write(dir, 'src/b.js'))));
@@ -171,49 +171,32 @@ const hotfix = (skills) => `---\ntype: hotfix\nid: H001\nstatus: in-progress\n--
     return !namesFile('- src/ → anything', 'src/b.js') && !namesFile('- src/ → anything', 'src/x/b.js') && namesFile('- src/core/ → x', 'src/core/deep/b.js');
   })());
 }
-// D232: a worker's scratch cleanup has an owner even when git does not ignore it.
-// Only send the command to the gate; the fixture and its files stay in place.
+// D242: a temporary-looking folder has no exception. Its cleanup passes when the plan names the
+// folder or git ignores it. Only the command is sent to the gate; the fixture stays in place.
 {
   const dir = project();
-  const tree = '.claude/worktrees/copper';
-  const other = '.claude/worktrees/indigo';
+  const tree = '.claude/worktrees/copper', other = '.claude/worktrees/indigo';
   const scratch = tree + '/.buildtmp';
   const remove = folder => ({ ...bash(dir, "rm -rf '" + h.forward(rel(dir, folder)) + "'"), cwd: rel(dir, other) });
-  for (const folder of [scratch, other + '/.buildtmp', tree + '/lib', tree + '/.testtemp', tree + '/.ignoredtmp']) {
+  for (const folder of [scratch, tree + '/.ignoredtmp', other + '/.buildtmp']) {
     fs.mkdirSync(rel(dir, folder), { recursive: true });
     fs.writeFileSync(rel(dir, folder + '/a.js'), 'x\n');
   }
-  const git = (cwd, ...args) => spawnSync('git', ['-C', rel(dir, cwd), ...args], { encoding: 'utf8' });
-  for (const wt of [tree, other]) git(wt, 'init', '-q');
-  const tracked = git(tree, 'add', '.testtemp/a.js');
+  for (const wt of [tree, other]) spawnSync('git', ['-C', rel(dir, wt), 'init', '-q'], { encoding: 'utf8' });
   fs.writeFileSync(rel(dir, tree + '/.gitignore'), '.ignoredtmp/\n');
-  const probe = remove(scratch);
-  report.check('D232 scratch cleanup without a document is denied', denied(pre(dir, probe)));
-  fs.writeFileSync(rel(dir, '.crabshell/discussion/D001-x.md'), '# D001\n## Plan\n**Skills:**\n- verifying: check outputs\n');
+  fs.writeFileSync(rel(dir, '.crabshell/discussion/D001-x.md'), '# D001\n## Plan\n**Skills:** none: test\n');
   indexRow(dir, 'ticket', '| [[D001_T001-x|D001_T001]] | t | in-progress | 2026-12-07 | D001 |');
-  writeDoc(dir, '.crabshell/ticket/D001_T001-x.md',
-    '# D001_T001\n## Worktrees\n- ' + h.forward(rel(dir, tree)) + ' | copper | active\n\n## Implementation Details\n- src/main.js\n');
-  report.check('D232 cleanup still needs the owning ticket skill', /not opened.*verifying/.test(reasonOf(pre(dir, probe))));
-  report.check('D232 ignored scratch output remains exempt', !denied(pre(dir, remove(tree + '/.ignoredtmp'))));
-  h.runHook(root, 'adapters/claude/post-tool-use.js', [], { ...probe, hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: 'verifying' }, tool_response: { success: true } }, dir);
-  const allowed = pre(dir, probe);
-  report.check('D232 exact cleanup in a recorded worktree passes from a sibling cwd',
-    allowed.status === 0 && !denied(allowed) && evaluateWorkGate(probe, dir) === null, allowed.stdout);
-  report.check('D232 tracked contents prevent the exception', tracked.status === 0 && denied(pre(dir, remove(tree + '/.testtemp'))));
-  report.check('D232 another worktree, source directory and individual files are still checked',
-    [other + '/.buildtmp', tree + '/lib', scratch + '/a.js'].every(folder => denied(pre(dir, remove(folder)))));
-  report.check('D232 cleanup does not authorize a write, a mixed command or another session',
-    [write(dir, scratch + '/new.js'), bash(dir, 'rm -rf ' + scratch + ' && echo x > src/a.js'),
-      { ...probe, session_id: OTHER }].every(p => denied(pre(dir, p))));
-}
-{
-  const dir = project();
-  const pipeline = "ls .crabshell/ticket | grep -x 'note-.*\\.md' | grep -v old | xargs -I{} mv .crabshell/ticket/{} ";
-  const docs = bash(dir, pipeline + '.crabshell/ticket/new.md');
-  const code = bash(dir, pipeline + 'src/a.js');
-  report.check('D232 grep filters do not block a storage-only move', evaluateWorkGate(docs, dir) === null);
-  report.check('D232 the same pipeline moving into source is denied on the destination',
-    /Bash on src\/a\.js blocked: no ticket/.test(reasonOf(pre(dir, code))));
+  const plan = entries => writeDoc(dir, '.crabshell/ticket/D001_T001-x.md',
+    '# D001_T001\n## Worktrees\n- ' + h.forward(rel(dir, tree)) + ' | copper | active\n\n## Implementation Details\n' + entries + '\n');
+  plan('- src/main.js');
+  const unnamed = pre(dir, remove(scratch));
+  report.check('D242 a scratch folder in the ticket\'s own worktree is not removed when the plan does not name it',
+    denied(unnamed) && /\.buildtmp blocked: the work in progress \(D001_T001\) does not name this file/.test(reasonOf(unnamed)), unnamed.stdout);
+  report.check('D242 a folder git ignores there is removed without being named', !denied(pre(dir, remove(tree + '/.ignoredtmp'))));
+  plan('- src/main.js\n- ' + scratch + ' → build output, removed at the end');
+  const named = pre(dir, remove(scratch));
+  report.check('D242 once the plan names the folder its cleanup passes, the same folder of another worktree does not',
+    named.status === 0 && !denied(named) && denied(pre(dir, remove(other + '/.buildtmp'))), named.stdout);
 }
 // D220: the skills required are those of a document that plans the file, not of the last written one.
 {
@@ -297,12 +280,6 @@ const hotfix = (skills) => `---\ntype: hotfix\nid: H001\nstatus: in-progress\n--
     const outside = path.join(root, 'outside-dl.md');
     report.check('W6c a curl to a file outside the project with --max-time 60 passes (seen live: blocked as "Bash on 60")', !denied(pre(dir, bash(dir, `curl -fsSL --max-time 60 'https://x.io/a' > '${outside.split(path.sep).join('/')}'`))));
   }
-  report.check('W6b a downloader writes only its output file; option values, modes and URLs are not files',
-    JSON.stringify(writtenShellPaths("curl -fsSL --max-time 60 'https://x.io/a' > out.md")) === '["out.md"]'
-    && JSON.stringify(writtenShellPaths('wget -q -O f.txt --tries 3 https://x.io')) === '["f.txt"]'
-    && JSON.stringify(writtenShellPaths('chmod 755 run.sh')) === '["run.sh"]'
-    && JSON.stringify(writtenShellPaths('truncate -s 0 log.txt')) === '["log.txt"]');
-  report.check('W6 writtenShellPaths names redirect and operand targets', JSON.stringify(writtenShellPaths('echo x > a.txt && rm -f b.txt c.txt')) === JSON.stringify(['a.txt', 'b.txt', 'c.txt']), JSON.stringify(writtenShellPaths('echo x > a.txt && rm -f b.txt c.txt')));
 }
 // AC8: malformed input never denies or throws.
 {
@@ -451,34 +428,32 @@ for (const kind of ['hotfix', 'discussion']) {
     /New hotfix blocked/.test((newH('# H002\n## Problem\nx\n') || {}).reason || '') && newH('# H002\n**Skills:** none: tiny\n') === null);
 }
 
-// D235 fix round: the shared shell reader reads options by each tool's grammar, so an option
-// value or a word of another command is not taken for a project file, and more real writes are seen.
+// The hook with commands whose option values, other folders and assignments could mislead it.
 {
   const dir = project();
-  const outside = path.join(root, 'outside-d235').replace(/\\/g, '/');
+  const outside = h.forward(path.join(root, 'outside-d235'));
   const judged = command => { const result = pre(dir, bash(dir, command)); return denied(result) ? reasonOf(result) : ''; };
   const passes = {
-    'find outside | xargs sed -i': 'find "' + outside + "\" -name '*.txt' -print0 | xargs -0 sed -i 's/a/b/'",
-    'printf of outside names | xargs sed -i': "printf '%s\\n' \"" + outside + '/x.md" "' + outside + "/notes.md\" | xargs sed -i 's/a/b/'",
-    'git ls-files of another repository | xargs': 'git -C "' + outside + "\" ls-files '*.txt' | xargs -I{} sed -i 's/a/b/' \"" + outside + '/{}"',
-    'perl -Mstrict reading a code file': "perl -Mstrict -ne 'print if /a/' src/a.js",
     'cd -- outside, then a write there': 'cd -- "' + outside + "\" && sed -i 's/a/b/' x.js",
+    'a copy out of the project': 'cp src/a.js "' + outside + '/a.js"',
+    'sed without -i': "sed -n '1,5p' src/a.js",
+    'text naming a write': 'git commit -m "echo x > src/a.js"',
   };
   const wrong = Object.entries(passes).map(([name, command]) => [name, judged(command)]).filter(([, reason]) => reason).map(([name, reason]) => name + ': ' + reason.slice(0, 90));
-  report.check('R1 not denied: writes outside the project named through find, printf or git before xargs, perl -M reading, cd -- outside', wrong.length === 0, wrong.join('; '));
+  report.check('R1 not denied: a write or a copy outside the project, a read, text that names a write', wrong.length === 0, wrong.join('; '));
   const denies = {
-    'perl -0pi on a code file': ["perl -0pi -e 's/a/b/' src/a.js", /on src\/a\.js blocked/],
-    'ls | xargs -n 1 sed -i': ["ls src/a.js | xargs -n 1 sed -i 's/a/b/'", /on src\/a\.js blocked/],
-    'sudo -u x rm': ['sudo -u build rm src/a.js', /on src\/a\.js blocked/],
+    'a write after cd into a folder': ["cd src && sed -i 's/a/b/' a.js", /on src\/a\.js blocked/],
     'a cmdlet after an assignment': ["$null = New-Item -ItemType File -Path 'src\\b.js' -Force", /on src\/b\.js blocked/],
+    'the known project folder variable': ['rm "$CLAUDE_PROJECT_DIR/src/a.js"', /on src\/a\.js blocked/],
     'rm (control)': ['rm src/a.js', /on src\/a\.js blocked/],
   };
   const missed = Object.entries(denies).map(([name, [command, names]]) => [name, judged(command), names]).filter(([, reason, names]) => !names.test(reason)).map(([name, reason]) => name + ': ' + (reason.slice(0, 90) || 'not denied'));
-  report.check('R2 denied without a ticket, naming the file: perl -0pi, xargs with its own options, sudo -u, a cmdlet after an assignment, rm', missed.length === 0, missed.join('; '));
-  const many = 'grep -l foo ' + Array.from({ length: 30000 }, (_, i) => 'src/f' + i + '.txt').join(' ') + " | xargs sed -i 's/a/b/'";
-  const started = Date.now();
-  const result = pre(dir, bash(dir, many));
-  report.check('R3 30000 names handed to a writing xargs end the hook within 2 s, exit 0', Date.now() - started < 2000 && result.status === 0, (Date.now() - started) + ' ms, exit ' + result.status);
+  report.check('R2 denied without a ticket, naming the file: after cd, after an assignment, through $CLAUDE_PROJECT_DIR, rm', missed.length === 0, missed.join('; '));
+  const many = 'grep -l foo ' + Array.from({ length: 30000 }, (_, i) => 'src/f' + i + '.txt').join(' ') + ' > src/found.txt';
+  // Compared with a short command just before it, so a busy machine's process start does not count (2 s: the bar D235 set).
+  const timed = command => { const started = Date.now(); const result = pre(dir, bash(dir, command)); return { result, ms: Date.now() - started }; };
+  const usual = timed('rm src/a.js'), long = timed(many);
+  report.check('R3 30000 names add under 2 s to the hook, denied on the one file the command writes', long.ms - usual.ms < 2000 && long.result.status === 0 && /on src\/found\.txt blocked/.test(reasonOf(long.result)), usual.ms + ' -> ' + long.ms + ' ms, exit ' + long.result.status);
 }
 
 report.finish();

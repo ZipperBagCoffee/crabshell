@@ -223,7 +223,7 @@ async function backfill(args) {
 
 // ---- wired guards -------------------------------------------------------------------
 
-// Every check of the dispatchers, the Stop checks and the controller's own names, with the
+// Every check of the dispatchers and the names the Stop hook records, with the
 // dispatcher modules they came from.
 function checkNames() {
   const names = new Set();
@@ -234,14 +234,14 @@ function checkNames() {
     for (const key of keys) for (const check of loaded[key] || []) if (check && check.name) names.add(check.name);
   };
   addChecks('./adapters/claude/pre-tool-use', ['CHECKS']);
-  addChecks('./adapters/claude/post-tool-use', ['POST_CHECKS', 'FAILURE_CHECKS']);
+  addChecks('./adapters/claude/post-tool-use', ['POST_CHECKS']);
   addChecks('./adapters/claude/post-tool-batch', ['CHECKS']);
   addChecks('./adapters/claude/prompt-expansion', ['CHECKS']);
   addChecks('./adapters/codex/pre-tool-use', ['CHECKS']);
   addChecks('./adapters/codex/post-tool-use', ['CHECKS']);
   addChecks('./adapters/agy/pre-tool-use', ['CHECKS']);
   const controller = require('./completion-controller');
-  for (const name of [...controller.STOP_CHECK_NAMES, ...controller.RECORDED_NAMES]) names.add(name);
+  for (const name of controller.RECORDED_NAMES) names.add(name);
   return { names, dispatchers };
 }
 

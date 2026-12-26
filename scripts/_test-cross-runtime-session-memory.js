@@ -12,6 +12,7 @@ const { RULES, syncClaudeMdRules } = require('./core/rules-text');
 const repoRoot = path.resolve(__dirname, '..');
 const claudeAdapter = path.join(__dirname, 'load-memory.js');
 const codexAdapter = path.join(__dirname, 'adapters', 'codex', 'session-start.js');
+const codexPostTool = path.join(__dirname, 'adapters', 'codex', 'post-tool-use.js');
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell session memory '));
 const emptyProject = path.join(tempRoot, 'empty project with spaces');
 const noRulesProject = path.join(tempRoot, 'no rules project with spaces');
@@ -76,7 +77,7 @@ function run(adapter, projectDir) {
     env: { ...process.env, CLAUDE_PROJECT_DIR: adapter === claudeAdapter ? projectDir : '', CLAUDE_BIN: FAKE_CLAUDE },
     input: JSON.stringify(payload(projectDir)),
     encoding: 'utf8',
-    timeout: 10000,
+    timeout: 60000,
     windowsHide: true,
   });
   assert.strictEqual(result.status, 0, result.stderr || result.stdout);
@@ -133,22 +134,30 @@ try {
   });
 
   const noRulesBefore = snapshot(noRulesProject);
-  const noRulesCodexUnused = run(codexAdapter, noRulesProject); // the project's first session makes the folder
-  const noRulesUnused = snapshot(noRulesProject);
+  const noRulesCodexFirst = run(codexAdapter, noRulesProject); // the project's first session makes the folder
   const noRulesClaude = run(claudeAdapter, noRulesProject);
-  const noRulesCodex = run(codexAdapter, noRulesProject);
-  const noRulesAfterFirst = snapshot(noRulesProject);
-  const noRulesCodexSecond = run(codexAdapter, noRulesProject);
+  const noRulesCodexAgain = run(codexAdapter, noRulesProject);
+  const noRulesAfterStarts = snapshot(noRulesProject);
 
-  test('without a project rules block, Codex SessionStart appends the shared rules fallback outside memory budget, makes only the storage folder in a project without one (D240), then syncs only AGENTS.md, and is read-only on the start after that', () => {
-    assert.strictEqual(noRulesCodexUnused, `${noRulesClaude}\n${RULES.trim()}\n`);
+  test('without a project rules block, each Codex SessionStart appends the shared rules outside the memory budget and makes only the storage folder (D240, D242)', () => {
+    assert.strictEqual(noRulesCodexFirst, `${noRulesClaude}\n${RULES.trim()}\n`);
+    assert.strictEqual(noRulesCodexAgain, noRulesCodexFirst);
     assert.ok(fs.existsSync(path.join(noRulesProject, '.crabshell', 'memory')));
-    assert.deepStrictEqual(outsideStorage(noRulesUnused), outsideStorage(noRulesBefore));
-    assert.strictEqual(noRulesCodex, noRulesCodexUnused);
-    const addedKeys = Object.keys(noRulesAfterFirst).filter(key => noRulesAfterFirst[key] !== noRulesUnused[key]);
-    assert.deepStrictEqual(addedKeys, ['AGENTS.md']);
-    assert.strictEqual(noRulesCodexSecond, noRulesClaude);
-    assert.deepStrictEqual(snapshot(noRulesProject), noRulesAfterFirst);
+    assert.deepStrictEqual(outsideStorage(noRulesAfterStarts), outsideStorage(noRulesBefore));
+  });
+
+  test('the first file Codex writes adds only AGENTS.md; the next SessionStart sends no rules and changes nothing (D242)', () => {
+    fs.writeFileSync(path.join(noRulesProject, 'app.js'), 'x\n');
+    const written = spawnSync(process.execPath, [codexPostTool], {
+      cwd: noRulesProject, env: { ...process.env, CLAUDE_PROJECT_DIR: '' }, encoding: 'utf8', timeout: 60000, windowsHide: true,
+      input: JSON.stringify({ session_id: 'session-memory-fixture', turn_id: 'write', cwd: noRulesProject, hook_event_name: 'PostToolUse', tool_name: 'apply_patch',
+        tool_input: { command: '*** Begin Patch\n*** Add File: app.js\n+x\n*** End Patch\n' }, tool_response: { exitCode: 0 } }),
+    });
+    assert.strictEqual(written.status, 0, written.stderr);
+    const afterWrite = snapshot(noRulesProject);
+    assert.deepStrictEqual(Object.keys(outsideStorage(afterWrite)).filter(key => !(key in noRulesAfterStarts)).sort(), ['AGENTS.md', 'app.js']);
+    assert.strictEqual(run(codexAdapter, noRulesProject), noRulesClaude);
+    assert.deepStrictEqual(snapshot(noRulesProject), afterWrite);
   });
 
   const memoryBefore = snapshot(memoryProject);

@@ -101,7 +101,7 @@ try {
     assert.equal(line.model, null, 'no model in the payload and no transcript');
   });
 
-  check('AC2: an allowed Stop records the question it sends', () => {
+  check('AC2: a Stop records the question it sends', () => {
     const dir = project();
     const asked = run(CONTROLLER, stopPayload('이건 설정 파일이에요.', { prompt_id: 'p2' }), dir);
     assert.equal(asked.status, 0);
@@ -240,7 +240,7 @@ try {
     assert.equal(afterDeny[1].kind, 'block');
     assert.equal(fs.existsSync(otherFile), false);
 
-    // An open ticket alone does not produce a Stop block.
+    // A Stop is allowed with a ticket in progress, and records nothing.
     fs.mkdirSync(path.join(dir, '.crabshell', 'discussion'), { recursive: true });
     fs.mkdirSync(path.join(dir, '.crabshell', 'ticket'), { recursive: true });
     fs.writeFileSync(path.join(dir, '.crabshell', 'discussion', 'D001-x.md'), '---\nid: D001\nstatus: open\n---\n# D001\n');

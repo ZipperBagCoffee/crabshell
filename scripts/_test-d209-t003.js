@@ -205,19 +205,16 @@ try {
   // AC5 (B10/F12): UUIDv7 ids one second apart have distinct keys; legacy 8-char folder still reads.
   test('AC5/B10: two UUIDv7 sessions do not collide and existing 8-char folder is still read', () => {
     const { sessionKey, readSessionState } = require('./core/session-state');
-    const { noteExecutionAuthorization, decideStop } = require('./core/completion-control');
-    const { notePrompt } = require('./core/turn-state');
+    const { notePrompt, promptUserTyped } = require('./core/turn-state');
     const s1 = '01939a40-1111-7000-8000-aaaaaaaaaaaa';
     const s2 = '01939a40-ffff-7000-8000-bbbbbbbbbbbb';
     assert.notStrictEqual(sessionKey(s1), sessionKey(s2));
 
     const p = path.join(root, 'b10');
     fs.mkdirSync(path.join(p, '.crabshell', 'memory'), { recursive: true });
-    noteExecutionAuthorization(p, { session_id: s1, turn_id: 't1', prompt: 'Implement D001 now.' });
-    notePrompt(p, { session_id: s1, turn_id: 't1' }, { intent: 'execution', userAuthored: true });
-    notePrompt(p, { session_id: s2, turn_id: 't2' }, { intent: 'question', userAuthored: true });
-    const stop = decideStop(p, { hook_event_name: 'Stop', session_id: s1, turn_id: 't1', stop_hook_active: false });
-    assert.strictEqual(stop.reason, 'execution-authorized', JSON.stringify(stop));
+    notePrompt(p, { session_id: s1, turn_id: 't1' }, { userTyped: true });
+    notePrompt(p, { session_id: s2, turn_id: 't1' }, { userTyped: false });
+    assert.deepStrictEqual([s1, s2].map(id => promptUserTyped(p, { session_id: id, turn_id: 't1' })), [true, false]);
 
     // Legacy 8-char folder read fallback.
     const legacyDir = path.join(p, '.crabshell', 'memory', 'session-state', '01939a40');

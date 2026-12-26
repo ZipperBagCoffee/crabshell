@@ -6,7 +6,6 @@
 const TASK_HEADING = '## Current Task (Crabshell progress)';
 const TASK_AUTHORITY = {
   session: 'Persisted task record of this session, not user authority to resume. Follow the latest user request; when it continues this task, start from the current decision and the next step below and reopen the named sources before relying on them.',
-  execution: 'The current user prompt authorizes work only within its requested scope. The record below says where that task stands and which decision is current; reopen the named sources before relying on them.',
   compact: 'The conversation was shortened. This is the task this session was working on, as recorded; follow the latest user request and reopen the named sources before relying on them.',
   worker: 'The parent session\'s current task, for orientation only. Your assigned scope and permissions are those of your brief; this record does not widen them.',
 };

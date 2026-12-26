@@ -2,8 +2,8 @@
 // D222_T004: the task-progress hook integration (core/progress-context.js) through the real
 // hook entry points, with the hook payload shapes they receive: UserPromptSubmit
 // (inject-rules main), SessionStart (memory-context), compaction (compaction-context),
-// SubagentStart (subagent-context), Codex PostToolUse recorders and the Codex Stop answer
-// (completion-controller respond), and the save paths (delta finalize, Codex memory save).
+// SubagentStart (subagent-context), Codex PostToolUse recorders and the Codex Stop hook
+// (adapters/codex/stop.js), and the save paths (delta finalize, Codex memory save).
 // The lookup and renderer (core/progress getProgress, core/progress-view renderResume) are
 // replaced by small fakes with the D222 shared interface, so this runs before or after the
 // sibling tickets land; the observed-change cases use the real core/progress-store.
@@ -16,6 +16,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const { spawnSync } = require('child_process');
 
 const progressContext = require('./core/progress-context');
 const { buildMemoryContext } = require('./core/memory-context');
@@ -384,24 +385,22 @@ test('SubagentStart: the held work reaches a worker of a turn about it, framed b
   assert.strictEqual(buildSubagentContext(dir, { payload: { agent_type: 'general-purpose' } }), buildSubagentContext(dir), 'no session: as before');
 });
 
-// ---------- Codex: observed changes stored only at an allowed Stop ----------
+// ---------- Codex: observed changes stored only at the end of a turn ----------
 
 async function postToolUse(projectDir, payload) {
   const { CHECKS } = require('./adapters/codex/post-tool-use');
   const { runChecks } = require('./core/dispatch');
   return runChecks(CHECKS, payload, projectDir);
 }
+// The Codex Stop hook as the host runs it; it prints nothing.
 function stop(projectDir, payload) {
-  const write = process.stdout.write;
-  let out = '';
-  process.stdout.write = chunk => { out += chunk; return true; };
-  try { require('./completion-controller').respond({ hook_event_name: 'Stop', cwd: projectDir, ...payload }, { host: 'codex', projectDir }); }
-  finally { process.stdout.write = write; }
-  return out;
+  const result = spawnSync(process.execPath, [path.join(__dirname, 'adapters', 'codex', 'stop.js')],
+    { cwd: projectDir, input: JSON.stringify({ hook_event_name: 'Stop', cwd: projectDir, ...payload }), encoding: 'utf8', windowsHide: true });
+  assert.deepStrictEqual([result.status, result.stdout], [0, ''], result.stderr);
 }
 const patch = files => `*** Begin Patch\n${files.map(f => `*** Add File: ${f}\n+hello`).join('\n')}\n*** End Patch`;
 
-test('Codex first work in a folder without documents or git: allowed Stop stores observed paths once', async () => {
+test('Codex first work in a folder without documents or git: the Stop stores observed paths once', async () => {
   const { dir } = makeProject('docless', { withDocs: false });
   progressContext.setModules(null); // the real progress-store
   const sid = session();
@@ -411,17 +410,15 @@ test('Codex first work in a folder without documents or git: allowed Stop stores
   assert.deepStrictEqual(readSessionState(dir, sid, progressContext.OBSERVED_STATE).files, [file], 'only the project file');
   assert.ok(!fs.existsSync(path.join(dir, '.crabshell', 'progress')), 'nothing stored before Stop');
 
-  const before = stop(dir, { session_id: sid, is_interrupt: true });
+  stop(dir, { session_id: sid, is_interrupt: true });
   assert.ok(!fs.existsSync(path.join(dir, '.crabshell', 'progress', 'changes.jsonl')), 'an interrupted turn stores nothing');
-  void before;
 
-  const out = stop(dir, { session_id: sid });
+  stop(dir, { session_id: sid });
   const { loadChanges, progressPaths } = require('./core/progress-store');
   const stored = loadChanges(progressPaths(dir).changes).changes;
   assert.strictEqual(stored.length, 1, JSON.stringify(stored));
   assert.deepStrictEqual([stored[0].type, stored[0].target, stored[0].source, stored[0].value], ['observed', file, file, file]);
   assert.strictEqual(readSessionState(dir, sid, progressContext.OBSERVED_STATE), null, 'the list is cleared');
-  assert.ok(out === '' || JSON.parse(out), 'the Stop answer stays one JSON object or nothing');
 
   stop(dir, { session_id: sid });
   assert.strictEqual(loadChanges(progressPaths(dir).changes).changes.length, 1, 'a retried Stop stores nothing twice');
@@ -460,7 +457,7 @@ test('Codex: a failed call or a question-only turn records nothing; a selected t
   assert.strictEqual(later.target, other);
 });
 
-test('Codex: a store failure keeps the change for the next allowed Stop with the same key', () => {
+test('Codex: a store failure keeps the change for the next Stop with the same key', () => {
   const { dir } = makeProject('retry', { withDocs: false });
   const sid = session();
   progressContext.noteObserved(dir, sid, ['a.txt', 'b.txt']);

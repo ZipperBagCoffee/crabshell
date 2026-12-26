@@ -10,7 +10,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { extractDelta, readSessionL1 } = require('./extract-delta');
-const { cleanupDuplicateL1 } = require('./counter');
+const { archiveSessionLogs } = require('./core/session-archive');
 
 const KEY = 'abcd1234';
 const FIELD = 'committedL1';
@@ -233,14 +233,15 @@ test('a line without ts ends the committed part', () => {
   assert.strictEqual(result.entryCount, 2);
 });
 
-test('cleanupDuplicateL1 removes the selected file: the other file of the session is read from the start', () => {
+test('the selected file is moved to the archive: the other file of the session is read from the start', () => {
   const dir = project(ts(5), l1Text(range(1, 12)), l1Name('20260101_000000'));
   fs.writeFileSync(path.join(sessionsOf(dir), l1Name('20260102_000000')), l1Text(range(1, 8)));
   run(dir);
   assert.strictEqual(saved(dir).file, l1Name('20260102_000000'), 'the newer name was read');
   commit(dir);
-  cleanupDuplicateL1(path.join(sessionsOf(dir), l1Name('20260101_000000')));
-  assert(!fs.existsSync(path.join(sessionsOf(dir), l1Name('20260102_000000'))), 'cleanupDuplicateL1 kept the larger file');
+  const longAgo = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000);
+  fs.utimesSync(path.join(sessionsOf(dir), l1Name('20260102_000000')), longAgo, longAgo);
+  assert.deepStrictEqual(archiveSessionLogs(sessionsOf(dir)), [l1Name('20260102_000000')], 'only the unused file is archived');
   const { start, result } = runBoth(dir);
   assert.strictEqual(start, 0);
   assert.strictEqual(result.entryCount, 4, 'lines 9-12');

@@ -27,8 +27,8 @@ async function main() {
     } catch {}
   }
   // Judge by AGENTS.md (Codex's instruction file). When its rules are missing or stale before the
-  // sync, sync the managed block (core/rules-text syncHostRules; fail-open, preserving user text)
-  // and inject RULES outside the memory budget for this session only.
+  // sync, update the managed block it holds (core/rules-text syncHostRules; fail-open, preserving
+  // user text) and inject RULES outside the memory budget for this session only.
   try {
     const rulesText = require('../../core/rules-text');
     const rulesNotice = rulesText.sessionStartRulesNotice(normalized.projectDir, INSTRUCTION_FILES);
@@ -40,7 +40,6 @@ async function main() {
       extraContext.push(rulesNotice);
     }
   } catch {}
-  // After the rules sync: a project's first session still writes no new AGENTS.md (D240).
   require('../../init').ensureStorage(normalized.projectDir);
   const sessionId = normalized.hookData.session_id;
   if (normalized.source === 'compact') {

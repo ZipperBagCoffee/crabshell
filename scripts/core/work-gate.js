@@ -7,7 +7,7 @@
 // The gate is on only in projects that use Crabshell documents (a discussion, ticket or
 // hotfix INDEX.md). Writes inside .crabshell/ or .git/, outside the project, and calls
 // without a session id pass. Best effort for shell commands (core/shell-writes
-// writtenShellPaths). Fail-open: the dispatcher skips a check that throws.
+// shellWriteTargets). Fail-open: the dispatcher skips a check that throws.
 
 const fs = require('fs');
 const path = require('path');
@@ -86,19 +86,15 @@ function plannedText(doc) {
 }
 // A file is named by its project path, its file name as a word, or its folder when that
 // folder is at least two levels deep ("scripts/core/"; a top folder alone names too much).
-// A copy kept beside a named file under its full name plus a suffix ("a.js.bak", the
-// rules' backup before an edit; seen in a live session, D216) counts as named.
+// The backup the rules ask for before an edit ("a.js.bak") goes with its file.
 // D220: a path entry ending in "/" (two levels or more) covers everything under it, and a
 // file in a git work tree nested in the project (a linked worktree: workTree below) is
 // also matched by its path inside that work tree, against entries written either way.
 function namesFile(text, relative, view = null) {
-  const parts = relative.split('/');
-  const base = parts[parts.length - 1];
-  const copyOf = base.split('.').length > 2 ? [...parts.slice(0, -1), base.slice(0, base.lastIndexOf('.'))].join('/') : null;
-  if (namesExactly(text, relative) || Boolean(copyOf && namesExactly(text, copyOf))) return true;
-  const repo = view && view.repo ? view.repo : relative;
-  const repoCopy = copyOf && view && view.repo ? [...repo.split('/').slice(0, -1), repo.split('/').pop().slice(0, repo.split('/').pop().lastIndexOf('.'))].join('/') : copyOf;
-  return planEntries(text, view && view.prefix).some(entry => entryCovers(entry, repo.toLowerCase()) || Boolean(repoCopy && entryCovers(entry, repoCopy.toLowerCase())));
+  const original = file => file.replace(/\.bak$/i, '');
+  if (namesExactly(text, relative) || namesExactly(text, original(relative))) return true;
+  const repo = (view && view.repo ? view.repo : relative).toLowerCase();
+  return planEntries(text, view && view.prefix).some(entry => entryCovers(entry, repo) || entryCovers(entry, original(repo)));
 }
 
 // The path entries of a plan text (already lowercased, forward slashes): words holding a
@@ -176,37 +172,12 @@ function ignoredOutputs(projectDir, targets, timeoutMs = IGNORE_TIMEOUT_MS, tree
 // about 135 ms, so this bounds a stuck git, not a normal one.
 const IGNORE_TIMEOUT_MS = 3000;
 
-// Scratch directories created by a worker are not necessarily git-ignored. A
-// temporary name alone is not evidence of ownership: require an active ticket
-// recording this worktree and a clean index lookup in that tree. Return owners
-// so that cleanup still goes through the ticket's normal skill check.
-function scratchOwners(projectDir, view, docs, shell, toolName, timeout = IGNORE_TIMEOUT_MS) {
-  if (!view || !/^\.[^/]*te?mp$/i.test(view.repo)) return [];
-  const { isLiteralRemoval, toolDialect } = require('./shell-writes');
-  if (!isLiteralRemoval(shell, toolDialect(toolName))) return [];
-  const { pathKey, recordedWorktrees } = require('./worktree-check');
-  try {
-    const dir = path.join(view.tree, view.repo);
-    if (!fs.lstatSync(dir).isDirectory() || fs.existsSync(path.join(dir, '.git'))) return [];
-    const owners = docs.filter(doc => doc.kind === 'ticket' &&
-      recordedWorktrees(fs.readFileSync(doc.file, 'utf8')).some(record =>
-        record.state === 'active' && pathKey(record.path, projectDir) === pathKey(view.tree)));
-    if (!owners.length) return [];
-    const result = require('child_process').spawnSync('git',
-      ['-C', view.tree, '--literal-pathspecs', 'ls-files', '--cached', '-z', '--', view.repo],
-      { encoding: 'utf8', timeout, windowsHide: true });
-    return result.status === 0 && result.stdout === '' ? owners : [];
-  } catch {
-    return [];
-  }
-}
-
 function namesExactly(text, relative) {
   const target = relative.toLowerCase();
   const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // A slash on either side makes this part of a longer path. In particular,
-  // neither occurrence of "src" in "src/src.js" names the directory itself.
-  const named = name => new RegExp(`(?:^|[^\\w./-])${escape(name)}(?![\\w/-])`).test(text);
+  // neither occurrence of "src" in "src/src.js" names the directory itself, and "a.js" does not name "a".
+  const named = name => new RegExp(`(?:^|[^\\w./-])${escape(name)}(?![\\w/-]|\\.\\w)`).test(text);
   const base = target.split('/').pop();
   return named(target) || (base !== target && named(base));
 }
@@ -253,13 +224,10 @@ function skillsMissing(projectDir, session, installed, agentId, doc) {
 function projectTargets(payload, projectDir, { shell }) {
   const { isCodeFile } = require('../doc-watchdog');
   const base = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : projectDir;
-  const { canonicalPath } = require('./path-policy');
+  const { canonicalPath, shellCallFiles } = require('./path-policy');
   const resolve = target => path.resolve(base, canonicalPath(target));
   let targets = writtenPaths(payload);
-  if (!targets.length && shell) {
-    const { toolDialect, writtenShellPaths } = require('./shell-writes');
-    targets = writtenShellPaths(shell, { dialect: toolDialect(payload.tool_name) });
-  }
+  if (!targets.length && shell) targets = shellCallFiles(payload, projectDir);
   return targets.map(resolve).filter(target => isCodeFile(projectDir, target));
 }
 
@@ -306,10 +274,6 @@ function evaluateWorkGate(payload, projectDir, options = {}) {
   // A target no document plans: an output git ignores passes; anything else waits.
   const unowned = owned.filter(entry => !entry.owners.length).map(entry => entry.target);
   const ignored = unowned.length ? ignoredOutputs(projectDir, unowned, options.ignoreTimeoutMs, trees) : new Set();
-  // Keep the existing exemption for ignored outputs, even before skills open.
-  if (owned.length === 1 && unowned.length && !ignored.size && docs.length && !fileWrites && shell) {
-    owned[0].owners = scratchOwners(projectDir, owned[0].view, docs, shell, toolName, options.ignoreTimeoutMs);
-  }
   const waiting = owned.filter(entry => !entry.owners.length && !ignored.has(entry.target)).map(entry => entry.target);
   if (waiting.length) {
     const problem = docs.length ? null : { doc: null, missing: [], skipped: [] };

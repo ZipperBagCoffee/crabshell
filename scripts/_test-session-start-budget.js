@@ -1,7 +1,7 @@
 'use strict';
 // D119 P177_T001: SessionStart context must stay under the host's 10,000-character
 // inline limit (larger output is moved to a file with only a 2,000-character preview),
-// keep the newest memory, and show only the current session's recovery record.
+// keep the newest memory, and never carry the user's words over.
 const fs = require('fs');
 const path = require('path');
 const h = require('./testlib/hook-harness');
@@ -32,7 +32,7 @@ const codexStart = (project, sid) => h.runHook(root, 'adapters/codex/session-sta
 
 {
   const project = seedProject('b1-large', 60, 5000);
-  const bPrompt = 'Implement the B fixture change. B-RECOVERY-MARKER ' + 'with a long request body '.repeat(40);
+  const bPrompt = 'Implement the B fixture change. B-USER-WORDS ' + 'with a long request body '.repeat(40);
   const tB = path.join(root, 'b1-B.jsonl');
   h.writeTranscript(tB, [h.userLine(bPrompt, new Date().toISOString())]);
   h.runHook(root, 'inject-rules.js', [], { hook_event_name: 'UserPromptSubmit', session_id: B, prompt: bPrompt, transcript_path: tB, cwd: project }, project);
@@ -40,7 +40,6 @@ const codexStart = (project, sid) => h.runHook(root, 'adapters/codex/session-sta
   const other = contextOf(claudeStart(project, C, 'startup'));
   report.check('B1 Claude SessionStart stays under the 10,000-character inline limit', other.length > 0 && other.length < HOST_INLINE_LIMIT, `length=${other.length}`);
   report.check('B1 the newest memory entry survives the budget', other.includes('LATEST-MEMORY-MARKER'));
-  report.check('B1 another session\'s recovery record is not shown', !other.includes('Last Work Record'));
 
   const codexFirst = contextOf(codexStart(project, C));
   const rulesMarker = '\n## CRITICAL RULES (Core Principles Alignment)';
@@ -51,14 +50,18 @@ const codexStart = (project, sid) => h.runHook(root, 'adapters/codex/session-sta
   report.check('B2a Codex first SessionStart keeps the newest memory entry alongside RULES',
     codexFirst.includes('LATEST-MEMORY-MARKER'));
 
+  // The first file the session writes puts the rules in AGENTS.md.
+  fs.writeFileSync(path.join(project, 'app.js'), 'x\n');
+  h.runHook(root, 'adapters/codex/post-tool-use.js', [], { hook_event_name: 'PostToolUse', session_id: C, turn_id: 'write', cwd: project, tool_name: 'apply_patch',
+    tool_input: { command: '*** Begin Patch\n*** Add File: app.js\n+x\n*** End Patch\n' }, tool_response: { exitCode: 0 } }, project);
   const codexSecond = contextOf(codexStart(project, C));
-  report.check('B2b Codex second SessionStart (after AGENTS.md sync) stays under the 10,000-character inline limit without RULES',
+  report.check('B2b Codex SessionStart after AGENTS.md holds the rules stays under the 10,000-character inline limit without RULES',
     codexSecond.length > 0 && codexSecond.length < HOST_INLINE_LIMIT && !codexSecond.includes('## CRITICAL RULES (Core Principles Alignment)'),
     `length=${codexSecond.length}`);
-  report.check('B2b Codex second SessionStart keeps the newest memory entry', codexSecond.includes('LATEST-MEMORY-MARKER'));
+  report.check('B2b Codex SessionStart after AGENTS.md holds the rules keeps the newest memory entry', codexSecond.includes('LATEST-MEMORY-MARKER'));
 
   const own = contextOf(claudeStart(project, B, 'resume'));
-  report.check('B3 the resuming session still sees its own recovery record, without the user\'s words (D211)', own.includes('Last Work Record') && !own.includes('B-RECOVERY-MARKER'), `length=${own.length}`);
+  report.check('B3 neither another session nor the resuming one is shown the user\'s words (D211)', own.length > 0 && !own.includes('B-USER-WORDS') && !other.includes('B-USER-WORDS'), `length=${own.length}`);
   report.check('B3 the resumed context also stays under the inline limit', own.length < HOST_INLINE_LIMIT, `length=${own.length}`);
 }
 {
