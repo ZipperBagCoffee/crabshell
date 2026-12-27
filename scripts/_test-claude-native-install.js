@@ -8,6 +8,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { validateSessionStartOutput } = require('./core/memory-context');
 const { STORAGE_ROOT } = require('./constants');
+const { MARKER_START } = require('./core/claude-md-rules');
 
 const sourceRoot = path.resolve(__dirname, '..');
 const testRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell claude install '));
@@ -186,7 +187,7 @@ try {
       input: JSON.stringify({ hook_event_name: 'PostToolUse', session_id: 'installed-write', cwd: projectRoot, tool_name: 'Write', tool_input: { file_path: file, content: 'x\n' }, tool_response: { success: true } }),
     });
     assert.strictEqual(written.status, 0, written.stderr);
-    assert.match(fs.readFileSync(path.join(projectRoot, 'CLAUDE.md'), 'utf8'), /CRITICAL RULES/);
+    assert.ok(fs.readFileSync(path.join(projectRoot, 'CLAUDE.md'), 'utf8').includes(MARKER_START));
   });
 
   test('installed Claude execution leaves built-in auto-memory MEMORY.md untouched (D207)', () => {

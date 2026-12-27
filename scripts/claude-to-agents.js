@@ -16,14 +16,21 @@ function parseArgs(argv) {
 }
 
 // `block`: whether the managed rules block was found whole; only then does its end get a marker.
+// `prefix`: what the user wrote above that block.
 function splitClaudeMd(text) {
   const block = findManagedBlock(text);
   if (block) {
-    return { managed: text.slice(0, block.endIdx).trim(), project: text.slice(block.nextIdx).trim(), block: true };
+    return {
+      prefix: text.slice(0, block.startIdx).trim(),
+      managed: text.slice(block.startIdx, block.endIdx).trim(),
+      project: text.slice(block.nextIdx).trim(),
+      block: true
+    };
   }
   const idx = text.indexOf(MARKER_END);
-  if (idx === -1) return { managed: text.trim(), project: '', block: false };
+  if (idx === -1) return { prefix: '', managed: text.trim(), project: '', block: false };
   return {
+    prefix: '',
     managed: text.slice(0, idx).trim(),
     project: text.slice(idx + MARKER_END.length).trim(),
     block: false
@@ -31,16 +38,16 @@ function splitClaudeMd(text) {
 }
 
 function convert(text) {
-  const { managed, project, block } = splitClaudeMd(text);
+  const { prefix, managed, project, block } = splitClaudeMd(text);
 
   const parts = [
     '# AGENTS.md',
     '',
     '> Generated from CLAUDE.md by `scripts/claude-to-agents.js`.',
-    '> Claude-specific hook behavior is advisory in Codex unless a Codex skill or script explicitly runs it.',
-    '',
-    convertRules(managed)
+    '> Claude-specific hook behavior is advisory in Codex unless a Codex skill or script explicitly runs it.'
   ];
+  if (prefix) parts.push('', prefix);
+  parts.push('', convertRules(managed));
 
   // The end marker lets a later sync replace only the rules (core/claude-md-rules).
   if (block) parts.push('', MARKER_END);

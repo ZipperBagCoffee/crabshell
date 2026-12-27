@@ -6,7 +6,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const h = require('./testlib/hook-harness');
 const { RULES, claudeSessionRules, rulesParts } = require('./core/rules-text');
-const { MARKER_START, MARKER_END } = require('./core/claude-md-rules');
+const { LEGACY_MARKER_START, MARKER_START, MARKER_END } = require('./core/claude-md-rules');
 
 const PLUGIN = path.join(__dirname, '..');
 const HOST_INLINE_LIMIT = 10000; // https://code.claude.com/docs/en/hooks, additionalContext
@@ -73,7 +73,7 @@ for (const [name, files] of [['empty', {}], ['own-notes', { 'CLAUDE.md': '# My n
 
 {
   const current = `${RULES.trim()}\n\n${MARKER_END}\n`;
-  const older = `${MARKER_START}\n\nolder rules\n\n${MARKER_END}\n`;
+  const older = `${LEGACY_MARKER_START}\n\nolder rules\n\n${MARKER_END}\n`;
   const pluginName = JSON.parse(fs.readFileSync(path.join(PLUGIN, '.claude-plugin', 'plugin.json'), 'utf8')).name;
   for (const [name, files] of [
     ['current rules', { 'CLAUDE.md': current }], ['older rules', { 'CLAUDE.md': older }],

@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { MARKER_START } = require('./core/claude-md-rules');
 
 const sessionStart = path.join(__dirname, 'load-memory.js');
 const userPrompt = path.join(__dirname, 'inject-rules.js');
@@ -99,7 +100,7 @@ try {
     const written = run(postToolUse, { hook_event_name: 'PostToolUse', session_id: 'preservation-session-1', cwd: projectRoot, tool_name: 'Write', tool_input: { file_path: file, content: 'x\n' }, tool_response: { success: true } });
     if (written.status !== 0) throw new Error(written.stderr || written.stdout);
     const after = fs.readFileSync(claudeMd, 'utf8');
-    if (!after.includes('CRITICAL RULES') || !after.endsWith('# Project instructions\n')) throw new Error('CLAUDE.md was not synchronized');
+    if (!after.includes(MARKER_START) || !after.endsWith('# Project instructions\n')) throw new Error('CLAUDE.md was not synchronized');
   });
 
   test('the session leaves Claude built-in auto memory untouched (D207 AC3)', () => {

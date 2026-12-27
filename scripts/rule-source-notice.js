@@ -29,7 +29,7 @@ const fs = require('fs');
 const path = require('path');
 const { STORAGE_ROOT } = require('./constants');
 const { claudeConfigDir } = require('./core/claude-config-dir');
-const { CONVERTED_HEADING, MARKER_START, findManagedBlocks, findOlderCopies } = require('./core/claude-md-rules');
+const { CONVERTED_HEADING, LEGACY_MARKER_START, MARKER_START, findManagedBlocks, findOlderCopies } = require('./core/claude-md-rules');
 const { HOST_INSTRUCTION_FILES } = require('./core/rules-text');
 const { readSection } = require('./core/doc-lookup');
 const { projectMemoryLocations, readableProjectMemoryPath } = require('./core/project-memory');
@@ -80,7 +80,7 @@ const readText = file => { try { return fs.readFileSync(file, 'utf8'); } catch {
 const RULE_NOTICE = file => `[CRABSHELL] ${file} is read by later sessions as rules. Each rule you added there must come from the user's words or a decision they confirmed; a standard of your own is written as yours ("Claude's judgment, not the user's") or left out.`;
 // D220: a line copied from Crabshell's managed rules block is in the file, but it is Crabshell's
 // rule, not the project's; saying it is "not in the file" sent sessions looking for a typo.
-const MANAGED_NOTICE = file => `[CRABSHELL] The new [Project] line in ${file} comes from Crabshell's managed rules block (headed "${MARKER_START}" or "${CONVERTED_HEADING}"), which every session already loads; it is not a project constraint. Leave it out, or put the project's own rule there.`;
+const MANAGED_NOTICE = file => `[CRABSHELL] The new [Project] line in ${file} comes from Crabshell's managed rules block (headed "${MARKER_START}", "${CONVERTED_HEADING}" or, up to v21.241.0, "${LEGACY_MARKER_START}"), which every session already loads; it is not a project constraint. Leave it out, or put the project's own rule there.`;
 // D238: an edited older copy of the rules mixes Crabshell's lines with the user's.
 const OLDER_COPY_NOTICE = file => `[CRABSHELL] The new [Project] line in ${file} is only in an older copy of Crabshell's rules in the project instruction file. Leave it out if it is Crabshell's own rule; keep it if the user wrote it for this project.`;
 const PROJECT_NOTICE = (file, projectFile) => `[CRABSHELL] The new [Project] line in ${file} is not word for word in ${projectFile} or the project instruction file. A [Project] line copies the rule's own words (a whole sentence or a clause of it, optionally followed by its source in parentheses); a reworded, summarized or translated rule, or a constraint of your own, goes on an [Inferred] line.`;

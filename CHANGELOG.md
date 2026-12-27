@@ -1,5 +1,21 @@
 # Changelog
 
+## [21.242.0] - 2026-12-26
+
+### Calm, evidence-first instructions (D244)
+
+- **The reset checks before it reports.** Typing a reset keyword (`아시발멈춰`, `BRAINMELT`) still stops the work, sends the agent back to the project's rules file and asks for a direct statement without excuses. The text no longer assumes that a rule was broken. The agent first checks its recent turns and tool outputs against the rules. When a rule was broken it names the rule, the turn, the phrase and the cause; when the evidence shows none, it says that plainly instead of making one up. The alarm tag and the words in capital letters are gone.
+- **No threat in the rules.** The No sabotage rule ended with a mention of legal risk. It now ends "that is sabotage and is not allowed." Everything it asks for and forbids is unchanged, for workers too.
+- **A plain heading for the rules.** The rules section in `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` opens with `## Crabshell Rules (Core Principles Alignment)` instead of `## CRITICAL RULES (Core Principles Alignment)`. A file with the old heading gets the new one in place at the next session start. What you wrote above and below the section stays, including when converting `CLAUDE.md` to `AGENTS.md` with `scripts/claude-to-agents.js`. The heading in a converted `AGENTS.md` is the same as before.
+
+### What to do
+
+- Update the plugin on every host you use. A host that still runs an older version does not know the new heading and adds its own rules section on top when it first changes a file of the project. The next session on this version leaves one section again.
+
+### Limits
+
+- Whether the calmer text changes how often an agent invents a violation or gives in to a wrong claim was not measured.
+
 ## [21.241.0] - 2026-12-26
 
 ### The goal comes first while working (D243)

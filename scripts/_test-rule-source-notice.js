@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const h = require('./testlib/hook-harness');
 const { convert } = require('./claude-to-agents');
-const { MARKER_END, MARKER_START } = require('./core/claude-md-rules');
+const { LEGACY_MARKER_START, MARKER_END, MARKER_START } = require('./core/claude-md-rules');
 const { RULES } = require('./core/rules-text');
 const { MANAGED_NOTICE, OLDER_COPY_NOTICE, PROJECT_NOTICE, RULE_NOTICE, ruleSourceNotice } = require('./rule-source-notice');
 
@@ -113,6 +113,13 @@ check('AC6 twins: words only in the managed block or in another section of proje
 check('D220 a [Project] line copied from the managed rules block (source note included) gets the managed-block notice, not "not in the file"', () => {
   const texts = [projectLine('a rule Crabshell ships'), projectLine('a rule Crabshell ships (CLAUDE.md Rows and columns)')];
   return texts.every(text => text === MANAGED_NOTICE(rel(discussion))) || JSON.stringify(texts);
+});
+check('D244 a managed block still under the legacy heading is recognized, the notice names both headings, and the rule below it stays a project rule', () => {
+  const other = h.makeProject(root, 'legacy-heading');
+  fs.writeFileSync(path.join(other, 'CLAUDE.md'), [LEGACY_MARKER_START, '- a rule Crabshell shipped', MARKER_END, '- use bun here'].join('\n'));
+  const doc = path.join(other, '.crabshell', 'discussion', 'D001-topic.md');
+  const [managed, own] = ['a rule Crabshell shipped', 'use bun here'].map(text => notice(patched(doc, ['+- [Project] ' + text], nextPrompt())));
+  return (/managed rules block/.test(managed || '') && [MARKER_START, LEGACY_MARKER_START].every(heading => managed.includes(heading)) && own === null) || JSON.stringify([managed, own]);
 });
 check('D237_T003 a rule copied from a converted AGENTS.md (new, or an old one without an end marker) gets the managed-block notice; its project rules stay silent', () => {
   const converted = {

@@ -50,18 +50,19 @@ function checkEmergencyStop(hookData) {
   return EMERGENCY_KEYWORDS.some(kw => input.includes(kw));
 }
 
+// The evidence comes before the verdict: the reset does not presume that a rule was broken (D244).
 const EMERGENCY_STOP_CONTEXT = `
-<EXTREMELY_IMPORTANT>
-[DIAGNOSTIC RESET] The user triggered a diagnostic reset: your behavior differs from what was intended.
+[DIAGNOSTIC RESET] The user triggered a diagnostic reset. Stop, and check this session against its rules.
 
-1. STOP all current work now. Do NOT continue your previous task.
+1. Stop all current work now. Do not continue your previous task.
 2. Read CLAUDE.md now with the Read tool. Do not rely on memory.
-3. Identify which specific rule(s) in CLAUDE.md this session departed from, in which turn, quoting the offending phrase from the recent transcript.
-4. State what went wrong as a direct statement, not a question, without excuses.
+3. Check the recent turns and their tool outputs against CLAUDE.md before you conclude anything.
+4. Report what you found as a direct statement, not a question:
+   - A rule was broken: name the specific rule(s), the turn, the offending phrase, and the cause, without excuses.
+   - The tool evidence shows no broken rule: say that plainly. Do not make up a violation.
 5. Memory operations (delta, rotation) may continue normally.
 
-This context REPLACES all normal instructions for this turn. Your ONLY job now is steps 1-4.
-</EXTREMELY_IMPORTANT>
+This context replaces all normal instructions for this turn. Your only job now is steps 1-4.
 `;
 
 // Whether this prompt was started by the user typing a message (D198_T005).

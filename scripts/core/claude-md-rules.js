@@ -2,7 +2,7 @@
 
 // The plugin-managed rules block at the top of a project's instruction file
 // (CLAUDE.md, AGENTS.md, or GEMINI.md): the text between MARKER_START (or
-// CONVERTED_HEADING, written by scripts/claude-to-agents.js) and MARKER_END
+// LEGACY_MARKER_START, or CONVERTED_HEADING, written by scripts/claude-to-agents.js) and MARKER_END
 // follows the rules the running plugin ships; everything outside the markers
 // belongs to the user and is never touched. A rules section whose end is not
 // certain is never removed either: a current block goes on top of it (D238).
@@ -12,12 +12,15 @@ const fs = require('fs');
 const path = require('path');
 
 const DEFAULT_FILE_NAME = 'CLAUDE.md';
-const MARKER_START = '## CRITICAL RULES (Core Principles Alignment)';
+const MARKER_START = '## Crabshell Rules (Core Principles Alignment)';
+// The start marker up to v21.241.0: a sync replaces it with MARKER_START in place (D244).
+const LEGACY_MARKER_START = '## CRITICAL RULES (Core Principles Alignment)';
+const START_MARKERS = [MARKER_START, LEGACY_MARKER_START];
 const MARKER_END = '---Add your project-specific rules below this line---';
 const CONVERTED_HEADING = '## Crabshell Rules Adapted For Codex';
 const BOM = '\u{FEFF}';
 // Every heading line a Crabshell rules section has had in an instruction file.
-const RULE_HEADINGS = [MARKER_START, CONVERTED_HEADING, '## Memory Keeper Plugin Rules', '## [MEMORY_KEEPER] Plugin Rules'];
+const RULE_HEADINGS = [...START_MARKERS, CONVERTED_HEADING, '## Memory Keeper Plugin Rules', '## [MEMORY_KEEPER] Plugin Rules'];
 // Last line of the managed block while the file still holds an older copy whose end is unknown.
 const OLDER_COPY_NOTE = 'Where an older copy of these rules elsewhere in this file differs, this block applies.';
 // Nothing but that note, in this wording or v21.238.0's, between the rules and the end marker.
@@ -25,16 +28,6 @@ const NOTE_ONLY = /^\s*(?:Where (?:an|the) older copy of these rules [^\r\n]* th
 
 function escapeRegex(text) {
   return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-// The rules text in the wording scripts/claude-to-agents.js gives AGENTS.md.
-function convertRules(text) {
-  return text
-    .replace(/^## CRITICAL RULES \(Core Principles Alignment\)/m, () => CONVERTED_HEADING)
-    .replace(/\bClaude Code\b/g, 'Codex')
-    .replace(/\bClaude\b/g, 'Codex')
-    .replace(/CLAUDE\.md/g, 'AGENTS.md')
-    .replace(/MEMORY\.md/g, 'Codex memory notes');
 }
 
 const FENCE_LINE = new RegExp(`^${BOM}? {0,3}(\`{3,}|~{3,})([^\\r\\n]*)$`, 'gm');
@@ -56,6 +49,29 @@ function fencedRanges(text) {
 }
 
 const isQuoted = (ranges, index) => ranges.some(({ start, end }) => index >= start && index < end);
+
+// A line that holds only a start marker, as ruleHeadings reads one.
+const START_MARKER_LINE = new RegExp(`^(${BOM}?)(?:${START_MARKERS.map(escapeRegex).join('|')})[ \\t]*$`, 'gm');
+
+// The first start marker outside a closed code block becomes CONVERTED_HEADING.
+function replaceStartHeading(text) {
+  const matches = [...text.matchAll(START_MARKER_LINE)];
+  if (!matches.length) return text;
+  const closed = fencedRanges(text).filter(range => range.closed);
+  const found = matches.find(match => !isQuoted(closed, match.index + match[1].length));
+  if (!found) return text;
+  return text.slice(0, found.index + found[1].length) + CONVERTED_HEADING + text.slice(found.index + found[0].length);
+}
+
+// The rules text in the wording scripts/claude-to-agents.js gives AGENTS.md. Both start markers become
+// the same heading, so shipped-conversions.json holds for either.
+function convertRules(text) {
+  return replaceStartHeading(text)
+    .replace(/\bClaude Code\b/g, 'Codex')
+    .replace(/\bClaude\b/g, 'Codex')
+    .replace(/CLAUDE\.md/g, 'AGENTS.md')
+    .replace(/MEMORY\.md/g, 'Codex memory notes');
+}
 
 // The lines that hold only a rules heading (one quoted inside a sentence or a closed code block is
 // not one), in file order: { heading, startIdx, inOpenFence }. A code block opened above and never
@@ -125,7 +141,7 @@ function findRulesBlock(text, { heading, startIdx, inOpenFence }, isFirst) {
   const body = text.slice(bodyIdx);
   const fences = fencedRanges(body);
   const shippedEnd = shippedRulesEnd(text, startIdx);
-  const marker = (converted || heading === MARKER_START)
+  const marker = (converted || START_MARKERS.includes(heading))
     && [...body.slice(0, sectionLength(body, fences)).matchAll(new RegExp(`^${escapeRegex(MARKER_END)}`, 'gm'))].find(match => !isQuoted(fences, match.index));
   const markerIdx = marker ? bodyIdx + marker.index : -1;
   if (markerIdx !== -1 && (shippedEnd === -1 ? isFirst && !inOpenFence : NOTE_ONLY.test(text.slice(shippedEnd, markerIdx)))) {
@@ -275,6 +291,7 @@ module.exports = {
   CONVERTED_HEADING,
   DEFAULT_FILE_NAME,
   claudeInstructionFile,
+  LEGACY_MARKER_START,
   MARKER_START,
   MARKER_END,
   conversionHash,

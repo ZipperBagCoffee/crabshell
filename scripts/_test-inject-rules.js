@@ -346,7 +346,7 @@ test('SYNC: an old rules section with no end marker stays under the current bloc
     assert(content.includes('## CRITICAL RULES FOR DEPLOYMENT'), 'user heading starting with CRITICAL RULES kept');
     assert(content.includes('- never deploy Friday'), 'user bullets under CRITICAL RULES FOR DEPLOYMENT kept');
     assert(content.includes('## User'), 'user section kept');
-    assert(content.includes(mod.MARKER_START), 'new marker added');
+    assert(content.startsWith(mod.MARKER_START), 'new marker added');
   } finally {
     cleanupDir(tmpDir);
   }
@@ -487,7 +487,7 @@ test('SECTIONS: no H2 -> empty array', function() {
 // 12. RULES constant coherence with MARKER_START
 // ============================================================
 test('INTEGRATION: RULES constant starts with MARKER_START text', function() {
-  assert(mod.RULES.trim().startsWith('## CRITICAL RULES'), 'RULES starts with marker');
+  assert(mod.RULES.trim().startsWith(mod.MARKER_START + '\n'), 'RULES starts with marker');
 });
 
 // ============================================================
@@ -786,8 +786,9 @@ test('CONSTANTS: EMERGENCY_STOP_CONTEXT contains DIAGNOSTIC RESET', function() {
   assert(mod.EMERGENCY_STOP_CONTEXT.includes('DIAGNOSTIC RESET'));
 });
 
-test('CONSTANTS: RULES contains CRITICAL RULES header', function() {
-  assert(mod.RULES.includes('## CRITICAL RULES'));
+test('CONSTANTS: the start markers are the exact lines users\' files hold, current and up to v21.241.0 (D244)', function() {
+  assertEqual(mod.MARKER_START, '## Crabshell Rules (Core Principles Alignment)');
+  assertEqual(require('./core/claude-md-rules').LEGACY_MARKER_START, '## CRITICAL RULES (Core Principles Alignment)');
 });
 
 // ============================================================
@@ -841,6 +842,23 @@ test('D232 diagnostic reset points to the AGENTS.md Claude reads', () => {
     fs.writeFileSync(path.join(dir, 'AGENTS.md'), '# Instructions\n');
     const context = runInjectHook(dir, { session_id: 'agents-reset', prompt: mod.EMERGENCY_KEYWORDS[0] });
     assert(context.includes('Read AGENTS.md') && context.includes('/AGENTS.md') && !context.includes('CLAUDE.md'), context);
+  } finally {
+    cleanupDir(dir);
+  }
+});
+
+test('D244 the diagnostic reset stops the work, checks the evidence first and presumes no broken rule', () => {
+  const dir = makeTempDir('reset-wording');
+  try {
+    const context = runInjectHook(dir, { session_id: 'reset-wording', prompt: mod.EMERGENCY_KEYWORDS[0] });
+    assert(!/EXTREMELY_IMPORTANT|differs from what was intended/i.test(context), 'alarm tag or presumed guilt: ' + context);
+    assert(!/\b(?:STOP|NOT|ONLY|REPLACES)\b/.test(mod.EMERGENCY_STOP_CONTEXT), 'capital-letter emphasis');
+    const steps = [/\[DIAGNOSTIC RESET\]/, /Stop all current work now\. Do not continue your previous task/, /Read CLAUDE\.md now with the Read tool/,
+      /Check the recent turns and their tool outputs against CLAUDE\.md before you conclude/, /as a direct statement, not a question/,
+      /A rule was broken: name the specific rule\(s\), the turn, the offending phrase, and the cause, without excuses/,
+      /no broken rule: say that plainly\. Do not make up a violation/, /Memory operations \(delta, rotation\) may continue/].map(step => context.search(step));
+    assert(steps.every((at, index) => at !== -1 && (index === 0 || at > steps[index - 1])), 'a step is missing or out of order: ' + steps.join(','));
+    assert(!/apolog/i.test(context), 'the reset says something about apologizing; it must not forbid it');
   } finally {
     cleanupDir(dir);
   }

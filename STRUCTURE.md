@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.241.0)
+# Crabshell Plugin Structure (v21.242.0)
 
-**Version**: 21.241.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.242.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -128,7 +128,7 @@ crabshell/
 │   ├── core/memory-notice.js                # Memory notices once per turn: answer first when the user asked something, otherwise the save first; a skipped save comes back first
 │   ├── core/memory-context.js               # Shared SessionStart selection with preserving legacy-description copy and slimmed resume mode (v21.227.0). On resume, adds both reminders only alongside memory
 │   ├── core/execution-lifecycle.js          # Runs at a session's first prompt, whatever it says: memory files, and a stale delta queue dropped
-│   ├── core/claude-md-rules.js              # Managed rules block sync for CLAUDE.md/AGENTS.md/GEMINI.md (Claude uses an existing AGENTS.md if CLAUDE.md is absent), own-source-checkout guard (v21.155.0, v21.205.0); finds every rules section by its heading and replaces one only when its end marker or a shipped text shows where it ends; otherwise a current block goes on top and nothing is removed; `withCurrentRules` gives the text a sync leaves, in the file's own line ending (v21.238.0, v21.238.1)
+│   ├── core/claude-md-rules.js              # Managed rules block sync for CLAUDE.md/AGENTS.md/GEMINI.md (Claude uses an existing AGENTS.md if CLAUDE.md is absent), own-source-checkout guard (v21.155.0, v21.205.0); finds every rules section by its heading and replaces one only when its end marker or a shipped text shows where it ends; otherwise a current block goes on top and nothing is removed; `withCurrentRules` gives the text a sync leaves, in the file's own line ending (v21.238.0, v21.238.1); the start heading up to v21.241.0 is still recognized and replaced in place (v21.242.0)
 │   ├── core/shipped-conversions.json        # Line count and hash of rules texts Crabshell wrote; lets the sync replace an unedited one that has no end marker (v21.238.0)
 │   ├── core/workflow-context.js             # buildTaskContext frames the selected task for session start, prompts, compaction and workers
 │   ├── core/compaction-context.js           # Shared compact/restart context
@@ -230,7 +230,7 @@ crabshell/
 │   ├── _test-memory-notice-timing.js        # The prompt hook with real captures: once per turn, answer first, injection frequency, error fallback (v21.156.0)
 │   ├── _test-single-source.js               # One definition per shared value across shipped scripts (v21.127.0)
 │   ├── _test-rules-and-injection.js         # Advisor line and unified rule wording; where the project description is injected (v21.127.0); this repository's CLAUDE.md matches RULES (v21.155.0)
-│   ├── _test-claude-md-sync.js              # CLAUDE.md or an existing AGENTS.md follows the installed rules at SessionStart; missing rules come with the first file written, never with a prompt; own source checkout kept
+│   ├── _test-claude-md-sync.js              # CLAUDE.md or an existing AGENTS.md follows the installed rules at SessionStart; missing rules come with the first file written, never with a prompt; own source checkout kept; rules under the legacy heading move to the new one in place (v21.242.0)
 │   ├── _test-d-parent-tickets.js            # Guards and the Codex document tool treat D###_T### like P###_T### (v21.130.0)
 │   ├── _test-d-t-skills.js                  # Skill instructions for D (with the plan) -> T; existing P/H updates kept (v21.130.0)
 │   ├── _test-index-rows.js                  # INDEX rows copied from this repository; every consumer; unfinished ticket sections (v21.131.0)
@@ -404,7 +404,7 @@ UserPromptSubmit hook (v21.203.0: turn state and runtime anchors only — behavi
 - Leave out only the entries the session holds: `session-state/<key>/injected-snippets.json` (`core/logbook-seen.js`) names those its start or compaction carried, the snippets that fit and reached a prompt, and the summaries of its own conversation (v21.239.3).
 - Write no rules file: session start updates a file that already holds Crabshell rules (`syncHostRules()`), and the PostToolUse check `rules-file` writes them into `CLAUDE.md` (an existing `AGENTS.md` if `CLAUDE.md` is absent), or `AGENTS.md` on Codex and agy, when a tool call, a shell command included, first changes a project file and none of the host's files holds them (`addMissingRules()`, v21.240.0). Codex and agy append `RULES` at SessionStart outside the 9,500-char memory budget for that session only (v21.205.0)
 - Detect pending delta / rotation → memory notice from `core/memory-notice.js` on the turn's first prompt: answer first when the user asked something, otherwise start with it; after a skipped save, before other work; summarizers in the background
-- Emergency stop keywords (from `core/doc-types.js`) → replace context with concise stop notice
+- Emergency stop keywords (from `core/doc-types.js`) → replace context with the diagnostic reset: stop, read the rules file, check the evidence, then report (v21.242.0)
 
 ### scripts/path-guard.js
 Path guard (v19.31.0; v21.125.0 write-only Bash blocking; v21.203.0 Write/Edit cross-project blocking). The Claude PreToolUse dispatcher calls the same policy; the script also runs alone:
@@ -539,6 +539,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.242.0 | Calm, evidence-first instruction wording (D244, I134). `inject-rules.js` `EMERGENCY_STOP_CONTEXT`: no alarm tag, capital-letter emphasis or presumed guilt; the stop and the read of `CLAUDE.md` stay, the recent turns and tool outputs are checked before the report, which names a broken rule without excuses or says plainly that none was broken. `core/rules-text.js`: **No sabotage** ends without the legal-risk threat, every prohibition kept, and `RULES` opens with `## Crabshell Rules (Core Principles Alignment)`. `core/claude-md-rules.js`: `LEGACY_MARKER_START` keeps `## CRITICAL RULES (Core Principles Alignment)` recognized, so a sync replaces such a block in place and `convertRules` gives both the same `AGENTS.md` heading |
 | 21.241.0 | The goal comes first while working (D243). `core/held-work.js` `familyBrief` opens with the project goal, the discussion's Intent, what it adds and its Convergence Criteria, then [User] constraints, the current decision, unfinished tickets and Out of Scope; the Intent Anchor list and the next criterion are no longer in it (`projectGoal: false` for a worker). `core/workflow-context.js` asks to check the work against its goal after a shortened conversation. `core/rules-text.js`: **Handing out work** is **Goal first** and covers working alone; the commit question at the end of the work is back |
 | 21.240.0 | Word lists, tone judgement, special cases and the long shell-command interpreter are gone (D242). `inject-rules.js` ranks logbook entries with `search-docs.js` `rankByWords`; `core/turn-intent.js` keeps only `userAuthoredText`. `core/shell-writes.js` is one short reader for `docs-guard.js`, `core/work-gate.js` and `core/path-policy.js` (`shellCallTargets`, `shellCallFiles`). `core/session-archive.js` (new) moves session logs unused for 30 days to `sessions/archive/`. The rules file is made at the first file change (`core/rules-text.js` `addMissingRules`), automatic host sync runs only from an installed plugin, and `core/completion-control.js`, `core/recovery-context.js` and `completion-control.json` are gone |
 | 21.239.3 | The past records a message brings fit it (D241). `scripts/core/logbook-seen.js` (new) keeps, per session, the headings of the logbook entries its conversation holds: `resetLogbookSeen` at a start and a compaction (`core/memory-context.js`, `core/compaction-context.js`), `addLogbookSeen` for snippets, saves by hand (`append-memory.js`, `codex-memory.js`) and agy's Stop save, `noteSummarized` for an automatic save of one session's conversation (`core/delta-transaction.js`). `inject-rules.js` leaves only those out, where it took the logbook's current tail; `recentChars` and `recentLines` are gone from the task evidence. `extractKeywords` searches a word in one form, `closerForms` orders entries with an equal score by the word as written, and a message of assent and thanks alone (`saysOnlyAssent`) brings nothing at any length |

@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const h = require('./testlib/hook-harness');
+const { MARKER_START } = require('./core/claude-md-rules');
 
 const B = 'bbbbbbbb-2222-4222-8222-222222222222';
 const C = 'cccccccc-3333-4333-8333-333333333333';
@@ -42,7 +43,7 @@ const codexStart = (project, sid) => h.runHook(root, 'adapters/codex/session-sta
   report.check('B1 the newest memory entry survives the budget', other.includes('LATEST-MEMORY-MARKER'));
 
   const codexFirst = contextOf(codexStart(project, C));
-  const rulesMarker = '\n## CRITICAL RULES (Core Principles Alignment)';
+  const rulesMarker = '\n' + MARKER_START;
   const rulesIdx = codexFirst.indexOf(rulesMarker);
   const codexMemoryPart = rulesIdx === -1 ? codexFirst : codexFirst.slice(0, rulesIdx);
   report.check('B2a Codex first SessionStart (AGENTS.md missing) appends RULES outside the 9,500-char memory budget',
@@ -56,7 +57,7 @@ const codexStart = (project, sid) => h.runHook(root, 'adapters/codex/session-sta
     tool_input: { command: '*** Begin Patch\n*** Add File: app.js\n+x\n*** End Patch\n' }, tool_response: { exitCode: 0 } }, project);
   const codexSecond = contextOf(codexStart(project, C));
   report.check('B2b Codex SessionStart after AGENTS.md holds the rules stays under the 10,000-character inline limit without RULES',
-    codexSecond.length > 0 && codexSecond.length < HOST_INLINE_LIMIT && !codexSecond.includes('## CRITICAL RULES (Core Principles Alignment)'),
+    codexSecond.length > 0 && codexSecond.length < HOST_INLINE_LIMIT && !codexSecond.includes(MARKER_START),
     `length=${codexSecond.length}`);
   report.check('B2b Codex SessionStart after AGENTS.md holds the rules keeps the newest memory entry', codexSecond.includes('LATEST-MEMORY-MARKER'));
 

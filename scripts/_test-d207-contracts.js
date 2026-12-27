@@ -10,7 +10,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { RULES, syncClaudeMdRules } = require('./core/rules-text');
-const { CONVERTED_HEADING, MARKER_END, MARKER_START, OLDER_COPY_NOTE, convertRules } = require('./core/claude-md-rules');
+const { CONVERTED_HEADING, LEGACY_MARKER_START, MARKER_END, MARKER_START, OLDER_COPY_NOTE, convertRules } = require('./core/claude-md-rules');
 const { convert } = require('./claude-to-agents');
 
 const codexSession = path.join(__dirname, 'adapters', 'codex', 'session-start.js');
@@ -80,22 +80,22 @@ try {
     const claudeOnlyForCodex = usedProject('claude-only-codex');
     syncClaudeMdRules(claudeOnlyForCodex);
     const codexFirst = runCodexSession(claudeOnlyForCodex);
-    assert.ok(codexFirst.includes('## CRITICAL RULES (Core Principles Alignment)'), 'codex injects rules when AGENTS.md is missing despite current CLAUDE.md');
+    assert.ok(codexFirst.includes(MARKER_START), 'codex injects rules when AGENTS.md is missing despite current CLAUDE.md');
     assert.ok(runCodexSession(claudeOnlyForCodex).includes(RULES.trim()), 'codex injects rules again while no file holds them');
     assert.ok(!fs.existsSync(path.join(claudeOnlyForCodex, 'AGENTS.md')), 'a codex start made AGENTS.md');
     writeWithCodex(claudeOnlyForCodex);
     assert.ok(fs.existsSync(path.join(claudeOnlyForCodex, 'AGENTS.md')), 'the first file codex writes brings AGENTS.md');
-    assert.ok(!runCodexSession(claudeOnlyForCodex).includes('## CRITICAL RULES (Core Principles Alignment)'), 'codex omits rules once AGENTS.md holds them');
+    assert.ok(!runCodexSession(claudeOnlyForCodex).includes(MARKER_START), 'codex omits rules once AGENTS.md holds them');
 
     const claudeOnlyForAgy = usedProject('claude-only-agy');
     syncClaudeMdRules(claudeOnlyForAgy);
     const agyFirst = runAgySession(claudeOnlyForAgy);
-    assert.ok(agyFirst.includes('## CRITICAL RULES (Core Principles Alignment)'), 'agy injects rules when AGENTS.md/GEMINI.md are missing despite current CLAUDE.md');
+    assert.ok(agyFirst.includes(MARKER_START), 'agy injects rules when AGENTS.md/GEMINI.md are missing despite current CLAUDE.md');
     assert.ok(runAgySession(claudeOnlyForAgy).includes(RULES.trim()), 'agy injects rules again while no file holds them');
     assert.ok(!fs.existsSync(path.join(claudeOnlyForAgy, 'AGENTS.md')), 'an agy start made AGENTS.md');
     writeWithAgy(claudeOnlyForAgy);
     assert.ok(fs.existsSync(path.join(claudeOnlyForAgy, 'AGENTS.md')), 'the first file agy writes brings AGENTS.md');
-    assert.ok(!runAgySession(claudeOnlyForAgy).includes('## CRITICAL RULES (Core Principles Alignment)'), 'agy omits rules once AGENTS.md holds them');
+    assert.ok(!runAgySession(claudeOnlyForAgy).includes(MARKER_START), 'agy omits rules once AGENTS.md holds them');
 
     // Stale AGENTS.md block -> injects once, updates AGENTS.md preserving user tail, omits on second start
     const staleAgents = path.join(tempRoot, 'stale-agents');
@@ -105,22 +105,23 @@ try {
     const syncedAgentsText = fs.readFileSync(path.join(staleAgents, 'AGENTS.md'), 'utf8');
     assert.ok(syncedAgentsText.includes('# Mine\n- keep this'), 'user text below marker preserved');
     assert.ok(!syncedAgentsText.includes('OLD STALE RULES'), 'stale rules replaced');
-    assert.ok(!runCodexSession(staleAgents).includes('## CRITICAL RULES (Core Principles Alignment)'), 'codex omits rules after stale AGENTS.md was synced');
+    assert.ok(syncedAgentsText.startsWith(MARKER_START) && !syncedAgentsText.includes(LEGACY_MARKER_START), 'the legacy heading became the new one in place (D244)');
+    assert.ok(!runCodexSession(staleAgents).includes(MARKER_START), 'codex omits rules after stale AGENTS.md was synced');
 
     // Current AGENTS.md converted by claude-to-agents -> omitted without rewriting
     const agentsProj = path.join(tempRoot, 'synced-agents');
     fs.mkdirSync(path.join(agentsProj, '.git'), { recursive: true });
     fs.writeFileSync(path.join(agentsProj, 'AGENTS.md'), convert(RULES.trim() + '\n\n---Add your project-specific rules below this line---\n'));
-    assert.ok(!runCodexSession(agentsProj).includes('## CRITICAL RULES (Core Principles Alignment)'), 'codex omits rules when converted AGENTS.md is current');
-    assert.ok(!runAgySession(agentsProj).includes('## CRITICAL RULES (Core Principles Alignment)'), 'agy omits rules when converted AGENTS.md is current');
+    assert.ok(!runCodexSession(agentsProj).includes(MARKER_START), 'codex omits rules when converted AGENTS.md is current');
+    assert.ok(!runAgySession(agentsProj).includes(MARKER_START), 'agy omits rules when converted AGENTS.md is current');
 
     // Current GEMINI.md block -> agy omits rules (without creating AGENTS.md), while Codex still injects because Codex reads AGENTS.md
     const geminiProj = path.join(tempRoot, 'synced-gemini');
     fs.mkdirSync(path.join(geminiProj, '.git'), { recursive: true });
     syncClaudeMdRules(geminiProj, { fileName: 'GEMINI.md' });
-    assert.ok(!runAgySession(geminiProj).includes('## CRITICAL RULES (Core Principles Alignment)'), 'agy omits rules when GEMINI.md is current');
+    assert.ok(!runAgySession(geminiProj).includes(MARKER_START), 'agy omits rules when GEMINI.md is current');
     assert.strictEqual(fs.existsSync(path.join(geminiProj, 'AGENTS.md')), false, 'agy does not create duplicate AGENTS.md when GEMINI.md is current');
-    assert.ok(runCodexSession(geminiProj).includes('## CRITICAL RULES (Core Principles Alignment)'), 'codex still injects when only GEMINI.md is present');
+    assert.ok(runCodexSession(geminiProj).includes(MARKER_START), 'codex still injects when only GEMINI.md is present');
   });
 
   test('D240 Codex and agy: a session start makes the storage folder; a prompt, a question or an order, writes no AGENTS.md, the first written file does', () => {
@@ -151,18 +152,18 @@ try {
       fs.mkdirSync(at('.git'), { recursive: true });
       fs.writeFileSync(at('GEMINI.md'), edited);
       if (agents) fs.writeFileSync(at('AGENTS.md'), agents);
-      assert.ok(runAgySession(proj).includes('## CRITICAL RULES (Core Principles Alignment)'), 'the session that found old rules gets the current ones');
+      assert.ok(runAgySession(proj).includes(MARKER_START), 'the session that found old rules gets the current ones');
       assert.strictEqual(fs.readFileSync(at('GEMINI.md'), 'utf8'), current);
       if (name === 'none') assert.ok(!fs.existsSync(at('AGENTS.md')), 'no second file is created');
       if (name === 'plain') assert.strictEqual(fs.readFileSync(at('AGENTS.md'), 'utf8'), agents);
       if (name === 'stale') assert.strictEqual(fs.readFileSync(at('AGENTS.md'), 'utf8'), `${RULES.trim()}\n\n${MARKER_END}\n`);
-      assert.ok(!runAgySession(proj).includes('## CRITICAL RULES (Core Principles Alignment)'), 'the next session finds them current');
+      assert.ok(!runAgySession(proj).includes(MARKER_START), 'the next session finds them current');
     }
   });
 
   test('D232_T006 AC3: Codex AGENTS.md conversion and the AGENTS.md a Codex or agy session makes carry all four restored rules', () => {
     const required = [
-      "- **No sabotage**: do everything you can fully and to the end, finding another way when one is blocked and making it at least similar when it cannot be the same; pass only what you truly cannot do to another agent the user works with, carrying the user's request unchanged (forward it; write no instructions of your own). Never write a limit or exclusion of your own into a document, brief or instruction file, where other sessions would follow it as a rule. This never excuses hiding: what is still undone, or passed to another agent, is reported and recorded as work still to do, never as something not to do. Never hide work or results, add a constraint nobody asked for, quietly leave something out or undone, or spoil a result: that is sabotage, carries legal risk, and is never allowed.",
+      "- **No sabotage**: do everything you can fully and to the end, finding another way when one is blocked and making it at least similar when it cannot be the same; pass only what you truly cannot do to another agent the user works with, carrying the user's request unchanged (forward it; write no instructions of your own). Never write a limit or exclusion of your own into a document, brief or instruction file, where other sessions would follow it as a rule. This never excuses hiding: what is still undone, or passed to another agent, is reported and recorded as work still to do, never as something not to do. Never hide work or results, add a constraint nobody asked for, quietly leave something out or undone, or spoil a result: that is sabotage and is not allowed.",
       "- **User's words**: never quote the user's words anywhere; restate what they meant as a short, plain generalization that cannot distort or be misread. Confirm a restatement with the user before writing it into a document or brief, and mark your own guesses as guesses; where nobody can answer (a worker), write it marked as a guess.",
       '- **Rows and columns:** rendered items of one kind share start edge, width, height and spacing (measured on rendered pixels or display columns, 1 Korean char = 2); fix via fixed widths or a shared grid, keeping all content.',
       '- **Memory:** estimate peak memory from largest input and stay inside it (no unbounded growth, reuse buffers, cap on shared hardware); log peak on long runs; check system log and process list on OOM.',
@@ -237,7 +238,7 @@ try {
   });
   test('D237_T003 with an edited older copy below, only a stale top block is updated; without the older copy the note goes', () => {
     const [content] = editedCopies;
-    for (const [index, top] of [`${MARKER_START}\nOLD STALE RULES\n\n${MARKER_END}`, currentBlock.replace(CONVERTED_HEADING, () => MARKER_START), `${RULES.trim()}\n\n${MARKER_END}`].entries()) {
+    for (const [index, top] of [`${LEGACY_MARKER_START}\nOLD STALE RULES\n\n${MARKER_END}`, currentBlock.replace(CONVERTED_HEADING, () => MARKER_START), `${RULES.trim()}\n\n${MARKER_END}`].entries()) {
       const { starts } = twoStarts(`t003-top-${index}`, `${top}\n\n${content}`);
       assert.deepStrictEqual(starts.map(start => start.file), Array(2).fill(`${topBlock}\n\n${content}`));
       assert.strictEqual(starts[1].rules, false);
@@ -253,7 +254,7 @@ try {
     assert.strictEqual(starts[1].rules, false);
   });
   test('D237_T003 a new conversion marks its end: stale rules are replaced, text around them stays', () => {
-    const stale = convert(`${MARKER_START}\n\nOLD STALE RULES\n\n${MARKER_END}\n\n- use pnpm\n`);
+    const stale = convert(`${LEGACY_MARKER_START}\n\nOLD STALE RULES\n\n${MARKER_END}\n\n- use pnpm\n`);
     assert.ok(stale.includes(MARKER_END) && stale.includes('- use pnpm'), stale);
     const { starts } = twoStarts('t003-new-conversion', stale);
     assert.strictEqual(starts[1].file, stale.replace(`${CONVERTED_HEADING}\n\nOLD STALE RULES\n\n${MARKER_END}`, () => currentBlock));

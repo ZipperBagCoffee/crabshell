@@ -10,6 +10,7 @@ const turn = require('./core/turn-state');
 const { sessionKey, stateFile } = require('./core/session-state');
 const { buildMemoryContext, collectMemorySections } = require('./core/memory-context');
 const { SESSION_START_MAX_CHARS } = require('./core/memory-budgets');
+const { MARKER_START } = require('./core/claude-md-rules');
 const { SUBAGENT_CHECKLIST, WORKER_PROMPT_CONTRACT } = require('./shared-context');
 const { MAX_CONTEXT_CHARS } = require('./core/subagent-context');
 
@@ -159,7 +160,7 @@ test('Codex duplicate and fallback', dir => {
 
 test('Codex sends missing rules after each compaction until AGENTS.md holds them', dir => {
   run(dir, 'adapters/codex/post-compact.js', { hook_event_name: 'PostCompact', trigger: 'auto' });
-  for (let i = 0; i < 2; i++) assert.match(run(dir, 'adapters/codex/session-start.js', start('compact')), /## CRITICAL RULES/);
+  for (let i = 0; i < 2; i++) assert.ok(run(dir, 'adapters/codex/session-start.js', start('compact')).includes(MARKER_START));
   codexWrite(dir);
   assert.equal(run(dir, 'adapters/codex/session-start.js', start('compact')), '');
 });

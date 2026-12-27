@@ -9,6 +9,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { sessionKey } = require('./core/session-state');
+const { MARKER_START } = require('./core/claude-md-rules');
 
 const repoRoot = path.resolve(__dirname, '..');
 const agyDir = path.join(__dirname, 'adapters', 'agy');
@@ -82,7 +83,7 @@ try {
     const first = runAdapter('session-start.js', payload).json;
     const text1 = first.injectSteps && first.injectSteps[0] && first.injectSteps[0].systemMessage && first.injectSteps[0].systemMessage.systemMessage;
     assert.ok(typeof text1 === 'string' && text1.includes('AGY-MEM-MARKER'), 'first start includes memory');
-    assert.ok(text1.includes('## CRITICAL RULES (Core Principles Alignment)'), 'first start includes RULES');
+    assert.ok(text1.includes(MARKER_START), 'first start includes RULES');
     assert.strictEqual(fs.existsSync(path.join(project, 'AGENTS.md')), false, 'a start makes no AGENTS.md');
 
     const file = path.join(project, 'app.js');
@@ -91,12 +92,12 @@ try {
       hookEventName: 'PostToolUse', conversationId: 'agy-sess-1111', workspacePaths: [project],
       toolCall: { id: 'tc0', name: 'write_file', args: { Path: file, Content: 'x\n' } },
     });
-    assert.ok(fs.readFileSync(path.join(project, 'AGENTS.md'), 'utf8').includes('## CRITICAL RULES (Core Principles Alignment)'), 'the first written file brings the rules to AGENTS.md');
+    assert.ok(fs.readFileSync(path.join(project, 'AGENTS.md'), 'utf8').includes(MARKER_START), 'the first written file brings the rules to AGENTS.md');
 
     const second = runAdapter('session-start.js', payload).json;
     const text2 = second.injectSteps && second.injectSteps[0] && second.injectSteps[0].systemMessage && second.injectSteps[0].systemMessage.systemMessage;
     assert.ok(text2.includes('AGY-MEM-MARKER'), 'second start keeps memory');
-    assert.ok(!text2.includes('## CRITICAL RULES (Core Principles Alignment)'), 'second start omits RULES');
+    assert.ok(!text2.includes(MARKER_START), 'second start omits RULES');
   });
 
   test('agy pre-invocation.js injects runtime anchors on invocationNum 0 and returns {} on later tool-loop calls', () => {

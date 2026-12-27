@@ -2118,6 +2118,11 @@
           "case": "After a shortened conversation the Current Task text starts with the project goal, the Intent and how the whole is judged, has no next detail step, and an agent absorbed in a detail picks the step that serves the goal, while it goes on with a detail that is the right step.",
           "source": "D243 Plan; _test-held-work.js \"D243 AC1\"",
           "observed": "D243_T001 (2026-12-26): the real Claude, Codex and agy hooks give that text. Opus 5.6 given the whole hook text of v21.240.0 and of this version, 6 runs each: in one of three detail-absorbed situations 3 of 6 went on with the detail before and none after; in the other two both versions picked the goal side 6 of 6; where the detail was right both went on 6 of 6. A real work of several days was not tried."
+        },
+        {
+          "case": "The diagnostic reset stops the work, asks for the rules file and then the recent turns and tool outputs before any verdict, and does not presume a broken rule: a broken rule is named without excuses, none is reported as none. A rules block under the heading used up to v21.241.0 becomes the current block in place, once, with every user line kept.",
+          "source": "D244 Plan; _test-inject-rules.js \"D244 the diagnostic reset\"; _test-claude-md-sync.js \"(q)\"",
+          "observed": "D244_T001 (2026-12-26): the real prompt hook gives that text, with AGENTS.md named where Claude reads that file. A file holding the v21.241.0 block moved to the new heading at the first Claude, Codex and agy start with every other character kept, and the second start changed nothing. With v21.241.0 still on another host its first file change adds a second block; the next start of this version leaves one. How a model answers the reset was not tried."
         }
       ],
       "misses": [
@@ -2213,6 +2218,11 @@
           "version": "v21.241.0",
           "change": "Current Task opens with the goals; the Intent Anchor list and the progress record (next criterion) are no longer in it, only the path of the discussion that holds them (changes D222 IA-7)",
           "ref": "D243"
+        },
+        {
+          "version": "v21.242.0",
+          "change": "EMERGENCY_STOP_CONTEXT: the alarm tag, the capital-letter emphasis and the presumed guilt are gone, the evidence is checked before the report; the stop, the read of the rules file, the direct statement without excuses (H014) and the memory exception stay. The rules block opens with \"## Crabshell Rules (Core Principles Alignment)\", the earlier heading is still recognized (LEGACY_MARKER_START). Preserves every recorded why and decision: the rules stay in the session and current (D148), no judgement of the user's tone (D242 IA-2), goals first (D243)",
+          "ref": "D244"
         }
       ],
       "userDecisions": [
@@ -3146,6 +3156,11 @@
           "version": "v21.238.1",
           "change": "A [Project] line found only in an edited older copy of Crabshell rules gets its own notice; before, it passed as a project rule. Predicted: a line of such a copy is noticed, project rules outside it stay silent.",
           "ref": "D238"
+        },
+        {
+          "version": "v21.242.0",
+          "change": "the managed-block notice names the new heading and the one used up to v21.241.0; blocks under either are recognized. What is noticed is unchanged",
+          "ref": "D244"
         }
       ],
       "userDecisions": [

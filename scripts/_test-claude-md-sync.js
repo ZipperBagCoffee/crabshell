@@ -16,11 +16,13 @@ const injectRules = path.join(__dirname, 'inject-rules.js');
 const loadMemory = path.join(__dirname, 'load-memory.js');
 const postToolUse = path.join(__dirname, 'adapters', 'claude', 'post-tool-use.js');
 const { RULES, MARKER_START, MARKER_END } = require('./inject-rules');
+const { LEGACY_MARKER_START } = require('./core/claude-md-rules');
 
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell-claude-md-sync-'));
 const pluginData = path.join(tempRoot, 'plugin data');
 const claudeConfig = path.join(tempRoot, 'claude config');
-const OLD_BLOCK = `${MARKER_START}\n\nOLD RULES TEXT FROM AN EARLIER RELEASE\n\n${MARKER_END}`;
+// Releases up to v21.241.0 wrote the legacy heading.
+const OLD_BLOCK = `${LEGACY_MARKER_START}\n\nOLD RULES TEXT FROM AN EARLIER RELEASE\n\n${MARKER_END}`;
 const PROJECT_TAIL = '\n\n- project rule written by the user\n';
 
 let passed = 0;
@@ -351,8 +353,8 @@ try {
   });
   // D238: the end marker was deleted, so where Crabshell's text ends is known only for a shipped text.
   const { CONVERTED_HEADING, OLDER_COPY_NOTE } = require('./core/claude-md-rules');
-  const shippedRules = fs.readFileSync(path.join(__dirname, 'fixtures', 'converted-agents', 'v21.226.0.md'), 'utf8').replace(CONVERTED_HEADING, () => MARKER_START);
-  const shippedBlock = shippedRules.slice(shippedRules.indexOf(MARKER_START)).trimEnd();
+  const shippedRules = fs.readFileSync(path.join(__dirname, 'fixtures', 'converted-agents', 'v21.226.0.md'), 'utf8').replace(CONVERTED_HEADING, () => LEGACY_MARKER_START);
+  const shippedBlock = shippedRules.slice(shippedRules.indexOf(LEGACY_MARKER_START)).trimEnd();
   const USER_TEXT = '\n\n- 배포는 금요일에 하지 않는다\n\n### 내 메모\n- keep me\n\n## Mine\n- and me\n';
   const twoStarts = (name, claudeMd) => {
     const project = makeProject(name, claudeMd);
@@ -449,7 +451,7 @@ try {
     const top = `${RULES.trim()}\n\n${OLDER_COPY_NOTE}\n\n${MARKER_END}`;
     const edited = `${MARKER_START}\n- edited rule\n\n## Mine\n- my line\n\n`;
     const cases = [
-      ...[shippedBlock, shippedBlock.replace(MARKER_START, () => CONVERTED_HEADING)].map(copy => [`${edited}${copy}\n\n- tail\n`, `${top}\n\n${edited}\n\n- tail\n`]),
+      ...[shippedBlock, shippedBlock.replace(LEGACY_MARKER_START, () => CONVERTED_HEADING)].map(copy => [`${edited}${copy}\n\n- tail\n`, `${top}\n\n${edited}\n\n- tail\n`]),
       ...['  ## Mine', '##\tMine', 'Mine\n---', 'Mine\n==='].map(heading => {
         const text = `${MARKER_START}\n- edited rule\n\n${heading}\n- my line\n\n${MARKER_END} is the marker.\n`;
         return [text, `${top}\n\n${text}`];
@@ -474,6 +476,70 @@ try {
     assert(notice('notice-checkout', { pluginName: 'crabshell' }) === '', 'an installed copy added its rules to the plugin checkout');
     const checkout = makeProject('checkout-rules', `${MARKER_START}\n\nnewer rules\n\n${MARKER_END}\n\n- mine\n`, { pluginName: 'crabshell' });
     assert(sessionStartRulesNotice(checkout, 'codex') === `${MARKER_START}\n\nnewer rules`, 'a checkout without AGENTS.md did not get its own newer rules');
+  });
+  test('(q) rules under the legacy heading become the current block in place, once, and every user character stays (D244)', () => {
+    const above = '# My project\n- note above\n\n';
+    const below = '\n\n- project rule written by the user\n\n## CRITICAL RULES FOR DEPLOYMENT\n- never on Friday\n';
+    const current = `${RULES.trim()}\n\n${MARKER_END}`;
+    const cases = [
+      ['shipped', `${shippedBlock}\n\n${MARKER_END}`, current],
+      ['other-words', OLD_BLOCK, current],
+      // A host whose plugin is still older does not know the new heading and adds its own block on top.
+      ['older-host-added-its-block', `${shippedBlock}\n\n${MARKER_END}\n\n${current}`, `${current}\n\n`],
+    ];
+    for (const [name, before, after] of cases) {
+      assert(before.startsWith(LEGACY_MARKER_START), `${name}: not a legacy file`);
+      const [first, second] = twoStarts(`legacy-${name}`, above + before + below);
+      assert(first === above + after + below, `${name}: ${first.slice(0, 200)} ... ${first.slice(-300)}`);
+      assert(first.split(MARKER_START).length === 2 && !first.includes(LEGACY_MARKER_START) && first.split(MARKER_END).length === 2, `${name}: not exactly one block`);
+      assert(second === first, `${name}: the second start changed the file`);
+    }
+  });
+  test('(q) both start headings convert to the same AGENTS.md, and a shipped text without its end marker is found under both (D244)', () => {
+    const { convert } = require('./claude-to-agents');
+    const { conversionHash, convertRules, findManagedBlocks } = require('./core/claude-md-rules');
+    const legacyRules = RULES.trim().replace(MARKER_START, () => LEGACY_MARKER_START);
+    const [current, legacy] = [RULES.trim(), legacyRules].map(text => convert(`${text}\n\n${MARKER_END}\n\n- use pnpm\n`));
+    assert(current === legacy && current.split(CONVERTED_HEADING).length === 2 && current.endsWith('- use pnpm\n'), 'the conversions differ');
+    assert(![MARKER_START, LEGACY_MARKER_START].some(heading => current.includes(heading)), 'an unconverted heading is left');
+    const lines = convertRules(RULES.trim()).split('\n').map(line => line.trimEnd()).filter(Boolean);
+    assert(require('./core/shipped-conversions.json').some(([count, hash]) => count === lines.length && hash === conversionHash(lines)),
+      `the current RULES are not in shipped-conversions.json: [${lines.length},"${conversionHash(lines)}"]`);
+    for (const rules of [RULES.trim(), legacyRules, shippedBlock]) {
+      const text = `${rules}\n\n- my line\n`;
+      const blocks = findManagedBlocks(text);
+      assert(blocks.length === 1 && text.slice(blocks[0].nextIdx) === '\n\n- my line\n', `${rules.slice(0, 60)}: ${JSON.stringify(blocks)}`);
+    }
+  });
+  // The start heading quoted in a closed example, or opening a longer line of the user's, is not the block.
+  const FENCE_ABOVE = `# Mine\n\n~~~markdown\n${MARKER_START}\n- Claude reads CLAUDE.md here\n~~~`;
+  const APPENDIX_ABOVE = `${MARKER_START} - local appendix\n- Claude keeps this note in CLAUDE.md`;
+  const PREFIXES = { 'closed example': FENCE_ABOVE, 'longer heading': APPENDIX_ABOVE };
+  for (const [name, prefix] of Object.entries(PREFIXES)) for (const [kind, rules] of [['legacy', shippedBlock], ['current', RULES.trim()]]) {
+    test(`(r) converting a ${kind} block under a ${name} leaves that text as it is, converts the block, and a later sync updates it in place (D244)`, () => {
+      const { convert } = require('./claude-to-agents');
+      const { findManagedBlock, syncRulesToClaudeMd } = require('./core/claude-md-rules');
+      const source = text => `${prefix}\n\n${text}\n\n${MARKER_END}\n\n- use pnpm\n`;
+      const output = convert(source(rules));
+      assert(rules.startsWith(kind === 'legacy' ? LEGACY_MARKER_START : MARKER_START), 'not the block this case is about');
+      assert(output.includes(`\n\n${prefix}\n\n${CONVERTED_HEADING}\n`), output.slice(0, 700));
+      assert(findManagedBlock(output).converted === true && !output.includes(LEGACY_MARKER_START) && output.endsWith('- use pnpm\n'), 'the real block was not converted');
+      const project = makeProject(`converted-under-${name.replace(' ', '-')}-${kind}`, null);
+      const agents = path.join(project, 'AGENTS.md');
+      fs.writeFileSync(agents, output.replace('### VERIFICATION', '### STALE SECTION'));
+      const result = syncRulesToClaudeMd(project, { rules: RULES, fileName: 'AGENTS.md', pluginRoot: repoRoot, updateOnly: true });
+      assert(result.written && !result.error, JSON.stringify(result));
+      assert(fs.readFileSync(agents, 'utf8') === convert(source(RULES.trim())), 'the sync did not update the block in place');
+    });
+  }
+  test('(r) convertRules converts only a start heading that stands alone outside a closed example, and keeps BOM and CRLF (D244)', () => {
+    const { convertRules } = require('./core/claude-md-rules');
+    assert(convertRules(`${MARKER_START} - local appendix\n`) === `${MARKER_START} - local appendix\n`, 'a longer heading was converted');
+    const example = `~~~markdown\n${MARKER_START}\n~~~\n\n`;
+    assert(convertRules(`${example}${LEGACY_MARKER_START}\n- a\n`) === `${example}${CONVERTED_HEADING}\n- a\n`, 'the example was converted instead of the heading');
+    for (const heading of [MARKER_START, LEGACY_MARKER_START]) {
+      assert(convertRules(`\u{FEFF}${heading}\r\n- a\r\n`) === `\u{FEFF}${CONVERTED_HEADING}\r\n- a\r\n`, `${heading}: BOM or CRLF changed`);
+    }
   });
   test('(m) converting a CLAUDE.md whose rules have no end marker does not mark the user text as managed', () => {
     const { convert } = require('./claude-to-agents');
