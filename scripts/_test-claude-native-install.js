@@ -16,7 +16,9 @@ const fixtureRoot = path.join(testRoot, 'marketplace source with spaces');
 const claudeConfigDir = path.join(testRoot, 'claude config with spaces');
 const projectRoot = path.join(testRoot, 'consumer project with spaces');
 const debugPath = path.join(testRoot, 'claude-hooks.log');
-const env = { ...process.env, CLAUDE_CONFIG_DIR: claudeConfigDir };
+// The copy installed here counts as an installed plugin, so its session start would sync the real
+// agy and Codex and write the real ~/.crabshell/host-sync-state.json (D245).
+const env = { ...process.env, CLAUDE_CONFIG_DIR: claudeConfigDir, CRABSHELL_NO_AUTO_SYNC: '1' };
 const claudeBin = process.env.CLAUDE_BIN || (process.platform === 'win32' ? 'claude.exe' : 'claude');
 let passed = 0;
 

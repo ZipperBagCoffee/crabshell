@@ -535,6 +535,34 @@ if (args[0] === 'plugin' && args[1] === 'marketplace' && args[2] === 'list') {
     JSON.stringify({ run1, decCodex, run2, saved, decClaude, decAgyAgain, decCodexAgain }));
 }
 
+// H2c: hosts that failed for another installed copy are not synced yet: this copy tries once, then stops (D245)
+{
+  const home = path.join(root, 'home-h2c');
+  hs.setAutoSyncEnabled(true, home);
+  const otherRoot = path.join(root, 'h2c-other-profile', 'plugins', 'cache', 'crabshell-marketplace', 'crabshell', '21.225.0');
+  const ownRoot = makeFakePlugin('h2c-own', '21.225.0', { home, app: 'claude' });
+  const failed = { status: 'error', reason: 'x' };
+  const stateWith = (attemptedRoots, results) => hs.writeSyncState({
+    lastAttemptVersion: '21.225.0', lastAttemptRoot: otherRoot, attemptedRoots, results,
+  }, home);
+  const decide = () => hs.shouldAutoSync({ pluginRoot: ownRoot, home, host: 'claude', env: {} });
+
+  stateWith([otherRoot], { agy: failed, codex: failed });
+  const bothFailed = decide();
+  stateWith([otherRoot], { agy: { status: 'updated' }, codex: failed });
+  const oneFailed = decide();
+  stateWith([otherRoot], { agy: { status: 'updated' }, codex: { status: 'up-to-date' } });
+  const noneFailed = decide();
+  stateWith([otherRoot, ownRoot], { agy: failed, codex: failed });
+  const ownTried = decide();
+
+  report.check('H2c a failure recorded by another copy does not count as synced; each copy still tries once',
+    bothFailed.run === true && oneFailed.run === true
+    && !noneFailed.run && noneFailed.reason === 'already-synced'
+    && !ownTried.run && ownTried.reason === 'already-synced',
+    JSON.stringify({ bothFailed, oneFailed, noneFailed, ownTried }));
+}
+
 // H3: Malformed manifest/hooks JSON rejected pre-uninstall, and self-uninstall blocked in syncAgy & install-agy
 {
   const agyStateFile = path.join(root, 'agy-h3.json');

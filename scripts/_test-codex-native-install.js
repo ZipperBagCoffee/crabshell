@@ -13,7 +13,8 @@ const sourceRoot = path.resolve(__dirname, '..');
 const testRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell native install '));
 const fixtureRoot = path.join(testRoot, 'marketplace source with spaces');
 const codexHome = path.join(testRoot, 'codex home with spaces');
-const env = { ...process.env, CODEX_HOME: codexHome };
+// The copy installed here counts as an installed plugin: keep it from syncing the real hosts (D245).
+const env = { ...process.env, CODEX_HOME: codexHome, CRABSHELL_NO_AUTO_SYNC: '1' };
 let passed = 0;
 
 function test(name, fn) {

@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.242.0)
+# Crabshell Plugin Structure (v21.242.1)
 
-**Version**: 21.242.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.242.1 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -140,7 +140,7 @@ crabshell/
 │   ├── core/rules-text.js                   # Sole source of behavioral rules (RULES, WORKER_RULE_LINES, hasCurrentRulesBlock, sessionStartRulesNotice, claudeSessionRules), project rules sync (syncHostRules: only files that already hold them) and addMissingRules at the first file change (v21.240.0). Workers also receive Rare errors, No sabotage and User's words
 │   ├── core/doc-types.js                    # Single source of DOC_TYPES (creatable D/T/I/H/K, H again since v21.212.0), terminal/active status sets, emergency keywords, ticket sources, and document path patterns (v21.203.0); documentCommand/documentPathsIn — documents a codex-docs.js call created (v21.228.0)
 │   ├── core/limits.js                       # Time limits: HOST_SYNC_STALE_MS (v21.225.0; SKILL_ACTIVE_TTL_MS removed v21.203.0)
-│   ├── core/host-sync.js                    # Cross-host auto-upgrade core: global autoSyncHosts config, installed-plugin check (isInstalledPluginCache; no other copy syncs by itself, v21.240.0), semver guard, run lock, agy/Codex sync and one-time startup notice (v21.225.0). retireSkillLinks verifies old link targets against the plugin manifest
+│   ├── core/host-sync.js                    # Cross-host auto-upgrade core: global autoSyncHosts config, installed-plugin check (isInstalledPluginCache; no other copy syncs by itself, v21.240.0), semver guard, run lock, agy/Codex sync and one-time startup notice (v21.225.0); one try per installed copy and version, another copy's failure does not count as synced (v21.242.1). retireSkillLinks verifies old link targets against the plugin manifest
 │   ├── sync-hosts.js                        # Cross-host sync CLI and detached SessionStart background worker (--status/--enable/--disable/--dry-run/--force, v21.225.0)
 │   ├── core/memory-budgets.js               # Memory size budgets (PREVIOUS_SUMMARY_CHARS: 1200, v21.203.0; GOAL_WORKER_MIN_CHARS: 60 for saturated host fallback, v21.224.0) and archive timestamps. Prompt and shared task/snippet limits below
 │   ├── core/memory-index-file.js            # Memory index read/update, token estimates, L1 timestamps (from utils, v21.158.0)
@@ -164,7 +164,7 @@ crabshell/
 │   ├── core/memory-entry.js                 # Shared summary timestamp format
 │   ├── core/support-state.js                # Seven-state live doctor model
 │   ├── adapters/codex/                      # Native synchronous lifecycle adapters
-│   ├── adapters/agy/                        # agy hooks: session-start, pre-invocation, pre-tool-use, post-tool-use, stop; hook-contract.js maps agy's camelCase payloads (v21.195.0)
+│   ├── adapters/agy/                        # agy hooks: session-start, pre-invocation, pre-tool-use, post-tool-use, stop; hook-contract.js maps agy's camelCase payloads (v21.195.0); no opinion is {} (v21.242.1)
 │   ├── core/agy-transcript.js               # Reads agy transcript_full.jsonl for memory and session intent (v21.195.0)
 │   ├── adapters/claude/                     # One process per Claude event: pre-tool-use.js, post-tool-use.js, dispatch.js (v21.125.0); post-tool-batch.js, prompt-expansion.js (v21.184.0)
 │   ├── completion-controller.js             # Stop on Claude and Codex: Best answer question (Claude), observed file changes as progress (Codex); never blocks for open work
@@ -539,6 +539,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.242.1 | D245: `adapters/agy/pre-tool-use.js` prints `{}` (no opinion) instead of `{"decision":"ask"}` when no guard denies the call, also on an error (`hook-contract.js`: `preToolAskOutput` removed, `emptyOutput` used): `ask` made agy ask for approval of calls it does not ask about by itself, and `agy --print` refused web searches; needs agy 1.5.30 or later. `core/host-sync.js` `shouldAutoSync`: a host that failed for another installed copy is not counted as synced. `_test-claude-native-install.js` and `_test-codex-native-install.js` run with `CRABSHELL_NO_AUTO_SYNC=1` |
 | 21.242.0 | Calm, evidence-first instruction wording (D244, I134). `inject-rules.js` `EMERGENCY_STOP_CONTEXT`: no alarm tag, capital-letter emphasis or presumed guilt; the stop and the read of `CLAUDE.md` stay, the recent turns and tool outputs are checked before the report, which names a broken rule without excuses or says plainly that none was broken. `core/rules-text.js`: **No sabotage** ends without the legal-risk threat, every prohibition kept, and `RULES` opens with `## Crabshell Rules (Core Principles Alignment)`. `core/claude-md-rules.js`: `LEGACY_MARKER_START` keeps `## CRITICAL RULES (Core Principles Alignment)` recognized, so a sync replaces such a block in place and `convertRules` gives both the same `AGENTS.md` heading |
 | 21.241.0 | The goal comes first while working (D243). `core/held-work.js` `familyBrief` opens with the project goal, the discussion's Intent, what it adds and its Convergence Criteria, then [User] constraints, the current decision, unfinished tickets and Out of Scope; the Intent Anchor list and the next criterion are no longer in it (`projectGoal: false` for a worker). `core/workflow-context.js` asks to check the work against its goal after a shortened conversation. `core/rules-text.js`: **Handing out work** is **Goal first** and covers working alone; the commit question at the end of the work is back |
 | 21.240.0 | Word lists, tone judgement, special cases and the long shell-command interpreter are gone (D242). `inject-rules.js` ranks logbook entries with `search-docs.js` `rankByWords`; `core/turn-intent.js` keeps only `userAuthoredText`. `core/shell-writes.js` is one short reader for `docs-guard.js`, `core/work-gate.js` and `core/path-policy.js` (`shellCallTargets`, `shellCallFiles`). `core/session-archive.js` (new) moves session logs unused for 30 days to `sessions/archive/`. The rules file is made at the first file change (`core/rules-text.js` `addMissingRules`), automatic host sync runs only from an installed plugin, and `core/completion-control.js`, `core/recovery-context.js` and `completion-control.json` are gone |

@@ -346,7 +346,9 @@ function shouldAutoSync(options = {}) {
     }
     const targets = ['agy', 'codex'].filter(h => h !== options.host);
     const prevResults = state.results && typeof state.results === 'object' ? state.results : {};
-    if (targets.length > 0 && targets.every(h => prevResults[h] && prevResults[h].status && prevResults[h].status !== 'skipped-source')) {
+    // Another copy's skipped or failed host is not synced yet, so this copy still tries once (D245).
+    const settled = r => Boolean(r && r.status) && r.status !== 'skipped-source' && r.status !== 'error';
+    if (targets.length > 0 && targets.every(h => settled(prevResults[h]))) {
       return { run: false, reason: 'already-synced' };
     }
   }

@@ -389,7 +389,7 @@ const hotfixSkills = '\n- structuring: words\n- verifying: run it';
   report.check('Y2 after agy writes the hotfix, it is asked to read the listed skills', agyDenied(second) && /structuring, verifying\. Open them by reading \S*skills\/structuring\/SKILL\.md, \S*skills\/verifying\/SKILL\.md, then edit/.test(second.stdout), second.stdout);
   for (const skill of ['structuring', 'verifying']) runHost(dir, 'agy/post-tool-use.js', agyCall('PostToolUse', 'view_file', { Path: path.join(__dirname, '..', 'skills', skill, 'SKILL.md') }));
   const third = runHost(dir, 'agy/pre-tool-use.js', edit);
-  report.check('Y3 once agy has read both skills the edit goes to the normal permission flow', !agyDenied(third) && /"decision":"ask"/.test(third.stdout), third.stdout);
+  report.check('Y3 once agy has read both skills the edit goes to the normal permission flow', !agyDenied(third) && third.stdout.trim() === '{}', third.stdout);
 }
 
 // Use actual CLI files and stdout. Both bullet styles must require opening the skills.

@@ -123,7 +123,7 @@ try {
     assert.deepStrictEqual(second, {}, 'invocation > 0 returns empty {}');
   });
 
-  test('agy pre-tool-use.js returns ask on benign calls and malformed input, deny on cross-project writes and invalid investigations', () => {
+  test('agy pre-tool-use.js returns no opinion ({}) on benign calls and malformed input, deny on cross-project writes and invalid investigations', () => {
     const project = makeProject('pre-tool-use');
     const otherLogbook = path.join(os.homedir(), 'crabshell-agy-other-project', '.crabshell', 'memory', 'logbook.md');
 
@@ -133,10 +133,10 @@ try {
       workspacePaths: [project],
       toolCall: { id: 'tc1', name: 'read_file', args: { Path: path.join(project, 'README.md') } },
     }).json;
-    assert.deepStrictEqual(benign, { decision: 'ask' });
+    assert.deepStrictEqual(benign, {});
 
     const malformed = runAdapter('pre-tool-use.js', { hookEventName: 'PreToolUse', workspacePaths: [project] }).json;
-    assert.deepStrictEqual(malformed, { decision: 'ask' });
+    assert.deepStrictEqual(malformed, {});
 
     const crossWrite = runAdapter('pre-tool-use.js', {
       hookEventName: 'PreToolUse',

@@ -198,7 +198,7 @@ try {
       { step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT' },
       { step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', model: 'gemini-4-neon-xhigh' },
     ]);
-    // 1. Cross-project read in agy PreToolUse: emits {"decision":"ask"} and logs ZERO fires before delivery.
+    // 1. Cross-project read in agy PreToolUse: emits {} and logs ZERO fires before delivery.
     const preRead = run(AGY_PRE, {
       hookEventName: 'PreToolUse',
       conversationId: 'agy-conv-1',
@@ -206,7 +206,7 @@ try {
       transcriptPath: agyFile,
       toolCall: { id: 'tc-1', name: 'read_file', args: { Path: otherFile } },
     }, dir, { isolateHome: false });
-    assert.deepEqual(JSON.parse(preRead.stdout.trim()), { decision: 'ask' });
+    assert.deepEqual(JSON.parse(preRead.stdout.trim()), {});
     assert.equal(fires(dir).length, 0, 'PreToolUse must not record undelivered context notices');
 
     // 2. Next PreInvocation delivers the queued path-guard advisory to stdout AND records the fire with transcript model.

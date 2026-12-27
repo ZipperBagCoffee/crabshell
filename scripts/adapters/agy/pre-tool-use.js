@@ -1,15 +1,15 @@
 'use strict';
 
 // Agy PreToolUse adapter: runs shared path-policy and docs-guard checks via
-// core/dispatch. Prints {"decision":"deny","reason":...} on violation, or
-// {"decision":"ask"} (normal agy permission flow — never {}, which agy denies).
-// Fail-open: prints {"decision":"ask"} and exits 0 on error.
+// core/dispatch. Prints {"decision":"deny","reason":...} on violation, or {}
+// (no opinion: agy's own permission checks decide, see emptyOutput).
+// Fail-open: prints {} and exits 0 on error.
 
 function failOpen(error) {
   if (error) {
     try { process.stderr.write(`[AGY PRE TOOL USE HOOK ERROR] ${error.message}\n`); } catch {}
   }
-  process.stdout.write('{"decision":"ask"}\n');
+  process.stdout.write('{}\n');
 }
 
 const path = require('path');
@@ -62,12 +62,12 @@ function recordSent(projectDir, collected, channel, payload) {
 async function main() {
   const { readStdin } = require('../../transcript-utils');
   const { runChecks } = require('../../core/dispatch');
-  const { normalizePreToolUse, preToolAskOutput, preToolDenyOutput } = require('./hook-contract');
+  const { emptyOutput, normalizePreToolUse, preToolDenyOutput } = require('./hook-contract');
 
   const payload = await readStdin(500, { host: 'agy' });
   const normalized = normalizePreToolUse(payload);
   if (!normalized) {
-    process.stdout.write(JSON.stringify(preToolAskOutput()) + '\n');
+    process.stdout.write(JSON.stringify(emptyOutput()) + '\n');
     return;
   }
 
@@ -79,9 +79,8 @@ async function main() {
     return;
   }
 
-  process.stdout.write(JSON.stringify(preToolAskOutput()) + '\n');
-  // agy PreToolUse stdout only supports {"decision":"ask"|"deny"}; queue context
-  // advisories so PreInvocation delivers them to the model and records the fire then.
+  process.stdout.write(JSON.stringify(emptyOutput()) + '\n');
+  // agy PreToolUse stdout has no context field; queue context advisories so PreInvocation delivers them to the model and records the fire then.
   const contextItems = (collected.fired || []).filter(item => item.channel === 'context' && item.guard && item.text);
   if (contextItems.length && normalized.hookData.session_id) {
     try {

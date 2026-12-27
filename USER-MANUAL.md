@@ -1,4 +1,4 @@
-# Crabshell User Manual (v21.242.0)
+# Crabshell User Manual (v21.242.1)
 
 ## Why Do You Need This?
 
@@ -33,7 +33,7 @@ agy plugin install crabshell
 agy plugin list
 ```
 
-Do not use `agy plugin import claude`: it brings Claude's hook file, which agy cannot run, so memory, the rules and the document guard stay off. Run `/crabshell:install-agy` again after each Crabshell update.
+Do not use `agy plugin import claude`: it brings Claude's hook file, which agy cannot run, so memory, the rules and the document guard stay off. Run `/crabshell:install-agy` again after each Crabshell update. Crabshell needs agy 1.5.30 or later (`agy --version`; `agy update` installs the newest): an older agy refuses every tool call when a hook has no opinion on it.
 
 agy reads `.antigravity-plugin/plugin.json`, the root `hooks.json` and `skills/`. Its hooks (`scripts/adapters/agy/`):
 
@@ -41,7 +41,7 @@ agy reads `.antigravity-plugin/plugin.json`, the root `hooks.json` and `skills/`
 |-----------|--------|--------------|
 | `SessionStart` | `session-start.js` | Adds project memory to the session, checks `AGENTS.md`/`GEMINI.md` (updating the managed block in a file that already holds it), and appends `RULES` outside the 9,500-char memory budget only when missing or stale (v21.205.0); on startup, one line lists linked git worktrees (v21.215.0), consumes any one-time cross-host sync notice, and spawns background host sync once per new installed version when `autoSyncHosts: true` (v21.225.0) |
 | `PreInvocation` | `pre-invocation.js` | Adds runtime anchors and turn state at the start of each prompt (not on later tool-loop calls; no repeated rules copy since v21.203.0); shows the queued special-case, worktree, and `PreToolUse` path advisories (v21.213.0, v21.215.0, v21.226.0) |
-| `PreToolUse` | `pre-tool-use.js` | Denies writes the path and content-only document guards block (inspecting every hunk of `edit_file` `Edits`, v21.205.0); otherwise hands the call to agy's normal permission flow and queues context advisories for `PreInvocation` (v21.226.0); the ticket log guard and the work gate (v21.214.0); the discussion close gate also checks recorded git worktrees (v21.215.0) |
+| `PreToolUse` | `pre-tool-use.js` | Denies writes the path and content-only document guards block (inspecting every hunk of `edit_file` `Edits`, v21.205.0); otherwise gives no opinion (`{}`, v21.242.1), so agy's own permission settings decide, and queues context advisories for `PreInvocation` (v21.226.0); the ticket log guard and the work gate (v21.214.0); the discussion close gate also checks recorded git worktrees (v21.215.0) |
 | `PostToolUse` | `post-tool-use.js` | Records `SKILL.md` reads and document writes for the work gate, updates the tool-call counter, queues worktree notices, and writes the rules into `AGENTS.md` when a file of the project is changed and neither `AGENTS.md` nor `GEMINI.md` holds them (v21.240.0). Since v21.228.0 (D231) documents created by a successful `codex-docs.js` call are recorded for the work gate; when agy returns no output, new files under the parent folder are compared with a snapshot taken before the call. |
 | `Stop` | `stop.js` | Saves every session, one that only asked questions included (v21.239.2), to `logbook.md` as a plain summary (tools, outcome), clears this session's `delta_temp.txt` queue and checks rotation, and never falls back to another session's L1 (v21.205.0) |
 
@@ -560,7 +560,7 @@ Progress reads the existing project without a new configuration entry. Use the [
 | `bestAnswer.language` | unset (off) | The language your replies should be in, such as `"Korean"`. When set, the Stop question adds `(in <language>)` after `Best answer`. Read from `~/.crabshell/config.json` and the project file; the project's value wins (v21.187.0) |
 | `bestAnswer.skipEntrypoints` | `["sdk"]` | Runs whose `CLAUDE_CODE_ENTRYPOINT` starts with one of these are not asked (`claude -p` and the Agent SDK report `sdk-cli`, `sdk-ts`, …; an interactive session reports `cli`). `[]` asks everywhere |
 | `webGuard` | "block" | Web guard mode: `block` (WebFetch blocked; WebSearch blocked until all available `searchOrder` steps have been tried in the current turn), `warn` (never blocks, injects verification warnings), `off` (guard disabled) (v21.114.0, v21.203.0) |
-| `autoSyncHosts` | `false` | Global (`~/.crabshell/config.json` only, v21.225.0). When `true`, the first `SessionStart` of a new installed Crabshell version runs `scripts/sync-hosts.js --background` once to upgrade other installed hosts (agy hooks + skills, Codex native marketplace hooks + skills and existing Crabshell junctions) and shows a one-line notice on the next startup. It runs only from the folder where a host keeps its installed plugins; a copy elsewhere never installs itself (v21.240.0). Toggled via `/crabshell:sync-hosts --enable` / `--disable` |
+| `autoSyncHosts` | `false` | Global (`~/.crabshell/config.json` only, v21.225.0). When `true`, the first `SessionStart` of a new installed Crabshell version runs `scripts/sync-hosts.js --background` once to upgrade other installed hosts (agy hooks + skills, Codex native marketplace hooks + skills and existing Crabshell junctions) and shows a one-line notice on the next startup. Each installed copy tries once per version; a host that failed for another copy is tried again by this one, and after this copy's own failure run `/crabshell:sync-hosts` (v21.242.1). It runs only from the folder where a host keeps its installed plugins; a copy elsewhere never installs itself (v21.240.0). Toggled via `/crabshell:sync-hosts --enable` / `--disable` |
 
 ### Orchestration Defaults
 

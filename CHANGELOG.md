@@ -1,5 +1,21 @@
 # Changelog
 
+## [21.242.1] - 2026-12-26
+
+### agy web search works again, and a failed sync is not taken for a finished one (D245)
+
+- **agy no longer asks because of Crabshell.** Before every tool call that no guard blocked, the agy hook answered "ask", which tells agy to ask you for approval. `agy --print` cannot ask, so it refused the web search and ended with an empty answer. The hook now gives no opinion and agy's own permission settings decide. What the guards block stays blocked.
+- **Another copy's failure no longer stops the automatic sync.** When a host could not be updated for one installed copy of Crabshell, the next copy of the same version took that failure for a finished sync and never tried. Each installed copy now tries once per version unless every other host is already up to date.
+- **The install tests leave your setup alone.** The test that installs Crabshell into a temporary Claude profile started the automatic sync against the real agy and Codex and left its failure in `~/.crabshell/host-sync-state.json`.
+
+### What to do
+
+- Use agy 1.5.30 or later (`agy --version`; `agy update`). An older agy refuses every tool call when a hook gives no opinion.
+
+### Limits
+
+- A copy whose own sync failed, for example because Codex was running, does not try again by itself. Close Codex and run `/crabshell:sync-hosts`.
+
 ## [21.242.0] - 2026-12-26
 
 ### Calm, evidence-first instructions (D244)

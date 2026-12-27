@@ -192,12 +192,6 @@ function injectSystemMessageOutput(text) {
   };
 }
 
-// Neutral PreToolUse output: "ask" delegates to agy's normal permission flow
-// (empty {} causes agy to deny the tool call).
-function preToolAskOutput() {
-  return { decision: 'ask' };
-}
-
 function preToolDenyOutput(reason) {
   return { decision: 'deny', reason: String(reason || '') };
 }
@@ -206,6 +200,9 @@ function stopAllowOutput() {
   return { decision: 'allow' };
 }
 
+// No opinion. At PreToolUse agy then runs its own permission checks (agy 1.5.30 or later;
+// older versions deny the call). "ask" is an opinion: it asks for approval of every call,
+// and agy --print, which cannot ask, denies it (D245).
 function emptyOutput() {
   return {};
 }
@@ -221,7 +218,6 @@ module.exports = {
   normalizePreToolUse,
   normalizeSessionStart,
   normalizeStop,
-  preToolAskOutput,
   preToolDenyOutput,
   resolveWorkspaceDir,
   stopAllowOutput,
