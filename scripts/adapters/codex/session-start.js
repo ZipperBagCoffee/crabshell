@@ -42,17 +42,10 @@ async function main() {
   } catch {}
   require('../../init').ensureStorage(normalized.projectDir);
   const sessionId = normalized.hookData.session_id;
-  if (normalized.source === 'compact') {
-    const turnState = require('../../core/turn-state');
-    turnState.forgetPromptDedup(normalized.projectDir, sessionId);
-    if (!extraContext.length && turnState.wasCompactionRecentlyRestored(normalized.projectDir, sessionId)) return;
-  }
-  const context = buildMemoryContext(normalized.projectDir, {
-    source: normalized.source,
-    sessionId,
-    notices,
-    extraContext,
-  });
+  // The only place Codex takes text after a compaction (D248, see post-compact.js): each time.
+  const context = normalized.source === 'compact'
+    ? [require('../../core/compaction-context').buildCompactionContext(normalized.projectDir, { sessionId }), ...notices, ...extraContext].filter(Boolean).join('\n\n')
+    : buildMemoryContext(normalized.projectDir, { source: normalized.source, sessionId, notices, extraContext });
   process.stdout.write(JSON.stringify(createSessionStartOutput(context)) + '\n');
 }
 

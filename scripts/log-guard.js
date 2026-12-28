@@ -199,7 +199,7 @@ function skillUseProblem(content, skills, docId, toStatus) {
   if (toStatus !== 'done') {
     const unchecked = skills.filter(name => (entries.get(name) || {}).result && (entries.get(name) || {}).verdict !== 'match');
     if (unchecked.length) {
-      problems.push(`${docId}: ${unchecked.join(', ')} ${unchecked.length > 1 ? 'have' : 'has'} no passing check. Open the result its "Result:" line names, compare it with that skill, and add "Check: <what you opened> → match" or "→ mismatch: <where>". A mismatch joins the Verify list; after its fix, add a new Check line; one that remains is reported to the user.`);
+      problems.push(`${docId}: ${unchecked.join(', ')} ${unchecked.length > 1 ? 'have' : 'has'} no passing check. Open that skill and the result its "Result:" line names again, look for each step the work needed, and add "Check: <what you opened> → match" or "→ mismatch: <the missing step>". A mismatch joins the Verify list; after its fix, add a new Check line; one that remains is reported to the user.`);
     }
   }
   return problems.length ? problems.join(' ') : null;

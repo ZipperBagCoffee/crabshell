@@ -93,4 +93,44 @@ function missingReferences(root) {
     loadedSkills(project, 'another-session').includes('investigating'), result.stderr);
 }
 
+{
+  // D248: after a compaction the opened skills are named, with where to find them; agy lists them itself.
+  const root = h.makeWorkRoot('compaction-reopen');
+  const { openedSkills, reopenSkillsText } = require('./core/skill-flag');
+  const { skillsReadIn } = require('./core/work-gate');
+  const HEADING = '## Skills Opened Before the Conversation Was Shortened';
+  const hook = (project, session, script, payload) => {
+    const out = h.runHook(root, script, [], { session_id: session, cwd: project, ...payload }, project).stdout;
+    return out ? JSON.parse(out).hookSpecificOutput.additionalContext || '' : '';
+  };
+  const compacted = (project, session, host) => hook(project, session, host === 'codex' ? 'adapters/codex/session-start.js' : 'load-memory.js', { hook_event_name: 'SessionStart', source: 'compact' });
+
+  const cx = h.makeProject(root, 'codex');
+  const read = (command, exitCode = 0) => hook(cx, 'reopen-codex', 'adapters/codex/post-tool-use.js', { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command }, tool_response: { exitCode } });
+  read('type C:\\skills\\alpha\\SKILL.md; type C:\\skills\\beta\\SKILL.md');
+  read('cat /opt/skills/gamma/SKILL.md');
+  read('cat /none/skills/delta/SKILL.md', 1);
+  const first = compacted(cx, 'reopen-codex', 'codex');
+  report.check('D248 Codex: every skill read before the compaction is named with its folder, near the start of the context',
+    first.includes(HEADING) && first.includes('- alpha, beta (C:/skills/<name>/SKILL.md)') && first.includes('- gamma (/opt/skills/<name>/SKILL.md)')
+    && !first.includes('/none/skills') && first.indexOf(HEADING) < 1200, first.slice(0, 1200));
+  report.check('D248 a second compaction names them again', compacted(cx, 'reopen-codex', 'codex').includes('- alpha, beta (C:/skills/<name>/SKILL.md)'));
+  report.check('D248 a session that opened no skill gets nothing more on either host',
+    !compacted(cx, 'reopen-none', 'codex').includes(HEADING) && !compacted(cx, 'reopen-none', 'claude').includes(HEADING) && reopenSkillsText(cx, 'reopen-none') === '');
+
+  const cl = h.makeProject(root, 'claude');
+  hook(cl, 'reopen-claude', 'adapters/claude/post-tool-use.js', { hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: 'crabshell:verifying' }, tool_response: {} });
+  hook(cl, 'reopen-claude', 'adapters/claude/post-tool-use.js', { hook_event_name: 'PostToolUse', tool_name: 'Read', tool_input: { file_path: 'C:\\skills\\alpha\\SKILL.md' }, tool_response: {} });
+  report.check('D248 Claude: a skill the main agent only read as a file does not count as opened for the work gate', openedSkills(cl, 'reopen-claude').join() === 'verifying', openedSkills(cl, 'reopen-claude').join());
+  for (const time of ['first', 'second']) {
+    const text = compacted(cl, 'reopen-claude', 'claude');
+    report.check(`D248 Claude: the opened skill and the one read as a file are named after the ${time} compaction`,
+      text.includes('- verifying\n') && text.includes('- alpha (C:/skills/<name>/SKILL.md)'), text.slice(0, 900));
+  }
+  report.check('D248 two files joined by a comma, and a skill in a grouping folder, are each found with their own file',
+    skillsReadIn('Get-Content C:\\a\\skills\\x\\SKILL.md,C:\\b\\skills\\.system\\y\\SKILL.md').map(s => `${s.name}=${s.file}`).join(' ') === 'x=C:\\a\\skills\\x\\SKILL.md y=C:\\b\\skills\\.system\\y\\SKILL.md',
+    JSON.stringify(skillsReadIn('Get-Content C:\\a\\skills\\x\\SKILL.md,C:\\b\\skills\\.system\\y\\SKILL.md')));
+  report.check('D248 a relative path is not given as a place', skillsReadIn('cat skills/x/SKILL.md').map(s => s.name + s.file).join() === 'xnull');
+}
+
 report.finish();

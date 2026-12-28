@@ -14,20 +14,6 @@
         ]
       }
     ],
-    "PreCompact": [
-      {
-        "matcher": "manual|auto",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node -e \"Promise.resolve().then(() => require(process.env.PLUGIN_ROOT + '/scripts/adapters/codex/pre-compact.js').main()).catch(() => {})\"",
-            "commandWindows": "node -e \"Promise.resolve().then(() => require(process.env.PLUGIN_ROOT + '/scripts/adapters/codex/pre-compact.js').main()).catch(() => {})\"",
-            "timeout": 10,
-            "statusMessage": "Preserving Crabshell compaction context"
-          }
-        ]
-      }
-    ],
     "PostCompact": [
       {
         "matcher": "manual|auto",

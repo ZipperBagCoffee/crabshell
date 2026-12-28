@@ -57,8 +57,9 @@ report.check('W3 Stop runs one hook process', stopCount === 1, `count=${stopCoun
 }
 
 // W5: compaction hooks — Claude's give the model nothing (PreCompact stdout goes to the
-// debug log, PostCompact has no context field), Codex's pass additionalContext.
+// debug log, PostCompact has no context field); Codex takes no text from them either, its
+// PostCompact only keeps the compaction log (D248).
 report.check('W5 Claude wiring has no PreCompact or PostCompact hooks', !claude.PreCompact && !claude.PostCompact, Object.keys(claude).join(','));
-report.check('W5 Codex wiring keeps its PreCompact and PostCompact hooks', Boolean(codex.PreCompact && codex.PostCompact), Object.keys(codex).join(','));
+report.check('W5 Codex wiring keeps PostCompact (the compaction log) and has no PreCompact: Codex takes no text from either (D248)', Boolean(!codex.PreCompact && codex.PostCompact), Object.keys(codex).join(','));
 
 report.finish();

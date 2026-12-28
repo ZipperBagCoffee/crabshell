@@ -1,5 +1,22 @@
 # Changelog
 
+## [21.244.0] - 2026-12-28
+
+### When a conversation is shortened, Codex gets its context back and the skills in use are opened again (D248)
+
+- **Codex got nothing back.** When a conversation grows long, the host shortens it to a summary. Crabshell then gives the model the project goal, the work in hand and the memory again. On Codex that text never arrived: Codex takes no text from the two hooks that sent it, and reported both as failed. The hook that Codex does listen to stayed silent, because the first two had noted the job as done. It now sends the text itself, after every shortening. The `PreCompact Failed` and `PostCompact Failed` lines are gone.
+- **The skills in use are named.** On Claude and Codex the model now also gets the names of the skills it opened before, with their folders, and is asked to open the one it needs again before the step that uses it. A session that opened no skill gets nothing more. agy does this itself since 1.6.2.
+- **The rule says when to open a skill again.** It said "once per task". It now adds: and again after the conversation was shortened.
+- **The last check of a skill looks at the skill, not only at the result.** The checker opens both again. A step that is missing, or that nobody can see was done, is a mismatch; a different wording or format is not. When a reviewer checks the work anyway, the reviewer makes this check too.
+
+### What to do
+
+- Update the plugin. In Codex, open `/hooks` in a new session and approve the Crabshell hooks.
+
+### Limits
+
+- Opening a skill again does not guarantee that every step is followed. In short trial jobs on Claude the version before this one followed the skill as well, so a gain in results is not shown; what is shown is that the skill is opened again and that Codex gets its context.
+
 ## [21.243.1] - 2026-12-28
 
 ### The automatic sync no longer takes Crabshell out of agy without putting it back (D247)

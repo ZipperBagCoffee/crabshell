@@ -3,7 +3,7 @@
 // each run as its own process with the payload shape that host sends:
 //   Claude  load-memory.js (SessionStart startup/compact), inject-rules.js (UserPromptSubmit),
 //           subagent-context.js (SubagentStart)
-//   Codex   adapters/codex session-start, user-prompt-submit, pre-compact, post-compact,
+//   Codex   adapters/codex session-start (startup/compact), user-prompt-submit,
 //           subagent-start; codex-memory.js load
 //   agy     adapters/agy session-start, pre-invocation
 //   and progress.js board / resume.
@@ -24,6 +24,7 @@ const { SESSION_START_MAX_CHARS } = require('./core/memory-budgets');
 const { stateFile } = require('./core/session-state');
 const { readGoalSent } = require('./core/turn-state');
 const { WORKER_PROMPT_CONTRACT, SUBAGENT_CHECKLIST } = require('./shared-context');
+const { MARKER_START } = require('./core/claude-md-rules');
 
 const root = h.makeWorkRoot('goal-hooks');
 const report = h.createReporter('goal-hooks');
@@ -62,10 +63,12 @@ const claude = {
   prompt: (dir, session, prompt = 'What is the project?') => run(dir, 'inject-rules.js', { hook_event_name: 'UserPromptSubmit', prompt, session_id: session, cwd: dir, prompt_id: sid() }),
   worker: (dir, session) => run(dir, 'subagent-context.js', { hook_event_name: 'SubagentStart', session_id: session, agent_type: 'general-purpose', cwd: dir }),
 };
+// The rules notice comes after the context while the project's AGENTS.md lacks the rules.
+const beforeRules = text => text.slice(0, text.includes(MARKER_START) ? text.indexOf(MARKER_START) : undefined).trimEnd();
 const codex = {
   start: (dir, session, source = 'startup') => run(dir, 'adapters/codex/session-start.js', { hook_event_name: 'SessionStart', source, session_id: session, cwd: dir }),
   prompt: (dir, session, prompt = 'What is the project?') => run(dir, 'adapters/codex/user-prompt-submit.js', { hook_event_name: 'UserPromptSubmit', prompt, session_id: session, cwd: dir, turn_id: sid() }),
-  compact: (dir, session, event) => run(dir, `adapters/codex/${event === 'PostCompact' ? 'post' : 'pre'}-compact.js`, { hook_event_name: event, trigger: 'auto', session_id: session, cwd: dir }),
+  compact: (dir, session) => run(dir, 'adapters/codex/session-start.js', { hook_event_name: 'SessionStart', source: 'compact', session_id: session, cwd: dir }),
   worker: (dir, session) => run(dir, 'adapters/codex/subagent-start.js', { hook_event_name: 'SubagentStart', session_id: session, agent_type: 'worker', cwd: dir }),
   load: dir => run(dir, 'codex-memory.js', {}, ['load', `--project-dir=${dir}`]),
 };
@@ -150,17 +153,17 @@ function seedDocs(dir) {
     report.check(`H6 ${host} the prompt after that adds no goal text`, !second.includes('Project Goal'), second.slice(0, 200));
   }
 
-  // Compaction: Codex PreCompact / PostCompact pin the goal; the next prompt adds nothing.
+  // Compaction: the Codex SessionStart after it pins the goal; the next prompt adds nothing.
   const cs = starts.codex[1];
-  for (const event of ['PreCompact', 'PostCompact']) {
-    const out = codex.compact(dir, cs, event).context;
+  {
+    const out = beforeRules(codex.compact(dir, cs).context);
     const goalAt = out.indexOf('## Project Goal');
-    report.check(`H7 Codex ${event}: the goal is pinned before the document list, the overview has no goal section, within 9,000 characters`,
+    report.check('H7 Codex after a compaction: the goal is pinned before the document list, the overview has no goal section, within 9,000 characters',
       goalAt > 0 && goalAt < out.indexOf('### Active Documents') && /\nNow: G3 — /.test(out) && out.length <= 9000
       && (out.match(/## Project Goal\n/g) || []).length === 1, `goal@${goalAt} len=${out.length}`);
   }
   fs.writeFileSync(projectFile, longProject(goalSection({ now: 'G2', rev: 3 })));
-  const recompact = codex.compact(dir, cs, 'PostCompact').context;
+  const recompact = codex.compact(dir, cs).context;
   const afterCompact = codex.prompt(dir, cs, 'Continue.').context;
   report.check('H8 Codex prompt right after a compaction that carried a changed goal: nothing repeated',
     /\nNow: G2 — /.test(recompact) && !afterCompact.includes('Project Goal'), afterCompact.slice(0, 200));
@@ -335,7 +338,7 @@ function seedDocs(dir) {
     'Claude start': claude.start(dir, session).context,
     'Claude prompt': claude.prompt(dir, session).context,
     'Codex start': codex.start(dir, sid()).context,
-    'Codex PreCompact': codex.compact(dir, sid(), 'PreCompact').context,
+    'Codex after a compaction': codex.compact(dir, sid()).context,
     'agy start': agy.start(dir, sid()).context,
     'Claude worker': claude.worker(dir, sid()).context,
     'codex-memory load': codex.load(dir).stdout,
@@ -370,7 +373,7 @@ function seedDocs(dir) {
   const session = sid();
   const freshStart = claude.start(fresh, session).context;
   claude.prompt(fresh, session);
-  codex.compact(fresh, session, 'PostCompact');
+  codex.compact(fresh, session);
   report.check('N3 no discussions: no onboarding line', !freshStart.includes(GOAL_ONBOARDING) && !freshStart.includes('## Project Goal'));
   const records = [brownfield, declined, fresh].flatMap(goalRecords);
   report.check('N4 projects without a confirmed goal get no goal record from any hook', records.length === 0, records.join(','));
@@ -442,7 +445,7 @@ function seedDocs(dir) {
   const sCodexE4 = sid();
   const codexStartE4 = codex.start(dirE4, sCodexE4).context;
   const codexSnap1 = readGoalSent(dirE4, sCodexE4);
-  const codexCompactE4 = codex.compact(dirE4, sCodexE4, 'PostCompact').context;
+  const codexCompactE4 = codex.compact(dirE4, sCodexE4).context;
   const codexSnap2 = readGoalSent(dirE4, sCodexE4);
   const codexRecoverE4 = codex.prompt(dirE4, sCodexE4, 'Continue after compaction.').context;
   const codexSnap3 = readGoalSent(dirE4, sCodexE4);
@@ -458,7 +461,7 @@ function seedDocs(dir) {
   report.check('E4 oversized multi-stage compaction recovery: Codex start(partial #1) -> PostCompact(tighter partial #2) -> prompt recovers Done when/Derived/Not now & stores full hash -> follow-up empty; Claude compact -> prompt -> follow-up empty',
     codexStartE4.split('=== End of Memory ===')[0].length <= SESSION_START_MAX_CHARS
     && codexSnap1 && codexSnap1.partial === true && codexSnap1.goalHash === `partial:notNow:${e4Goal.hash}`
-    && codexCompactE4.length <= 9000
+    && beforeRules(codexCompactE4).length <= 9000
     && codexSnap2 && codexSnap2.partial === true && codexSnap2.goalHash !== codexSnap1.goalHash
     && Array.isArray(codexSnap2.omitted) && codexSnap2.omitted.includes('doneWhen') && codexSnap2.omitted.includes('derived') && codexSnap2.omitted.includes('notNow')
     && codexRecoverE4.includes('Done when:') && codexRecoverE4.includes('G2: board shows the goal')
@@ -670,7 +673,7 @@ function seedDocs(dir) {
     const sCodexCut = sid();
     const claudeStartCut = claude.start(dirCut, sClaudeCut).context;
     const claudeSnapCut1 = readGoalSent(dirCut, sClaudeCut);
-    const codexCompactCut = codex.compact(dirCut, sCodexCut, 'PostCompact').context;
+    const codexCompactCut = codex.compact(dirCut, sCodexCut).context;
     const codexSnapCut1 = readGoalSent(dirCut, sCodexCut);
     fs.writeFileSync(cutFile, omitAfter);
     const claudePromptCut1 = claude.prompt(dirCut, sClaudeCut, 'Continue.').context;
@@ -697,7 +700,7 @@ function seedDocs(dir) {
       && isUnseenNowSnap(snapOmit1) && recoveredFull(promptOmit1, snapOmit2, promptOmit2)
       && claudeStartCut.length <= SESSION_START_MAX_CHARS && claudeStartCut.includes('Now:') && claudeStartCut.includes('chars cut]')
       && isUnseenNowSnap(claudeSnapCut1) && recoveredFull(claudePromptCut1, claudeSnapCut2, claudePromptCut2)
-      && codexCompactCut.length <= 9000 && codexCompactCut.includes('Now:') && codexCompactCut.includes('chars cut]')
+      && beforeRules(codexCompactCut).length <= 9000 && codexCompactCut.includes('Now:') && codexCompactCut.includes('chars cut]')
       && isUnseenNowSnap(codexSnapCut1) && recoveredFull(codexPromptCut1, codexSnapCut2, codexPromptCut2),
       JSON.stringify({
         startOmitLen: startOmit.length, startOmitHasNow: startOmit.includes('Now:'),

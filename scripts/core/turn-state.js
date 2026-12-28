@@ -11,8 +11,6 @@ const crypto = require('crypto');
 
 const STATE_NAME = 'turn';
 const PROMPT_DEDUP_STATE = 'prompt-dedup';
-const COMPACT_RESTORED_STATE = 'compact-restored';
-const COMPACT_RESTORE_WINDOW_MS = 60000; // D230: PostCompact followed by SessionStart(compact).
 const sessionOf = from => (typeof from === 'string' ? from : sessionId(from || {}));
 const sha1 = text => crypto.createHash('sha1').update(text).digest('hex');
 
@@ -114,29 +112,6 @@ function forgetSessionRecord(projectDir, from, name) {
 }
 
 const forgetPromptDedup = (projectDir, from) => forgetSessionRecord(projectDir, from, PROMPT_DEDUP_STATE);
-const forgetCompactionRestored = (projectDir, from) => forgetSessionRecord(projectDir, from, COMPACT_RESTORED_STATE);
-
-function noteCompactionRestored(projectDir, from, { now = Date.now() } = {}) {
-  try {
-    const session = sessionOf(from);
-    return !!session && writeSessionState(projectDir, session, COMPACT_RESTORED_STATE, { restoredAt: now });
-  } catch {
-    return false;
-  }
-}
-
-function wasCompactionRecentlyRestored(projectDir, from, { now = Date.now(), windowMs = COMPACT_RESTORE_WINDOW_MS } = {}) {
-  try {
-    const session = sessionOf(from);
-    if (!session) return false;
-    const stored = readSessionState(projectDir, session, COMPACT_RESTORED_STATE);
-    if (!stored || !Number.isFinite(stored.restoredAt)) return false;
-    const age = now - stored.restoredAt;
-    return age >= 0 && age <= windowMs;
-  } catch {
-    return false;
-  }
-}
 
 // D222_T004: the task evidence this session already received, across turns (the turn state
 // above starts empty each turn). A prompt sends the task resume only when its task or its
@@ -278,7 +253,6 @@ function forgetGoalSent(projectDir, from) {
 module.exports = {
   notePrompt, promptUserTyped, filterRepeatedSections, STATE_NAME,
   PROMPT_DEDUP_STATE, filterAnchor, forgetPromptDedup,
-  COMPACT_RESTORED_STATE, COMPACT_RESTORE_WINDOW_MS, noteCompactionRestored, wasCompactionRecentlyRestored, forgetCompactionRestored,
   EVIDENCE_STATE, readEvidence, noteEvidence, forgetEvidence,
   TURN_ITEMS_STATE, noteTurnItems, readTurnItems,
   NAMED_STATE, readNamed, noteNamed, forgetNamed,

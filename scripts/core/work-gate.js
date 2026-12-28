@@ -328,10 +328,18 @@ function skillFolders(dirs) {
 
 // The skill a shell command or file read opens: ".../skills/<name>/SKILL.md" (D214, hosts
 // that open a skill by reading its file).
-const SKILL_FILE = /(?:^|[\s"'=/\\])(?:[^\s"']*[\\/])?(?:codex-)?skills[\\/]([\w.-]+)[\\/]SKILL\.md\b/i;
+// A folder may group several (~/.codex/skills/.system/<name>); a comma joins two files in PowerShell.
+const SKILL_FILE = /(?:^|[\s"'=,/\\])(?:[^\s"',]*[\\/])?(?:codex-)?skills[\\/](?:[\w.-]+[\\/])?([\w.-]+)[\\/]SKILL\.md\b/i;
+// One command can read several.
+function skillsReadIn(text) {
+  return Array.from(String(text || '').matchAll(new RegExp(SKILL_FILE.source, 'gi')), match => {
+    const file = match[0].replace(/^[\s"'=,]/, '');
+    return { name: match[1], file: /^(?:[a-z]:|~)?[\\/]/i.test(file) ? file : null };
+  });
+}
 function skillReadIn(text) {
-  const match = SKILL_FILE.exec(String(text || ''));
-  return match ? match[1] : null;
+  const [first] = skillsReadIn(text);
+  return first ? first.name : null;
 }
 
-module.exports = { activeDocument, activeDocuments, namesFile, namesExactly, planEntries, workTree, targetView, ignoredOutputs, claudeSkillDirs, documentSkills, evaluateWorkGate, missingForEdit, projectTargets, skillFileIn, skillFolders, skillReadIn };
+module.exports = { activeDocument, activeDocuments, namesFile, namesExactly, planEntries, workTree, targetView, ignoredOutputs, claudeSkillDirs, documentSkills, evaluateWorkGate, missingForEdit, projectTargets, skillFileIn, skillFolders, skillReadIn, skillsReadIn };

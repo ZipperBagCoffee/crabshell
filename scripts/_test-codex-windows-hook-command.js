@@ -7,7 +7,6 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { validateContextOutput } = require('./core/first-turn-context');
 const { validateSessionStartOutput } = require('./core/memory-context');
-const { validateCompactionOutput } = require('./core/compaction-context');
 const { validateSubagentOutput } = require('./core/subagent-context');
 
 const repoRoot = path.resolve(__dirname, '..');
@@ -43,7 +42,7 @@ function payload(eventName) {
     return { ...common, tool_name: 'Bash', tool_input: { command: 'node scripts/_test-fixture.js' }, tool_response: { exitCode: 0 } };
   }
   if (eventName === 'SessionStart') return { ...common, source: 'startup' };
-  if (eventName === 'PreCompact' || eventName === 'PostCompact') return { ...common, trigger: 'auto' };
+  if (eventName === 'PostCompact') return { ...common, trigger: 'auto' };
   if (eventName === 'SubagentStart') return { ...common, agent_type: 'worker' };
   if (eventName === 'Stop') return { ...common, last_assistant_message: 'Done.', stop_hook_active: false };
   return { ...common, prompt: 'What does applying this change mean?' };
@@ -65,7 +64,7 @@ try {
   fs.mkdirSync(path.join(projectRoot, '.crabshell', 'memory'), { recursive: true });
 
   test('Windows hook commands use shell-independent Node env lookup', () => {
-    for (const eventName of ['PostCompact', 'PostToolUse', 'PreCompact', 'PreToolUse', 'SessionStart', 'Stop', 'SubagentStart', 'UserPromptSubmit']) {
+    for (const eventName of ['PostCompact', 'PostToolUse', 'PreToolUse', 'SessionStart', 'Stop', 'SubagentStart', 'UserPromptSubmit']) {
       const command = handler(eventName).commandWindows;
       assert.match(command, /process\.env\.PLUGIN_ROOT/);
       assert.doesNotMatch(command, /%PLUGIN_ROOT%|\$\{PLUGIN_ROOT\}|\$env:PLUGIN_ROOT/i);
@@ -90,16 +89,10 @@ try {
     assert.strictEqual(validateSessionStartOutput(JSON.parse(result.stdout.trim())), true);
   });
 
-  test('PowerShell executes PreCompact commandWindows with native output', () => {
-    const result = run('PreCompact');
-    assert.strictEqual(result.status, 0, result.stderr || result.stdout);
-    assert.strictEqual(validateCompactionOutput(JSON.parse(result.stdout.trim()), 'PreCompact'), true);
-  });
-
-  test('PowerShell executes PostCompact commandWindows with native output', () => {
+  test('PowerShell executes PostCompact commandWindows without output (D248: Codex takes none)', () => {
     const result = run('PostCompact');
     assert.strictEqual(result.status, 0, result.stderr || result.stdout);
-    assert.strictEqual(validateCompactionOutput(JSON.parse(result.stdout.trim()), 'PostCompact'), true);
+    assert.strictEqual(result.stdout, '');
   });
 
   test('PowerShell executes SubagentStart commandWindows with native output', () => {

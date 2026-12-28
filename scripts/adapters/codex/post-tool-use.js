@@ -75,8 +75,10 @@ const CHECKS = [
     name: 'skills-loaded-record',
     accepts: isShellCall,
     run: (payload, projectDir) => {
-      const name = require('../../core/work-gate').skillReadIn(shellCommand(payload));
-      if (name) require('../../core/skill-flag').noteSkillName(projectDir, payload.session_id, name);
+      const failed = isToolFailure(payload.tool_response);
+      for (const { name, file } of require('../../core/work-gate').skillsReadIn(shellCommand(payload))) {
+        require('../../core/skill-flag').noteSkillName(projectDir, payload.session_id, name, null, failed ? null : file);
+      }
       return null;
     },
   },

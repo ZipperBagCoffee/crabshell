@@ -1,4 +1,4 @@
-# Crabshell Architecture (v21.243.1)
+# Crabshell Architecture (v21.244.0)
 
 ## Overview
 
@@ -166,7 +166,7 @@ Codex marketplace -> installed cache -> .codex-plugin/plugin.json
 ```
 
 - The explicit manifest hook path is a runtime boundary: Codex does not default-discover Claude's `hooks/hooks.json`.
-- Codex exposes synchronous events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PreCompact`, `PostCompact`, `SubagentStart`, `Stop`, and `Interrupt`. The last one is still registered but does nothing (v21.240.0).
+- Codex exposes synchronous events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostCompact`, `SubagentStart`, `Stop`, and `Interrupt`. The last one is still registered but does nothing (v21.240.0).
 - Every Codex hook command resolves its adapter inside a Promise fail-open boundary; synchronous module-load errors and rejected adapter `main()` calls are absorbed with exit 0.
 - SessionStart reads shared memory and selected task, judges `AGENTS.md`, updates the managed rules block where the file already holds it, and appends `RULES` outside the 9,500-char memory budget only when missing or stale (`hooks/codex-hooks.json` sets `additionalContextLimit: 5000`, v21.205.0). `getProjectMemoryPath()` may copy a legacy-only description into `.crabshell/project.md` without deleting or overwriting existing files. Claude's automatic SessionEnd transcript/delta save remains Claude-only.
 - Installed launchers target the active project. The document tool takes an absolute `--project-dir` and creates D/T/I/H/K documents. For new planned work, `ticketing` passes the confirmed discussion ID as `--parent`. The `planning` skill appends to an existing P log.
@@ -283,7 +283,7 @@ Locks carry an owner token and are taken over only from a dead or stale owner, o
    │   not in the project's sources → additionalContext once per file and prompt; never blocks (Claude auto-memory branch removed v21.203.0; subagents skipped v21.226.0)
    ├─> special-case-record (file writes) — queue one-case edit candidates in session state (core/special-case-notice, v21.213.0)
    ├─> worktree-record (shell calls, Agent/Task, ticket INDEX writes) — queue a new linked git worktree, or the cleanup question when the last ticket of a discussion ends (core/worktree-notice, v21.215.0)
-   ├─> skills-loaded-record (Skill, a subagent's Read of a SKILL.md) — record loaded skills in session state via core/skill-flag.noteSkillLoaded, a subagent's in skills-loaded-agent-<id> (skill-tracker.js deleted v21.203.0; renamed v21.213.0; subagents and SKILL.md reads v21.213.2)
+   ├─> skills-loaded-record (Skill, a Read of a SKILL.md; the main agent's Read keeps only the file to name after a compaction, v21.244.0) — record loaded skills in session state via core/skill-flag.noteSkillLoaded, a subagent's in skills-loaded-agent-<id> (skill-tracker.js deleted v21.203.0; renamed v21.213.0; subagents and SKILL.md reads v21.213.2)
    ├─> (skill-check-record unwired v21.226.0, D229)
    ├─> path notice (non-write, non-shell calls) — reading another project's .crabshell: additionalContext once per session and target project (v21.202.0) says it is not this project's
    └─> home-path-notice (shell calls) — after a successful git commit, name added lines holding the home folder path (v21.186.0)
@@ -304,8 +304,9 @@ Locks carry an owner token and are taken over only from a dead or stale owner, o
 
 6-7. Compaction — Claude has no PreCompact/PostCompact hooks since v21.125.0
    Their output reaches no model. After compaction Claude fires SessionStart with source "compact":
-   └─> load-memory.js → compactLoadedSkills (reset memory notice skills, keep session history for the work gate) + core/post-compact-effects.js (append compaction.log)
-   Codex keeps adapters/codex/pre-compact.js and post-compact.js (Codex passes their additionalContext).
+   └─> load-memory.js → compactLoadedSkills (reset memory notice skills, keep session history for the work gate) + reopenSkillsText (the skills opened before, with their folders, v21.244.0) + core/post-compact-effects.js (append compaction.log)
+   Codex takes no text from PreCompact/PostCompact either (v21.244.0): adapters/codex/post-compact.js only appends the log, and
+   └─> adapters/codex/session-start.js (source "compact") → core/compaction-context.js: warning, opened skills, goal, held task, documents, memory
 
 8. SubagentStart — v21.21.0
    └─> subagent-context.js
@@ -580,6 +581,7 @@ Invariants of the one-process dispatchers:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.244.0 | D248: Codex takes no text from `PreCompact`/`PostCompact`; `adapters/codex/session-start.js` (source `compact`) now always sends `core/compaction-context.js` `buildCompactionContext`, then notices and rules; `adapters/codex/post-compact.js` only keeps the compaction log; `PreCompact` is no longer registered (`pre-compact.js` left empty); the "already restored" record leaves `core/turn-state.js`. `core/skill-flag.js` keeps the file of each opened skill (`files`) and `reopenSkillsText` names them after a compaction on Codex and Claude (`load-memory.js`); `core/work-gate.js` `skillsReadIn` finds every `SKILL.md` a command reads; the Skills line of `core/rules-text.js`; the skill check in the ticketing skill and `log-guard.js` opens the skill and the result again. |
 | 21.243.1 | D247: `core/host-sync.js` `maybeStartHostSync` starts the worker through PowerShell `Start-Process` (`spawnOutsideCodexHook`) when a Codex hook on Windows starts it: Codex fails a hook whose spawned process is still alive at the time limit and ends that process. `removedHosts` (`~/.crabshell/host-sync-removed.json`): a host is noted before its uninstall and cleared after a verified install or rollback; `syncAgy`/`syncCodex` install a noted host again and `shouldAutoSync` runs when the note is newer than the last finished run. `syncCodex` at the target version refreshes links only (no remove/add) unless the source is a local marketplace. `CODEX_APPROVAL_NOTE` in the startup notice and the `sync-hosts.js` output. `hooks/codex-hooks.json` `SessionStart` timeout 10 → 30 s. |
 | 21.243.0 | D246: handed-out work carries its originals. `core/user-messages.js` (new): the user's own messages of a session, whole and numbered; on Claude from the transcript per sender (`core/user-words.js` keeps the text and time of each message, `personTexts` exported, index version 2), elsewhere the prompts the session received (`inject-rules.js` `notePrompt`); all of them in `session-state/<key>/user-messages.md`. `core/subagent-context.js` adds them to the worker context in the room the other parts leave. `core/handoff-brief.js` (new; PreToolUse check `handoff-brief` on Claude, Codex and agy) puts them, and the criteria and plan skill lines of a ticket the brief names, under the heading of the file an `orca orchestration worker-start`, `task-create` or work-giving `send`, or a `codex exec`, is about to send. `core/rules-text.js`: **User's words** asks for the user's own words first in handed-out work and keeps restating everywhere else; **Scope & Integrity**: a correction never becomes a ban nobody asked for. `shared-context.js` `WORKER_PROMPT_CONTRACT`, ticketing (both hosts), the ticket template and codex-delegation follow |
 | 21.242.1 | D245: `adapters/agy/pre-tool-use.js` prints `{}` (no opinion) instead of `{"decision":"ask"}` when no guard denies the call, also on an error (`hook-contract.js`: `preToolAskOutput` removed, `emptyOutput` used): `ask` made agy ask for approval of calls it does not ask about by itself, and `agy --print` refused web searches; needs agy 1.5.30 or later. `core/host-sync.js` `shouldAutoSync`: a host that failed for another installed copy is not counted as synced. `_test-claude-native-install.js` and `_test-codex-native-install.js` run with `CRABSHELL_NO_AUTO_SYNC=1` |

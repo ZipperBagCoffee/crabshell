@@ -57,8 +57,9 @@ test('WORKER_PROMPT_CONTRACT has no duplicate batching/gap text or conflicting i
   assert(WORKER_RULE_LINES.length === 8, 'worker checklist keeps the 8 core execution rules (including Rare errors, No sabotage, User\'s words and Other agents)');
   assert(SUBAGENT_CHECKLIST.includes("- **User's words**:") && SUBAGENT_CHECKLIST.includes('where nobody can answer (a worker), write it marked as a guess.'), 'worker checklist includes User\'s words');
   // D232: cap = previous 2800 + 792 chars of the restored No sabotage line; D237_T004: + 393 chars of the Other agents line;
-  // D239_T001: + 321 chars of the Rare errors line and the goal-first contract; D246: + 674 chars of the user's own messages.
-  assert(WORKER_PROMPT_CONTRACT.trim().length + SUBAGENT_CHECKLIST.trim().length <= 4980, 'fixed worker context stays compact');
+  // D239_T001: + 321 chars of the Rare errors line and the goal-first contract; D246: + 674 chars of the user's own messages;
+  // D248: + 47 chars, skills are opened again after a compaction.
+  assert(WORKER_PROMPT_CONTRACT.trim().length + SUBAGENT_CHECKLIST.trim().length <= 5027, 'fixed worker context stays compact');
 });
 
 test('ORCHESTRATION_DEFAULTS comes from core/rules-text', function() {

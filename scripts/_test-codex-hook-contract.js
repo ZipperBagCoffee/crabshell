@@ -8,13 +8,11 @@ const { spawnSync } = require('child_process');
 const { validateCodexHookConfig } = require('./adapters/codex/hook-contract');
 const { validateContextOutput } = require('./core/first-turn-context');
 const { validateSessionStartOutput } = require('./core/memory-context');
-const { validateCompactionOutput } = require('./core/compaction-context');
 
 const repoRoot = path.resolve(__dirname, '..');
 const adapter = path.join(__dirname, 'adapters', 'codex', 'pre-tool-use.js');
 const promptAdapter = path.join(__dirname, 'adapters', 'codex', 'user-prompt-submit.js');
 const sessionAdapter = path.join(__dirname, 'adapters', 'codex', 'session-start.js');
-const preCompactAdapter = path.join(__dirname, 'adapters', 'codex', 'pre-compact.js');
 const postCompactAdapter = path.join(__dirname, 'adapters', 'codex', 'post-compact.js');
 const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'codex', 'pre-tool-use.json'), 'utf8'));
 const promptFixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'codex', 'user-prompt-submit.json'), 'utf8'));
@@ -138,14 +136,14 @@ try {
     assert.match(output.hookSpecificOutput.additionalContext, /No memory for project with spaces/);
   });
 
-  test('native PreCompact and PostCompact return recovery context', () => {
-    const common = { cwd: projectRoot, trigger: 'auto' };
-    const pre = runCompaction(preCompactAdapter, { ...common, hook_event_name: 'PreCompact' });
-    assert.strictEqual(pre.status, 0, pre.stderr);
-    assert.strictEqual(validateCompactionOutput(JSON.parse(pre.stdout.trim()), 'PreCompact'), true);
-    const post = runCompaction(postCompactAdapter, { ...common, hook_event_name: 'PostCompact' });
+  // D248: Codex takes no text from PostCompact; the SessionStart after it brings the context back.
+  test('PostCompact prints nothing and the SessionStart after it returns recovery context', () => {
+    const post = runCompaction(postCompactAdapter, { cwd: projectRoot, trigger: 'auto', hook_event_name: 'PostCompact' });
     assert.strictEqual(post.status, 0, post.stderr);
-    assert.strictEqual(validateCompactionOutput(JSON.parse(post.stdout.trim()), 'PostCompact'), true);
+    assert.strictEqual(post.stdout, '');
+    const start = runSession({ cwd: projectRoot, hook_event_name: 'SessionStart', source: 'compact' });
+    assert.strictEqual(start.status, 0, start.stderr);
+    assert.match(JSON.parse(start.stdout.trim()).hookSpecificOutput.additionalContext, /^## Crabshell Compaction Recovery Context/);
   });
 
   test('Codex manifest explicitly selects the Codex-only hook file', () => {
@@ -158,7 +156,7 @@ try {
   test('Codex hooks contain the supported synchronous native lifecycle events', () => {
     const config = JSON.parse(fs.readFileSync(path.join(repoRoot, 'hooks', 'codex-hooks.json'), 'utf8'));
     assert.strictEqual(validateCodexHookConfig(config), true);
-    assert.deepStrictEqual(Object.keys(config.hooks).sort(), ['Interrupt', 'PostCompact', 'PostToolUse', 'PreCompact', 'PreToolUse', 'SessionStart', 'Stop', 'SubagentStart', 'UserPromptSubmit']);
+    assert.deepStrictEqual(Object.keys(config.hooks).sort(), ['Interrupt', 'PostCompact', 'PostToolUse', 'PreToolUse', 'SessionStart', 'Stop', 'SubagentStart', 'UserPromptSubmit']);
     const handlers = Object.values(config.hooks).flatMap(groups => groups.flatMap(group => group.hooks));
     assert.ok(handlers.length > 0);
     assert.ok(handlers.every(handler => handler.type === 'command' && handler.async !== true));
@@ -178,7 +176,7 @@ try {
     };
     assert.throws(() => validateCodexHookConfig(mutate(config => { delete config.hooks.UserPromptSubmit; })), /exactly/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { delete config.hooks.SessionStart; })), /exactly/);
-    assert.throws(() => validateCodexHookConfig(mutate(config => { delete config.hooks.PreCompact; })), /exactly/);
+    assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.PreCompact = config.hooks.PostCompact; })), /exactly/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { delete config.hooks.PostCompact; })), /exactly/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { delete config.hooks.SubagentStart; })), /exactly/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { delete config.hooks.PostToolUse; })), /exactly/);
@@ -186,13 +184,12 @@ try {
     assert.throws(() => validateCodexHookConfig(mutate(config => { delete config.hooks.Stop; })), /exactly/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.UserPromptSubmit[0].hooks[0].command = divergentCommand; })), /shared Codex user-prompt adapter/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.SessionStart[0].hooks[0].command = divergentCommand; })), /shared Codex memory adapter/);
-    assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.PreCompact[0].hooks[0].command = divergentCommand; })), /pre-compact/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.PostCompact[0].hooks[0].command = divergentCommand; })), /post-compact/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.SubagentStart[0].hooks[0].command = divergentCommand; })), /subagent adapter/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.PostToolUse[0].hooks[0].command = divergentCommand; })), /workflow-continuation adapter/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.Stop[0].hooks[0].command = divergentCommand; })), /completion adapter/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.Stop[0].hooks.push({ ...config.hooks.Stop[0].hooks[0] }); })), /one shared Codex completion adapter/);
-    assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.PreCompact[0].matcher = 'manual'; })), /manual\|auto/);
+    assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.PostCompact[0].matcher = 'manual'; })), /manual\|auto/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.PreToolUse[0].hooks[0].async = true; })), /Async/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.PreToolUse[0].hooks[0].type = 'prompt'; })), /handler type/);
     assert.throws(() => validateCodexHookConfig(mutate(config => { config.hooks.PreToolUse[0].hooks[0].command = 'node /absolute/plugin/hook.js'; })), /PLUGIN_ROOT/);
@@ -212,8 +209,6 @@ try {
     assert.throws(() => validateContextOutput({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: 'PASS' } }), /project root anchor/);
     assert.throws(() => validateSessionStartOutput({ hookSpecificOutput: { hookEventName: 'Stop', additionalContext: 'Crabshell: memory' } }), /SessionStart/);
     assert.throws(() => validateSessionStartOutput({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'PASS' } }), /memory context/);
-    assert.throws(() => validateCompactionOutput({ hookSpecificOutput: { hookEventName: 'PostCompact', additionalContext: '## Crabshell Compaction Recovery Context' } }, 'PreCompact'), /PreCompact/);
-    assert.throws(() => validateCompactionOutput({ hookSpecificOutput: { hookEventName: 'PreCompact', additionalContext: 'PASS' } }, 'PreCompact'), /recovery context/);
   });
 
   test('repo marketplace resolves the plugin from a portable relative path', () => {

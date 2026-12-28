@@ -165,17 +165,20 @@ const entries = n => Array.from({ length: n }, (_, i) => `## 2026-09-${String(10
   start('resume');
   report.check('W5 a resume carries no logbook and leaves the record as it was', recorded() === before && before !== '[]', recorded());
 
-  const codex = contextOf(h.runHook(root, 'adapters/codex/post-compact.js', [], { hook_event_name: 'PostCompact', session_id: SID, cwd: dir, trigger: 'auto' }, dir));
+  // Codex takes the text after a compaction from SessionStart (D248); the rules notice, while the project's
+  // AGENTS.md lacks the rules, follows it.
+  const { MARKER_START } = require('./core/claude-md-rules');
+  const compact = (target, sid = SID) => contextOf(h.runHook(root, 'adapters/codex/session-start.js', [], { hook_event_name: 'SessionStart', session_id: sid, cwd: target, source: 'compact' }, target)).split(MARKER_START)[0].trimEnd();
+  const codex = compact(dir);
   report.check('W6 Codex compaction with held work: the work and the recent logbook, and what does not fit is named',
     codex.includes('held-work-text') && codex.includes('항목29') && codex.length <= 9000 && !codex.includes('compaction context bounded')
     && ['previous-summary-text', 'knowledge-title'].every((text, i) => codex.includes(text) || codex.includes(['previous (', 'knowledge ('][i])), `len=${codex.length} ${codex.slice(-700)}`);
   report.check('W7 Codex compaction: the record names exactly the entries it carried', recorded() === JSON.stringify(loadedMemoryHeadings(codex)), recorded());
   for (let i = 10; i < 99; i++) fs.appendFileSync(path.join(dir, CRAB, 'discussion', 'INDEX.md'), `| D0${i} | ${'long title '.repeat(8)} | open | 2026-12-10 | |\n`);
-  const crowded = contextOf(h.runHook(root, 'adapters/codex/post-compact.js', [], { hook_event_name: 'PostCompact', session_id: SID, cwd: dir, trigger: 'auto' }, dir));
+  const crowded = compact(dir);
   report.check('W8 Codex compaction: a long document list keeps both ends around a marker and leaves the logbook its room',
     crowded.length <= 9000 && /D010: [\s\S]*compaction context bounded[\s\S]*D098: [\s\S]*## Recent Sessions/.test(crowded) && crowded.includes('항목29') && recorded() === JSON.stringify(loadedMemoryHeadings(crowded)), `len=${crowded.length}`);
 
-  const compact = (target, sid = SID) => contextOf(h.runHook(root, 'adapters/codex/post-compact.js', [], { hook_event_name: 'PostCompact', session_id: sid, cwd: target, trigger: 'auto' }, target));
   const claude = (target, sid = SID) => contextOf(h.runHook(root, 'load-memory.js', [], { hook_event_name: 'SessionStart', source: 'compact', session_id: sid, cwd: target }, target));
   const OTHER = 'abcd1234-0000-4000-8000-0000000000ff';
   const broken = held('broken-index', false);
@@ -299,7 +302,7 @@ const entries = n => Array.from({ length: n }, (_, i) => `## 2026-09-${String(10
   report.check('O11 a resume keeps the record; a compaction starts it again', first.includes('돛을 꿰맴') && !resumed.includes('돛을 꿰맴') && hosts.claude.ask(compacted, '돛단배 돛은 어떻게 했지?').includes('돛을 꿰맴'));
   report.check('O12 without held work the record names what a Codex compaction carried', (() => {
     const { loadedMemoryHeadings } = require('./core/memory-context');
-    const context = JSON.parse(h.runHook(root, 'adapters/codex/post-compact.js', [], { hook_event_name: 'PostCompact', session_id: SID, cwd: compacted, trigger: 'auto' }, compacted).stdout).hookSpecificOutput.additionalContext;
+    const context = JSON.parse(h.runHook(root, 'adapters/codex/session-start.js', [], { hook_event_name: 'SessionStart', session_id: SID, cwd: compacted, source: 'compact' }, compacted).stdout).hookSpecificOutput.additionalContext;
     const carried = loadedMemoryHeadings(context);
     return carried.length > 0 && JSON.stringify(readSessionState(compacted, SID, 'injected-snippets').headings) === JSON.stringify(carried);
   })());

@@ -135,7 +135,8 @@ test('Claude turns and compact', dir => {
   for (let i = 0; i < 2; i++) all(send('four', { session_id: undefined }));
 });
 
-test('Codex duplicate and fallback', dir => {
+// D248: Codex takes no text from PostCompact, so the SessionStart after a compaction always restores.
+test('Codex restores after every compaction', dir => {
   const memory = /codex-memory-marker/;
   write(dir, 'memory/logbook.md', 'codex-memory-marker');
   codexWrite(dir);
@@ -145,24 +146,17 @@ test('Codex duplicate and fallback', dir => {
   assert.match(compact(), memory);
   assert.ok(send('a').includes(anchor));
   assert.equal(send('b'), '');
-  assert.match(post(), memory);
-  assert.ok(send('c').includes(anchor), 'PostCompact reset');
-  assert.equal(compact(), '');
+  assert.equal(post(), '');
+  assert.match(compact(), memory, 'right after PostCompact');
   assert.ok(send('d').includes(anchor), 'SessionStart compact reset');
   assert.match(compact({ session_id: other }), memory);
   assert.match(compact({ session_id: undefined }), memory);
-  turn.noteCompactionRestored(dir, sid, { now: Date.now() - 60001 });
-  assert.match(compact(), memory);
-  post();
-  run(dir, 'adapters/codex/pre-compact.js', { hook_event_name: 'PreCompact', trigger: 'manual' });
-  assert.match(compact(), memory, 'new compaction without PostCompact');
 });
 
 test('Codex sends missing rules after each compaction until AGENTS.md holds them', dir => {
-  run(dir, 'adapters/codex/post-compact.js', { hook_event_name: 'PostCompact', trigger: 'auto' });
   for (let i = 0; i < 2; i++) assert.ok(run(dir, 'adapters/codex/session-start.js', start('compact')).includes(MARKER_START));
   codexWrite(dir);
-  assert.equal(run(dir, 'adapters/codex/session-start.js', start('compact')), '');
+  assert.ok(!run(dir, 'adapters/codex/session-start.js', start('compact')).includes(MARKER_START));
 });
 
 test('agy compact and resume', dir => {
@@ -266,21 +260,11 @@ test('resume delivers new and corrected task records once', dir => {
   }
 });
 
-test('marker boundary and fail-open', dir => {
-  const now = 100000;
-  turn.noteCompactionRestored(dir, { session_id: sid }, { now });
-  assert.equal(turn.wasCompactionRecentlyRestored(dir, sid, { now: now + 60000 }), true);
-  assert.equal(turn.wasCompactionRecentlyRestored(dir, sid, { now: now + 60001 }), false);
-  assert.equal(turn.wasCompactionRecentlyRestored(dir, sid, { now: now - 1 }), false);
-  const file = stateFile(dir, sid, 'compact-restored');
-  fs.writeFileSync(file, '{');
-  assert.equal(turn.wasCompactionRecentlyRestored(dir, sid, { now }), false);
+test('fail-open', dir => {
   const broken = path.join(dir, 'CLAUDE.md'); // a file cannot contain a state directory
   for (const from of [sid, null]) {
     assert.equal(turn.filterAnchor(broken, from, anchor), anchor);
     assert.equal(turn.forgetPromptDedup(broken, from), false);
-    assert.equal(turn.noteCompactionRestored(broken, from), false);
-    assert.equal(turn.wasCompactionRecentlyRestored(broken, from), false);
   }
 });
 

@@ -96,17 +96,13 @@ function compactionGoal(projectDir, sessionId, room) {
 }
 
 function buildCompactionContext(projectDir, options = {}) {
-  // Both Codex PreCompact and PostCompact enter here. An earlier restore must
-  // not suppress fallback if this compaction never reaches PostCompact.
-  if (options.sessionId) {
-    const turnState = require('./turn-state');
-    turnState.forgetPromptDedup(projectDir, options.sessionId);
-    turnState.forgetCompactionRestored(projectDir, options.sessionId);
-  }
+  if (options.sessionId) require('./turn-state').forgetPromptDedup(projectDir, options.sessionId);
   const rules = '## Crabshell Compaction Recovery Context\n\n' + getPostCompactWarning(projectDir).trim() + '\n\n';
   const maxChars = options.maxChars || MAX_CONTEXT_CHARS;
   if (rules.length > maxChars) throw new Error('Compaction context limit is smaller than the pinned working rules.');
-  const pinnedBase = rules + compactionGoal(projectDir, options.sessionId, maxChars - rules.length);
+  const reopen = require('./skill-flag').reopenSkillsText(projectDir, options.sessionId);
+  const head = reopen && rules.length + reopen.length + 2 <= maxChars ? `${rules}${reopen}\n\n` : rules;
+  const pinnedBase = head + compactionGoal(projectDir, options.sessionId, maxChars - head.length);
   const task = compactionTask(projectDir, options.sessionId, maxChars - pinnedBase.length);
   const pinned = pinnedBase + (task ? task.text : '');
   // Restrict the document list to the held work's family, when the last turn was about it
@@ -139,31 +135,10 @@ function buildCompactionContext(projectDir, options = {}) {
   return context;
 }
 
-function createCompactionOutput(eventName, context) {
-  if (!['PreCompact', 'PostCompact'].includes(eventName)) throw new Error(`Unsupported compaction event: ${eventName}`);
-  return {
-    hookSpecificOutput: {
-      hookEventName: eventName,
-      additionalContext: context,
-    },
-  };
-}
-
-function validateCompactionOutput(output, eventName) {
-  const specific = output && output.hookSpecificOutput;
-  if (!specific || specific.hookEventName !== eventName) throw new Error(`Expected ${eventName} hook output.`);
-  if (typeof specific.additionalContext !== 'string' || !specific.additionalContext.includes('Crabshell Compaction Recovery Context')) {
-    throw new Error('Compaction output is missing recovery context.');
-  }
-  return true;
-}
-
 module.exports = {
   MAX_CONTEXT_CHARS,
   TERMINAL_DOC_STATUSES,
   boundContext,
   buildCompactionContext,
-  createCompactionOutput,
   getActiveDocs,
-  validateCompactionOutput,
 };

@@ -26,8 +26,6 @@ function run(root, script, args = [], payload = {}) {
 }
 let session = 0;
 function assertReaders(root, expected) {
-  // A new session each time: right after PostCompact restored the context, the same session's
-  // SessionStart(compact) does not repeat it (D230).
   session += 1;
   assert.strictEqual(readProjectConcept(root), expected);
   for (const script of ['load-memory.js', 'adapters/codex/session-start.js']) {
@@ -38,9 +36,6 @@ function assertReaders(root, expected) {
   for (const script of ['inject-rules.js', 'adapters/codex/user-prompt-submit.js']) {
     const result = run(root, script, [], { hook_event_name: 'UserPromptSubmit', prompt: 'What is the project?' });
     assert.ok(!result.includes('Project Concept') && !result.includes(expected), script);
-  }
-  for (const script of ['adapters/codex/pre-compact.js', 'adapters/codex/post-compact.js']) {
-    assert.ok(run(root, script, [], { hook_event_name: script.includes('post-compact') ? 'PostCompact' : 'PreCompact' }).includes(expected), script);
   }
   assert.ok(run(root, 'codex-memory.js', ['load', `--project-dir=${root}`]).includes(expected));
 }

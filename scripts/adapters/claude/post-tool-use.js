@@ -74,14 +74,16 @@ const POST_CHECKS = [
     // Note loaded skills for this session (memory notices, work gate). A subagent may
     // have no Skill tool, so its read of a skill's SKILL.md opens the skill for it (D214_T005).
     name: 'skills-loaded-record',
-    accepts: payload => payload.tool_name === 'Skill' || (Boolean(payload.agent_id)
+    // Claude Code does not put back a skill the main agent only read as a file (D248).
+    accepts: payload => payload.tool_name === 'Skill' || ((Boolean(payload.agent_id) || payload.tool_name === 'Read')
       && /SKILL\.md$/i.test(String((payload.tool_input || {}).file_path || ''))),
     run: (payload, projectDir) => {
       const flag = require('../../core/skill-flag');
       if (payload.tool_name === 'Skill') flag.noteSkillLoaded(projectDir, payload);
       else {
-        const name = require('../../core/work-gate').skillReadIn(payload.tool_input.file_path);
-        if (name) flag.noteSkillName(projectDir, payload.session_id, name, payload.agent_id);
+        const file = payload.tool_input.file_path;
+        const name = require('../../core/work-gate').skillReadIn(file);
+        if (name) flag.noteSkillName(projectDir, payload.session_id, name, payload.agent_id, file, { onlyRead: !payload.agent_id });
       }
       return null;
     },

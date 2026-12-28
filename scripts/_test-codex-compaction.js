@@ -6,10 +6,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { validateCompactionOutput } = require('./core/compaction-context');
+const { validateSessionStartOutput } = require('./core/memory-context');
 const { validatePostCompactEffects } = require('./core/post-compact-effects');
 
-const preAdapter = path.join(__dirname, 'adapters', 'codex', 'pre-compact.js');
+const sessionAdapter = path.join(__dirname, 'adapters', 'codex', 'session-start.js');
 const postAdapter = path.join(__dirname, 'adapters', 'codex', 'post-compact.js');
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'crabshell codex compact '));
 const projectRoot = path.join(tempRoot, 'project with spaces');
@@ -53,7 +53,7 @@ function payload(eventName, trigger = 'auto') {
     transcript_path: null,
     cwd: projectRoot,
     hook_event_name: eventName,
-    trigger,
+    ...(eventName === 'SessionStart' ? { source: 'compact' } : { trigger }),
     model: 'fixture-model',
   };
 }
@@ -68,10 +68,10 @@ function run(script, eventName, trigger) {
   });
 }
 
-function contextFrom(result, eventName) {
+function contextFrom(result) {
   assert.strictEqual(result.status, 0, result.stderr || result.stdout);
   const output = JSON.parse(result.stdout.trim());
-  assert.strictEqual(validateCompactionOutput(output, eventName), true);
+  assert.strictEqual(validateSessionStartOutput(output), true);
   return output.hookSpecificOutput.additionalContext;
 }
 
@@ -94,10 +94,19 @@ try {
   }
   fs.writeFileSync(path.join(projectRoot, 'sentinel.txt'), 'UNCHANGED\n');
 
+  const logPaths = new Set([
+    path.join('.crabshell', 'memory', 'lock-contention.json'),
+    path.join('.crabshell', 'memory', 'logs'),
+    path.join('.crabshell', 'memory', 'logs', 'compaction.log'),
+  ]);
   const isSessionMarker = item => item.startsWith(path.join('.crabshell', 'memory', 'session-state'));
-  test('Codex PreCompact returns native recovery context and writes only the session\'s own record (D241)', () => {
+  // D248: Codex takes no text from PreCompact or PostCompact and marks a hook that prints one as failed.
+  test('the SessionStart after a compaction returns the recovery context first, every time, and writes only the session\'s own record (D241)', () => {
+    run(sessionAdapter, 'SessionStart'); // makes the storage files once
     const before = snapshot(projectRoot);
-    const context = contextFrom(run(preAdapter, 'PreCompact', 'manual'), 'PreCompact');
+    run(postAdapter, 'PostCompact', 'auto');
+    const context = contextFrom(run(sessionAdapter, 'SessionStart'));
+    assert.ok(context.startsWith('## Crabshell Compaction Recovery Context'));
     for (const marker of [
       'COMPACTION_PROJECT_MARKER',
       'COMPACTION_MEMORY_MARKER',
@@ -108,35 +117,25 @@ try {
       'D111',
       'P161_T001',
     ]) assert.match(context, new RegExp(marker));
-    assert.deepStrictEqual(changedPaths(before, snapshot(projectRoot)).filter(item => !isSessionMarker(item)), []);
+    assert.deepStrictEqual(changedPaths(before, snapshot(projectRoot)).filter(item => !isSessionMarker(item) && !logPaths.has(item)), []);
   });
 
   // D169: PostCompact no longer writes memory-index.json, so it is not an allowed change.
-  test('Codex PostCompact restores context and logs the compaction', () => {
+  test('Codex PostCompact logs the compaction and prints nothing', () => {
     const before = snapshot(projectRoot);
-    const context = contextFrom(run(postAdapter, 'PostCompact', 'auto'), 'PostCompact');
-    assert.match(context, /COMPACTION_MEMORY_MARKER/);
-    assert.match(context, /P161_T001/);
+    const result = run(postAdapter, 'PostCompact', 'auto');
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.strictEqual(result.stdout, '');
     const logPath = path.join(memoryDir, 'logs', 'compaction.log');
     assert.match(fs.readFileSync(logPath, 'utf8'), /PostCompact hook fired/);
     assert.strictEqual(fs.readFileSync(path.join(projectRoot, 'sentinel.txt'), 'utf8'), 'UNCHANGED\n');
-    const allowed = new Set([
-      path.join('.crabshell', 'memory', 'lock-contention.json'),
-      path.join('.crabshell', 'memory', 'logs'),
-      path.join('.crabshell', 'memory', 'logs', 'compaction.log'),
-    ]);
-    assert.deepStrictEqual(changedPaths(before, snapshot(projectRoot)).filter(item => !allowed.has(item) && !isSessionMarker(item)), []);
+    assert.deepStrictEqual(changedPaths(before, snapshot(projectRoot)).filter(item => !logPaths.has(item) && !isSessionMarker(item)), []);
   });
 
   test('wrong events fail open without producing a native contract', () => {
-    const result = run(preAdapter, 'PostCompact', 'manual');
+    const result = run(postAdapter, 'PreCompact', 'manual');
     assert.strictEqual(result.status, 0, result.stderr);
     assert.strictEqual(result.stdout, '');
-  });
-
-  test('wrong event and missing context mutations are rejected', () => {
-    assert.throws(() => validateCompactionOutput({ hookSpecificOutput: { hookEventName: 'PostCompact', additionalContext: 'Crabshell Compaction Recovery Context' } }, 'PreCompact'), /PreCompact/);
-    assert.throws(() => validateCompactionOutput({ hookSpecificOutput: { hookEventName: 'PreCompact', additionalContext: 'PASS' } }, 'PreCompact'), /recovery context/);
   });
 
   // Contract change (D120 T4): PostCompact no longer resets the retired pressure display state.

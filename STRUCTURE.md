@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.243.1)
+# Crabshell Plugin Structure (v21.244.0)
 
-**Version**: 21.243.1 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.244.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -21,7 +21,7 @@ crabshell/
 │   │   ├── memory-index.json         # Rotation tracking & delta state
 │   │   ├── delta-jobs/               # Fixed delta inputs and attempt-specific summaries
 │   │   ├── counter.json              # Legacy PostToolUse counter for payloads without a session id
-│   │   ├── session-state/<key>/      # Per-session counter, L1 cursor, loaded skills, turn record, prompt-dedup & compact-restored markers (v21.227.0), goal-sent snapshot (v21.224.0), injected snippets, received prompts and user-messages.md (v21.243.0), doc-watchdog edits, path-advisory (12-char SHA-256 hex key; legacy 8-char fallback, v21.205.0)
+│   │   ├── session-state/<key>/      # Per-session counter, L1 cursor, loaded skills, turn record, prompt-dedup markers (v21.227.0), goal-sent snapshot (v21.224.0), injected snippets, received prompts and user-messages.md (v21.243.0), doc-watchdog edits, path-advisory (12-char SHA-256 hex key; legacy 8-char fallback, v21.205.0)
 │   │   ├── project.md                # Preserved legacy description; copied to ../project.md only when absent
 │   │   ├── logs/                     # Refine logs
 │   │   └── sessions/                 # L1 session transcripts (*.l1.jsonl)
@@ -125,14 +125,14 @@ crabshell/
 │   ├── core/codex-app-server.js             # Codex JSON-RPC/CLI capability client (v21.104.0)
 │   ├── core/first-turn-context.js           # Runtime anchors (Node.js Path, Project Root Anchor, Timezone) and post-compaction warning (per-turn rules copy removed v21.203.0)
 │   ├── core/turn-id.js                      # The host's session and turn numbers (prompt_id / turn_id) (v21.154.0)
-│   ├── core/turn-state.js                   # Per-session turn record: rules injected, whether the user typed the prompt, session-scoped prompt-dedup & Codex compact-restored markers (v21.227.0), goal-sent/progress-sent snapshots, the turn's items and the last named item (v21.233.0)
+│   ├── core/turn-state.js                   # Per-session turn record: rules injected, whether the user typed the prompt, session-scoped prompt-dedup markers (v21.227.0), goal-sent/progress-sent snapshots, the turn's items and the last named item (v21.233.0)
 │   ├── core/memory-notice.js                # Memory notices once per turn: answer first when the user asked something, otherwise the save first; a skipped save comes back first
 │   ├── core/memory-context.js               # Shared SessionStart selection with preserving legacy-description copy and slimmed resume mode (v21.227.0). On resume, adds both reminders only alongside memory
 │   ├── core/execution-lifecycle.js          # Runs at a session's first prompt, whatever it says: memory files, and a stale delta queue dropped
 │   ├── core/claude-md-rules.js              # Managed rules block sync for CLAUDE.md/AGENTS.md/GEMINI.md (Claude uses an existing AGENTS.md if CLAUDE.md is absent), own-source-checkout guard (v21.155.0, v21.205.0); finds every rules section by its heading and replaces one only when its end marker or a shipped text shows where it ends; otherwise a current block goes on top and nothing is removed; `withCurrentRules` gives the text a sync leaves, in the file's own line ending (v21.238.0, v21.238.1); the start heading up to v21.241.0 is still recognized and replaced in place (v21.242.0)
 │   ├── core/shipped-conversions.json        # Line count and hash of rules texts Crabshell wrote; lets the sync replace an unedited one that has no end marker (v21.238.0)
 │   ├── core/workflow-context.js             # buildTaskContext frames the selected task for session start, prompts, compaction and workers
-│   ├── core/compaction-context.js           # Shared compact/restart context
+│   ├── core/compaction-context.js           # Context after a compaction, sent by the Codex SessionStart (v21.244.0)
 │   ├── core/subagent-context.js             # Worker contract and rules first, then project concept, goal, the parent session’s selected task and the user's own messages (v21.243.0)
 │   ├── core/session-archive.js              # Moves session logs not written for 30 days to sessions/archive/, unchanged (v21.240.0)
 │   ├── core/tool-shape.js                   # Shell calls and file writes known by payload shape, plus isGitCommit and isToolFailure (v21.153.0, v21.193.0); apply_patch run through a shell heredoc is read as the patch (v21.236.0)
@@ -157,7 +157,7 @@ crabshell/
 │   ├── core/hook-capture.js                 # Optional raw inputs and separate capture metadata
 │   ├── core/delta-transaction.js            # Fixed input, retry-aware finalization, owned-file cleanup, and empty delta-jobs/<id> folder removal (v21.205.0)
 │   ├── core/memory-lock.js                  # Shared index/rotation locks; tryWithMemoryIndex/tryWithMemoryRotation skip when busy (v21.127.0)
-│   ├── core/skill-flag.js                   # loadedSkills for memory notices, openedSkills for the work gate. compactLoadedSkills keeps session history in beforeCompact
+│   ├── core/skill-flag.js                   # loadedSkills for memory notices, openedSkills for the work gate. compactLoadedSkills keeps session history in beforeCompact; reopenSkillsText names the opened skills and their folders after a compaction (v21.244.0)
 │   ├── core/index-rows.js                   # One reader for INDEX.md rows: bare or wikilinked ID, status, cells, link target (v21.131.0); indexStatusChanges — the status changes of one write (an edit applied to the file, a whole write, a Codex patch), shared by docs-guard and log-guard (v21.214.0)
 │   ├── core/discussion-close.js             # Closing Check before a discussion is concluded or abandoned: closingCheckProblems — a row per Intent Anchor item, carried-over item, log entry and ticket; rows left need Why not done and Next time (v21.234.0, before: a dated user decision, v21.214.0). Also the one-open lookups: openDiscussions, roundDone, newTicketProblem, untakenLeftovers, carriedRows (v21.234.0)
 │   ├── core/plan-entry.js                   # Plan, ticket details and design fields. acceptanceCriteria reads numbered criteria, planTickets reads the Plan's **Tickets:** block, criterionVerdicts reads each current verdict and its evidence (v21.237.0)
@@ -229,7 +229,7 @@ crabshell/
 │   ├── _test-tool-shape.js                  # Shell calls and file writes known by shape; hook routing (v21.153.0)
 │   ├── _test-skill-text-contract.js         # Skill texts match the plugin (v21.153.0)
 │   ├── _test-turn-state.js                  # Turn-state & session-scoped anchor dedup + compaction reset tests (v21.154.0, updated v21.227.0)
-│   ├── _test-prompt-cache-dedup.js          # Static-first subagent prefix, session prompt dedup, Codex compaction dedup, and slim resume regression tests (v21.227.0)
+│   ├── _test-prompt-cache-dedup.js          # Static-first subagent prefix, session prompt dedup, Codex restore after every compaction, and slim resume regression tests (v21.227.0)
 │   ├── _test-memory-notice.js               # Memory notice decisions: turn's first prompt, answer-first and before-other-work wordings, skipped save comes back first (v21.156.0)
 │   ├── _test-memory-notice-timing.js        # The prompt hook with real captures: once per turn, answer first, injection frequency, error fallback (v21.156.0)
 │   ├── _test-single-source.js               # One definition per shared value across shipped scripts (v21.127.0)
@@ -238,7 +238,7 @@ crabshell/
 │   ├── _test-d-parent-tickets.js            # Guards and the Codex document tool treat D###_T### like P###_T### (v21.130.0)
 │   ├── _test-d-t-skills.js                  # Skill instructions for D (with the plan) -> T; existing P/H updates kept (v21.130.0)
 │   ├── _test-index-rows.js                  # INDEX rows copied from this repository; every consumer; unfinished ticket sections (v21.131.0)
-│   ├── _test-compaction-skills.js           # Skill bodies within the compaction re-attach budget; docs-guard update-call hint (v21.132.0)
+│   ├── _test-compaction-skills.js           # Skill bodies within the compaction re-attach budget; docs-guard update-call hint (v21.132.0); opened skills named after a compaction on Codex and Claude (v21.244.0)
 │   ├── _test-memory-loading.js              # Hand-save path, SessionStart memory notes/dropped parts/knowledge, snippet de-duplication (v21.132.0), recent memory beside held work (v21.239.2), entries another session added on the three hosts (v21.239.3)
 │   ├── _test-search-docs.js                 # Records found by the words they share with a question, and the deep search of current and archived session logs (v21.240.0)
 │   ├── _test-session-rules.js               # The wired SessionStart commands deliver the whole RULES to a project without them, and nothing to one that holds some (v21.239.2)
@@ -515,7 +515,7 @@ L1 generation:
    ├─> doc-watchdog record (file writes) — track in-project code edits (any file outside .git/ and .crabshell/) and D/P/T/I/H document writes (skips subagent `agent_id` payloads since v21.201.0)
    ├─> rule-source-notice (file writes) — notice when rules are added to rule files or [Project] lines (v21.189.0; Claude auto-memory branch removed v21.203.0)
    ├─> special-case-record (file writes) — queue one-case edit candidates (core/special-case-notice, v21.213.0)
-   ├─> skills-loaded-record (Skill, a subagent's Read of a SKILL.md) — record loaded skills in session state via core/skill-flag.noteSkillLoaded, a subagent's in skills-loaded-agent-<id> (skill-tracker.js deleted v21.203.0; renamed v21.213.0; subagents and SKILL.md reads v21.213.2)
+   ├─> skills-loaded-record (Skill, a Read of a SKILL.md; the main agent's Read keeps only the file to name after a compaction, v21.244.0) — record loaded skills in session state via core/skill-flag.noteSkillLoaded, a subagent's in skills-loaded-agent-<id> (skill-tracker.js deleted v21.203.0; renamed v21.213.0; subagents and SKILL.md reads v21.213.2)
    ├─> path notice (non-write, non-shell calls) — reading another project's .crabshell (once per session and target project since v21.202.0)
    └─> home-path-notice (shell calls) — after a successful git commit, name added lines holding the home folder path (v21.186.0)
 
@@ -525,8 +525,8 @@ L1 generation:
    UserPromptExpansion → adapters/claude/prompt-expansion.js records a typed /command for the same check
 
 5-6. Compaction — no Claude PreCompact/PostCompact hooks since v21.125.0 (their output reaches no model)
-   └─> SessionStart source "compact" → load-memory.js (compactLoadedSkills) → core/post-compact-effects.js (compaction log)
-   Codex keeps adapters/codex/pre-compact.js and post-compact.js.
+   └─> SessionStart source "compact" → load-memory.js (compactLoadedSkills, reopenSkillsText) → core/post-compact-effects.js (compaction log)
+   Codex: post-compact.js keeps the log only; SessionStart source "compact" → adapters/codex/session-start.js → core/compaction-context.js (v21.244.0).
 
 7. SubagentStart (v21.21.0)
    └─> subagent-context.js — worker contract and SUBAGENT_CHECKLIST, project concept, goal and parent task
@@ -543,6 +543,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.244.0 | D248: Codex takes no text from `PreCompact`/`PostCompact`; `adapters/codex/session-start.js` (source `compact`) now always sends `core/compaction-context.js` `buildCompactionContext`, then notices and rules; `adapters/codex/post-compact.js` only keeps the compaction log; `PreCompact` is no longer registered (`pre-compact.js` left empty); the "already restored" record leaves `core/turn-state.js`. `core/skill-flag.js` keeps the file of each opened skill (`files`) and `reopenSkillsText` names them after a compaction on Codex and Claude (`load-memory.js`); `core/work-gate.js` `skillsReadIn` finds every `SKILL.md` a command reads; the Skills line of `core/rules-text.js`; the skill check in the ticketing skill and `log-guard.js` opens the skill and the result again. |
 | 21.243.1 | D247: `core/host-sync.js` `maybeStartHostSync` starts the worker through PowerShell `Start-Process` (`spawnOutsideCodexHook`) when a Codex hook on Windows starts it: Codex fails a hook whose spawned process is still alive at the time limit and ends that process. `removedHosts` (`~/.crabshell/host-sync-removed.json`): a host is noted before its uninstall and cleared after a verified install or rollback; `syncAgy`/`syncCodex` install a noted host again and `shouldAutoSync` runs when the note is newer than the last finished run. `syncCodex` at the target version refreshes links only (no remove/add) unless the source is a local marketplace. `CODEX_APPROVAL_NOTE` in the startup notice and the `sync-hosts.js` output. `hooks/codex-hooks.json` `SessionStart` timeout 10 → 30 s. |
 | 21.243.0 | D246: handed-out work carries its originals. `core/user-messages.js` (new): the user's own messages of a session, whole and numbered; on Claude from the transcript per sender (`core/user-words.js` keeps the text and time of each message, `personTexts` exported, index version 2), elsewhere the prompts the session received (`inject-rules.js` `notePrompt`); all of them in `session-state/<key>/user-messages.md`. `core/subagent-context.js` adds them to the worker context in the room the other parts leave. `core/handoff-brief.js` (new; PreToolUse check `handoff-brief` on Claude, Codex and agy) puts them, and the criteria and plan skill lines of a ticket the brief names, under the heading of the file an `orca orchestration worker-start`, `task-create` or work-giving `send`, or a `codex exec`, is about to send. `core/rules-text.js`: **User's words** asks for the user's own words first in handed-out work and keeps restating everywhere else; **Scope & Integrity**: a correction never becomes a ban nobody asked for. `shared-context.js` `WORKER_PROMPT_CONTRACT`, ticketing (both hosts), the ticket template and codex-delegation follow |
 | 21.242.1 | D245: `adapters/agy/pre-tool-use.js` prints `{}` (no opinion) instead of `{"decision":"ask"}` when no guard denies the call, also on an error (`hook-contract.js`: `preToolAskOutput` removed, `emptyOutput` used): `ask` made agy ask for approval of calls it does not ask about by itself, and `agy --print` refused web searches; needs agy 1.5.30 or later. `core/host-sync.js` `shouldAutoSync`: a host that failed for another installed copy is not counted as synced. `_test-claude-native-install.js` and `_test-codex-native-install.js` run with `CRABSHELL_NO_AUTO_SYNC=1` |

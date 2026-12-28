@@ -36,16 +36,21 @@ const readList = (projectDir, sessionId, name) => names((readSessionState(projec
 
 // Note one skill by name ("crabshell:x" or "/x" counts as "x"): a typed /command, or a
 // host that opens skills by reading SKILL.md (D214); agentId: the subagent that opened
-// it (D214_T005). Never throws.
-function noteSkillName(projectDir, sessionId, rawName, agentId) {
+// it (D214_T005); file: the SKILL.md it was read from, to find it again (D248). onlyRead: the
+// file is kept but the skill does not count as opened for the work gate. Never throws.
+function noteSkillName(projectDir, sessionId, rawName, agentId, file, { onlyRead = false } = {}) {
   try {
     const name = typeof rawName === 'string' ? rawName.trim().replace(/^\//, '').split(':').pop() : '';
     if (!name || !sessionKey(sessionId)) return null;
     const state = stateName(agentId);
     const record = readSessionState(projectDir, sessionId, state) || {};
     const skills = names(record.skills);
-    if (skills.includes(name)) return name;
-    return writeSessionState(projectDir, sessionId, state, { ...record, skills: [...skills, name], updatedAt: new Date().toISOString() }) ? name : null;
+    const files = record.files || {};
+    const opened = onlyRead || skills.includes(name) ? skills : [...skills, name];
+    if (opened === skills && (!file || files[name] === file)) return name;
+    return writeSessionState(projectDir, sessionId, state, {
+      ...record, skills: opened, ...(file ? { files: { ...files, [name]: file } } : {}), updatedAt: new Date().toISOString(),
+    }) ? name : null;
   } catch {
     return null;
   }
@@ -73,9 +78,31 @@ function openedSkills(projectDir, sessionId, agentId) {
 function compactLoadedSkills(projectDir, sessionId) {
   const beforeCompact = openedSkills(projectDir, sessionId);
   if (!beforeCompact.length) return;
+  const { files } = readSessionState(projectDir, sessionId, LOADED_STATE_NAME) || {};
   return writeSessionState(projectDir, sessionId, LOADED_STATE_NAME, {
-    skills: [], beforeCompact, updatedAt: new Date().toISOString(),
+    skills: [], beforeCompact, ...(files ? { files } : {}), updatedAt: new Date().toISOString(),
   });
+}
+
+// D248: after a compaction the model goes on from a summary. Codex keeps no text of an opened skill;
+// Claude Code puts back the first 5,000 tokens of recent ones and may leave older ones out
+// (https://code.claude.com/docs/en/skills). agy 1.6.2 and later lists them in its own summary.
+// '' when the main agent opened none.
+function reopenSkillsText(projectDir, sessionId) {
+  if (!sessionKey(sessionId)) return '';
+  const { files = {} } = readSessionState(projectDir, sessionId, LOADED_STATE_NAME) || {};
+  const all = [...new Set([...openedSkills(projectDir, sessionId), ...Object.keys(files)])];
+  if (!all.length) return '';
+  const places = new Map();
+  for (const name of all) {
+    const file = typeof files[name] === 'string' ? files[name].replace(/\\/g, '/') : '';
+    const place = file.replace(/\/[^/]+\/SKILL\.md$/i, '');
+    places.set(place, [...(places.get(place) || []), name]);
+  }
+  return ['## Skills Opened Before the Conversation Was Shortened',
+    ...[...places].map(([place, list]) => `- ${list.join(', ')}${place ? ` (${place}/<name>/SKILL.md)` : ''}`),
+    'Their text may now be missing or cut. Before the step that uses one of them, open it again and work from its text, not from memory or the summary.',
+  ].join('\n');
 }
 
 function clearLoadedSkills(projectDir, sessionId) {
@@ -89,5 +116,6 @@ module.exports = {
   loadedSkills,
   openedSkills,
   compactLoadedSkills,
+  reopenSkillsText,
   clearLoadedSkills,
 };

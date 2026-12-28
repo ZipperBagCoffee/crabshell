@@ -46,9 +46,8 @@ function normalizeSessionStart(payload) {
   };
 }
 
-function normalizeCompaction(payload, eventName) {
-  if (!['PreCompact', 'PostCompact'].includes(eventName)) return null;
-  if (!payload || payload.hook_event_name !== eventName) return null;
+function normalizeCompaction(payload) {
+  if (!payload || payload.hook_event_name !== 'PostCompact') return null;
   const allowedTriggers = new Set(['manual', 'auto']);
   return {
     projectDir: findProjectRoot(payload.cwd),
@@ -89,7 +88,7 @@ function codexMatcherReaches(matcher, tool) {
 function validateCodexHookConfig(config) {
   if (!config || !config.hooks || typeof config.hooks !== 'object') throw new Error('Codex hook config must contain hooks.');
   const events = Object.keys(config.hooks).sort();
-  const requiredEvents = ['Interrupt', 'PostCompact', 'PostToolUse', 'PreCompact', 'PreToolUse', 'SessionStart', 'Stop', 'SubagentStart', 'UserPromptSubmit'];
+  const requiredEvents = ['Interrupt', 'PostCompact', 'PostToolUse', 'PreToolUse', 'SessionStart', 'Stop', 'SubagentStart', 'UserPromptSubmit'];
   if (events.length !== requiredEvents.length || events.some((event, index) => event !== requiredEvents[index])) {
     throw new Error(`Codex hooks must contain exactly ${requiredEvents.join(' and ')}; found ${events.join(', ') || '<none>'}.`);
   }
@@ -140,15 +139,12 @@ function validateCodexHookConfig(config) {
       throw new Error(`${eventName} must have one shared Codex completion adapter.`);
     }
   }
-  for (const eventName of ['PreCompact', 'PostCompact']) {
-    if (!config.hooks[eventName].every(group => group.matcher === 'manual|auto')) {
-      throw new Error(`${eventName} must match manual|auto compaction triggers.`);
-    }
-    const expectedAdapter = eventName === 'PreCompact' ? 'pre-compact.js' : 'post-compact.js';
-    const handlers = config.hooks[eventName].flatMap(group => group.hooks);
-    if (!handlers.every(handler => String(handler.command).replace(/\\/g, '/').includes(`/adapters/codex/${expectedAdapter}`))) {
-      throw new Error(`${eventName} must use the Codex ${expectedAdapter} adapter.`);
-    }
+  if (!config.hooks.PostCompact.every(group => group.matcher === 'manual|auto')) {
+    throw new Error('PostCompact must match manual|auto compaction triggers.');
+  }
+  const compactHandlers = config.hooks.PostCompact.flatMap(group => group.hooks);
+  if (!compactHandlers.every(handler => String(handler.command).replace(/\\/g, '/').includes('/adapters/codex/post-compact.js'))) {
+    throw new Error('PostCompact must use the Codex post-compact.js adapter.');
   }
   return true;
 }
