@@ -1,5 +1,24 @@
 # Changelog
 
+## [21.243.1] - 2026-12-28
+
+### The automatic sync no longer takes Crabshell out of agy without putting it back (D247)
+
+- **Why it happened.** Codex on Windows treats a hook as unfinished while a process it started is alive. It waits until the hook's time limit, reports the hook as failed and ends that process. A sync started from Codex was therefore cut off every time. Cut off between removing the old agy copy and installing the new one, it left agy without Crabshell, and the next sync took that for an agy you never installed it in.
+- **A sync started from Codex runs to its end.** On Windows it now starts outside the hook, through PowerShell. The Codex session gets its memory and rules, and the sync goes on even when Codex is closed. Starting it takes a few seconds, once per new version, so the time limit of the Codex `SessionStart` hook is 30 seconds instead of 10.
+- **A sync that is cut off repairs itself.** What a sync takes out of a host is noted in `~/.crabshell/host-sync-removed.json` until it is installed again. The next session start finishes the job. A host you took Crabshell out of yourself is left alone.
+- **Codex is not reinstalled for nothing.** When Codex already has this version and only an old skill link is left, the link is updated and the plugin stays, so your hook approval is not put at risk.
+- **You are told about the approval.** Codex runs the hooks of a new version only after you approve them. The sync result and the notice at the next session start now say so and name the place, `/hooks`.
+
+### What to do
+
+- Update the plugin. Then start a new Codex session, open `/hooks` and approve the Crabshell hooks. Until then a plain `codex exec` runs without Crabshell and only prints `hook: SessionStart Failed`.
+
+### Limits
+
+- On a computer so busy that the start takes more than 30 seconds, that Codex session still begins without Crabshell's memory. Nothing has been removed from any host by then, and the next session tries again.
+- The approval itself stays yours: Crabshell does not give it for you.
+
 ## [21.243.0] - 2026-12-27
 
 ### Handed-out work carries your own words, the ticket and the skills (D246)

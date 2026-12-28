@@ -9,6 +9,7 @@ const os = require('os');
 const path = require('path');
 const { normalizePath } = require('./transcript-utils');
 const {
+  CODEX_APPROVAL_NOTE,
   DEFAULT_PLUGIN_ROOT,
   globalConfigPath,
   hostSyncStatePath,
@@ -116,9 +117,7 @@ function printHumanRun(record) {
     const detail = r.reason ? ` — ${r.reason}` : r.to ? ` (${r.from ? `${r.from} -> ` : ''}${r.to})` : r.version ? ` (${r.version})` : '';
     console.log(`- ${host}: ${r.status}${detail}`);
   }
-  if (record.results && record.results.codex && record.results.codex.status === 'updated') {
-    console.log('Start a new Codex session to review/trust hooks if hooks/codex-hooks.json changed.');
-  }
+  if (record.results && record.results.codex && record.results.codex.status === 'updated') console.log(CODEX_APPROVAL_NOTE);
 }
 
 function runMain(args) {

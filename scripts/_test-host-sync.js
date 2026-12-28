@@ -76,6 +76,12 @@ else if (args[0] === 'plugin' && args[1] === 'list') {
     fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
     process.exit(1);
   }
+  if (state.killSyncOnInstallOnce) {
+    state.killSyncOnInstallOnce = false;
+    fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
+    process.kill(process.ppid, 'SIGKILL');
+    process.exit(1);
+  }
   if (state.failInstall) { console.error(state.failInstall); fs.writeFileSync(stateFile, JSON.stringify(state, null, 2)); process.exit(1); }
   if (state.rejectInstallIfPresent && state.installed) {
     console.error('plugin crabshell is already installed');
@@ -810,6 +816,91 @@ Promise.all(Array.from({ length: 5 }, () => new Promise(resolve => {
   report.check('M6 codex-skills/sync-hosts/scripts/sync-hosts.js runs cleanly through a real junction',
     res.status === 0 && parsed && typeof parsed.version === 'string' && parsed.version.length > 0 && parsed.autoSyncHosts === false,
     JSON.stringify({ status: res.status, stderr: res.stderr, parsed }));
+}
+
+// D247: a run killed between agy uninstall and install leaves a note, and the next run puts agy back;
+// an agy without the plugin and without a note stays as it is.
+{
+  const home = path.join(root, 'home-cut');
+  hs.setAutoSyncEnabled(true, home);
+  const plugin = makeFakePlugin('cut-new', '21.243.1', { home });
+  const agyFile = path.join(root, 'agy-cut.json');
+  const oldDest = path.join(root, 'agy-cut-old');
+  write(path.join(oldDest, 'hooks.json'), '{}');
+  write(agyFile, JSON.stringify({ installed: { name: 'crabshell', version: '21.242.1', path: oldDest }, killSyncOnInstallOnce: true, calls: [] }));
+  const run = () => spawnSync(process.execPath, [SYNC_SCRIPT, '--background', `--home=${home}`, `--plugin-root=${plugin}`,
+    `--agy=${makeMockAgy('cut', agyFile)}`, `--codex=${makeMockCodex('cut', path.join(root, 'codex-cut.json'))}`], { encoding: 'utf8' });
+  const readAgy = () => JSON.parse(fs.readFileSync(agyFile, 'utf8'));
+  run();
+  const cut = { installed: readAgy().installed, note: hs.removedHosts(home), recorded: fs.existsSync(hs.hostSyncStatePath(home)) };
+  run();
+  const state = hs.readSyncState(home);
+  report.check('D247 a run cut off after agy uninstall is finished by the next run',
+    cut.installed === null && cut.note.agy && cut.note.agy.version === '21.242.1' && !cut.recorded
+    && readAgy().installed && readAgy().installed.version === '21.243.1'
+    && state.results.agy.status === 'updated' && state.results.agy.from === '21.242.1' && Object.keys(hs.removedHosts(home)).length === 0,
+    JSON.stringify({ cut, now: readAgy(), state, note: hs.removedHosts(home) }));
+
+  // The same version again (--force) cut off: the finished run before it does not count for that host.
+  const decide = () => hs.shouldAutoSync({ pluginRoot: plugin, home, env: {} });
+  const finished = decide();
+  const noteAt = at => write(path.join(hs.globalDir(home), 'host-sync-removed.json'), JSON.stringify({ agy: { version: '21.243.1', at } }));
+  noteAt(new Date(Date.parse(state.at) + 1000).toISOString());
+  const cutAfter = decide();
+  noteAt(new Date(Date.parse(state.at) - 1000).toISOString());
+  const failedBefore = decide();
+  fs.rmSync(path.join(hs.globalDir(home), 'host-sync-removed.json'));
+  report.check('D247 a cut-off reinstall of the same version runs again; a finished run that failed does not repeat every session',
+    !finished.run && cutAfter.run && !failedBefore.run && failedBefore.reason === 'already-synced', JSON.stringify({ finished, cutAfter, failedBefore }));
+
+  const byUser = path.join(root, 'agy-by-user.json');
+  write(byUser, JSON.stringify({ installed: null, calls: [] }));
+  const res = hs.syncAgy({ pluginRoot: plugin, home, agyBin: makeMockAgy('by-user', byUser) });
+  report.check('D247 an agy the user took the plugin out of is not given it back',
+    res.status === 'not-installed' && !JSON.parse(fs.readFileSync(byUser, 'utf8')).calls.some(c => c.includes('plugin install')), JSON.stringify(res));
+}
+
+// D247: Codex already has the version (it upgrades by itself) and only a link is old: the link follows,
+// the plugin is not removed and added again.
+{
+  const home = path.join(root, 'home-links');
+  const old = makeFakePlugin('links-old', '21.242.1');
+  const plugin = makeFakePlugin('links-new', '21.243.1');
+  const link = path.join(home, '.agents', 'plugins', 'plugins', 'crabshell');
+  fs.mkdirSync(path.dirname(link), { recursive: true });
+  fs.symlinkSync(old, link, process.platform === 'win32' ? 'junction' : 'dir');
+  const codexFile = path.join(root, 'codex-links.json');
+  write(codexFile, JSON.stringify({ installed: { id: 'crabshell@crabshell-repo', version: '21.243.1' }, latestVersion: '21.243.1', calls: [] }));
+  const res = hs.syncCodex({ pluginRoot: plugin, home, codexHome: path.join(home, '.codex'), codexBin: makeMockCodex('links', codexFile) });
+  const calls = JSON.parse(fs.readFileSync(codexFile, 'utf8')).calls;
+  const note = hs.formatSyncNotice({ noticePending: true, lastAttemptVersion: '21.243.1', results: { agy: { status: 'updated', to: '21.243.1' }, codex: res } });
+  report.check('D247 the same Codex version only gets its links refreshed, and the notice asks for the hook approval',
+    res.status === 'up-to-date' && res.linksUpdated.includes('local-marketplace-link') && fs.realpathSync(link) === fs.realpathSync(plugin)
+    && !calls.some(c => /plugin (remove|add)|marketplace upgrade/.test(c)) && note.includes(hs.CODEX_APPROVAL_NOTE),
+    JSON.stringify({ res, calls, note }));
+}
+
+// D247: from a Codex hook on Windows the worker starts through Start-Process with its arguments whole.
+if (process.platform === 'win32') {
+  const home = path.join(root, 'home of codex');
+  hs.setAutoSyncEnabled(true, home);
+  const plugin = makeFakePlugin('codex-start', '21.243.1', { home, app: 'codex' });
+  const out = path.join(root, 'codex-worker.json');
+  write(path.join(plugin, 'scripts', 'sync-hosts.js'),
+    `require('fs').writeFileSync(${JSON.stringify(out)}, JSON.stringify({ args: process.argv.slice(2), bg: process.env.CRABSHELL_BACKGROUND }));`);
+  // The hook's own process ends right after the start, as in Codex.
+  const hook = path.join(root, 'codex-hook.js');
+  write(hook, `const hs = require(${JSON.stringify(path.join(__dirname, 'core', 'host-sync.js'))});
+console.log(JSON.stringify(hs.maybeStartHostSync({ pluginRoot: ${JSON.stringify(plugin)}, home: ${JSON.stringify(home)}, host: 'codex', env: { SystemRoot: process.env.SystemRoot } })));`);
+  const started = JSON.parse(spawnSync(process.execPath, [hook], { encoding: 'utf8' }).stdout);
+  const until = Date.now() + 30000;
+  while (!fs.existsSync(out) && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+  const got = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null;
+  report.check('D247 the worker a Codex hook starts gets every argument whole and runs in the background',
+    started.started && got && got.bg === '1'
+    && JSON.stringify(got.args) === JSON.stringify(['--background', `--plugin-root=${plugin}`, `--home=${home}`, '--source-host=codex']),
+    JSON.stringify({ started, got }));
 }
 
 // M7: Detached spawn async ENOENT error is swallowed without uncaught exception

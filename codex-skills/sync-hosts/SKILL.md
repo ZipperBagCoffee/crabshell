@@ -18,12 +18,15 @@ node "{SKILL_DIR}/scripts/sync-hosts.js" --enable
 node "{SKILL_DIR}/scripts/sync-hosts.js" --disable
 ```
 
-Preview or run a manual sync now:
+Preview or run a manual sync now (hosts already on this version are left as they are):
 ```bash
 node "{SKILL_DIR}/scripts/sync-hosts.js" --dry-run
-node "{SKILL_DIR}/scripts/sync-hosts.js" --force
+node "{SKILL_DIR}/scripts/sync-hosts.js"
 ```
+
+`--force` also reinstalls a host that already has this version or a newer one, for example to repair a broken copy. Codex may then ask for the hook approval again.
 
 - Automatic SessionStart sync runs once per new installed version, only from the folder where a host keeps its installed plugins (a copy elsewhere never installs itself), and never edits `~/.claude/plugins/cache/`.
 - For Codex native marketplace installs, `codex plugin marketplace upgrade` must succeed before `remove`/`add`; on failure the existing install stays intact.
-- Start a new Codex session if Codex asks to trust an updated `hooks/codex-hooks.json` hash.
+- A sync cut off after it took Crabshell out of a host is finished by the next sync; a host the user took it out of stays without it.
+- Codex runs the hooks of a new Crabshell version only after the user approves them: tell the user to start a new Codex session and review them in `/hooks`.

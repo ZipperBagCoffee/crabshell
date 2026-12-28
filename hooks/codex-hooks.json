@@ -90,7 +90,7 @@
             "type": "command",
             "command": "node -e \"Promise.resolve().then(() => require(process.env.PLUGIN_ROOT + '/scripts/adapters/codex/session-start.js').main()).catch(() => {})\"",
             "commandWindows": "node -e \"Promise.resolve().then(() => require(process.env.PLUGIN_ROOT + '/scripts/adapters/codex/session-start.js').main()).catch(() => {})\"",
-            "timeout": 10,
+            "timeout": 30,
             "additionalContextLimit": 5000,
             "statusMessage": "Loading Crabshell project memory"
           }

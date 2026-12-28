@@ -30,7 +30,12 @@ const PLUGIN_MANIFEST_REL_PATHS = [
 const GLOBAL_CONFIG_FILE = 'config.json';
 const SYNC_STATE_FILE = 'host-sync-state.json';
 const SYNC_LOCK_FILE = 'host-sync.running.lock';
+// Hosts this sync took the plugin out of and has not seen installed again: { agy: { version, at } }.
+const REMOVED_HOSTS_FILE = 'host-sync-removed.json';
 const CLI_TIMEOUT_MS = 45000;
+// Codex binds a hook's approval to the plugin's contents, so every new version needs it again
+// (openai/codex PR 54619). Until then `codex exec` only prints "hook: ... Failed".
+const CODEX_APPROVAL_NOTE = 'Codex runs the hooks of a new Crabshell version only after you approve them: start a new Codex session and review them in /hooks.';
 
 function globalDir(home = os.homedir()) {
   return path.join(path.resolve(home), STORAGE_ROOT);
@@ -46,6 +51,28 @@ function hostSyncStatePath(home = os.homedir()) {
 
 function hostSyncLockPath(home = os.homedir()) {
   return path.join(globalDir(home), SYNC_LOCK_FILE);
+}
+
+// D247: a run can be cut off between uninstall and install; without this note the next run would take
+// the missing plugin for one the user never installed. No home given (a direct call): nothing is kept.
+function removedHosts(home) {
+  const noted = home ? readJsonOrDefault(path.join(globalDir(home), REMOVED_HOSTS_FILE), null) : null;
+  return noted && typeof noted === 'object' && !Array.isArray(noted) ? noted : {};
+}
+
+function writeRemovedHosts(home, hosts) {
+  const file = path.join(globalDir(home), REMOVED_HOSTS_FILE);
+  if (Object.keys(hosts).length) writeJson(file, hosts);
+  else fs.rmSync(file, { force: true });
+}
+
+function noteRemoved(home, host, version) {
+  if (home) writeRemovedHosts(home, { ...removedHosts(home), [host]: { version: version || null, at: new Date().toISOString() } });
+}
+
+function clearRemoved(home, host) {
+  const { [host]: noted, ...rest } = removedHosts(home);
+  if (noted) writeRemovedHosts(home, rest);
 }
 
 function readAutoSyncConfig(home = os.homedir()) {
@@ -337,7 +364,9 @@ function shouldAutoSync(options = {}) {
       return { run: false, reason: 'older-version' };
     }
   }
-  if (!options.force && state.lastAttemptVersion === version) {
+  // A host taken out after the last finished run means the run that did it was cut off (D247).
+  const cutOff = Object.values(removedHosts(home)).some(r => r && !(Date.parse(r.at) <= Date.parse(state.at)));
+  if (!options.force && !cutOff && state.lastAttemptVersion === version) {
     const attemptedRoots = Array.isArray(state.attemptedRoots)
       ? state.attemptedRoots
       : (state.lastAttemptRoot ? [state.lastAttemptRoot] : []);
@@ -373,8 +402,9 @@ function formatSyncNotice(state) {
     else if (r.status === 'error') parts.push(`${host}=failed(${oneLine(r.reason || 'error', 80)})`);
   }
   if (parts.length === 0) return '';
-  const trustHint = results.codex && results.codex.status === 'updated'
-    ? ' Start a new Codex session if Codex asks to trust updated hooks.'
+  // 'up-to-date' too: Codex upgrades the plugin by itself, and the approval is gone then as well.
+  const trustHint = results.codex && ['updated', 'up-to-date'].includes(results.codex.status)
+    ? ` ${CODEX_APPROVAL_NOTE}`
     : '';
   return oneLine(`[CRABSHELL] Auto-synced hosts for v${state.lastAttemptVersion}: ${parts.join(', ')}.${trustHint}`);
 }
@@ -402,6 +432,26 @@ function consumeHostSyncNotice(options = {}) {
   }
 }
 
+// D247: Codex on Windows (seen with 0.180.0) takes a hook for unfinished while a process it spawned is
+// alive, a detached one too: it waits until the hook's timeout, reports the hook as failed and kills
+// that process. One started through Start-Process is left alone. The file and its arguments go through
+// the environment, so no path is read as PowerShell. The hook's process stays until PowerShell ends (no
+// unref): Node on Windows ends a child that is not detached together with itself, and a detached
+// PowerShell, without a console, started nothing.
+function spawnOutsideCodexHook(execPath, args, env) {
+  const powershell = env.SystemRoot
+    ? path.join(env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    : 'powershell.exe';
+  return spawn(powershell, [
+    '-NoProfile', '-NonInteractive', '-Command',
+    'Start-Process -WindowStyle Hidden -FilePath $env:CRABSHELL_SYNC_FILE -ArgumentList $env:CRABSHELL_SYNC_ARGS',
+  ], {
+    stdio: 'ignore',
+    windowsHide: true,
+    env: { ...env, CRABSHELL_SYNC_FILE: execPath, CRABSHELL_SYNC_ARGS: args.map(arg => `"${arg}"`).join(' ') },
+  });
+}
+
 function maybeStartHostSync(options = {}) {
   try {
     const decision = shouldAutoSync(options);
@@ -417,14 +467,13 @@ function maybeStartHostSync(options = {}) {
     if (options.host) args.push(`--source-host=${options.host}`);
     if (options.allowDev) args.push('--allow-dev');
     const execPath = options.execPath || process.execPath;
-    const child = spawn(execPath, args, {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true,
-      env: { ...(options.env || process.env), CRABSHELL_BACKGROUND: '1' },
-    });
+    const env = { ...(options.env || process.env), CRABSHELL_BACKGROUND: '1' };
+    const fromCodexHook = process.platform === 'win32' && options.host === 'codex';
+    const child = fromCodexHook
+      ? spawnOutsideCodexHook(execPath, args, env)
+      : spawn(execPath, args, { detached: true, stdio: 'ignore', windowsHide: true, env });
     child.on('error', () => {});
-    child.unref();
+    if (!fromCodexHook) child.unref();
     return { started: true, version: decision.version, pid: child.pid };
   } catch (err) {
     return { started: false, reason: oneLine(err.message, 200) };
@@ -606,7 +655,9 @@ function syncAgy(options = {}) {
   try { entries = JSON.parse(listed.stdout || '[]'); }
   catch (err) { return { status: 'error', reason: oneLine(`invalid agy list json: ${err.message}`, 300) }; }
   const current = Array.isArray(entries) ? entries.find(p => p && p.name === PLUGIN_NAME) : null;
-  if (!current && !options.installMissing) return { status: 'not-installed' };
+  const removed = removedHosts(options.home).agy;
+  if (!current && !options.installMissing && !removed) return { status: 'not-installed' };
+  const from = current ? current.version : (removed && removed.version) || null;
 
   if (current && current.version && !options.force) {
     const cmp = compareSemver(current.version, targetVersion);
@@ -631,6 +682,7 @@ function syncAgy(options = {}) {
     hooksMatch = false;
   }
   if (current && current.version === targetVersion && hooksMatch && !options.force) {
+    if (!options.dryRun) clearRemoved(options.home, 'agy');
     return { status: 'up-to-date', version: current.version };
   }
   if (current && current.path && isSameOrSubpath(pluginRoot, current.path)) {
@@ -640,7 +692,7 @@ function syncAgy(options = {}) {
     };
   }
   if (options.dryRun) {
-    return { status: 'would-update', from: current ? current.version : null, to: targetVersion };
+    return { status: 'would-update', from, to: targetVersion };
   }
 
   let backup = null;
@@ -661,6 +713,7 @@ function syncAgy(options = {}) {
       needUninstall,
       expectedVersion: current && current.version ? current.version : '',
     });
+    if (rb.restored) clearRemoved(options.home, 'agy');
     return rb.restored
       ? '; rollback succeeded (previous agy install restored)'
       : `; rollback failed (${rb.detail})`;
@@ -668,6 +721,7 @@ function syncAgy(options = {}) {
 
   try {
     if (current) {
+      noteRemoved(options.home, 'agy', current.version);
       const rm = execAgy(['plugin', 'uninstall', PLUGIN_NAME], options);
       if (rm.error || rm.status !== 0) {
         return { status: 'error', reason: oneLine(`agy uninstall failed: ${rm.stderr || rm.stdout || (rm.error && rm.error.message) || 'uninstall failed'}`, 300) };
@@ -717,7 +771,8 @@ function syncAgy(options = {}) {
       return { status: 'error', reason: oneLine(`installed agy hooks.json differs from source${rbNote}`, 300) };
     }
     retireSkillLinks(pluginRoot, path.join(after.path, 'skills'), 'skills');
-    return { status: 'updated', from: current ? current.version : null, to: after.version };
+    clearRemoved(options.home, 'agy');
+    return { status: 'updated', from, to: after.version };
   } finally {
     cleanupAgyBackup(backup);
   }
@@ -1128,7 +1183,8 @@ function syncCodex(options = {}) {
   const linkOpts = { force: options.force, targetVersion };
   const plannedLinks = options.skipLinks ? [] : refreshExistingCodexLinks(pluginRoot, home, true, linkOpts);
 
-  if (!installed && !options.installMissing) {
+  const removed = removedHosts(options.home).codex;
+  if (!installed && !options.installMissing && !removed) {
     if (plannedLinks.length > 0) {
       const linksUpdated = options.dryRun
         ? plannedLinks
@@ -1162,15 +1218,21 @@ function syncCodex(options = {}) {
     }
   } catch {}
   const alreadyLatest = Boolean(
-    installed && installed.version === targetVersion && extraCacheVersions.length === 0
-    && plannedLinks.length === 0 && !options.force
+    installed && installed.version === targetVersion && extraCacheVersions.length === 0 && !options.force
   );
-  if (alreadyLatest) {
-    return { status: 'up-to-date', pluginId, version: installed.version };
+  // A plugin added from the marketplace does not read the links: only they are refreshed, since
+  // removing and adding the same version could end the user's hook approval for nothing (D247).
+  if (alreadyLatest && (!isLocal || plannedLinks.length === 0)) {
+    if (!options.dryRun) clearRemoved(options.home, 'codex');
+    const linksUpdated = options.dryRun || plannedLinks.length === 0
+      ? plannedLinks
+      : refreshExistingCodexLinks(pluginRoot, home, false, linkOpts);
+    return { status: 'up-to-date', pluginId, version: installed.version, linksUpdated };
   }
 
+  const from = installed ? installed.version : (removed && removed.version) || null;
   if (options.dryRun) {
-    return { status: 'would-update', pluginId, from: installed ? installed.version : null, to: targetVersion, linksUpdated: plannedLinks };
+    return { status: 'would-update', pluginId, from, to: targetVersion, linksUpdated: plannedLinks };
   }
 
   // For remote Git marketplaces, upgrade + manifest validation MUST succeed before removing the working install.
@@ -1313,6 +1375,8 @@ function syncCodex(options = {}) {
   };
 
   if (installed) {
+    // Not for a local marketplace: put back without its entry, it would come from the repository instead.
+    if (!isLocal) noteRemoved(options.home, 'codex', installed.version);
     const rm = runCodex(['plugin', 'remove', pluginId], codexOpts);
     if (rm.error || rm.status !== 0) {
       const rbNote = bridgeRollbackSuffix();
@@ -1371,10 +1435,11 @@ function syncCodex(options = {}) {
     ? []
     : refreshExistingCodexLinks(pluginRoot, home, false, { ...linkOpts, skipBridge: bridgePreUpdated });
   const linksUpdated = bridgePreUpdated ? ['local-marketplace-link', ...remainingLinks] : remainingLinks;
+  clearRemoved(options.home, 'codex');
   return {
     status: 'updated',
     pluginId: after.id,
-    from: installed ? installed.version : null,
+    from,
     to: after.version,
     linksUpdated,
   };
@@ -1410,7 +1475,7 @@ function runHostSync(options = {}) {
     if (sourceHost === 'agy' && !options.force) {
       results.agy = { status: 'skipped-source' };
     } else {
-      results.agy = syncAgy({ ...options, pluginRoot, version });
+      results.agy = syncAgy({ ...options, pluginRoot, version, home });
     }
     if (sourceHost === 'codex' && !options.force) {
       results.codex = { status: 'skipped-source' };
@@ -1511,12 +1576,14 @@ function runHostSync(options = {}) {
 
 module.exports = {
   PLUGIN_NAME,
+  CODEX_APPROVAL_NOTE,
   DEFAULT_PLUGIN_ROOT,
   PLUGIN_MANIFEST_REL_PATHS,
   globalDir,
   globalConfigPath,
   hostSyncStatePath,
   hostSyncLockPath,
+  removedHosts,
   readAutoSyncConfig,
   setAutoSyncEnabled,
   readSyncState,
