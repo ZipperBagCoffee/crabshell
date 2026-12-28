@@ -52,7 +52,7 @@ const UNKNOWN = 'unknown';
 const STATE_NAME = 'user-words-index';
 // Bump whenever the person-words rule (humanText, commandArgs, the turn check in absorb) or
 // squeeze() changes: a saved index of another version is rebuilt from the file's start.
-const INDEX_VERSION = 1;
+const INDEX_VERSION = 2;
 // The read buffer: the only memory that a read needs besides one line longer than it.
 const DEFAULT_CHUNK_BYTES = 8 * 1024 * 1024;
 // Reading stops after this much time in one call (the PreToolUse hook timeout is 90 s).
@@ -187,26 +187,32 @@ function commandArgs(entry) {
 }
 
 // The index of one transcript: offset (bytes read as whole lines), people (a person's message
-// was read), texts (squeeze form), asks (AskUserQuestion ids not answered yet), pending
-// (command args whose prompt shows no turn yet: { prompt, text }), turn (the last prompt seen
+// was read), texts (squeeze form), messages (the same texts as the person wrote them, in file
+// order: { at, text }, D246), asks (AskUserQuestion ids not answered yet), pending
+// (command args whose prompt shows no turn yet: { prompt, text, at }), turn (the last prompt seen
 // with a turnOrigin: { prompt, human }).
-const freshEntry = () => ({ offset: 0, people: false, texts: [], asks: [], pending: [], turn: null });
+const freshEntry = () => ({ offset: 0, people: false, texts: [], messages: [], asks: [], pending: [], turn: null });
 const strings = value => Array.isArray(value) && value.every(item => typeof item === 'string');
 function validEntry(value) {
   return isObject(value)
     && Number.isInteger(value.offset) && value.offset >= 0
     && typeof value.people === 'boolean'
     && strings(value.texts) && strings(value.asks)
+    && Array.isArray(value.messages) && value.messages.every(item => isObject(item) && typeof item.text === 'string')
     && Array.isArray(value.pending) && value.pending.every(item => isObject(item) && typeof item.prompt === 'string' && typeof item.text === 'string')
     && (value.turn === null || (isObject(value.turn) && typeof value.turn.prompt === 'string' && typeof value.turn.human === 'boolean'));
 }
 
-function keep(scan, text) {
+function keep(scan, text, at) {
   if (typeof text !== 'string' || !text) return;
   scan.people = true;
   const key = squeeze(text);
-  if (key) scan.texts.add(key);
+  if (!key) return;
+  scan.texts.add(key);
+  scan.messages.push(messageOf(text, at));
 }
+
+const messageOf = (text, at) => ({ at: typeof at === 'string' ? at : null, text });
 
 // Takes one parsed entry into the scan.
 function absorb(entry, scan) {
@@ -218,21 +224,22 @@ function absorb(entry, scan) {
     }
     return;
   }
-  for (const text of humanText(entry, scan.asks)) keep(scan, text);
+  const at = entry.timestamp;
+  for (const text of humanText(entry, scan.asks)) keep(scan, text, at);
   if (entry.type !== 'user') return;
   for (const part of toolResults(entry)) scan.asks.delete(part.tool_use_id); // a call is answered once
   const prompt = typeof entry.promptId === 'string' ? entry.promptId : null;
   const args = commandArgs(entry);
   if (args) {
-    if (entry.turnOrigin === HUMAN_ORIGIN || !prompt) keep(scan, args);
-    else if (scan.turn && scan.turn.prompt === prompt) { if (scan.turn.human) keep(scan, args); }
-    else scan.pending.push({ prompt, text: args });
+    if (entry.turnOrigin === HUMAN_ORIGIN || !prompt) keep(scan, args, at);
+    else if (scan.turn && scan.turn.prompt === prompt) { if (scan.turn.human) keep(scan, args, at); }
+    else scan.pending.push({ prompt, text: args, at });
   }
   if (prompt && typeof entry.turnOrigin === 'string') {
     const human = entry.turnOrigin === HUMAN_ORIGIN;
     scan.pending = scan.pending.filter(item => {
       if (item.prompt !== prompt) return true;
-      if (human) keep(scan, item.text);
+      if (human) keep(scan, item.text, item.at);
       return false;
     });
     scan.turn = { prompt, human };
@@ -275,12 +282,13 @@ function readRange(fd, start, length) {
 
 // Reads the transcript forward from saved.offset into a scan. Returns { scan, offset, ended,
 // tail, bytesRead }: offset is just past the last whole line read, ended is true when the read
-// reached the file's end, tail holds the person's texts of an unfinished last line (not saved:
+// reached the file's end, tail holds the person's messages of an unfinished last line (not saved:
 // the next call reads that line again).
 function readForward(fd, saved, chunkBytes, budgetMs) {
   const scan = {
     people: saved.people,
     texts: new Set(saved.texts),
+    messages: [...saved.messages],
     asks: new Set(saved.asks),
     pending: saved.pending.map(item => ({ ...item })),
     turn: saved.turn ? { ...saved.turn } : null,
@@ -343,16 +351,16 @@ function readForward(fd, saved, chunkBytes, budgetMs) {
   if (ended && !long && filled > 0 && hasMarker(buffer.subarray(0, filled))) {
     const entry = parse(buffer.subarray(0, filled));
     if (isObject(entry)) {
-      tail.push(...humanText(entry, scan.asks));
       const args = commandArgs(entry);
-      if (args) tail.push(args);
+      for (const text of [...humanText(entry, scan.asks), ...(args ? [args] : [])]) tail.push(messageOf(text, entry.timestamp));
     }
   }
   return { scan, offset, ended, tail, bytesRead };
 }
 
 // The person's texts of a transcript after reading what is new: { texts (squeeze form),
-// people, ended }, or UNKNOWN when the file cannot be read.
+// messages ({ at, text } as written, oldest first), people, ended }, or UNKNOWN when the file
+// cannot be read.
 function personTexts(transcriptPath, options) {
   const projectDir = typeof options.projectDir === 'string' && options.projectDir ? options.projectDir : null;
   const sessionId = typeof options.sessionId === 'string' && options.sessionId ? options.sessionId : null;
@@ -383,6 +391,7 @@ function personTexts(transcriptPath, options) {
     offset: read.offset,
     people: scan.people,
     texts: [...scan.texts],
+    messages: scan.messages,
     asks: [...scan.asks],
     pending: scan.pending,
     turn: scan.turn,
@@ -397,9 +406,10 @@ function personTexts(transcriptPath, options) {
   }
   // A command whose prompt showed no turn counts as the person's (the person typed it).
   const pendingTexts = next.pending.map(item => squeeze(item.text)).filter(Boolean);
-  const tailTexts = read.tail.map(squeeze).filter(Boolean);
+  const tailTexts = read.tail.map(item => squeeze(item.text)).filter(Boolean);
   return {
     texts: [...next.texts, ...pendingTexts, ...tailTexts],
+    messages: [...next.messages, ...next.pending.map(item => messageOf(item.text, item.at)), ...read.tail],
     people: next.people || next.pending.length > 0 || read.tail.length > 0,
     ended: read.ended,
   };
@@ -464,5 +474,6 @@ module.exports = {
   findUserQuotes,
   hidden,
   humanText,
+  personTexts,
   squeeze,
 };

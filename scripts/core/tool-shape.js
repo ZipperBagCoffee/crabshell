@@ -284,4 +284,4 @@ function isToolFailure(toolResponse) {
   return /^\s*(?:apply_patch verification failed|Failed to apply patch)\b/i.test(plain);
 }
 
-module.exports = { fileWrites, isFileWrite, isGitCommit, isShellCall, isToolFailure, shellCommand, transcriptCall, writtenPaths };
+module.exports = { commandText, fileWrites, isFileWrite, isGitCommit, isShellCall, isToolFailure, shellCommand, transcriptCall, writtenPaths };

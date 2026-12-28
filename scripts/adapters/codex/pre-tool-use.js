@@ -34,6 +34,14 @@ const CHECKS = [
   // D216: ticket status checks on all hosts (done/verified records, numbered criteria).
   { name: 'log-guard', accepts: isFileWrite, run: (payload, projectDir) => require('../../log-guard').evaluateLogGuard(payload, projectDir) },
   { name: 'work-gate', accepts: shellOrWrite, run: (payload, projectDir) => require('../../core/work-gate').evaluateWorkGate(payload, projectDir, codexWorkGate()) },
+  {
+    // D246: a command that hands work on carries the user's original messages. After the guards: a
+    // refused command changes no brief.
+    name: 'handoff-brief',
+    accepts: payload => require('../../core/tool-shape').isShellCall(payload),
+    when: collected => !collected.reasons.length,
+    run: (payload, projectDir) => require('../../core/handoff-brief').handoffBrief(payload, projectDir),
+  },
 ];
 
 async function main() {

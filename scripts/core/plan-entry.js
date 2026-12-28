@@ -327,5 +327,5 @@ function planTickets(text) {
 module.exports = {
   acceptanceCriteria, criterionVerdicts, CRITERIA_FORMAT, planTickets,
   discussionHasPlan, discussionHasReaderStructure, ticketHasDetails, sectionBody,
-  planFieldFilled, DESIGN_FIELDS, missingDesignFields, planProblem, planSkills, skillKey,
+  planFieldFilled, fieldEntries, DESIGN_FIELDS, missingDesignFields, planProblem, planSkills, skillKey,
 };

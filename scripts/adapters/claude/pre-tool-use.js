@@ -37,6 +37,14 @@ const CHECKS = [
   // D214 / D229: a project file edit needs an active ticket or hotfix and its skills open
   // (subagents stay inside planned file scope without repeating skill-reopen loops).
   { name: 'work-gate', accepts: shellOrWrite, run: (payload, projectDir) => require('../../core/work-gate').evaluateWorkGate(payload, projectDir) },
+  {
+    // D246: a command that hands work on carries the user's original messages. After the guards: a
+    // refused command changes no brief.
+    name: 'handoff-brief',
+    accepts: isShellCall,
+    when: collected => !collected.reasons.length,
+    run: (payload, projectDir) => require('../../core/handoff-brief').handoffBrief(payload, projectDir),
+  },
 ];
 
 async function main() {

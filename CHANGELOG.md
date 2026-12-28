@@ -1,5 +1,27 @@
 # Changelog
 
+## [21.243.0] - 2026-12-27
+
+### Handed-out work carries your own words, the ticket and the skills (D246)
+
+- **Why it went wrong.** Agents passed on their own summary of what you said. Conditions, review notes and steps of a skill were dropped, and a remark came out as a ban nobody gave. Crabshell's own rule had a part in it: since 21.206.0 it told agents never to quote you, in briefs too. In a real project the first brief for each ticket named the ticket and the skill; the follow-up briefs, written from memory, mostly did not, and lost steps.
+- **A subagent gets your messages.** On Claude and Codex every subagent starts with the messages of the session, word for word, numbered and with their time. On Claude only what you wrote counts: another session's message or a task report is left out. Codex does not record who sent a prompt, and the text says so. A message that does not fit is never cut. It is named with the file that holds it whole, to be read before the work starts.
+- **A brief file gets the originals just before it is sent.** This works from Claude, Codex and agy, for `orca orchestration worker-start`, `task-create` and a `send` that gives work, and for `codex exec` reading a file. Your messages go under the brief's heading. When the brief names a ticket, that ticket's criteria and the skills its plan lists go there too. Sending the file again does not add them twice.
+- **The rules say who wins.** Your messages say what is wanted. Where a brief reads them differently, the worker follows your messages and reports the difference. Its role and its write scope stay as the brief says, and a message about other work does not widen its task. A correction is fixed wherever the same cause holds, and does not become a ban, an exclusion, a zero count or the opposite extreme.
+- **Documents, commits and replies still do not quote you.**
+
+### What to do
+
+- Update the plugin on every host. A project's rules section is brought up to date at the next session start. Workers already running keep what they had.
+
+### Limits
+
+- Not covered, only asked for by the rule: a brief whose path stands only in a prompt (`agy --print "read brief.txt"`, often started from a `.ps1`), and a message to a subagent that is already running. A brief written by the same command that sends it is not changed; the agent gets the path of your messages instead.
+- A brief that git tracks and a `.crabshell` document are not changed.
+- When a ticket itself states a wrong criterion, the worker gets that wrong criterion. Your messages beside it are what shows the difference.
+- Orca names a task after the first line of its brief. A brief without a `#` heading gets the added block first, so give such a task a `--task-title`.
+- Your messages are kept with the session's other state in `.crabshell/memory/session-state/` and stand in the brief files, so whoever reads a brief reads them.
+
 ## [21.242.1] - 2026-12-26
 
 ### agy web search works again, and a failed sync is not taken for a finished one (D245)

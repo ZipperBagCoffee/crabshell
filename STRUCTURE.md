@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.242.1)
+# Crabshell Plugin Structure (v21.243.0)
 
-**Version**: 21.242.1 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.243.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -21,7 +21,7 @@ crabshell/
 │   │   ├── memory-index.json         # Rotation tracking & delta state
 │   │   ├── delta-jobs/               # Fixed delta inputs and attempt-specific summaries
 │   │   ├── counter.json              # Legacy PostToolUse counter for payloads without a session id
-│   │   ├── session-state/<key>/      # Per-session counter, L1 cursor, loaded skills, turn record, prompt-dedup & compact-restored markers (v21.227.0), goal-sent snapshot (v21.224.0), injected snippets, doc-watchdog edits, path-advisory (12-char SHA-256 hex key; legacy 8-char fallback, v21.205.0)
+│   │   ├── session-state/<key>/      # Per-session counter, L1 cursor, loaded skills, turn record, prompt-dedup & compact-restored markers (v21.227.0), goal-sent snapshot (v21.224.0), injected snippets, received prompts and user-messages.md (v21.243.0), doc-watchdog edits, path-advisory (12-char SHA-256 hex key; legacy 8-char fallback, v21.205.0)
 │   │   ├── project.md                # Preserved legacy description; copied to ../project.md only when absent
 │   │   ├── logs/                     # Refine logs
 │   │   └── sessions/                 # L1 session transcripts (*.l1.jsonl)
@@ -101,6 +101,7 @@ crabshell/
 │   ├── core/progress-store.js               # .crabshell/progress/: index.json (rebuildable cache, locked atomic publish, newer format never overwritten) and changes.jsonl (append-only corrections); snapshot, appendChange
 │   ├── core/progress-view.js                # Paged board, warning counts, detail, history, evidence and resume from one getProgress result (ko/en)
 │   ├── core/progress-context.js             # Hook bridge: read-only fast lookup, ready only when complete and one item with sources is selected; heldTask (the session's held work); index refresh after a save or a document write; Codex observed file changes
+│   ├── core/handoff-brief.js                # A command that hands work on: the user's messages and the named ticket's criteria and skills go into the brief file it sends (v21.243.0)
 │   ├── core/held-work.js                    # The work a session holds: set when its main agent writes a discussion or ticket, family text read from the discussion file, goals first (v21.241.0), whether the turn is about it (v21.233.0)
 │   ├── core/logbook-seen.js                 # The logbook entries a session's conversation holds, by heading: what its start or compaction carried, delivered snippets, summaries of its own conversation (v21.239.3)
 │   ├── _test-held-work.js                   # Held work through the real recorders and readers: holds, family text, index refresh, whole-name selection, memory notes, open discussions (v21.233.0)
@@ -132,7 +133,7 @@ crabshell/
 │   ├── core/shipped-conversions.json        # Line count and hash of rules texts Crabshell wrote; lets the sync replace an unedited one that has no end marker (v21.238.0)
 │   ├── core/workflow-context.js             # buildTaskContext frames the selected task for session start, prompts, compaction and workers
 │   ├── core/compaction-context.js           # Shared compact/restart context
-│   ├── core/subagent-context.js             # Worker contract and rules first, then project concept, goal and the parent session’s selected task
+│   ├── core/subagent-context.js             # Worker contract and rules first, then project concept, goal, the parent session’s selected task and the user's own messages (v21.243.0)
 │   ├── core/session-archive.js              # Moves session logs not written for 30 days to sessions/archive/, unchanged (v21.240.0)
 │   ├── core/tool-shape.js                   # Shell calls and file writes known by payload shape, plus isGitCommit and isToolFailure (v21.153.0, v21.193.0); apply_patch run through a shell heredoc is read as the patch (v21.236.0)
 │   ├── core/dispatch.js                     # One check runner for Claude and Codex hooks: lazy load and try per check (v21.153.0)
@@ -186,6 +187,7 @@ crabshell/
 │   ├── core/worktree-notice.js              # record at PostToolUse (new worktree; last ticket of a discussion ended), flush before the next model call, session-start baseline (v21.215.0)
 │   ├── core/once-notice.js                  # shownKeys/saveShownKeys: a notice once per prompt and key (v21.213.0)
 │   ├── home-path-notice.js                  # After a successful git commit: added lines that hold the home folder path, named file:line (PostToolUse, v21.186.0)
+│   ├── core/user-messages.js                # The user's own messages of a session, whole, for a worker: fitted into a given room, all of them in one file (v21.243.0)
 │   ├── core/user-words.js                   # The person's words in a session transcript: typed, queued, accepted suggestion, desktop prompt, queued_command human (v21.189.0); question answers, denial notes, typed command args, in-order quotes, forward index in session state (v21.190.0)
 │   ├── core/claude-config-dir.js            # Claude Code's configuration folder: CLAUDE_CONFIG_DIR or ~/.claude (v21.189.0)
 │   ├── rule-source-notice.js                # After rules are added to a rule file or a new [Project] line: where they must come from (PostToolUse, v21.189.0; Claude auto-memory branch removed v21.203.0)
@@ -200,6 +202,8 @@ crabshell/
 │   ├── _test-skill-check.js                 # Reminder once per prompt, opened-skill records, subagents skipped, real payloads (v21.184.0)
 │   ├── _test-home-path-notice.js            # Spellings of the home path, added lines only, no git call off a finished commit, the Claude hook output (v21.186.0)
 │   ├── _test-rule-source-notice.js          # Rule files, memory and [Project] lines noticed once per file and prompt; none declared; earlier layout read only (v21.189.0)
+│   ├── _test-handoff-brief.js               # Briefs sent through Orca and codex exec get the originals, on Claude/Codex/agy hook processes (v21.243.0)
+│   ├── _test-user-messages.js               # The user's messages in a real SubagentStart: whole, by sender, over the limit, broken state (v21.243.0)
 │   ├── _test-user-words.js                  # Comparison form, in-order quotes in one message, new sources and their twins, index resume and time budget (v21.190.0)
 │   ├── _test-cut-markers.js                 # Markers at the limit, at limit+1, and at each cutting place of the memory path (v21.185.0)
 │   ├── _test-state-files.js                 # Corrupt copy, newer file not overwritten, delta queue kept (v21.185.0)
@@ -539,6 +543,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.243.0 | D246: handed-out work carries its originals. `core/user-messages.js` (new): the user's own messages of a session, whole and numbered; on Claude from the transcript per sender (`core/user-words.js` keeps the text and time of each message, `personTexts` exported, index version 2), elsewhere the prompts the session received (`inject-rules.js` `notePrompt`); all of them in `session-state/<key>/user-messages.md`. `core/subagent-context.js` adds them to the worker context in the room the other parts leave. `core/handoff-brief.js` (new; PreToolUse check `handoff-brief` on Claude, Codex and agy) puts them, and the criteria and plan skill lines of a ticket the brief names, under the heading of the file an `orca orchestration worker-start`, `task-create` or work-giving `send`, or a `codex exec`, is about to send. `core/rules-text.js`: **User's words** asks for the user's own words first in handed-out work and keeps restating everywhere else; **Scope & Integrity**: a correction never becomes a ban nobody asked for. `shared-context.js` `WORKER_PROMPT_CONTRACT`, ticketing (both hosts), the ticket template and codex-delegation follow |
 | 21.242.1 | D245: `adapters/agy/pre-tool-use.js` prints `{}` (no opinion) instead of `{"decision":"ask"}` when no guard denies the call, also on an error (`hook-contract.js`: `preToolAskOutput` removed, `emptyOutput` used): `ask` made agy ask for approval of calls it does not ask about by itself, and `agy --print` refused web searches; needs agy 1.5.30 or later. `core/host-sync.js` `shouldAutoSync`: a host that failed for another installed copy is not counted as synced. `_test-claude-native-install.js` and `_test-codex-native-install.js` run with `CRABSHELL_NO_AUTO_SYNC=1` |
 | 21.242.0 | Calm, evidence-first instruction wording (D244, I134). `inject-rules.js` `EMERGENCY_STOP_CONTEXT`: no alarm tag, capital-letter emphasis or presumed guilt; the stop and the read of `CLAUDE.md` stay, the recent turns and tool outputs are checked before the report, which names a broken rule without excuses or says plainly that none was broken. `core/rules-text.js`: **No sabotage** ends without the legal-risk threat, every prohibition kept, and `RULES` opens with `## Crabshell Rules (Core Principles Alignment)`. `core/claude-md-rules.js`: `LEGACY_MARKER_START` keeps `## CRITICAL RULES (Core Principles Alignment)` recognized, so a sync replaces such a block in place and `convertRules` gives both the same `AGENTS.md` heading |
 | 21.241.0 | The goal comes first while working (D243). `core/held-work.js` `familyBrief` opens with the project goal, the discussion's Intent, what it adds and its Convergence Criteria, then [User] constraints, the current decision, unfinished tickets and Out of Scope; the Intent Anchor list and the next criterion are no longer in it (`projectGoal: false` for a worker). `core/workflow-context.js` asks to check the work against its goal after a shortened conversation. `core/rules-text.js`: **Handing out work** is **Goal first** and covers working alone; the commit question at the end of the work is back |

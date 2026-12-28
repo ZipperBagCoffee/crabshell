@@ -67,6 +67,7 @@ function isPluginAgent(payload, root = PLUGIN_ROOT) {
 // Below the host cap: Claude Code moves hook additionalContext over 10,000 characters
 // to a file (see SESSION_START_MAX_CHARS). Keep the checklist inline.
 const MAX_CONTEXT_CHARS = 9500;
+const PART_SEPARATOR = '\n\n';
 
 // The resume of the task the parent session selected, from the SubagentStart payload's
 // session id; '' without a session, a selection or a ready lookup (the context is then as before).
@@ -124,6 +125,20 @@ function goalPart(projectDir, payload) {
   };
 }
 
+// D246: the user's own messages of the parent session, whole, in the room the other parts leave.
+// They give way last (highest trimOrder); a message that does not fit is named with its file.
+function messagesPart(projectDir, payload, room) {
+  try {
+    const { renderMessages, userMessages, writeMessagesFile } = require('./user-messages');
+    const data = userMessages(projectDir, payload);
+    if (!data.messages.length) return null;
+    const file = writeMessagesFile(projectDir, payload, data);
+    return { text: renderMessages(data, { room, file, always: true }), shrink: limit => renderMessages(data, { room: limit, file }) };
+  } catch {
+    return null;
+  }
+}
+
 // options.payload: the SubagentStart payload. One of this plugin's own agents gets no context.
 function buildSubagentContext(projectDir, options = {}) {
   if (options.payload && isPluginAgent(options.payload, options.pluginRoot)) return '';
@@ -146,14 +161,19 @@ function buildSubagentContext(projectDir, options = {}) {
   const task = parentTask(projectDir, options.payload);
   if (task) parts.push({ text: task, trimOrder: 2 });
 
-  return fitContext(parts, options.maxChars || MAX_CONTEXT_CHARS);
+  const maxChars = options.maxChars || MAX_CONTEXT_CHARS;
+  const used = parts.reduce((sum, part) => sum + part.text.length + PART_SEPARATOR.length, 0);
+  const messages = messagesPart(projectDir, options.payload, maxChars - used);
+  if (messages) parts.push({ ...messages, trimOrder: 4 });
+
+  return fitContext(parts, maxChars);
 }
 
 // D219: only numbered parts may shrink. Even an undersized caller-supplied
 // budget cannot cut the root anchor, contract or checklist.
 function fitContext(parts, maxChars) {
   const texts = parts.map(part => part.text);
-  const assemble = () => texts.filter(Boolean).join('\n\n');
+  const assemble = () => texts.filter(Boolean).join(PART_SEPARATOR);
   let context = assemble();
   const order = parts.map((part, index) => index)
     .filter(index => parts[index].trimOrder)

@@ -3826,6 +3826,59 @@
           "decision": "IA-2: 말투로 지시와 질문을 가르는 판정이 없다"
         }
       ]
+    },
+    {
+      "guard": "handoff-brief",
+      "kind": "notice",
+      "why": [
+        {
+          "version": "v21.243.0",
+          "ref": "D246",
+          "text": "Coordinators handed work on as their own summary: conditions of the user, a review or a skill were dropped, and bans nobody gave were added. The User's words rule of v21.206.0 itself told them to restate the user in briefs, and a coordinator that promised to pass originals on wrote its next brief without them, so the messages are put in the brief by code."
+        }
+      ],
+      "predicts": [
+        {
+          "case": "A brief file sent with orca orchestration worker-start, task-create or a work-giving send, or read by codex exec, gets the user messages it lacks at its top before the command runs, on Claude, Codex and agy; sent again, it does not change.",
+          "source": "D246_T003 AC1, AC2 (predicted before measuring)"
+        },
+        {
+          "case": "A brief or a command that names a ticket: the ticket's path and criteria and the skill lines of its plan are put in the same block, word for word (D246_T003 AC6). Work handed on without a file, or with a file git tracks or a Crabshell document: the coordinator is told the path of the whole messages, once per new user message.",
+          "source": "D246_T003 AC3, AC5 (predicted before measuring)"
+        },
+        {
+          "case": "Searches with agy --print and codex exec, plain messages, checks, worker reports and a request retried by its ID: nothing is changed or said.",
+          "source": "D246_T003 AC4 (predicted before measuring)"
+        }
+      ],
+      "misses": [
+        {
+          "date": "2026-12-27",
+          "text": "A brief whose path is only in the prompt text (agy --print \"read brief.txt\", often inside a .ps1), a path held in a shell variable, and a brief written by the same command that sends it are not changed; the last two get the notice on an orca command. Claude SendMessage to a running worker is not covered.",
+          "source": "D246 Plan"
+        }
+      ],
+      "history": [
+        {
+          "version": "v21.243.0",
+          "change": "added",
+          "ref": "D246"
+        }
+      ],
+      "observed": [
+        {
+          "date": "2026-12-27",
+          "text": "Own runs, 21 test cases through the hook processes of Claude, Codex and agy. Real sessions: claude -p sent a brief with codex exec and orca task-create, and a real agy sent one; each brief held the user's message, the ticket's criteria and the skill line under its heading, and the text Orca stored was the same. The codex worker kept the exclamation marks the user allowed although the brief said none, and named the criterion the brief had left out. Before the block went under the heading, Orca showed the block's marker as the task's title.",
+          "source": "D246_T003"
+        }
+      ],
+      "userDecisions": [
+        {
+          "ref": "D246 IA-1",
+          "line": ".crabshell/discussion/D246-작업을-넘길-때-사용자-원문이-그대로-가게-한다.md",
+          "decision": "IA-1: 서브에이전트와 Codex와 agy와 Orca 작업자에게 일을 넘기면 그 일에 대한 사용자 메시지가 글자 그대로 작업자에게 도착한다"
+        }
+      ]
     }
   ]
 }

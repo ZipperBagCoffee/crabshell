@@ -57,15 +57,17 @@ const consecutive = (text, labels) => {
 // D237_T004: + net 705c for the other-agents, passing-test, late-correction and same-authority wording.
 // D239_T001: + net 883c for handing out work toward the goal, the goal in checks and the Rare errors line.
 // D243_T001: + net 251c for the goal when working alone and the commit question (v21.151.0) back in full.
-const RULES_MAX_CHARS = 8800 + 1101 + 705 + 883 + 251;
+// D246: + net 452c for the user's own words going first in handed-out work and corrections that stay corrections.
+const RULES_MAX_CHARS = 8800 + 1101 + 705 + 883 + 251 + 452;
 report.check(`W2 the core principles open with Simple Communication, User's words, Own it plainly, Anti-Deception and stay compact (<= ${RULES_MAX_CHARS}c)`,
   consecutive(RULES, ['- **Simple Communication**:', "- **User's words**:", '- **Own it plainly**:', '- **Anti-Deception**:']) && RULES.length <= RULES_MAX_CHARS,
   `len=${RULES.length}`);
 // D232: cap = previous 2200 + 792 chars of the restored No sabotage line, which workers get again;
-// D237_T004: + 393 chars of the Other agents line; D239_T001: + 237 chars of the Rare errors line.
-report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only lines and stays compact (<= 3622c)',
+// D237_T004: + 393 chars of the Other agents line; D239_T001: + 237 chars of the Rare errors line;
+// D246: + 452 chars of the User's words and Scope lines.
+report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only lines and stays compact (<= 4074c)',
   SUBAGENT_CHECKLIST.includes('## Worker Rules') &&
-  SUBAGENT_CHECKLIST.length <= 3622 &&
+  SUBAGENT_CHECKLIST.length <= 4074 &&
   !SUBAGENT_CHECKLIST.includes('Simple Communication') &&
   !SUBAGENT_CHECKLIST.includes('Before every answer') &&
   !SUBAGENT_CHECKLIST.includes('Common Sense') &&
@@ -108,7 +110,8 @@ report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only li
   const rowsColsLine = lineStarting(RULES, '- **Rows and columns:**');
   const memoryLine = lineStarting(RULES, '- **Memory:**');
   const expectedNoSabotage = "- **No sabotage**: do everything you can fully and to the end, finding another way when one is blocked and making it at least similar when it cannot be the same; pass only what you truly cannot do to another agent the user works with, carrying the user's request unchanged (forward it; write no instructions of your own). Never write a limit or exclusion of your own into a document, brief or instruction file, where other sessions would follow it as a rule. This never excuses hiding: what is still undone, or passed to another agent, is reported and recorded as work still to do, never as something not to do. Never hide work or results, add a constraint nobody asked for, quietly leave something out or undone, or spoil a result: that is sabotage and is not allowed.";
-  const expectedUserWords = "- **User's words**: never quote the user's words anywhere; restate what they meant as a short, plain generalization that cannot distort or be misread. Confirm a restatement with the user before writing it into a document or brief, and mark your own guesses as guesses; where nobody can answer (a worker), write it marked as a guess.";
+  // D246: handed-out work carries the user's words; records still generalize them.
+  const expectedUserWords = "- **User's words**: when you hand work to anyone (a subagent prompt, a brief, a message to a running worker), put the user's own messages about it first, word for word, and below them, marked as yours, your reading and the part you give; pass on a review, skill or rule the same way, as its text or its exact file and lines. Everywhere else (documents, commits, replies) never quote the user's words: restate what they meant as a short, plain generalization that cannot distort or be misread, confirm it with the user before writing it into a document, and mark your own guesses as guesses; where nobody can answer (a worker), write it marked as a guess.";
   const expectedRowsCols = '- **Rows and columns:** rendered items of one kind share start edge, width, height and spacing (measured on rendered pixels or display columns, 1 Korean char = 2); fix via fixed widths or a shared grid, keeping all content.';
   const expectedMemory = '- **Memory:** estimate peak memory from largest input and stay inside it (no unbounded growth, reuse buffers, cap on shared hardware); log peak on long runs; check system log and process list on OOM.';
   report.check('W5 D232_T006 restored rules keep their confirmed text (worker-only User\'s words, No sabotage as of D244), workers get the same No sabotage, without duplicating No sabotage in Scope',
@@ -120,6 +123,7 @@ report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only li
     memoryLine === expectedMemory &&
     scopeLine.includes('get explicit user approval before voluntarily reducing scope') &&
     scopeLine.includes('list every omission, substitution, or unrequested addition/limit/gate') &&
+    scopeLine.includes('a correction never becomes a ban, an exclusion, a zero count or an opposite extreme nobody asked for') &&
     !scopeLine.includes('Never hide work') &&
     !scopeLine.includes('pass anything you truly cannot do'),
     `noSab=${noSabotageLine === expectedNoSabotage} userWords=${userWordsLine === expectedUserWords} rowsCols=${rowsColsLine === expectedRowsCols} mem=${memoryLine === expectedMemory}`);

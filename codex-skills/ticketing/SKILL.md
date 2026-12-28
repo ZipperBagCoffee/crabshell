@@ -42,7 +42,8 @@ Before setting the ticket to verified, fill:
 
 The ticket's own `## Ticket Execution` section holds the full steps; follow them, and in an older ticket without them do at least these:
 - **Deletion check:** read the deleted lines of `git diff` (`git diff HEAD` when staged). A function, class or export removed without mention in the criteria is a finding; an unintended deletion fails the check.
-- **Reviewer independence:** a reviewer's brief holds the request's goal, the Acceptance Criteria, the Verification section and, in the Verify flow, the issue and judgment lists, never the implementation's conclusions. The reviewer fixes nothing and returns its outputs.
+- **Handing work on:** a brief opens with the user's own messages about the work, word for word, then the reviews, skill clauses and rules it relies on, as their text or their exact file and lines; your reading and the part you give come last, marked as yours, with no ban or exclusion the originals do not state.
+- **Reviewer independence:** a reviewer's brief holds the user's own messages about the work, the request's goal, the Acceptance Criteria, the Verification section and, in the Verify flow, the issue and judgment lists, never the implementation's conclusions. The reviewer fixes nothing and returns its outputs.
 - **Contradiction scan:** compare the change with the changed files, the files that call or import them or share state, and the project rules (AGENTS.md, skill texts); name the method used under Coherence.
 
 Every code edit traces to a criterion of the ticket; when none covers it, add one if it is in scope or raise an open question. Before writing a line number in Scope or a criterion, confirm it in the file, or name the function or section instead.

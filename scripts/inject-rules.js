@@ -276,6 +276,8 @@ async function main(options = {}) {
     require('./init').ensureStorage(projectDir);
 
     const userPrompt = (hookData && (hookData.prompt || hookData.input)) || '';
+    // D246: kept whole for the workers this session gives work to.
+    require('./core/user-messages').notePrompt(projectDir, hookData, userPrompt);
 
     // Emergency stop check — replaces entire context
     if (checkEmergencyStop(hookData)) {
