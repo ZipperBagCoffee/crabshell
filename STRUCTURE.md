@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.244.0)
+# Crabshell Plugin Structure (v21.245.0)
 
-**Version**: 21.244.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.245.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -166,7 +166,7 @@ crabshell/
 │   ├── core/support-state.js                # Seven-state live doctor model
 │   ├── adapters/codex/                      # Native synchronous lifecycle adapters
 │   ├── adapters/agy/                        # agy hooks: session-start, pre-invocation, pre-tool-use, post-tool-use, stop; hook-contract.js maps agy's camelCase payloads (v21.195.0); no opinion is {} (v21.242.1)
-│   ├── core/agy-transcript.js               # Reads agy transcript_full.jsonl for memory and session intent (v21.195.0)
+│   ├── core/agy-transcript.js               # Reads agy transcript_full.jsonl for memory and session intent (v21.195.0) and the user's messages (v21.245.0)
 │   ├── adapters/claude/                     # One process per Claude event: pre-tool-use.js, post-tool-use.js, dispatch.js (v21.125.0); post-tool-batch.js, prompt-expansion.js (v21.184.0)
 │   ├── completion-controller.js             # Stop on Claude and Codex: Best answer question (Claude), observed file changes as progress (Codex); never blocks for open work
 │   ├── codex-doctor.js                      # Cross-runtime source/cache/hook/trust/behavior/drift diagnostics
@@ -187,8 +187,8 @@ crabshell/
 │   ├── core/worktree-notice.js              # record at PostToolUse (new worktree; last ticket of a discussion ended), flush before the next model call, session-start baseline (v21.215.0)
 │   ├── core/once-notice.js                  # shownKeys/saveShownKeys: a notice once per prompt and key (v21.213.0)
 │   ├── home-path-notice.js                  # After a successful git commit: added lines that hold the home folder path, named file:line (PostToolUse, v21.186.0)
-│   ├── core/user-messages.js                # The user's own messages of a session, whole, for a worker: fitted into a given room, all of them in one file (v21.243.0)
-│   ├── core/user-words.js                   # The person's words in a session transcript: typed, queued, accepted suggestion, desktop prompt, queued_command human (v21.189.0); question answers, denial notes, typed command args, in-order quotes, forward index in session state (v21.190.0)
+│   ├── core/user-messages.js                # The user's own messages of a session, whole, for a worker: fitted into a given room, all of them in one file (v21.243.0); on agy from its transcript, named once after a shortening (v21.245.0)
+│   ├── core/user-words.js                   # The person's words in a session transcript: typed, queued, accepted suggestion, desktop prompt, queued_command human (v21.189.0); question answers, denial notes, typed command args, in-order quotes, forward index in session state (v21.190.0); agy inputs (v21.245.0)
 │   ├── core/claude-config-dir.js            # Claude Code's configuration folder: CLAUDE_CONFIG_DIR or ~/.claude (v21.189.0)
 │   ├── rule-source-notice.js                # After rules are added to a rule file or a new [Project] line: where they must come from (PostToolUse, v21.189.0; Claude auto-memory branch removed v21.203.0)
 │   ├── _test-clean-claude.js                # /crabshell:clean-claude list/apply, backup, strict settings.json validation and deduplicated deny merge (v21.203.0)
@@ -203,7 +203,7 @@ crabshell/
 │   ├── _test-home-path-notice.js            # Spellings of the home path, added lines only, no git call off a finished commit, the Claude hook output (v21.186.0)
 │   ├── _test-rule-source-notice.js          # Rule files, memory and [Project] lines noticed once per file and prompt; none declared; earlier layout read only (v21.189.0)
 │   ├── _test-handoff-brief.js               # Briefs sent through Orca and codex exec get the originals, on Claude/Codex/agy hook processes (v21.243.0)
-│   ├── _test-user-messages.js               # The user's messages in a real SubagentStart: whole, by sender, over the limit, broken state (v21.243.0)
+│   ├── _test-user-messages.js               # The user's messages in a real SubagentStart: whole, by sender, over the limit, broken state (v21.243.0); in a real agy PreInvocation (v21.245.0)
 │   ├── _test-user-words.js                  # Comparison form, in-order quotes in one message, new sources and their twins, index resume and time budget (v21.190.0)
 │   ├── _test-cut-markers.js                 # Markers at the limit, at limit+1, and at each cutting place of the memory path (v21.185.0)
 │   ├── _test-state-files.js                 # Corrupt copy, newer file not overwritten, delta queue kept (v21.185.0)
@@ -543,6 +543,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.245.0 | D249: on agy the user's messages come from its transcript. `core/user-words.js` also reads agy steps (`USER_INPUT`, `CHECKPOINT`), index version 3, and `personTexts` returns `signed` (the transcript says who sent each message) and `shortened`; `core/agy-transcript.js` `wholeTranscript` picks `transcript_full.jsonl` beside the given `transcript.jsonl`; `core/user-messages.js` `shortenedNotice` names the messages file once after each shortening, sent by `adapters/agy/pre-invocation.js` before any model call. |
 | 21.244.0 | D248: Codex takes no text from `PreCompact`/`PostCompact`; `adapters/codex/session-start.js` (source `compact`) now always sends `core/compaction-context.js` `buildCompactionContext`, then notices and rules; `adapters/codex/post-compact.js` only keeps the compaction log; `PreCompact` is no longer registered and `adapters/codex/pre-compact.js` is removed; the "already restored" record leaves `core/turn-state.js`. `core/skill-flag.js` keeps the file of each opened skill (`files`) and `reopenSkillsText` names them after a compaction on Codex and Claude (`load-memory.js`); `core/work-gate.js` `skillsReadIn` finds every `SKILL.md` a command reads; the Skills line of `core/rules-text.js`; the skill check in the ticketing skill and `log-guard.js` opens the skill and the result again. |
 | 21.243.1 | D247: `core/host-sync.js` `maybeStartHostSync` starts the worker through PowerShell `Start-Process` (`spawnOutsideCodexHook`) when a Codex hook on Windows starts it: Codex fails a hook whose spawned process is still alive at the time limit and ends that process. `removedHosts` (`~/.crabshell/host-sync-removed.json`): a host is noted before its uninstall and cleared after a verified install or rollback; `syncAgy`/`syncCodex` install a noted host again and `shouldAutoSync` runs when the note is newer than the last finished run. `syncCodex` at the target version refreshes links only (no remove/add) unless the source is a local marketplace. `CODEX_APPROVAL_NOTE` in the startup notice and the `sync-hosts.js` output. `hooks/codex-hooks.json` `SessionStart` timeout 10 → 30 s. |
 | 21.243.0 | D246: handed-out work carries its originals. `core/user-messages.js` (new): the user's own messages of a session, whole and numbered; on Claude from the transcript per sender (`core/user-words.js` keeps the text and time of each message, `personTexts` exported, index version 2), elsewhere the prompts the session received (`inject-rules.js` `notePrompt`); all of them in `session-state/<key>/user-messages.md`. `core/subagent-context.js` adds them to the worker context in the room the other parts leave. `core/handoff-brief.js` (new; PreToolUse check `handoff-brief` on Claude, Codex and agy) puts them, and the criteria and plan skill lines of a ticket the brief names, under the heading of the file an `orca orchestration worker-start`, `task-create` or work-giving `send`, or a `codex exec`, is about to send. `core/rules-text.js`: **User's words** asks for the user's own words first in handed-out work and keeps restating everywhere else; **Scope & Integrity**: a correction never becomes a ban nobody asked for. `shared-context.js` `WORKER_PROMPT_CONTRACT`, ticketing (both hosts), the ticket template and codex-delegation follow |

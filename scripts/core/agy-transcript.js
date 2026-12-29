@@ -1,10 +1,14 @@
 'use strict';
 
 // Antigravity CLI (agy) session transcript reader (transcript_full.jsonl).
-// Sits beside core/transcript.js so refine-raw.js, core/session-intent.js and
-// core/transcript.js read agy transcripts without scattering host branches.
+// Sits beside core/transcript.js so refine-raw.js, core/session-intent.js, core/user-words.js
+// and core/transcript.js read agy transcripts without scattering host branches.
 
-const USER_REQUEST_TAG = /<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>/;
+const fs = require('fs');
+const path = require('path');
+
+// Up to the last closing tag: the user's own text may hold one (a pasted transcript line).
+const USER_REQUEST_TAG = /<USER_REQUEST>([\s\S]*)<\/USER_REQUEST>/;
 const HOST_METADATA_BLOCKS = /<(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>[\s\S]*?<\/(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>/g;
 
 function isPlainObject(value) {
@@ -16,6 +20,17 @@ function isPlainObject(value) {
 function isAgyEntry(obj) {
   return isPlainObject(obj) && typeof obj.step_index === 'number' && typeof obj.type === 'string';
 }
+
+// agy hands its hooks transcript.jsonl, where a long step is cut (truncated_fields); the file
+// beside it holds every step whole (agy 1.6.4). Any other transcript is returned as given.
+function wholeTranscript(file) {
+  if (path.basename(file) !== 'transcript.jsonl') return file;
+  const whole = path.join(path.dirname(file), 'transcript_full.jsonl');
+  return fs.existsSync(whole) ? whole : file;
+}
+
+// The step agy writes when it replaces the conversation so far with a summary.
+const isShortening = obj => isAgyEntry(obj) && obj.type === 'CHECKPOINT';
 
 function extractUserRequest(content) {
   if (typeof content !== 'string') return '';
@@ -126,7 +141,9 @@ module.exports = {
   extractUserRequest,
   isAgyEntry,
   isExplicitUserInput,
+  isShortening,
   lastAgyUserMessage,
   normalizeAgyToolInput,
   refineAgyLine,
+  wholeTranscript,
 };

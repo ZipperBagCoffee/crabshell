@@ -1,5 +1,24 @@
 # Changelog
 
+## [21.245.0] - 2026-12-28
+
+### On agy, what you type while it works is kept too (D249)
+
+- **What was wrong.** Version 21.243.0 said that handed-out work carries your messages word for word. On agy that held only for the message that starts a turn. What you typed while it was working was not recorded, and neither was anything from before the update. In one real session 40 of 86 inputs were missing from the briefs.
+- **Your messages now come from agy's own record of the session.** That record holds every input, also the ones typed in between and the ones from before an update. A long message that agy cuts in the short record is taken from the full one.
+- **After agy shortens a conversation, the model is told where your messages are.** agy's summary lists the requests of the part it just cut, so an earlier correction can drop out of it. Before its next step the model gets one line with the file that holds every message, and is asked to read the ones about the work in hand.
+
+### What to do
+
+- Update the plugin on every host. An agy session that is already running gets its earlier messages back as well.
+
+### Limits
+
+- agy does not record who sent an input. Notices that another program types into the session stand among your messages, and the text says so.
+- Having your words does not make a worker follow them. They stand in front of it; that is all this ensures.
+- Checked on the record of a real session and through the hook programs, not yet by typing into a live agy session.
+- The memory agy keeps (`logbook.md`) still comes from agy's short record, so a very long message or answer can be cut there.
+
 ## [21.244.0] - 2026-12-28
 
 ### When a conversation is shortened, Codex gets its context back and the skills in use are opened again (D248)

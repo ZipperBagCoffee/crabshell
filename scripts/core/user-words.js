@@ -1,6 +1,8 @@
 'use strict';
 
 // D193: the words a person wrote in a Claude session, read from its transcript (JSON lines).
+// D249: an agy transcript is read the same way: every input the session received, also one typed
+// while it worked. agy does not say who sent an input, so the result is not signed.
 // A person's words (shapes recorded on Claude Code 2.1.296-2.1.335, see
 // scripts/fixtures/hook-payloads/user-words/):
 //   a. a user entry that is not a compact summary, meta text or transcript-only text, that
@@ -45,6 +47,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { isAgyEntry, isShortening, lastAgyUserMessage } = require('./agy-transcript');
 const { HUMAN_ORIGIN, HUMAN_SOURCES } = require('./prompt-origin');
 const { readSessionState, writeSessionState } = require('./session-state');
 
@@ -52,7 +55,7 @@ const UNKNOWN = 'unknown';
 const STATE_NAME = 'user-words-index';
 // Bump whenever the person-words rule (humanText, commandArgs, the turn check in absorb) or
 // squeeze() changes: a saved index of another version is rebuilt from the file's start.
-const INDEX_VERSION = 2;
+const INDEX_VERSION = 3;
 // The read buffer: the only memory that a read needs besides one line longer than it.
 const DEFAULT_CHUNK_BYTES = 8 * 1024 * 1024;
 // Reading stops after this much time in one call (the PreToolUse hook timeout is 90 s).
@@ -82,6 +85,8 @@ const LINE_MARKERS = [
   `"name":"${ASK_TOOL}"`, // b: the question a result answers
   '"userFeedback"', // c
   '<command-args>', // d
+  '"USER_INPUT"', // agy: an input
+  '"CHECKPOINT"', // agy: the conversation was shortened
 ].map(text => Buffer.from(text));
 const MARKER_TAIL = Math.max(...LINE_MARKERS.map(marker => marker.length)) - 1;
 // A read buffer holds at least two of the longest marker, so one split between two reads is
@@ -155,6 +160,7 @@ function denialTexts(entry) {
 // no answer counts. Slash-command arguments (d) need the entries around them: commandArgs.
 function humanText(entry, askIds) {
   if (!isObject(entry)) return [];
+  if (isAgyEntry(entry)) return [lastAgyUserMessage(entry)].filter(Boolean);
   if (entry.type === ATTACHMENT) {
     const attachment = entry.attachment;
     if (!isObject(attachment) || attachment.type !== QUEUED_COMMAND || !isObject(attachment.origin) || attachment.origin.kind !== HUMAN_ORIGIN) return [];
@@ -190,8 +196,9 @@ function commandArgs(entry) {
 // was read), texts (squeeze form), messages (the same texts as the person wrote them, in file
 // order: { at, text }, D246), asks (AskUserQuestion ids not answered yet), pending
 // (command args whose prompt shows no turn yet: { prompt, text, at }), turn (the last prompt seen
-// with a turnOrigin: { prompt, human }).
-const freshEntry = () => ({ offset: 0, people: false, texts: [], messages: [], asks: [], pending: [], turn: null });
+// with a turnOrigin: { prompt, human }), signed (the transcript says who sent each message),
+// shortened (the step at which the host last replaced the conversation with a summary; agy only).
+const freshEntry = () => ({ offset: 0, people: false, texts: [], messages: [], asks: [], pending: [], turn: null, signed: true, shortened: null });
 const strings = value => Array.isArray(value) && value.every(item => typeof item === 'string');
 function validEntry(value) {
   return isObject(value)
@@ -213,6 +220,7 @@ function keep(scan, text, at) {
 }
 
 const messageOf = (text, at) => ({ at: typeof at === 'string' ? at : null, text });
+const timeOf = entry => entry.timestamp || entry.created_at;
 
 // Takes one parsed entry into the scan.
 function absorb(entry, scan) {
@@ -224,7 +232,9 @@ function absorb(entry, scan) {
     }
     return;
   }
-  const at = entry.timestamp;
+  const at = timeOf(entry);
+  if (isAgyEntry(entry)) scan.signed = false;
+  if (isShortening(entry)) scan.shortened = entry.step_index;
   for (const text of humanText(entry, scan.asks)) keep(scan, text, at);
   if (entry.type !== 'user') return;
   for (const part of toolResults(entry)) scan.asks.delete(part.tool_use_id); // a call is answered once
@@ -292,6 +302,8 @@ function readForward(fd, saved, chunkBytes, budgetMs) {
     asks: new Set(saved.asks),
     pending: saved.pending.map(item => ({ ...item })),
     turn: saved.turn ? { ...saved.turn } : null,
+    signed: saved.signed,
+    shortened: saved.shortened,
   };
   const size = fs.fstatSync(fd).size;
   const buffer = Buffer.allocUnsafe(chunkBytes);
@@ -352,15 +364,15 @@ function readForward(fd, saved, chunkBytes, budgetMs) {
     const entry = parse(buffer.subarray(0, filled));
     if (isObject(entry)) {
       const args = commandArgs(entry);
-      for (const text of [...humanText(entry, scan.asks), ...(args ? [args] : [])]) tail.push(messageOf(text, entry.timestamp));
+      for (const text of [...humanText(entry, scan.asks), ...(args ? [args] : [])]) tail.push(messageOf(text, timeOf(entry)));
     }
   }
   return { scan, offset, ended, tail, bytesRead };
 }
 
 // The person's texts of a transcript after reading what is new: { texts (squeeze form),
-// messages ({ at, text } as written, oldest first), people, ended }, or UNKNOWN when the file
-// cannot be read.
+// messages ({ at, text } as written, oldest first), people, ended, signed, shortened }, or
+// UNKNOWN when the file cannot be read.
 function personTexts(transcriptPath, options) {
   const projectDir = typeof options.projectDir === 'string' && options.projectDir ? options.projectDir : null;
   const sessionId = typeof options.sessionId === 'string' && options.sessionId ? options.sessionId : null;
@@ -395,6 +407,8 @@ function personTexts(transcriptPath, options) {
     asks: [...scan.asks],
     pending: scan.pending,
     turn: scan.turn,
+    signed: scan.signed,
+    shortened: scan.shortened,
   };
   debug.bytesRead = read.bytesRead;
   debug.ended = read.ended;
@@ -412,6 +426,8 @@ function personTexts(transcriptPath, options) {
     messages: [...next.messages, ...next.pending.map(item => messageOf(item.text, item.at)), ...read.tail],
     people: next.people || next.pending.length > 0 || read.tail.length > 0,
     ended: read.ended,
+    signed: next.signed,
+    shortened: next.shortened,
   };
 }
 

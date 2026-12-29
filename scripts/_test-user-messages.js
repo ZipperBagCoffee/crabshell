@@ -1,6 +1,8 @@
 'use strict';
 // D246_T002: the user's own messages reach a subagent word for word, through the real SubagentStart
 // hook processes. Transcript entries are the recorded shapes of _test-user-words.
+// D249: on agy they come from its transcript (step shapes as agy 1.6.4 writes them), and a
+// shortened conversation is told where they are, through the real PreInvocation hook process.
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
@@ -74,5 +76,52 @@ const SECOND = 'no, only the button';
   const text = renderMessages(data, { room: 1100, file: 'C:/f.md' });
   report.check('U7 an older short message still fits after a long one is left out, and the gap is named', text.length <= 1100 && text.includes('m1 ') && text.includes('m3 ') && !text.includes('m2 ') && text.includes('message 2.') && renderMessages(data, { room: 10, file: 'C:/f.md' }) === '', String(text.length));
   report.check('U8 no message, no text', renderMessages({ own: true, messages: [] }, { room: 5000, file: null }) === '' && userMessages(project(), { session_id: SESSION }).messages.length === 0);
+}
+{
+  const dir = project();
+  const logs = path.join(root, 'agy');
+  fs.mkdirSync(logs, { recursive: true });
+  const compact = path.join(logs, 'transcript.jsonl');
+  const LONG = 'the whole request '.repeat(200) + 'with </USER_REQUEST> in it, and its last word';
+  let step = 0;
+  const add = (fields, cut = {}) => {
+    const entry = { step_index: step, source: 'SYSTEM', status: 'DONE', created_at: '2026-12-28T10:00:' + String(step).padStart(2, '0') + 'Z', ...fields };
+    step += 1;
+    fs.appendFileSync(path.join(logs, 'transcript_full.jsonl'), JSON.stringify(entry) + '\n');
+    fs.appendFileSync(compact, JSON.stringify({ ...entry, ...cut }) + '\n');
+  };
+  const input = text => `<USER_REQUEST>\n${text}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: now.\n</ADDITIONAL_METADATA>`;
+  const typedInput = text => add({ source: 'USER_EXPLICIT', type: 'USER_INPUT', content: input(text) }, text === LONG ? { content: input(text).slice(0, 500), truncated_fields: ['content'] } : {});
+  const agy = (hook, where, fields) => spawnSync(process.execPath, [path.join(__dirname, 'adapters', 'agy', hook)], { input: JSON.stringify({ conversationId: SESSION, workspacePaths: [where], transcriptPath: compact, ...fields }), encoding: 'utf8', cwd: where, env: { ...process.env, CLAUDE_PROJECT_DIR: where, CRABSHELL_BACKGROUND: '' } }).stdout;
+  const call = (invocationNum, where = dir) => agy('pre-invocation.js', where, { hookEventName: 'PreInvocation', invocationNum, lastUserInput: FIRST });
+  typedInput(LONG);
+  add({ source: 'MODEL', type: 'PLANNER_RESPONSE', content: 'USER_INPUT and CHECKPOINT are only words here' });
+  typedInput(FIRST);
+  const payload = { session_id: SESSION, transcript_path: compact };
+  const before = userMessages(dir, payload);
+  const quiet = call(1);
+  typedInput(SECOND);
+  const after = userMessages(dir, payload);
+  report.check('U9 agy: every input of the transcript, whole, also one typed while it worked, said to be of unknown sender',
+    before.messages.map(item => item.text).join('|') === [LONG, FIRST].join('|') && after.messages.map(item => item.text).join('|') === [LONG, FIRST, SECOND].join('|') && after.own === false && after.messages[2].at === '2026-12-28T10:00:03Z', JSON.stringify(after).slice(-400));
+  const brief = path.join(root, 'agy-brief.md');
+  fs.writeFileSync(brief, '# Task\nPaint the door.\n');
+  agy('pre-tool-use.js', dir, { hookEventName: 'PreToolUse', toolCall: { id: 'c1', name: 'run_command', args: { CommandLine: `orca orchestration task-create --spec-file "${brief.replace(/\\/g, '/')}" --json`, Cwd: dir } } });
+  report.check('U11 agy: a message typed while it worked is in the brief sent in the same turn', [LONG, FIRST, SECOND].every(text => fs.readFileSync(brief, 'utf8').includes(text)), fs.readFileSync(brief, 'utf8').slice(0, 600));
+  add({ type: 'CHECKPOINT', content: '# Resuming from a compaction' });
+  const told = call(2);
+  const named = /is in (\S+), word for word/.exec(told);
+  const again = call(3);
+  add({ type: 'CHECKPOINT', content: '# Resuming from a compaction' });
+  report.check('U10 agy: a shortened conversation is told once where every message is, and again after the next shortening',
+    quiet.trim() === '{}' && Boolean(named) && [LONG, FIRST, SECOND].every(text => fs.readFileSync(named[1], 'utf8').includes(text)) && again.trim() === '{}' && call(4).includes('This conversation was shortened'), quiet + told + again);
+  const bare = path.join(root, 'agy-bare');
+  fs.mkdirSync(path.join(bare, '.git'), { recursive: true });
+  fs.writeFileSync(path.join(bare, '.gitignore'), 'node_modules/\n');
+  const early = call(1, bare);
+  const none = fs.existsSync(path.join(bare, '.crabshell'));
+  const first = call(0, bare);
+  report.check('U12 agy: in a project without a storage folder the notice waits until it is made, with its .gitignore line',
+    early.trim() === '{}' && !none && first.includes('This conversation was shortened') && fs.readFileSync(path.join(bare, '.gitignore'), 'utf8').includes('.crabshell') && fs.existsSync(path.join(bare, '.crabshell', 'memory', 'memory-index.json')), early + first.slice(-300));
 }
 report.finish();

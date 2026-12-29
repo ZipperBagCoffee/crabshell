@@ -3856,6 +3856,11 @@
           "date": "2026-12-27",
           "text": "A brief whose path is only in the prompt text (agy --print \"read brief.txt\", often inside a .ps1), a path held in a shell variable, and a brief written by the same command that sends it are not changed; the last two get the notice on an orca command. Claude SendMessage to a running worker is not covered.",
           "source": "D246 Plan"
+        },
+        {
+          "date": "2026-12-28",
+          "text": "On agy only the message that starts a turn was recorded: in one real session 40 of 86 inputs, typed while it worked, were missing from every brief. Read from the agy transcript since v21.245.0.",
+          "source": "D249"
         }
       ],
       "history": [
@@ -3863,6 +3868,11 @@
           "version": "v21.243.0",
           "change": "added",
           "ref": "D246"
+        },
+        {
+          "version": "v21.245.0",
+          "change": "on agy the messages come from its transcript",
+          "ref": "D249"
         }
       ],
       "observed": [
@@ -3877,6 +3887,45 @@
           "ref": "D246 IA-1",
           "line": ".crabshell/discussion/D246-작업을-넘길-때-사용자-원문이-그대로-가게-한다.md",
           "decision": "IA-1: 서브에이전트와 Codex와 agy와 Orca 작업자에게 일을 넘기면 그 일에 대한 사용자 메시지가 글자 그대로 작업자에게 도착한다"
+        }
+      ]
+    },
+    {
+      "guard": "shortened-notice",
+      "kind": "notice",
+      "why": [
+        {
+          "version": "v21.245.0",
+          "ref": "D249",
+          "text": "agy's summary after a shortening lists only the requests of the part it cut last. In one real session a method the user had ruled out was gone from the last two of seven summaries, and from the briefs written after them."
+        }
+      ],
+      "predicts": [
+        {
+          "case": "On agy, the first model call after a CHECKPOINT step gets one line naming the file with every message of the session; no further line until the next CHECKPOINT; a session never shortened gets none.",
+          "source": "D249_T001 AC3 (predicted before measuring in a real session)"
+        }
+      ],
+      "misses": [],
+      "history": [
+        {
+          "version": "v21.245.0",
+          "change": "added",
+          "ref": "D249"
+        }
+      ],
+      "observed": [
+        {
+          "date": "2026-12-28",
+          "text": "Own runs. The record of a real agy session with seven shortenings: one line naming the file, nothing the second time; all 340 inputs stand in that file, the ones the installed version had missed among them. Through the hook process: once per CHECKPOINT, again after the next one. Not yet seen in a live session, and whether the model then follows what it reads was not measured.",
+          "source": "D249_T001"
+        }
+      ],
+      "userDecisions": [
+        {
+          "ref": "D249 IA-2",
+          "line": ".crabshell/discussion/D249-agy에서-사용자-말이-빠지거나-압축-뒤에-사라지지-않게-한다.md",
+          "decision": "IA-2: agy 대화가 압축되면 다음 모델 호출에서 총괄이 원문 파일의 위치를 한 번 안내받는다"
         }
       ]
     }

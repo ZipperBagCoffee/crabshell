@@ -8,19 +8,27 @@
 //   own: true   a Claude transcript says who sent each message (core/user-words): only a person's
 //               count, so another session's message in the same turn is not one of them;
 //   own: false  no such record (Codex, agy, claude -p): the prompts the session received, which
-//               may hold a notice or another agent's brief. The text says so.
+//               may hold a notice or another agent's brief. The text says so. On agy they come
+//               from its transcript: its prompt hook sees only the message that starts a turn, so
+//               the ones typed while it worked were lost (D249).
 // Messages are given whole or not at all. What does not fit is named, with the file that holds
 // every message whole. Kept with the session's other state and removed with it.
 
 const fs = require('fs');
 const path = require('path');
+const { getStorageRoot } = require('../utils');
+const { wholeTranscript } = require('./agy-transcript');
 const { readSessionState, stateFile, writeSessionState } = require('./session-state');
 const { sessionId } = require('./turn-id');
 const { userAuthoredText } = require('./turn-intent');
 const { UNKNOWN, personTexts } = require('./user-words');
 
 const PROMPTS_STATE = 'received-prompts';
+const SHORTENED_STATE = 'shortened-notice';
 const MESSAGES_FILE = 'user-messages.md';
+// Half of agy's hook time limit (10 s, hooks.json): a read that is not done by then saves its
+// place and the next call goes on, where a hook ended by the host would start over each time.
+const READ_BUDGET_MS = 5000;
 const HEADING = "## User's original messages";
 
 const FOLLOW = 'Where the brief reads them differently (a ban, a limit or a goal they do not state), follow them and report the difference. Your role, your task and your read/write scope stay as the brief gives them; a message about other work does not widen your task.';
@@ -53,15 +61,16 @@ function notePrompt(projectDir, payload, prompt) {
   }
 }
 
-// { own, messages: [{ n, at, text }] }, oldest first; n is the message's number in the session.
+// { own, messages: [{ n, at, text }], shortened }, oldest first; n is the message's number in the
+// session, shortened the step at which its transcript was last cut to a summary (agy), or null.
 function userMessages(projectDir, payload) {
   const session = sessionId(payload || {});
   const transcript = payload && payload.transcript_path;
   const numbered = (own, items) => ({ own, messages: withoutRepeats(items.filter(isMessage)).map((item, index) => ({ n: index + 1, at: item.at || null, text: item.text })) });
   if (typeof transcript === 'string' && transcript) {
-    const read = personTexts(transcript, { projectDir, sessionId: session });
+    const read = personTexts(wholeTranscript(transcript), { projectDir, sessionId: session, timeBudgetMs: READ_BUDGET_MS });
     // A read that ran out of time has not seen the newest messages yet: the received prompts have.
-    if (read !== UNKNOWN && read.ended && read.people) return numbered(true, read.messages);
+    if (read !== UNKNOWN && read.ended && read.people) return { ...numbered(read.signed, read.messages), shortened: read.shortened };
   }
   return numbered(false, session ? savedPrompts(projectDir, session) : []);
 }
@@ -74,7 +83,8 @@ const intro = own => `${HEADING}\n${own ? INTRO.own : INTRO.received}`;
 function writeMessagesFile(projectDir, payload, { own, messages }) {
   try {
     const state = stateFile(projectDir, sessionId(payload || {}), PROMPTS_STATE);
-    if (!state || !messages.length) return null;
+    // Made by core/init, with its .gitignore line; a folder made here would keep that from running.
+    if (!state || !messages.length || !fs.existsSync(getStorageRoot(projectDir))) return null;
     const file = path.resolve(path.dirname(state), MESSAGES_FILE);
     const text = [intro(own), ...messages.map(messageText)].join('\n\n') + '\n';
     let before = null;
@@ -87,6 +97,20 @@ function writeMessagesFile(projectDir, payload, { own, messages }) {
   } catch {
     return null;
   }
+}
+
+// Where the messages are, once after each time the host cut the conversation to a summary; else
+// null. agy's summary lists only the requests of the part it cut last, so an earlier ban was gone
+// from the summary and from every brief written after it (D249).
+function shortenedNotice(projectDir, payload) {
+  const session = sessionId(payload || {});
+  const data = userMessages(projectDir, payload);
+  if (!session || !Number.isInteger(data.shortened)) return null;
+  const saved = readSessionState(projectDir, session, SHORTENED_STATE, null);
+  if (saved && saved.step === data.shortened) return null;
+  const file = writeMessagesFile(projectDir, payload, data);
+  if (!file || !writeSessionState(projectDir, session, SHORTENED_STATE, { step: data.shortened })) return null;
+  return `[CRABSHELL] This conversation was shortened, and the summary may leave out what the user said before. Every message this session received is in ${file}, word for word, oldest first. Read the ones about the work in hand before you go on: what the user asked for or ruled out there holds unless a later message changed it.`;
 }
 
 // The messages as text of at most room characters: the newest that fit whole, in order, and one
@@ -110,4 +134,4 @@ function renderMessages({ own, messages }, { room, file, always = false }) {
   return always || text.length <= room ? text : '';
 }
 
-module.exports = { HEADING, MESSAGES_FILE, PROMPTS_STATE, notePrompt, renderMessages, userMessages, writeMessagesFile };
+module.exports = { HEADING, MESSAGES_FILE, PROMPTS_STATE, notePrompt, renderMessages, shortenedNotice, userMessages, writeMessagesFile };
