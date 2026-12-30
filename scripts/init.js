@@ -115,6 +115,7 @@ Multi-runtime plugin (Claude Code, Codex, Antigravity CLI) with two core pillars
 - \`/crabshell:planning\` — Append log entries to existing plan documents (P)
 - \`/crabshell:investigating\` — Multi-source investigation documents (I)
 - \`/crabshell:hotfix\` — One-pass work: a discussion with a confirmed Plan, one ticket, then the change
+- \`/crabshell:starting-over\` — Start rejected work over in a new folder that holds only accepted files, and bring the result back
 - \`/crabshell:verifying\` — Direct-use verification (run, operate, and inspect what you built the way its user would)
 - \`/crabshell:finding-dead-code\` — Find unused code, tests, configs, and docs from declared entry points
 - \`/crabshell:finding-special-cases\` — List edits that fix only one case and judge each by the broken assumption

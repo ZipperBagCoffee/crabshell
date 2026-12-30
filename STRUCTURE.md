@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.245.0)
+# Crabshell Plugin Structure (v21.246.0)
 
-**Version**: 21.245.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.246.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -21,7 +21,7 @@ crabshell/
 │   │   ├── memory-index.json         # Rotation tracking & delta state
 │   │   ├── delta-jobs/               # Fixed delta inputs and attempt-specific summaries
 │   │   ├── counter.json              # Legacy PostToolUse counter for payloads without a session id
-│   │   ├── session-state/<key>/      # Per-session counter, L1 cursor, loaded skills, turn record, prompt-dedup markers (v21.227.0), goal-sent snapshot (v21.224.0), injected snippets, received prompts and user-messages.md (v21.243.0), doc-watchdog edits, path-advisory (12-char SHA-256 hex key; legacy 8-char fallback, v21.205.0)
+│   │   ├── session-state/<key>/      # Per-session counter, L1 cursor, loaded skills, turn record, prompt-dedup markers (v21.227.0), goal-sent snapshot (v21.224.0), injected snippets, received prompts and user-messages.md (v21.243.0), last hand-on (v21.246.0), doc-watchdog edits, path-advisory (12-char SHA-256 hex key; legacy 8-char fallback, v21.205.0)
 │   │   ├── project.md                # Preserved legacy description; copied to ../project.md only when absent
 │   │   ├── logs/                     # Refine logs
 │   │   └── sessions/                 # L1 session transcripts (*.l1.jsonl)
@@ -36,6 +36,7 @@ crabshell/
 │   │   └── INDEX.md
 │   ├── worklog/                      # Worklog documents (W001, W002...) — legacy history (light-workflow retired v21.112.0)
 │   │   └── INDEX.md
+│   ├── start-over/                   # One record per new start: kept and rejected files with their hashes, needed to bring accepted files back (v21.246.0)
 │   └── knowledge/                    # Knowledge pages (K001, K002...) — verified facts + operational tips
 │       └── INDEX.md
 │
@@ -101,7 +102,9 @@ crabshell/
 │   ├── core/progress-store.js               # .crabshell/progress/: index.json (rebuildable cache, locked atomic publish, newer format never overwritten) and changes.jsonl (append-only corrections); snapshot, appendChange
 │   ├── core/progress-view.js                # Paged board, warning counts, detail, history, evidence and resume from one getProgress result (ko/en)
 │   ├── core/progress-context.js             # Hook bridge: read-only fast lookup, ready only when complete and one item with sources is selected; heldTask (the session's held work); index refresh after a save or a document write; Codex observed file changes
-│   ├── core/handoff-brief.js                # A command that hands work on: the user's messages and the named ticket's criteria and skills go into the brief file it sends (v21.243.0)
+│   ├── core/handoff-brief.js                # A command that hands work on: the user's messages and the named ticket's criteria and skills go into the brief file it sends (v21.243.0); new messages on top with the question the worker settles first, the others in an appendix, also for a brief that starts work over (v21.246.0)
+│   ├── start-over.js                        # Starts rejected work over in a new folder that holds only the named files (own git repository and .crabshell, BRIEF.md), and brings accepted files back with a .bak (v21.246.0)
+│   ├── _test-start-over.js                  # start-over.js on temporary projects: what goes in and stays out, paths changed and named, refusals, the way back (v21.246.0)
 │   ├── core/held-work.js                    # The work a session holds: set when its main agent writes a discussion or ticket, family text read from the discussion file, goals first (v21.241.0), whether the turn is about it (v21.233.0)
 │   ├── core/logbook-seen.js                 # The logbook entries a session's conversation holds, by heading: what its start or compaction carried, delivered snippets, summaries of its own conversation (v21.239.3)
 │   ├── _test-held-work.js                   # Held work through the real recorders and readers: holds, family text, index refresh, whole-name selection, memory notes, open discussions (v21.233.0)
@@ -179,6 +182,7 @@ crabshell/
 │   ├── log-guard.js                         # PreToolUse ticket status check — done/verified need filled result sections (v21.131.0; Intent Fidelity v21.135.0); planned skills need a Result and a passing Check (v21.200.0); combines both failures into one block reason (v21.202.0); a numbered ticket is verified only with a current pass with action and observation per criterion, gaps handed on, Intent Fidelity as a table and no empty Final Verification sub-heading; on Codex and agy too (v21.214.0)
 │   ├── skill-check.js                       # Unwired since v21.226.0. Loaded skills still feed the work gate
 │   ├── core/prompt-origin.js                # Whether the user typed this prompt, from its transcript entries (promptSource/turnOrigin; v21.188.0)
+│   ├── core/turn-intent.js                  # Which text of a prompt the person wrote (host-wrapped text aside); withoutOrcaNotices leaves out the lines Orca types into a session (v21.246.0)
 │   ├── special-cases.js                     # CLI: one-case edit candidates, --diff [base] / --all [path] / --json (v21.213.0)
 │   ├── core/special-case.js                 # findSpecialCases (four shapes, diff and static modes), writeChanges (v21.213.0)
 │   ├── core/special-case-notice.js          # record at PostToolUse, flush one line per prompt before the next model call; Kind line skips (v21.213.0)
@@ -187,7 +191,7 @@ crabshell/
 │   ├── core/worktree-notice.js              # record at PostToolUse (new worktree; last ticket of a discussion ended), flush before the next model call, session-start baseline (v21.215.0)
 │   ├── core/once-notice.js                  # shownKeys/saveShownKeys: a notice once per prompt and key (v21.213.0)
 │   ├── home-path-notice.js                  # After a successful git commit: added lines that hold the home folder path, named file:line (PostToolUse, v21.186.0)
-│   ├── core/user-messages.js                # The user's own messages of a session, whole, for a worker: fitted into a given room, all of them in one file (v21.243.0); on agy from its transcript, named once after a shortening (v21.245.0)
+│   ├── core/user-messages.js                # The user's own messages of a session, whole, for a worker: fitted into a given room, all of them in one file (v21.243.0); on agy from its transcript, named once after a shortening (v21.245.0); new and older ones apart for a brief, Orca's notices left out (v21.246.0)
 │   ├── core/user-words.js                   # The person's words in a session transcript: typed, queued, accepted suggestion, desktop prompt, queued_command human (v21.189.0); question answers, denial notes, typed command args, in-order quotes, forward index in session state (v21.190.0); agy inputs (v21.245.0)
 │   ├── core/claude-config-dir.js            # Claude Code's configuration folder: CLAUDE_CONFIG_DIR or ~/.claude (v21.189.0)
 │   ├── rule-source-notice.js                # After rules are added to a rule file or a new [Project] line: where they must come from (PostToolUse, v21.189.0; Claude auto-memory branch removed v21.203.0)
@@ -202,8 +206,8 @@ crabshell/
 │   ├── _test-skill-check.js                 # Reminder once per prompt, opened-skill records, subagents skipped, real payloads (v21.184.0)
 │   ├── _test-home-path-notice.js            # Spellings of the home path, added lines only, no git call off a finished commit, the Claude hook output (v21.186.0)
 │   ├── _test-rule-source-notice.js          # Rule files, memory and [Project] lines noticed once per file and prompt; none declared; earlier layout read only (v21.189.0)
-│   ├── _test-handoff-brief.js               # Briefs sent through Orca and codex exec get the originals, on Claude/Codex/agy hook processes (v21.243.0)
-│   ├── _test-user-messages.js               # The user's messages in a real SubagentStart: whole, by sender, over the limit, broken state (v21.243.0); in a real agy PreInvocation (v21.245.0)
+│   ├── _test-handoff-brief.js               # Briefs sent through Orca and codex exec get the originals, on Claude/Codex/agy hook processes (v21.243.0); order of the brief, appendix, struck-through conditions, briefs that start work over (v21.246.0)
+│   ├── _test-user-messages.js               # The user's messages in a real SubagentStart: whole, by sender, over the limit, broken state (v21.243.0); in a real agy PreInvocation (v21.245.0); Orca's notices left out (v21.246.0)
 │   ├── _test-user-words.js                  # Comparison form, in-order quotes in one message, new sources and their twins, index resume and time budget (v21.190.0)
 │   ├── _test-cut-markers.js                 # Markers at the limit, at limit+1, and at each cutting place of the memory path (v21.185.0)
 │   ├── _test-state-files.js                 # Corrupt copy, newer file not overwritten, delta queue kept (v21.185.0)
@@ -236,13 +240,13 @@ crabshell/
 │   ├── _test-rules-and-injection.js         # Advisor line and unified rule wording; where the project description is injected (v21.127.0); this repository's CLAUDE.md matches RULES (v21.155.0)
 │   ├── _test-claude-md-sync.js              # CLAUDE.md or an existing AGENTS.md follows the installed rules at SessionStart; missing rules come with the first file written, never with a prompt; own source checkout kept; rules under the legacy heading move to the new one in place (v21.242.0)
 │   ├── _test-d-parent-tickets.js            # Guards and the Codex document tool treat D###_T### like P###_T### (v21.130.0)
-│   ├── _test-d-t-skills.js                  # Skill instructions for D (with the plan) -> T; existing P/H updates kept (v21.130.0)
+│   ├── _test-d-t-skills.js                  # Skill instructions for D (with the plan) -> T; existing P/H updates kept (v21.130.0); Out of Scope only from the user (v21.246.0)
 │   ├── _test-index-rows.js                  # INDEX rows copied from this repository; every consumer; unfinished ticket sections (v21.131.0)
 │   ├── _test-compaction-skills.js           # Skill bodies within the compaction re-attach budget; docs-guard update-call hint (v21.132.0); opened skills named after a compaction on Codex and Claude (v21.244.0)
 │   ├── _test-memory-loading.js              # Hand-save path, SessionStart memory notes/dropped parts/knowledge, snippet de-duplication (v21.132.0), recent memory beside held work (v21.239.2), entries another session added on the three hosts (v21.239.3)
 │   ├── _test-search-docs.js                 # Records found by the words they share with a question, and the deep search of current and archived session logs (v21.240.0)
 │   ├── _test-session-rules.js               # The wired SessionStart commands deliver the whole RULES to a project without them, and nothing to one that holds some (v21.239.2)
-│   ├── _test-rule-wording.js                # Rule wording from I091 (v21.132.0); git-record rule (v21.134.0); diff-only verification (v21.139.0)
+│   ├── _test-rule-wording.js                # Rule wording from I091 (v21.132.0); git-record rule (v21.134.0); diff-only verification (v21.139.0); starting over and who looks first (v21.246.0)
 │   ├── _test-memory-save-directive.js       # Mandatory memory-save/rotation notices, 20KB cadence, backlog parts (v21.133.0)
 │   ├── _test-plan-first-docs.js             # Plan section, ticket Implementation Details / Intent Fidelity, result-vs-discussion steps (v21.135.0)
 │   ├── _test-plan-first-guards.js           # No ticket before its discussion's plan; no verified without Intent Fidelity (v21.135.0)
@@ -264,7 +268,7 @@ crabshell/
 │   ├── core/codex-sandbox.js         # ensureSandboxMode: top-level sandbox_mode in Codex config text (v21.221.1)
 │   └── migrate-obsidian.js           # Frontmatter + wikilink migration; --generate-digest; hotfix + knowledge sections (v21.75.0)
 │
-├── skills/                           # Slash command skills (25 total)
+├── skills/                           # Slash command skills (26 total)
 │   ├── sync-hosts/SKILL.md           # /crabshell:sync-hosts (cross-host auto-sync status, toggle and manual upgrade, v21.225.0)
 │   ├── progress/SKILL.md             # /crabshell:progress (progress board, work item detail and resume, link corrections)
 │   ├── clean-claude/SKILL.md         # /crabshell:clean-claude (user-only: global CLAUDE.md/rules cleanup + settings.json merge) (v21.203.0)
@@ -284,17 +288,18 @@ crabshell/
 │   │   └── references/ticket-template.md # Ticket document template (v21.132.0; Step B: one Verify flow per discussion, v21.234.1)
 │   ├── investigating/SKILL.md        # /crabshell:investigating (I documents)
 │   ├── (light-workflow retired v21.112.0 — one-pass work records via discussion + ticket)
-│   ├── verifying/SKILL.md            # /crabshell:verifying (direct-use verification and the one-pass Verify flow; rewritten v21.193.0, v21.221.0)
+│   ├── verifying/SKILL.md            # /crabshell:verifying (direct-use verification and the one-pass Verify flow; rewritten v21.193.0, v21.221.0; who looks first v21.246.0)
 │   ├── status/SKILL.md               # /crabshell:status (plugin healthcheck)
 │   ├── lint/SKILL.md                 # /crabshell:lint (Obsidian document lint checks) (v21.70.0)
 │   ├── search-docs/SKILL.md          # /crabshell:search-docs (BM25 document search) (v21.72.0)
 │   ├── knowledge/SKILL.md            # /crabshell:knowledge (K-page creation + view) (v21.74.0)
+│   ├── starting-over/SKILL.md        # /crabshell:starting-over (rejected way of making: new worker, new folder with accepted files only) (v21.246.0)
 │   ├── finding-special-cases/SKILL.md # /crabshell:finding-special-cases (one-case edits: broken assumption, every place it holds) (v21.213.0)
 │   ├── finding-dead-code/SKILL.md    # /crabshell:finding-dead-code (find code nothing reaches, check code included) (v21.194.0)
 │   ├── structuring/SKILL.md          # /crabshell:structuring (structure for the person who receives the result) (v21.144.0)
 │   └── hotfix/SKILL.md               # /crabshell:hotfix (a small change: H document written right before the edit; append to existing H records) (v21.75.0, v21.212.0)
 │
-├── codex-skills/                     # Codex-native bundled skills (18 total)
+├── codex-skills/                     # Codex-native bundled skills (19 total)
 │   ├── sync-hosts/scripts/           # Cross-host sync skill + junction-safe sync-hosts.js wrapper (v21.225.0)
 │   ├── setup-project/                # Project concept and 4-path ## Goal setup + open-document linking (v21.224.0)
 │   ├── progress/scripts/             # Progress board skill + progress.js wrapper (runs scripts/progress.js from the installed plugin)
@@ -305,6 +310,7 @@ crabshell/
 │   ├── claude-to-agents/scripts/     # Installed-cache CLAUDE.md → AGENTS.md wrapper (v21.162.0)
 │   ├── finding-dead-code/            # Unused-code discovery skill (v21.194.0)
 │   ├── finding-special-cases/scripts/ # One-case edit finder + special-cases.js wrapper (v21.213.0)
+│   ├── starting-over/scripts/        # New start for a rejected way of making + start-over.js wrapper (v21.246.0)
 │   ├── structuring/                  # Reader-first structuring skill (v21.144.0)
 │   ├── verifying/                    # Direct-use verification and the Verify flow (v21.221.0)
 │   └── {discussing,planning,ticketing,investigating,hotfix,knowledge}/scripts/codex-docs.js
@@ -331,7 +337,7 @@ The repository intentionally keeps Claude and Codex runtime surfaces side by sid
 | `.agents/plugins/marketplace.json` | Codex | Repo-scoped native marketplace entry (`source.path: "./"`) |
 | `.codex-plugin/plugin.json` | Codex | Codex metadata plus explicit `codex-skills/` and `hooks/codex-hooks.json` paths |
 | `hooks/codex-hooks.json` | Codex | Synchronous native lifecycle events with loader/rejection fail-open launchers; prevents default Claude-hook discovery |
-| `codex-skills/` | Codex | Memory/doctor wrappers and seven document launchers requiring an absolute project target |
+| `codex-skills/` | Codex | Memory, doctor and new-start wrappers and six document launchers requiring an absolute project target |
 | `scripts/codex-memory.js` | Codex | Explicit memory load/save/search/status with shared project-description resolution |
 | `scripts/codex-docs.js` | Claude, Codex, agy | Shared document engine (creates D/T/I/K since v21.203.0, H again since v21.212.0 with required `--skills`; P/W stay readable/log-only); `tickets --parent=D###` creates a Plan's `**Tickets:**` block at once and fills the discussion Related cell (v21.228.0); Claude/agy skills call it directly, Codex launchers; absolute `--project-dir` |
 | `scripts/codex-doctor.js` | Shared status | Live Claude/Codex installed, activated, trusted, behavior-verified, degraded, drifted, and unsupported diagnosis |
@@ -499,7 +505,8 @@ L1 generation:
    ├─> web-guard (WebFetch|WebSearch) — raw-source enforcement (v21.114.0) + ordered searchOrder (exa → tavily → gemini → gpt → WebSearch, v21.203.0)
    ├─> docs-guard (file writes; shell writes to documents refused) — content-only checks (skill-first gate removed v21.203.0): new discussion tickets need Plan, Implementation Details, Reader Structure, design/Skills lines (combined reason); an I### investigation document needs a ## Constraints heading (v21.240.0); closing a discussion needs its Closing Check, new D tickets need numbered criteria (v21.214.0)
    ├─> log-guard (file writes) — block a ticket marked done/verified while its result sections are still template text, or a planned skill has no Result (done) or no passing Check (verified), combined into one reason (v21.202.0); a numbered ticket is verified only with a record per criterion (v21.214.0)
-   └─> work-gate — check project writes against the session's open ticket or hotfix and its skills; a planned file's .bak copy and git-ignored files pass
+   ├─> work-gate — check project writes against the session's open ticket or hotfix and its skills; a planned file's .bak copy and git-ignored files pass
+   └─> handoff-brief (shell calls) — put the user's messages and a named ticket's criteria and skills into the brief file a command sends to another agent; blocks nothing (v21.243.0, order and new starts v21.246.0)
    (pressure-guard unwired v21.113.0 — I083 R4/R5, deleted v21.130.0; sycophancy-guard restored for file writes v21.166.0, removed v21.180.0; check-watching guards and commit reminder removed v21.193.0; user-quote-guard deleted v21.206.0; Read|Grep|Glob have no PreToolUse hook since v21.125.0)
 
 3.5. Stop
@@ -529,7 +536,7 @@ L1 generation:
    Codex: post-compact.js keeps the log only; SessionStart source "compact" → adapters/codex/session-start.js → core/compaction-context.js (v21.244.0).
 
 7. SubagentStart (v21.21.0)
-   └─> subagent-context.js — worker contract and SUBAGENT_CHECKLIST, project concept, goal and parent task
+   └─> subagent-context.js — worker contract and SUBAGENT_CHECKLIST, project concept, goal and parent task, then the user's own messages (v21.243.0)
 
 8. SessionEnd
    └─> counter.js final
@@ -543,6 +550,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.246.0 | D250: work whose way of making was rejected starts over. New `scripts/start-over.js` (Codex wrapper in `codex-skills/starting-over/scripts/`) and skill `starting-over` on every host: `--keep` copies only the named files into a new folder outside the project, with its own git repository (one commit) and `.crabshell`; a file named in `--rejected-files` is refused; the old folder's path is changed to the new one in text files; names that did not come along, compressed files and files whose path could not be changed are listed; `BRIEF.md` is written. `--return --files` brings accepted files back, all or none, keeps a `.bak` and writes nothing when one of them changed since the start (hashes in `.crabshell/start-over/`). `core/handoff-brief.js`: messages are no longer left out over 9,500 characters (a brief sent through Orca has to fit into one request, 1 MB); the ones since the last hand-on (session state `handed-on`) and those the brief names stand on top with the question the worker settles first, the others in an appendix; struck-through criteria and skill lines are left out; any command that names a `BRIEF.md` holding the start-over mark hands work on, and that brief gets no path of the old ticket or records; the first hand-on after new messages names the skill to the coordinator. `core/user-messages.js` `splitMessages`, `briefTop`, `briefAppendix`; `core/turn-intent.js` `withoutOrcaNotices`. `core/rules-text.js`: the failure line starts over the first time a way of making is rejected. verifying: **Who looks first**; discussing: Out of Scope holds only what the user excluded (both hosts) |
 | 21.245.0 | D249: on agy the user's messages come from its transcript. `core/user-words.js` also reads agy steps (`USER_INPUT`, `CHECKPOINT`), index version 3, and `personTexts` returns `signed` (the transcript says who sent each message) and `shortened`; `core/agy-transcript.js` `wholeTranscript` picks `transcript_full.jsonl` beside the given `transcript.jsonl`; `core/user-messages.js` `shortenedNotice` names the messages file once after each shortening, sent by `adapters/agy/pre-invocation.js` before any model call. |
 | 21.244.0 | D248: Codex takes no text from `PreCompact`/`PostCompact`; `adapters/codex/session-start.js` (source `compact`) now always sends `core/compaction-context.js` `buildCompactionContext`, then notices and rules; `adapters/codex/post-compact.js` only keeps the compaction log; `PreCompact` is no longer registered and `adapters/codex/pre-compact.js` is removed; the "already restored" record leaves `core/turn-state.js`. `core/skill-flag.js` keeps the file of each opened skill (`files`) and `reopenSkillsText` names them after a compaction on Codex and Claude (`load-memory.js`); `core/work-gate.js` `skillsReadIn` finds every `SKILL.md` a command reads; the Skills line of `core/rules-text.js`; the skill check in the ticketing skill and `log-guard.js` opens the skill and the result again. |
 | 21.243.1 | D247: `core/host-sync.js` `maybeStartHostSync` starts the worker through PowerShell `Start-Process` (`spawnOutsideCodexHook`) when a Codex hook on Windows starts it: Codex fails a hook whose spawned process is still alive at the time limit and ends that process. `removedHosts` (`~/.crabshell/host-sync-removed.json`): a host is noted before its uninstall and cleared after a verified install or rollback; `syncAgy`/`syncCodex` install a noted host again and `shouldAutoSync` runs when the note is newer than the last finished run. `syncCodex` at the target version refreshes links only (no remove/add) unless the source is a local marketplace. `CODEX_APPROVAL_NOTE` in the startup notice and the `sync-hosts.js` output. `hooks/codex-hooks.json` `SessionStart` timeout 10 → 30 s. |

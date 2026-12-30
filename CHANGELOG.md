@@ -1,5 +1,33 @@
 # Changelog
 
+## [21.246.0] - 2026-12-30
+
+### When you reject the way something was made, it is started over instead of patched (D250)
+
+- **What went wrong.** You reject how something was made, and the next result comes out the same way, again and again. The records of a real project show why: your objection was turned into a list of faults to fix, and the next attempt worked on the rejected files.
+- **The agent now starts over, the first time you say it.** A new worker begins in a new folder beside the project. The folder holds only what was named for it: the accepted parts, the originals and the start file. It has its own git history and its own `.crabshell`, so neither the rejected result nor the records of the old attempts are in it. The worker gets a short brief: what to make, what to start from, which way was rejected and why, and the first part to make before it stops to be looked at. Your own messages are added to it word for word. A small flaw ("the left sleeve is 2 cm too long") is still fixed in place.
+- **A new skill and a new command do this.** The skill `starting-over`, for Claude, Codex and agy, runs `scripts/start-over.js`. The rejected files stay where they are in the project, neither moved nor deleted, and the command refuses to copy one of them, also when it comes in through a link or as a copy with another name. It changes the old folder's path to the new one in the copied text files and lists what to look at before a worker starts, such as a line that names a file which did not come along or one that still leads back to the old folder. With `--return` the accepted files come back into the project. What was there is kept as `.bak`, and when one of the files changed in the project meanwhile, nothing is written and the file is named.
+- **A brief no longer leaves out your messages because they are long.** Together with the ticket's criteria they had to fit into 9,500 characters, and what did not fit was only named. That limit is gone for a brief file. It stays for subagents, because Claude Code moves longer text into a file.
+- **What you said last stands first.** Your messages since the agent last handed work on stand above the agent's own list, and with them the question the worker settles before it reads that list: do they reject the way the thing was made, or ask for corrections? If they reject it, the worker does not patch the rejected result. It starts from the right point when that is at hand, and says so when it is not. Your older messages are in an appendix at the end. When another session hands the same brief on, the messages in it stay. The agent that hands the work on is reminded of the new skill as well.
+- **Only what you said and what still holds goes in.** Lines that Orca types into the session by itself ("You have 1 orchestration message …") no longer count as your words; one you quote stays. A condition struck through in a ticket is left out of the brief.
+- **Someone else looks first at a result you sent back.** This holds for a result judged by eye, such as a model, a picture, an animation, an effect or a screen, that you sent back before or whose way of making was changed. Someone who neither made it nor directed the making compares it with the original and your own words, and may answer that every candidate falls short. A shortfall that is still there is a missed goal, also when the maker wrote it down, and is no longer handed over as done with a note.
+- **Out of Scope holds only what you excluded.** An exclusion the agent thinks of is a proposal to ask you about, not an entry in the discussion.
+
+### What to do
+
+- Update the plugin on every host.
+
+### Limits
+
+- The agent decides whether you rejected the way or pointed at a flaw. The rule, the reminder and the question in the brief help it see the difference; nothing is blocked. When it does not start over, say so, or call the skill yourself.
+- The new folder does not lock the old one. A worker that knows the old path can still open it, and one of your own messages may name that path.
+- In a copied script, a path that is put together from pieces is not found, so it is neither changed nor listed. Compressed files are not searched for the old path; the command names zip, gzip and zstd files, so that someone can look.
+- In a session that was already running, the first brief after the update has all your messages at the top, because nothing recorded yet what was handed on before.
+- When a ticket's criterion is struck through together with its number (`- [ ] ~~AC2: old~~ new`), the new text after it is left out of the brief too. Written as `- [ ] AC2: ~~old~~ new` it stays.
+- A brief sent through Orca has to fit into one request, 1 MB. Over that, the older messages give way to the path of the file that holds them all; in a new folder the ones that do not fit are named for the worker to ask about.
+- On a host that cannot start another worker, the agent makes the first look itself, and the report says that nobody independent has checked the result.
+- Not shown yet: that this ends the repetition in a long project. In small trial jobs the workers of version 21.245.0 also started anew once your words stood in their brief, so these trials show no gain over it.
+
 ## [21.245.0] - 2026-12-28
 
 ### On agy, what you type while it works is kept too (D249)

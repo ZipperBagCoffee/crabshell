@@ -44,6 +44,11 @@ const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 {
   const claude = read('skills/discussing/SKILL.md');
   report.check('DS1 Claude discussing: confirmed plans and discussion-parent tickets are part of the discussion', /User confirmation/i.test(claude) && /D\{?NNN\}?_T/.test(claude));
+  // D250: a ban an agent wrote under Out of Scope was later handed on as the user's.
+  const proposal = /an exclusion of your own is a proposal to ask about, not an entry/;
+  report.check('DS2 discussing on both hosts: Out of Scope holds only what the user excluded',
+    /\*\*Out of Scope:\*\* What did the user exclude\?/.test(claude) && proposal.test(claude) && /\{only what the user excluded; "none stated"/.test(claude)
+    && /`## Out of Scope`: only what the user excluded/.test(read('codex-skills/discussing/SKILL.md')) && proposal.test(read('codex-skills/discussing/SKILL.md')));
 }
 {
   const dir = h.makeProject(h.makeWorkRoot('d-t-skills'), 'rules');

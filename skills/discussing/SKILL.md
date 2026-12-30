@@ -42,11 +42,11 @@ Infer these from the user's request when clear; ask only for what is missing:
 1. **Intent:** Why is this discussion needed? What decision is being made?
 2. **Context:** Related files, issues, prior discussions?
 3. **Intent Anchor:** What are the specific, measurable outcomes? (IA items)
-4. **Out of Scope:** What will this discussion not do?
+4. **Out of Scope:** What did the user exclude? (an exclusion of your own is a proposal to ask about, not an entry)
 
 **Interview:** look in files, git history and earlier documents first; never ask what they answer. Unless the user explicitly asks for an interview, skip it when user, goal/why, success condition, binding constraint and out of scope are already clear enough that two readings would not build different things. When nobody can answer (CI, loop, worker), list missing slots as blockers and stop.
-- Ask one concrete question per round about an open slot (state your reading in one line; frame trade-offs as two balanced options with costs, neither marked recommended; unpack buzzwords like "clean/scalable" into two concrete cases). At round 8 ask whether to continue or summarize; stop after 3 rounds with no decision.
-- Once all five slots are concrete, show a 6-line summary (Outcome / User / Why now / Success / Constraint / Out of scope) plus one untested trade-off; only an explicit yes (not silence or vague consent) confirms it before writing the D document.
+- Ask one concrete question per round about an open slot (state your reading in one line; frame trade-offs as two balanced options with costs, neither recommended; unpack buzzwords into two concrete cases). At round 8 ask whether to continue or summarize; stop after 3 rounds with no decision.
+- Once all five slots are concrete, show a 6-line summary (Outcome / User / Why now / Success / Constraint / Out of scope) plus one untested trade-off; only an explicit yes (not silence) confirms it before writing the D document.
 
 **Convergence Criteria:** Use the observable conditions in the request. If they are missing, ask the user how to tell when the goal is met.
 
@@ -111,7 +111,7 @@ tags: []
 (Finalized after confirmation with user)
 
 ## Out of Scope
-- {what this discussion will not do; "none stated" when nothing was named}
+- {only what the user excluded; "none stated" if nothing}
 
 ## IA Source Mapping
 | IA Item | What the user asked (generalized, not quoted) | Mapping Type |

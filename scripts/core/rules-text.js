@@ -68,7 +68,7 @@ ${ORCHESTRATION_DEFAULTS}
 ${RULE_SKILLS}
 ${RULE_CODE}
 ${RULE_RARE_ERRORS}
-- On failure, report only when blocked (tried, blocker, alternatives); switch strategy after 3 same-type failures. On permission/policy denial, report and stop that path unless the user names an alternative.
+- On failure, report only when blocked (tried, blocker, alternatives); switch strategy after 3 same-type failures. When the user's own words send a result back as a whole or reject the way it was made (its starting point, source or method), the first time counts, not the third: do not patch the rejected result; open the \`starting-over\` skill and start again with a new worker, from accepted parts and the right starting point only (the new folder it makes beside the project needs no extra question). A small flaw is fixed in place. On permission/policy denial, report and stop that path unless the user names an alternative.
 - Edit in place, or read the whole file before rewriting (never from truncated output).
 - **Rows and columns:** rendered items of one kind share start edge, width, height and spacing (measured on rendered pixels or display columns, 1 Korean char = 2); fix via fixed widths or a shared grid, keeping all content.
 - **Temporary files:** delete your own test/scratch files by exact path before handover (folders only if you created them); leave existing/uncertain files and report them.

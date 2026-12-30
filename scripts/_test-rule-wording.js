@@ -58,7 +58,9 @@ const consecutive = (text, labels) => {
 // D239_T001: + net 883c for handing out work toward the goal, the goal in checks and the Rare errors line.
 // D243_T001: + net 251c for the goal when working alone and the commit question (v21.151.0) back in full.
 // D246: + net 452c for the user's own words going first in handed-out work and corrections that stay corrections.
-const RULES_MAX_CHARS = 8800 + 1101 + 705 + 883 + 251 + 452;
+// v21.244.0: + net 49c for opening skills again after a shortened conversation.
+// D250_T003: + net 435c for starting over when the user sends a result back as a whole or rejects the way it was made.
+const RULES_MAX_CHARS = 8800 + 1101 + 705 + 883 + 251 + 452 + 49 + 435;
 report.check(`W2 the core principles open with Simple Communication, User's words, Own it plainly, Anti-Deception and stay compact (<= ${RULES_MAX_CHARS}c)`,
   consecutive(RULES, ['- **Simple Communication**:', "- **User's words**:", '- **Own it plainly**:', '- **Anti-Deception**:']) && RULES.length <= RULES_MAX_CHARS,
   `len=${RULES.length}`);
@@ -166,6 +168,37 @@ report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only li
     && /reproducing a bug before and after its fix stays required/.test(RULES)
     && /Send a correction found after a handover to whoever received the wrong version/.test(RULES)
     && /only over one of the same or lower authority/.test(lineStarting(RULES, '- **New instructions:**')));
+}
+
+{
+  // D250: a rejected way of making is left at the first such message, a small flaw is not; the new folder
+  // is the one write outside the workspace that needs no question, and the general rule stays whole.
+  const failure = lineStarting(RULES, '- On failure,');
+  report.check('W8 a rejected way of making starts over at once from accepted parts, without a question about the folder; a small flaw is fixed in place',
+    /switch strategy after 3 same-type failures/.test(failure) &&
+    /user's own words send a result back as a whole or reject the way it was made/.test(failure) && /the first time counts/.test(failure)
+    && /do not patch the rejected result/.test(failure) && /`starting-over` skill/.test(failure) && /new worker/.test(failure)
+    && /from accepted parts and the right starting point only/.test(failure) && /new folder it makes beside the project needs no extra question/.test(failure)
+    && /A small flaw is fixed in place/.test(failure)
+    && /destructive\/irreversible actions, writes outside the workspace, external installs/.test(lineStarting(RULES, '- **Asking & Human Oversight**:')));
+  const own = fs.readFileSync(path.join(__dirname, '..', 'CLAUDE.md'), 'utf8').replace(/\r\n/g, '\n');
+  report.check('W8b this repository\'s CLAUDE.md holds the same rules', own.includes(RULES.trim()));
+}
+
+{
+  // D250: who made or directed a by-eye result that was sent back does not pass it, and a shortfall
+  // somebody wrote down does not leave as done. All other work keeps the parent's own first check.
+  const start = verifyingSkill.indexOf('## Who looks first');
+  const first = start < 0 ? '' : verifyingSkill.slice(start, verifyingSkill.indexOf('\n## ', start));
+  const fixing = verifyingSkill.slice(verifyingSkill.indexOf('## When the review lists issues'), verifyingSkill.indexOf('## When to stop'));
+  report.check('W9 verifying: a by-eye result sent back before is first compared with the original by someone who neither made nor directed it; a shortfall left is a missed goal',
+    /^## Who looks first\nThe parent\. /.test(first) && /judged by eye/.test(first) && /sent back before, or whose way of making was changed/.test(first)
+    && /neither made it nor directed the making/.test(first) && /user's own messages about it, word for word, the original or reference/.test(first)
+    && /side by side/.test(first) && /may name differences that are not on it/.test(first) && /every candidate falls short/.test(first)
+    && /still in the present result/.test(first) && /the maker wrote it down/.test(first) && /never handed over as done with a note/.test(first)
+    && /cannot start another worker[^\n]*nobody independent has checked it/.test(first)
+    && /adds no questions of its own, except for the results named under Who looks first/.test(verifyingSkill)
+    && /neither made nor directed it, also after a small fix by the parent/.test(fixing) && /No second round/.test(fixing));
 }
 
 report.finish();

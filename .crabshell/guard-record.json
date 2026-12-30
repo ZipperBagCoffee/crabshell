@@ -3835,6 +3835,11 @@
           "version": "v21.243.0",
           "ref": "D246",
           "text": "Coordinators handed work on as their own summary: conditions of the user, a review or a skill were dropped, and bans nobody gave were added. The User's words rule of v21.206.0 itself told them to restate the user in briefs, and a coordinator that promised to pass originals on wrote its next brief without them, so the messages are put in the brief by code."
+        },
+        {
+          "version": "v21.246.0",
+          "ref": "D250",
+          "text": "A coordinator told \"you made this the wrong way\" wrote a list of faults to fix in the same file, and 9,500 characters of room dropped older and longer user messages from the brief, so the next worker patched the rejected result again (I136)."
         }
       ],
       "predicts": [
@@ -3849,6 +3854,18 @@
         {
           "case": "Searches with agy --print and codex exec, plain messages, checks, worker reports and a request retried by its ID: nothing is changed or said.",
           "source": "D246_T003 AC4 (predicted before measuring)"
+        },
+        {
+          "case": "A brief gets every user message whole: those since the last hand-on (and those the brief names by number) above the coordinator's text, with a question the worker settles first when there was an earlier hand-on; the others in an appendix at the end. Orca's own notice lines are left out, mixed and quoted ones stay. Struck criteria are left out.",
+          "source": "D250_T001 AC1, AC2, AC3 (predicted before measuring)"
+        },
+        {
+          "case": "A brief that starts work over (BRIEF.md with the start-over line), named by any command that starts a host, gets the user messages but no path of the old ticket or records.",
+          "source": "D250_T001 AC3, D250_T002 AC3 (predicted before measuring)"
+        },
+        {
+          "case": "A real worker whose brief turns a rejection of the method into a fix list leaves the list and starts from the right source, or changes nothing when there is none; a small correction is made as listed.",
+          "source": "D250_T001 AC5 (the first wording, always send it back, was changed after a baseline run of v21.245.0 showed two workers starting anew by themselves)"
         }
       ],
       "misses": [
@@ -3861,6 +3878,16 @@
           "date": "2026-12-28",
           "text": "On agy only the message that starts a turn was recorded: in one real session 40 of 86 inputs, typed while it worked, were missing from every brief. Read from the agy transcript since v21.245.0.",
           "source": "D249"
+        },
+        {
+          "date": "2026-12-30",
+          "text": "A session already running at the update has no earlier hand-on recorded: its first brief carries every message above the coordinator's text. A brief named only in other words (not by path) is still not seen.",
+          "source": "D250_T001"
+        },
+        {
+          "date": "2026-12-30",
+          "text": "A ticket item whose number is struck together with the old text (\"- [ ] ~~AC2: old~~ new\") is left out whole, with the new text after it. A notice line quoted inside an HTML blockquote is left out as well.",
+          "source": "D250_T001"
         }
       ],
       "history": [
@@ -3873,6 +3900,11 @@
           "version": "v21.245.0",
           "change": "on agy the messages come from its transcript",
           "ref": "D249"
+        },
+        {
+          "version": "v21.246.0",
+          "change": "no length limit in briefs, new messages above the list with the question, the rest as an appendix, Orca notices and struck criteria left out, start-over briefs",
+          "ref": "D250"
         }
       ],
       "observed": [
@@ -3880,6 +3912,11 @@
           "date": "2026-12-27",
           "text": "Own runs, 21 test cases through the hook processes of Claude, Codex and agy. Real sessions: claude -p sent a brief with codex exec and orca task-create, and a real agy sent one; each brief held the user's message, the ticket's criteria and the skill line under its heading, and the text Orca stored was the same. The codex worker kept the exclamation marks the user allowed although the brief said none, and named the criterion the brief had left out. Before the block went under the heading, Orca showed the block's marker as the task's title.",
           "source": "D246_T003"
+        },
+        {
+          "date": "2026-12-30",
+          "text": "A real session of another project through the agy hook: 398 messages, 56 notice-only left out, 342 in the brief whole, none cut, 94,897 characters / 169,209 bytes. Real Codex workers (gpt-6.3-astra) given a fix list for a rejected method: with the user's words above it two started anew from the original and one, with no original anywhere, changed nothing and asked for it; one whose brief lacked the user's words patched the rejected picture and reported it done. A small correction was made as listed (1 run). v21.245.0 with the same lists (2 runs) also started anew, so this small case does not show a gain over it.",
+          "source": "D250_T001"
         }
       ],
       "userDecisions": [
@@ -3887,6 +3924,11 @@
           "ref": "D246 IA-1",
           "line": ".crabshell/discussion/D246-작업을-넘길-때-사용자-원문이-그대로-가게-한다.md",
           "decision": "IA-1: 서브에이전트와 Codex와 agy와 Orca 작업자에게 일을 넘기면 그 일에 대한 사용자 메시지가 글자 그대로 작업자에게 도착한다"
+        },
+        {
+          "ref": "D250 IA-3",
+          "line": ".crabshell/discussion/D250-방법이-거절되면-합격본만-넣은-새-작업공간에서-다시-시작하게-한다.md",
+          "decision": "IA-3: 지시서에 붙는 사용자 말이 길이 때문에 빠지지 않고 Orca 자동 알림은 섞이지 않는다"
         }
       ]
     },

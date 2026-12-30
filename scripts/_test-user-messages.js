@@ -124,4 +124,24 @@ const SECOND = 'no, only the button';
   report.check('U12 agy: in a project without a storage folder the notice waits until it is made, with its .gitignore line',
     early.trim() === '{}' && !none && first.includes('This conversation was shortened') && fs.readFileSync(path.join(bare, '.gitignore'), 'utf8').includes('.crabshell') && fs.existsSync(path.join(bare, '.crabshell', 'memory', 'memory-index.json')), early + first.slice(-300));
 }
+{
+  const dir = project();
+  const check = 'orca orchestration check --run run_55f7 --terminal term_be4e-6332';
+  const notice = `You have 1 orchestration message. Run \`${check}\`.`;
+  const pasted = `<pasted_content id="a1">\n${notice}\n</pasted_content id="a1">`;
+  const shown = [`why does this come?\n> ${notice}`, `look:\n\`\`\`\n${notice}\n\`\`\``, `${pasted}\nwhat is it`, `it says ${notice} every time`];
+  const sent = [
+    FIRST, notice,
+    'You have 3 orchestration messages. Run `orca orchestration check --terminal term_be4e`',
+    `You have 2 new orchestration messages (1 urgent) after delivery dlv_1, which you have not acknowledged. If you no longer have it, run \`${check}\` to see it again; once it is handled, run \`${check} --ack dlv_1\`, then \`${check}\` for the new mail.`,
+    `${SECOND}\n${notice}\n${notice}\nand hurry`, ...shown,
+  ];
+  for (const text of sent) notePrompt(dir, { session_id: SESSION }, text);
+  const { messages } = userMessages(dir, { session_id: SESSION });
+  report.check("U13 Orca's own notice lines are left out, with the number of every other message as it was; what the user quotes or adds stays",
+    messages.map(item => item.n).join() === '1,5,6,7,8,9' && messages[1].text === `${SECOND}\nand hurry` && shown.every((text, index) => messages[index + 2].text === text), JSON.stringify(messages));
+  const { context } = start(dir, {}, 'codex');
+  report.check('U14 a subagent is told of the missing numbers and not to patch a result whose way was rejected, within the limit',
+    context.includes('A missing number was only an automatic notice') && context.includes('rejects the way it was made') && context.includes('make it anew from the right starting point') && context.length <= MAX_CONTEXT_CHARS, context.slice(-900));
+}
 report.finish();
