@@ -37,7 +37,7 @@ Before planning, read `## Constraints` from `.crabshell/project.md`; if the file
   - **User burden:** what the user has to do.
   - **Skills:** each skill's method and what it will show, as `<skill>: <how>; <skill>: <how>` (not discussing or ticketing); each ticket records what it produced and the check against the skill.
   - **Design review:** an independent reviewer of the same or higher model tier (who did not write the plan) reads only the plan and its files, focusing on one-way doors and heavy paths (findings → fixes); `none: reversible internal structure` counts for low-risk two-way doors.
-The command assigns the ID and creates the document and INDEX row. Without `--how`, edit the generated `## Plan` placeholder. Include a **Tickets:** block with a distinct title per item. Indent continuation lines further under Details. Scope and Verification are optional. Repeat with T2, T3 and so on.
+The command assigns the ID and creates the document and INDEX row. Without `--how`, edit the generated `## Plan` placeholder. Include a **Tickets:** block with a distinct title per item. Indent continuation lines further under Details. Scope and Verification are optional. Repeat with T2, T3 and so on. For work that must match a reference, criteria name what in the result must match it and what must be kept; a comparison is a criterion only when the user asks for one.
 
 ```markdown
 **Tickets:**

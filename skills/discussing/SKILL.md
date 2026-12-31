@@ -56,13 +56,13 @@ Infer these from the user's request when clear; ask only for what is missing:
 
 One discussion is open at a time: close the open one first (Step 2b); the command refuses otherwise. `--from=D001` (or `--from=D001,D002`) takes over what closed discussions left: their rows left undone become `## Carried Over` items C1, C2, … and their [User] constraints are copied (from a discussion made before 2026-12-06: one line pointing to them).
 
-Substitute the actual content and absolute paths, including `--project-dir`. Run the command as shown once, with all arguments on one line and no leading `cd`. Separate items within `--constraints`, `--ia` and `--out-of-scope` with `;`. The script creates the document and INDEX row and prints the path. If a `[Project]` rule contains `;`, omit it from `--constraints` and use Edit after creation to insert the entire rule on one line. Keep backticks and `$` out of quoted arguments. Use Edit after creation to insert them.
+Substitute the actual content and absolute paths, `--project-dir` included. Run it once as shown, all arguments on one line, no leading `cd`. Separate items within `--constraints`, `--ia` and `--out-of-scope` with `;`. It creates the document and INDEX row and prints the path. Keep backticks, `$` and any `[Project]` rule that contains `;` out of quoted arguments; insert them with Edit after creation, the rule whole on one line.
 
 ```bash
 "{NODE_PATH}" "{SCRIPTS_PATH}/codex-docs.js" discussion "topic" --intent="outcome" --context="evidence" --goal="G1 — contribution" --constraints="[Project] none declared" --ia="IA-1: outcome" --out-of-scope="exclusions" --convergence="observable result" --project-dir="{PROJECT_DIR}"
 ```
 
-If shell permission is denied, use Write with the full template in Step 3. Choose the next unused three-digit ID after the largest D file (start at D001). Write `.crabshell/discussion/D{NNN}-{slug}.md` using the title with hyphens for spaces. Add the last row below to `.crabshell/discussion/INDEX.md`. Include the heading and header only when creating the index.
+If shell permission is denied, use Write with the full template in Step 3. Choose the next unused three-digit ID after the largest D file (start at D001). Write `.crabshell/discussion/D{NNN}-{slug}.md` using the title with hyphens for spaces. Add the last row below to `.crabshell/discussion/INDEX.md` (heading and header only when creating it).
 
 ```markdown
 # Discussion Index
@@ -74,11 +74,11 @@ If shell permission is denied, use Write with the full template in Step 3. Choos
 
 - **Document-first rule:** Write the discussion and its INDEX entry before reporting to the user.
 
-Keep [Project], [Inferred] and [User] constraints separate. Use Edit to fill IA Source Mapping (IA item, generalized request, direct or confirmed inference). Check that every user goal maps to an IA item. Ask before excluding any.
+Keep [Project], [Inferred] and [User] constraints separate. Use Edit to fill IA Source Mapping (IA item, generalized request, direct or confirmed inference). Every user goal maps to an IA item; ask before excluding any.
 
 ### Step 3: Fill the Plan
 
-For a long or multiline Plan, omit `--how` and use Edit to replace the generated placeholder with just the `## Plan` section of this template. Use `--how` only for a single line. Give each ticket a unique title. Indent Details and numbered criteria one level, continuation lines under Details one level deeper. Scope and Verification are optional. Repeat with T2, T3 and so on. A new unindented field or heading ends the block.
+Use `--how` only for a one-line Plan; otherwise omit it and use Edit to replace the generated placeholder with this template's `## Plan` section. For work that must match a reference, criteria name what in the result must match it and what must be kept; a comparison is a criterion only when the user asks for one. Give each ticket a unique title. Indent Details and numbered criteria one level, continuation lines under Details one level deeper. Scope and Verification are optional. Repeat with T2, T3. A new unindented field or heading ends the block.
 
 ```markdown
 ---
@@ -161,7 +161,7 @@ Mapping Type: `direct` (user explicitly stated) or `inferred` (derived from cont
 
 ### Step 4: Confirm before tickets
 
-Report the new discussion ID. Show the Plan and record the user's decision and date under **User confirmation:** with Edit. Keep it pending until confirmed. Then invoke `/ticketing D001` with this discussion’s ID. Its `tickets --parent=D001` command creates all missing tickets and fills Related. A long discussion can hand the confirmed Plan to a new session.
+Report the new discussion ID. Show the Plan and keep **User confirmation:** pending until confirmed; then record the user's decision and date there with Edit and invoke `/ticketing D001` with this discussion’s ID. Its `tickets --parent=D001` command creates all missing tickets and fills Related. A long discussion can hand the confirmed Plan to a new session.
 
 ---
 

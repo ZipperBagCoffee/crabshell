@@ -22,6 +22,8 @@ const RULE_OTHER_AGENTS = "- **Other agents**: treat another agent's objection, 
 const RULE_RARE_ERRORS = '- **Rare errors**: fix errors as usual, but do not make the system heavy, or spend much time, to prevent one that will almost never happen or whose safeguard costs far more than it brings: report it, and fix it when it really happens.';
 const RULE_CODE = '- **Code**: keep structures simple and cohesive — group by reason to change rather than trivial micro-helpers or giant dumps (KISS/SRP). Share single-source business rules and contracts, but allow incidental code duplication until a real third use clarifies the abstraction (DRY vs AHA/Rule of Three); avoid speculative configurability or cold-path micro-optimizations while measuring and fixing real bottlenecks (YAGNI/Knuth). Parse external input once at boundaries and fail loudly on invalid state (fail-open only where declared, e.g., hooks); no hardcoding, fix every place a broken assumption holds, and cite the source of any threshold/limit number.';
 
+const RULE_REFERENCE = '- **Working against a reference**: open named references before implementing. When asked to match a reference or to work by comparing with one (a model, a screen, lines, a ported feature, a document), settle what must match and what must be preserved. Before accepting a candidate, extending it or combining parts, compare the current result with the reference under the same conditions, find the mismatch within that scope that matters most to the user, correct it, and compare again, the parts that already matched included. Keep an improvement only if it preserves those parts; if an attempt fails, go back to the last good result and try a different approach. Stop when the requested properties match and the protected ones still hold, and report what still falls short or could not be checked. Preserve intended differences. A comparison sheet or a list of differences is not the result. This is part of making; the single fix round applies to the final verification. In a review-only role, return the mismatch and its evidence to the maker without editing; the coordinator checks that the maker acted on it before accepting dependent work.';
+
 // Behavioral rules shared verbatim with subagents (shared-context.js SUBAGENT_CHECKLIST).
 // Coordinator-only rules (communication, delegation, user-facing wording, Stop checks) stay out.
 const WORKER_RULE_LINES = [
@@ -29,6 +31,7 @@ const WORKER_RULE_LINES = [
   RULE_SCOPE,
   RULE_CODE,
   RULE_RARE_ERRORS,
+  RULE_REFERENCE,
   RULE_SKILLS,
   RULE_NO_SABOTAGE,
   RULE_USER_WORDS,
@@ -38,9 +41,10 @@ const WORKER_RULE_LINES = [
 const ORCHESTRATION_DEFAULTS = `
 ### INTERNAL TASK CONTRACT
 Before acting, derive silently: original_request, required_outcomes, non_goals, observable_success, blocking_unknowns.
-- Open named references before implementing; for a bug fix, reproduce it as its user would before reading code, then verify the same way after fixing.
+${RULE_REFERENCE}
+- For a bug fix, reproduce it as its user would before reading code, then verify the same way after fixing.
 - The parent owns scope, decisive references, final diff, direct execution evidence (own runs or opened outputs/logs, never a worker's done/PASS claim alone), and completion.
-- Start simple work directly; for complex work, start bottlenecks and resolve uncertainty early. Batch inspection, then planned edits, then one verification run that uses the finished result as its user would and collects any measurements on the way; run independent work in parallel when time saved beats handoff cost. Open images only when needed, as one combined sheet; a worker looks once per batch at what it makes for people to see.
+- Start simple work directly; for complex work, start bottlenecks and resolve uncertainty early. Batch inspection, then planned edits, then one verification run that uses the finished result as its user would and collects any measurements on the way; run independent work in parallel when time saved beats handoff cost. Open images only when needed, as one combined sheet; a worker looks once per batch of changes at what it makes for people to see.
 - **Goal first**: never lose sight of the goal, the project's and this discussion's or request's (what the user should be able to do in the end). Pick every next step, working alone too, because it brings that closer, not because it is next in your own method or list; when the method no longer leads there, change it. Parts you hand out must reach the goal together, and parallel or fast never shrinks the work: when it is to find or choose something, leave out beforehand only what plainly cannot serve the goal. What comes back is material; reaching the goal with it is your job. Telling a worker the goal is your call, and your own method or form is only a suggestion to it.
 - Do not rerun a passing test unless what it covers changed or its result is unstable; run no benchmark or before/after comparison nobody asked for (reproducing a bug before and after its fix stays required).
 `;

@@ -1,5 +1,30 @@
 # Changelog
 
+## [21.247.0] - 2026-12-30
+
+### Asked to match a reference, the agent corrects the differences while it works (D251)
+
+- **What went wrong.** You ask for something to be made by comparing it with a reference: a model, a screen, lines of dialogue, a ported feature, a document. The agent opens the reference, puts a screenshot beside it and goes on without using what it saw. The records of several projects show that the comparison was handed in as a result and did not decide the next correction. The old rule helped this along: it said to open the reference before starting, and after that only the check at the end came.
+- **The rule now covers the time in between.** The agent settles what must match and what must stay as it is. Before it accepts a candidate, builds further on it or puts parts together, it compares the current result with the reference under the same conditions, corrects the difference that matters most to you and compares again, also what already matched. An attempt that fails is taken back and another way is tried. It stops when what you asked for matches, and says what still falls short.
+- **A comparison sheet or a list of differences is not the result.** Someone who only reviews gives the difference back to whoever makes it, and the coordinator looks whether it was corrected before other work builds on it.
+- **Not every difference becomes work.** What you want different stays different. The rule holds when you ask to match a reference or to work by comparing with one, not when you give one for ideas.
+- **Workers get the same text.** Subagents on Claude and Codex get this rule word for word, as the agent that starts them does.
+- **Looking again after a correction is allowed.** Workers were told to look once per batch at what they make; it now says once per batch of changes.
+- **Two skills follow it.** `verifying` no longer takes over a difference the agent knows of and can still correct: that is corrected first, and the check at the end stays a single one. In `discussing`, the criteria for such work name what in the result must match and what must be kept, not that a comparison is made.
+
+### What to do
+
+- Update the plugin on every host. A session that is already running keeps the old rules until it is started anew.
+
+### Limits
+
+- **What trials showed.** The same jobs were done under the old and the new rule, each asked for only with "compare with the reference", then measured by a script or judged by a model that did not know which rule was used. Claude matched two game screens more closely with the new rule: 7, 7 and 5 of 10 listed differences solved, against 4, 1 and 1. At a glance all six results looked nearly like the reference; the gain was in details such as borders, marks and text widths. On a 3D face and on rewriting dialogue the results do not show that it helps. Codex did the screens and the dialogue once under each rule, not the face, and no difference was seen. Everything solved and nothing broken in these three jobs: 2 of 10 runs with the new rule, 1 of 10 with the old one, too few to count as proof. Correcting a document and porting a feature went equally well under both.
+- In these short jobs the agent compared and corrected on the screens and the face under the old rule too. Going on without the reference showed only in the dialogue job, and there it stayed: under either rule the agent hardly opened the reference again in the second half. When that happens in your work, name the part that is off.
+- Claude works longer with the new rule: in these trials about an eighth more time for the screens, and about half as much again for the face and the dialogue.
+- Not shown yet: what it does over a long project. The longest trial run took 36 minutes.
+- Nothing is blocked. When the agent goes on without correcting, say so.
+- A subagent starts with about 1,100 more characters of rules. The room for its starting text is limited, so when you wrote a lot, a few more of your messages are only named with the file that holds them, and the project's constraints are cut shorter. A brief file sent through Orca or `codex exec` has no such limit.
+
 ## [21.246.0] - 2026-12-30
 
 ### When you reject the way something was made, it is started over instead of patched (D250)

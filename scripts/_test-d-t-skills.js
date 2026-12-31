@@ -49,6 +49,10 @@ const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   report.check('DS2 discussing on both hosts: Out of Scope holds only what the user excluded',
     /\*\*Out of Scope:\*\* What did the user exclude\?/.test(claude) && proposal.test(claude) && /\{only what the user excluded; "none stated"/.test(claude)
     && /`## Out of Scope`: only what the user excluded/.test(read('codex-skills/discussing/SKILL.md')) && proposal.test(read('codex-skills/discussing/SKILL.md')));
+  // D251: a comparison written as a criterion was met by a sheet while the mismatch stayed.
+  const matching = /For work that must match a reference, criteria name what in the result must match it and what must be kept; a comparison is a criterion only when the user asks for one\./;
+  report.check('DS3 discussing on both hosts: criteria for matching a reference name the match and what is kept, not a comparison',
+    matching.test(claude) && matching.test(read('codex-skills/discussing/SKILL.md')));
 }
 {
   const dir = h.makeProject(h.makeWorkRoot('d-t-skills'), 'rules');

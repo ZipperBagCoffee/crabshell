@@ -19,7 +19,7 @@ Then use the finished result the way its user would: start where they start, act
 - Do not stop at the first error: go on through the rest of the expected result. A part you could not reach is not checked, never passed: say where it stopped, what was not seen and how to check it next. The flow still ends.
 
 ## When
-Once, when the requested work is all done. Not after each edit.
+Once, when the requested work is all done. Not after each edit. Work that must match a reference is not done while a mismatch you know of, in what was asked to match, can still be corrected: correct it first, do not leave it to this check.
 
 ## Who looks first
 The parent. One kind of result differs: one judged by eye (a model, picture, animation, effect or screen) that the user sent back before, or whose way of making was changed. Its first look is made by someone who neither made it nor directed the making.

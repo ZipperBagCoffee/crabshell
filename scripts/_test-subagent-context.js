@@ -368,10 +368,15 @@ test("Long goal and parent task keep the full User's words rule uncut in worker 
     // D232: previous 3600 + 792 chars of the restored No sabotage line in the fixed worker rules.
     // D239_T001: + 80 chars, a worker looks once at what it makes for people to see.
     // D246: + 674 chars, handed-out work carries the user's own messages (User's words, Scope, contract).
-    const tightCap = 4392 + 80 + 674;
+    // D251_T001: + 1,146 chars, workers get the reference rule; it stays uncut like the other fixed rules.
+    // and 11 chars more: looking once per batch of changes.
+    const tightCap = 4392 + 80 + 674 + 1146 + 11;
+    const referenceLine = WORKER_RULE_LINES.find(line => line.startsWith('- **Working against a reference**:'));
+    assert(referenceLine && fullContext.includes(referenceLine), 'the whole reference line reaches a worker with a long goal and parent task');
     assert(fullContext.length > tightCap, `fixture must exceed tightCap (got ${fullContext.length})`);
     const tightContext = buildSubagentContext(tmpDir, { payload: { session_id: sessionId }, maxChars: tightCap });
     assert(tightContext.includes(userWordsLine), 'full User\'s words line stays uncut even under tight cap');
+    assert(tightContext.includes(referenceLine), 'the reference line stays uncut even under tight cap');
     assert(tightContext.length <= tightCap, `tight context ${tightContext.length} over tightCap ${tightCap}`);
   } finally {
     cleanupDir(tmpDir);

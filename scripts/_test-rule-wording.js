@@ -60,16 +60,17 @@ const consecutive = (text, labels) => {
 // D246: + net 452c for the user's own words going first in handed-out work and corrections that stay corrections.
 // v21.244.0: + net 49c for opening skills again after a shortened conversation.
 // D250_T003: + net 435c for starting over when the user sends a result back as a whole or rejects the way it was made.
-const RULES_MAX_CHARS = 8800 + 1101 + 705 + 883 + 251 + 452 + 49 + 435;
+// D251_T001: + net 1,103c for working against a reference while making, not only opening it first.
+const RULES_MAX_CHARS = 8800 + 1101 + 705 + 883 + 251 + 452 + 49 + 435 + 1103;
 report.check(`W2 the core principles open with Simple Communication, User's words, Own it plainly, Anti-Deception and stay compact (<= ${RULES_MAX_CHARS}c)`,
   consecutive(RULES, ['- **Simple Communication**:', "- **User's words**:", '- **Own it plainly**:', '- **Anti-Deception**:']) && RULES.length <= RULES_MAX_CHARS,
   `len=${RULES.length}`);
 // D232: cap = previous 2200 + 792 chars of the restored No sabotage line, which workers get again;
 // D237_T004: + 393 chars of the Other agents line; D239_T001: + 237 chars of the Rare errors line;
-// D246: + 452 chars of the User's words and Scope lines.
-report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only lines and stays compact (<= 4074c)',
+// D246: + 452 chars of the User's words and Scope lines; D251_T001: + 1,146 chars of the reference line.
+report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only lines and stays compact (<= 5220c)',
   SUBAGENT_CHECKLIST.includes('## Worker Rules') &&
-  SUBAGENT_CHECKLIST.length <= 4074 &&
+  SUBAGENT_CHECKLIST.length <= 5220 &&
   !SUBAGENT_CHECKLIST.includes('Simple Communication') &&
   !SUBAGENT_CHECKLIST.includes('Before every answer') &&
   !SUBAGENT_CHECKLIST.includes('Common Sense') &&
@@ -132,6 +133,31 @@ report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only li
 }
 
 {
+  // D251: a reference is used while making, by the coordinator and by workers, from one text. The
+  // final verification stays one round (D221) and no comparison is run that nobody asked for (D237).
+  const referenceLine = lineStarting(RULES, '- **Working against a reference**:');
+  const missing = [
+    [/open named references before implementing/, 'opened first'],
+    [/When asked to match a reference or to work by comparing with one/, 'only when asked'],
+    [/Before accepting a candidate, extending it or combining parts/, 'when'],
+    [/find the mismatch within that scope that matters most to the user, correct it, and compare again/, 'fix and compare again'],
+    [/go back to the last good result and try a different approach/, 'a failed attempt'],
+    [/Stop when the requested properties match and the protected ones still hold/, 'when to stop'],
+    [/Preserve intended differences/, 'intended differences'],
+    [/A comparison sheet or a list of differences is not the result/, 'a sheet is no result'],
+    [/the single fix round applies to the final verification/, 'one round at the end'],
+    [/In a review-only role, return the mismatch and its evidence to the maker without editing/, 'a reviewer does not edit'],
+  ].filter(([pattern]) => !pattern.test(referenceLine)).map(([, name]) => name);
+  report.check('W10 the reference rule reaches coordinator and workers from one text; one final round and no unrequested comparison stay',
+    missing.length === 0 &&
+    [RULES, SUBAGENT_CHECKLIST].every(text => lines(text).filter(line => line === referenceLine).length === 1) &&
+    /single fix round/.test(lineStarting(RULES, '- **Verify like the user')) && /No second round/.test(RULES) &&
+    RULES.includes('run no benchmark or before/after comparison nobody asked for') &&
+    RULES.includes('- For a bug fix, reproduce it as its user would before reading code'),
+    missing.join(', '));
+}
+
+{
   // D236: the finished result is used up to what the user should see; a number passes only what it
   // measures; what was not checked is no pass. Both hosts get the same verifying skill.
   const verify = lineStarting(RULES, '- **Verify like the user');
@@ -140,7 +166,8 @@ report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only li
     /what its user does and should end up seeing/.test(verify) && /work without a ticket/.test(verify)
     && /a number passes only a requirement for that number/.test(verify) && /not checked is never a pass/.test(verify) && /No second round/.test(verify)
     && /what its user does → what they should end up seeing/.test(verifyingSkill) && /the object, the property and the path/.test(verifyingSkill)
-    && /not checked, never passed/.test(verifyingSkill) && /No second round/.test(verifyingSkill) && codexSkill === verifyingSkill);
+    && /not checked, never passed/.test(verifyingSkill) && /No second round/.test(verifyingSkill) && codexSkill === verifyingSkill
+    && /Work that must match a reference is not done while a mismatch you know of, in what was asked to match, can still be corrected/.test(verifyingSkill));
   // D239, D243: the coordinator keeps the goal when it works alone and when it hands out work (parallel never shrinks
   // what gets tried) and checks start from it; an error that will almost never happen is reported, not built around.
   const handing = lineStarting(RULES, '- **Goal first**:');
