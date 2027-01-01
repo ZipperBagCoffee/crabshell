@@ -1,5 +1,27 @@
 # Changelog
 
+## [21.248.0] - 2026-12-31
+
+### Skills start with the steps that must not be skipped, and a new skill gets them too (D252)
+
+- **What went wrong.** An agent opens a skill and still skips steps, or does them in name only. The records of several projects show it: the check of a skill was written down as fine while the screens, captures or comparisons it asks for were never made.
+- **Every Crabshell skill now has a `## Must Do` list near its top.** One to five steps, taken from the skill itself. Each says what to do and what it leaves that you or someone else can open: a file, a table, a command's output. A step the job does not need is skipped with its reason.
+- **A step that compares now counts.** "Compare the new lines with the reference" let the agent hold one line against one line, and each looked fine. The step now says: put the whole result and the whole reference together, count or measure in both what was asked to match, correct what is clearly off in that, and count again. What you want different from the reference stays different. `verifying` says it for the check at the end as well.
+- **A new skill, `making-skills`, for Claude, Codex and agy.** Ask for a new skill, or for the steps to be added to one you have. It takes the steps from the skill's own text, names every step that is new, keeps a copy of a file git does not track, and tries the skill once in a fresh session or worker.
+- **On Claude, a new skill file without the list gets a reminder.** The notice that already appears when rules are written gets one more sentence when the skill file is made with the file-writing tool and no step stands under the heading. A skill file written by a shell command is not seen. The sentence does not appear when an existing skill is only edited, and it says to leave the text alone when you gave it word for word.
+- **Two skills have a step they did not have before.** `search-memory` searches once more with `--deep` before it says that nothing was found. `search-docs` on Claude and agy opens a found document before it says what was decided.
+
+### What to do
+
+- Update the plugin on every host and start a new session. Skills you wrote yourself are not part of the plugin and are not changed by the update: ask the agent to add the list with `making-skills`.
+
+### Limits
+
+- **What the trials showed.** One dialogue job was done four times with the old skill and four times with the list and the counting step, then judged by a model that did not know which was which. Of 8 known faults, the old skill solved 2, 2, 1 and 1, the new one 8, 6, 5 and 4, in about the same time. What was counted got corrected; what was not counted stayed.
+- **The list alone did not make results better.** With the list but without the counting step, the steps were done more often and the results stayed the same: in the dialogue job 1.5 faults solved on average against 2.0, and a screen job was already near full marks without it. The list and the counting step were not tried apart, so how much each adds is not known.
+- The counting step was measured on that one job. For the other skills it is carried over, not measured.
+- Nothing is blocked. When a step was skipped, say so.
+
 ## [21.247.0] - 2026-12-30
 
 ### Asked to match a reference, the agent corrects the differences while it works (D251)

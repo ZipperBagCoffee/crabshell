@@ -1,6 +1,6 @@
-# Crabshell Plugin Structure (v21.247.0)
+# Crabshell Plugin Structure (v21.248.0)
 
-**Version**: 21.247.0 | **Author**: ZipperBagCoffee | **License**: MIT
+**Version**: 21.248.0 | **Author**: ZipperBagCoffee | **License**: MIT
 
 ## Overview
 
@@ -194,7 +194,7 @@ crabshell/
 │   ├── core/user-messages.js                # The user's own messages of a session, whole, for a worker: fitted into a given room, all of them in one file (v21.243.0); on agy from its transcript, named once after a shortening (v21.245.0); new and older ones apart for a brief, Orca's notices left out (v21.246.0)
 │   ├── core/user-words.js                   # The person's words in a session transcript: typed, queued, accepted suggestion, desktop prompt, queued_command human (v21.189.0); question answers, denial notes, typed command args, in-order quotes, forward index in session state (v21.190.0); agy inputs (v21.245.0)
 │   ├── core/claude-config-dir.js            # Claude Code's configuration folder: CLAUDE_CONFIG_DIR or ~/.claude (v21.189.0)
-│   ├── rule-source-notice.js                # After rules are added to a rule file or a new [Project] line: where they must come from (PostToolUse, v21.189.0; Claude auto-memory branch removed v21.203.0)
+│   ├── rule-source-notice.js                # After rules are added to a rule file or a new [Project] line: where they must come from (PostToolUse, v21.189.0; Claude auto-memory branch removed v21.203.0); a new SKILL.md without a ## Must Do step list (v21.248.0)
 │   ├── _test-clean-claude.js                # /crabshell:clean-claude list/apply, backup, strict settings.json validation and deduplicated deny merge (v21.203.0)
 │   ├── _test-clear-claude-memory.js         # /crabshell:clear-claude-memory preview, backup move, isolation from .crabshell/memory/ and <config>/memory/ (v21.203.0)
 │   ├── _test-clean-memory.js                # /crabshell:clean-memory script-derived usage classification, live lock/tmp preservation, partial-failure continuation, session logs moved to sessions/archive/, and empty/missing folder handling (v21.204.0, v21.205.0)
@@ -205,7 +205,7 @@ crabshell/
 │   ├── _test-best-answer.js                 # Question once per prompt, settings, -p skip (v21.178.0), mode defaults and newer-state fallback
 │   ├── _test-skill-check.js                 # Reminder once per prompt, opened-skill records, subagents skipped, real payloads (v21.184.0)
 │   ├── _test-home-path-notice.js            # Spellings of the home path, added lines only, no git call off a finished commit, the Claude hook output (v21.186.0)
-│   ├── _test-rule-source-notice.js          # Rule files, memory and [Project] lines noticed once per file and prompt; none declared; earlier layout read only (v21.189.0)
+│   ├── _test-rule-source-notice.js          # Rule files, memory and [Project] lines noticed once per file and prompt; none declared; earlier layout read only (v21.189.0); new skill files without a ## Must Do step list (v21.248.0)
 │   ├── _test-handoff-brief.js               # Briefs sent through Orca and codex exec get the originals, on Claude/Codex/agy hook processes (v21.243.0); order of the brief, appendix, struck-through conditions, briefs that start work over (v21.246.0)
 │   ├── _test-user-messages.js               # The user's messages in a real SubagentStart: whole, by sender, over the limit, broken state (v21.243.0); in a real agy PreInvocation (v21.245.0); Orca's notices left out (v21.246.0)
 │   ├── _test-user-words.js                  # Comparison form, in-order quotes in one message, new sources and their twins, index resume and time budget (v21.190.0)
@@ -231,7 +231,7 @@ crabshell/
 │   ├── _test-one-discussion.js              # One open discussion, round end, why/next closing and carry-over through the CLI and real Claude, Codex and agy hook processes, session-start leftover line (v21.234.0)
 │   ├── _test-discussion-close.js            # Closing Check, numbered criteria and user decisions through real Claude, Codex and agy hook processes; partial-row INDEX edits (v21.214.0)
 │   ├── _test-tool-shape.js                  # Shell calls and file writes known by shape; hook routing (v21.153.0)
-│   ├── _test-skill-text-contract.js         # Skill texts match the plugin (v21.153.0)
+│   ├── _test-skill-text-contract.js         # Skill texts match the plugin (v21.153.0); every shipped skill has ## Must Do steps (v21.248.0)
 │   ├── _test-turn-state.js                  # Turn-state & session-scoped anchor dedup + compaction reset tests (v21.154.0, updated v21.227.0)
 │   ├── _test-prompt-cache-dedup.js          # Static-first subagent prefix, session prompt dedup, Codex restore after every compaction, and slim resume regression tests (v21.227.0)
 │   ├── _test-memory-notice.js               # Memory notice decisions: turn's first prompt, answer-first and before-other-work wordings, skipped save comes back first (v21.156.0)
@@ -268,7 +268,7 @@ crabshell/
 │   ├── core/codex-sandbox.js         # ensureSandboxMode: top-level sandbox_mode in Codex config text (v21.221.1)
 │   └── migrate-obsidian.js           # Frontmatter + wikilink migration; --generate-digest; hotfix + knowledge sections (v21.75.0)
 │
-├── skills/                           # Slash command skills (26 total)
+├── skills/                           # Slash command skills (27 total); each SKILL.md has a ## Must Do list near its top (v21.248.0)
 │   ├── sync-hosts/SKILL.md           # /crabshell:sync-hosts (cross-host auto-sync status, toggle and manual upgrade, v21.225.0)
 │   ├── progress/SKILL.md             # /crabshell:progress (progress board, work item detail and resume, link corrections)
 │   ├── clean-claude/SKILL.md         # /crabshell:clean-claude (user-only: global CLAUDE.md/rules cleanup + settings.json merge) (v21.203.0)
@@ -282,13 +282,13 @@ crabshell/
 │   ├── clean-memory/SKILL.md         # /crabshell:clean-memory (user-only: move unused .crabshell/memory/ items to backup + session logs unused for 30 days to the archive) (v21.204.0)
 │   ├── setup-project/SKILL.md        # /crabshell:setup-project
 │   ├── discussing/SKILL.md           # /crabshell:discussing (D documents)
-│   ├── discussing/references/pipeline.md # one table of what each D/T/H stage needs before the next (v21.214.0)
+│   ├── discussing/references/pipeline.md # one table of what each D/T/H stage needs before the next (v21.214.0); how to interview (moved here v21.248.0)
 │   ├── planning/SKILL.md             # /crabshell:planning (existing P documents)
 │   ├── ticketing/SKILL.md            # /crabshell:ticketing (T documents)
 │   │   └── references/ticket-template.md # Ticket document template (v21.132.0; Step B: one Verify flow per discussion, v21.234.1)
 │   ├── investigating/SKILL.md        # /crabshell:investigating (I documents)
 │   ├── (light-workflow retired v21.112.0 — one-pass work records via discussion + ticket)
-│   ├── verifying/SKILL.md            # /crabshell:verifying (direct-use verification and the one-pass Verify flow; rewritten v21.193.0, v21.221.0; who looks first v21.246.0; known mismatches corrected first v21.247.0)
+│   ├── verifying/SKILL.md            # /crabshell:verifying (direct-use verification and the one-pass Verify flow; rewritten v21.193.0, v21.221.0; who looks first v21.246.0; known mismatches corrected first v21.247.0; both wholes counted v21.248.0)
 │   ├── status/SKILL.md               # /crabshell:status (plugin healthcheck)
 │   ├── lint/SKILL.md                 # /crabshell:lint (Obsidian document lint checks) (v21.70.0)
 │   ├── search-docs/SKILL.md          # /crabshell:search-docs (BM25 document search) (v21.72.0)
@@ -296,10 +296,11 @@ crabshell/
 │   ├── starting-over/SKILL.md        # /crabshell:starting-over (rejected way of making: new worker, new folder with accepted files only) (v21.246.0)
 │   ├── finding-special-cases/SKILL.md # /crabshell:finding-special-cases (one-case edits: broken assumption, every place it holds) (v21.213.0)
 │   ├── finding-dead-code/SKILL.md    # /crabshell:finding-dead-code (find code nothing reaches, check code included) (v21.194.0)
+│   ├── making-skills/SKILL.md        # /crabshell:making-skills (a new skill, or the must-do steps added to an existing one) (v21.248.0)
 │   ├── structuring/SKILL.md          # /crabshell:structuring (structure for the person who receives the result) (v21.144.0)
 │   └── hotfix/SKILL.md               # /crabshell:hotfix (a small change: H document written right before the edit; append to existing H records) (v21.75.0, v21.212.0)
 │
-├── codex-skills/                     # Codex-native bundled skills (19 total)
+├── codex-skills/                     # Codex-native bundled skills (20 total); each SKILL.md has a ## Must Do list near its top (v21.248.0)
 │   ├── sync-hosts/scripts/           # Cross-host sync skill + junction-safe sync-hosts.js wrapper (v21.225.0)
 │   ├── setup-project/                # Project concept and 4-path ## Goal setup + open-document linking (v21.224.0)
 │   ├── progress/scripts/             # Progress board skill + progress.js wrapper (runs scripts/progress.js from the installed plugin)
@@ -311,6 +312,7 @@ crabshell/
 │   ├── finding-dead-code/            # Unused-code discovery skill (v21.194.0)
 │   ├── finding-special-cases/scripts/ # One-case edit finder + special-cases.js wrapper (v21.213.0)
 │   ├── starting-over/scripts/        # New start for a rejected way of making + start-over.js wrapper (v21.246.0)
+│   ├── making-skills/                # Writing skills with must-do steps; same text as skills/making-skills (v21.248.0)
 │   ├── structuring/                  # Reader-first structuring skill (v21.144.0)
 │   ├── verifying/                    # Direct-use verification and the Verify flow (v21.221.0)
 │   └── {discussing,planning,ticketing,investigating,hotfix,knowledge}/scripts/codex-docs.js
@@ -550,6 +552,7 @@ L1 generation:
 
 | Version | Key Changes |
 |---------|-------------|
+| 21.248.0 | D252: every `skills/` and `codex-skills/` SKILL.md has a `## Must Do` list near its top (one to five steps, each with what it leaves; `_test-skill-text-contract.js` checks that the list is there, the number of steps, their numbering, `Leaves:` and that the making-skills texts are equal, not where the list sits or that a step comes from the body), and a step that compares puts both wholes together, counts or measures in both what was asked to match, corrects that and counts again (also in verifying **Who looks first**). New skill `making-skills` on every host (one text in `skills/` and `codex-skills/`). `rule-source-notice.js`: `MUST_DO_NOTICE` when a SKILL.md is created with the Write tool without a step line under the heading (code blocks aside). New steps: search-memory `--deep` before "nothing found" (both hosts), search-docs opens a ranked document. discussing: rules said twice merged, the interview method moved to `references/pipeline.md` to stay under 16,000 bytes |
 | 21.247.0 | D251: `core/rules-text.js` `RULE_REFERENCE` (**Working against a reference**) is one text used by the task contract and `WORKER_RULE_LINES`: settle what must match and what must be preserved, compare the current result with the reference before accepting, extending or combining, correct the mismatch that matters most and compare again; it replaces "Open named references before implementing", whose bug-fix half is now a line of its own; a worker looks once per batch of changes, not once per batch (`core/rules-text.js`, `shared-context.js`). verifying **When**: a known mismatch that can still be corrected is not left to the check; discussing Step 3: criteria name what must match and what must be kept, not a comparison (both hosts) |
 | 21.246.0 | D250: work whose way of making was rejected starts over. New `scripts/start-over.js` (Codex wrapper in `codex-skills/starting-over/scripts/`) and skill `starting-over` on every host: `--keep` copies only the named files into a new folder outside the project, with its own git repository (one commit) and `.crabshell`; a file named in `--rejected-files` is refused; the old folder's path is changed to the new one in text files; names that did not come along, compressed files and files whose path could not be changed are listed; `BRIEF.md` is written. `--return --files` brings accepted files back, all or none, keeps a `.bak` and writes nothing when one of them changed since the start (hashes in `.crabshell/start-over/`). `core/handoff-brief.js`: messages are no longer left out over 9,500 characters (a brief sent through Orca has to fit into one request, 1 MB); the ones since the last hand-on (session state `handed-on`) and those the brief names stand on top with the question the worker settles first, the others in an appendix; struck-through criteria and skill lines are left out; any command that names a `BRIEF.md` holding the start-over mark hands work on, and that brief gets no path of the old ticket or records; the first hand-on after new messages names the skill to the coordinator. `core/user-messages.js` `splitMessages`, `briefTop`, `briefAppendix`; `core/turn-intent.js` `withoutOrcaNotices`. `core/rules-text.js`: the failure line starts over the first time a way of making is rejected. verifying: **Who looks first**; discussing: Out of Scope holds only what the user excluded (both hosts) |
 | 21.245.0 | D249: on agy the user's messages come from its transcript. `core/user-words.js` also reads agy steps (`USER_INPUT`, `CHECKPOINT`), index version 3, and `personTexts` returns `signed` (the transcript says who sent each message) and `shortened`; `core/agy-transcript.js` `wholeTranscript` picks `transcript_full.jsonl` beside the given `transcript.jsonl`; `core/user-messages.js` `shortenedNotice` names the messages file once after each shortening, sent by `adapters/agy/pre-invocation.js` before any model call. |

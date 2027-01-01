@@ -14,6 +14,11 @@ disable-model-invocation: true
 
 This skill cleans global `CLAUDE.md` and `rules/*.md` (never wipes blindly) and applies two Claude Code settings (`autoMemoryEnabled: false` and `permissions.deny` for global `CLAUDE.md` and `rules/**`) in **clean → deny** order. It never touches Claude Code auto memory folders (`projects/*/memory/`); use `/crabshell:clear-claude-memory` for that.
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Run `--list` and put every line it prints from `CLAUDE.md` and from each `rules/*.md` on the Keep or the Remove list; no line is on neither. Show the user both lists, and keep the cleaned text in a temporary file until it is applied. Leaves: the two lists in the reply
+- M2: Run `--apply` only after the user's explicit yes, and read what it printed. Open the written files: they hold the confirmed text, and the originals are in the printed backup folder; with `--settings-only` there are none, only the settings result. Leaves: the backup path, the updated files and the settings result in the reply
+
 ## Step 1: Inspect and propose Keep / Remove
 
 1. List the current files without modifying anything:

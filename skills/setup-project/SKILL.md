@@ -18,6 +18,13 @@ description: "Write .crabshell/project.md concept and user-confirmed ## Goal (es
 
 Which part to do: a missing file or an outdated concept → Part A. No goal yet, or a goal to sharpen, change or extend → Part B. A new file gets Part A first.
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Before writing a line, open the sources in one batch: the manifest, `README.md`, the git remote and the top-level folders, the project instruction file for a new file, and for a goal the open documents and the latest logbook. Each sentence, constraint and condition you draft comes from something you opened or the user said. Leaves: the draft in chat, with what you opened
+- M2: Tag every line of a goal draft `[Confirmed]`, `[Inferred]` or `[Conflict]` by holding it against what the user said, here or in a document that records it. Ask about each inferred or conflicting line that changes what the goal means. Leaves: the tagged draft in chat
+- M3: Write the file only after an explicit yes to the draft you showed; silence, or going on with the work, is not a yes. Leaves: the user's answer, and for a goal the `Confirmed:` line
+- M4: After saving, hold the file against the one before: every `## ` section you were not asked to change is still there and unchanged, and the concept has at most 10 lines and fewer than 500 characters. For a goal, run the reader in B6: it prints `"reason":"confirmed"` with the IDs and `Now` you saved, or the `declined` date. Leaves: the list of sections before and after, and the reader's printed line
+
 ## Part A: Concept
 
 ### A1: Check the existing file

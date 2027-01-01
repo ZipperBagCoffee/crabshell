@@ -7,6 +7,14 @@ description: "Start work over with a new worker in a new folder that holds only 
 
 A rejected result that the next worker can see pulls the next attempt back to the same way. So the work starts again with a new worker, in a new folder where that result is not, from a starting point you name.
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Open the user's own messages about this work and take the starting point from them: an accepted part, an original, a source or another method. When nothing good to start from is known, find it first or ask. Leaves: the starting point in BRIEF.md
+- M2: Go through the project folder and put every file of this work on one of two lists: accepted parts, originals and inputs in `--keep`, everything made the rejected way, its scripts, renders, measurements and reports too, in `--rejected-files`. Leaves: both lists in the command you ran
+- M3: Before a worker starts, settle every point the command printed under "Look at before a worker starts". Then open BRIEF.md and hold each "do not" you wrote against the user's messages and the project rules; take out the ones neither of them says. Leaves: BRIEF.md, and in the reply what you did for each point
+- M4: Start a new worker with the printed command, not the old conversation, and open its first part and how it was made before asking for more: did it start from the named starting point, is the rejected way gone, is what the user complained about gone? If it was made the old way again, stop it and go back to step 1. Leaves: the first part, and the three answers with the files you opened
+- M5: Bring back only the accepted files with `--return`, then open the result in the project itself and see that it is the one you accepted in the new folder. When the command names a file that changed since the start, compare the two and join them, or ask the user. Leaves: the printed list of files and what you saw in the project
+
 ## When
 - "Don't sculpt it from a block, start from the accepted base." The way it was made is rejected: start over, the first time it is said.
 - "The left sleeve is 2 cm too long." A small flaw: fix it in place.

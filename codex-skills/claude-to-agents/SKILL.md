@@ -5,6 +5,11 @@ description: Convert CLAUDE.md instructions into Codex-oriented AGENTS.md guidan
 
 # Claude To Agents
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Run the script, read what it printed and report it: the line `Wrote AGENTS.md from CLAUDE.md`, or its refusal because an `AGENTS.md` is already there. Overwrite an existing one with `--force` only on purpose, and say so. Leaves: the printed line in the reply
+
+## Use
 `{SKILL_DIR}` is the folder holding this `SKILL.md`; `{PROJECT_ROOT}` is the active project root. Run the bundled script by its absolute path:
 
 ```bash

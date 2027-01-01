@@ -9,6 +9,12 @@ description: "Show the project progress board (decisions needed, current work, w
 
 Every command reads the project's own records. Reading never writes to disk; only `correct`, `alias` and `unlink` save a change, and only for the work item the user named.
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Run the board and show what it printed, its group counts and its page line included. Before saying that something is missing, finished or next, read the later pages (`--page=N` or `--all`) or open that work item. Leaves: the printed board in the reply
+- M2: Treat an unconfirmed logbook excerpt as a lead: open its source, or run `evidence` for that work item, before you repeat it as a fact. Leaves: the source beside the statement in the reply
+- M3: After `correct`, `alias` or `unlink`, show the item as it was read back and the printed message. When the exit is not zero, say that the saved change may still conflict with another one. Leaves: the item read back and the message, in the reply
+
 ## Show the board
 
 ```bash

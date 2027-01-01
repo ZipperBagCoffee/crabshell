@@ -11,6 +11,11 @@ description: "Manually saves the current session context to memory files on dema
 
 # Save Memory
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Write the summary to a new file, run `append-memory.js` on it and read what it printed: only `Appended to …` means it was saved. When it says `A prepared delta job exists`, run the memory-delta skill first, then the same command again. Leaves: the printed line in the reply and the new entry at the end of `logbook.md`
+
+## Use
 Usage: `/crabshell:save-memory`
 
 1. Write the session summary with the Write tool to `{PROJECT_DIR}/.crabshell/memory/manual-summary-{YYYYMMDD-HHMMSS}.txt`. Use a new name each time.

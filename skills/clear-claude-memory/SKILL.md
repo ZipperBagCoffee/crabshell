@@ -14,6 +14,11 @@ disable-model-invocation: true
 
 This skill archives Claude Code's built-in per-project auto memory folders (`<config>/projects/*/memory/`) by moving them to `<config>/crabshell-backup/<timestamp>/memory/<projectFolder>/`. It never deletes files, never touches Crabshell project memory (`.crabshell/memory/`), never touches `<config>/memory/`, and never touches session transcripts (`projects/*/*.jsonl`).
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Run the script without arguments and show the user every folder it lists with its file count. Run `--confirm` only after their explicit yes. Leaves: the list and the user's answer
+- M2: Hold the numbers printed after the move against the preview: as many folders and files moved as were listed. Name each one that did not move. Leaves: the backup folder path and both pairs of numbers in the reply
+
 ## Step 1: Preview target folders (read-only)
 
 Run the script without arguments to list every auto memory folder and its file count:

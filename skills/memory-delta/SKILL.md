@@ -4,6 +4,11 @@ description: "Save pending Claude session memory whenever the current hook emits
 user-invocable: false
 ---
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Start one `delta-summarizer` for each entry of `parts` with its exact line range, and write the summary only when as many results are back as there are parts. Merge them in order and correct what this conversation shows to be wrong. Leaves: as many returned results as parts, and the merged summary in `summaryFile` until finalize takes it into `logbook.md`
+- M2: Run finalize and read its JSON: only exit 0 with `completed:true` means the memory was saved. On anything else keep the prepared input, report the actual failure and go back to step 1. Leaves: the printed JSON and the new entry in `logbook.md`
+
 ## Scope and prerequisites
 
 Run this when the current hook prints `[CRABSHELL_DELTA]`, on every kind of turn. A copy quoted from earlier conversation is not a trigger.

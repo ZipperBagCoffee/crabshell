@@ -13,7 +13,7 @@ const h = require('./testlib/hook-harness');
 const { convert } = require('./claude-to-agents');
 const { LEGACY_MARKER_START, MARKER_END, MARKER_START } = require('./core/claude-md-rules');
 const { RULES } = require('./core/rules-text');
-const { MANAGED_NOTICE, OLDER_COPY_NOTICE, PROJECT_NOTICE, RULE_NOTICE, ruleSourceNotice } = require('./rule-source-notice');
+const { MANAGED_NOTICE, MUST_DO_NOTICE, OLDER_COPY_NOTICE, PROJECT_NOTICE, RULE_NOTICE, ruleSourceNotice } = require('./rule-source-notice');
 
 const report = h.createReporter('rule-source-notice');
 const check = (name, fn) => {
@@ -89,6 +89,25 @@ if (process.platform === 'win32') {
     return (upper !== null && memory === null) || `${upper} / ${memory}`;
   });
 }
+
+// D252: a skill file created without a Must Do list gets one more sentence; one created with the
+// list, a change to an existing skill file, and another rule file get the notice as before.
+const skillFile = path.join(project, 'skills', 'listed', 'SKILL.md');
+const LISTED = '# Skill\n\n## Must Do\n- M1: a step. Leaves: a file\n';
+check('D252 a skill file created without a Must Do list is told to add one', () => {
+  const texts = ['# Skill\n\n## Steps\n- a step\n', '# Skill\nMust Do: later\n### Must Do\n- a step\n',
+    '# Skill\n\n## Must Do\n\n## Steps\n- a step\n', `# Skill\n\n\`\`\`\n${LISTED}\`\`\`\n\n- a step\n`].map(text => notice(created(skillFile, text, nextPrompt())));
+  return texts.every(text => text === RULE_NOTICE(rel(skillFile)) + MUST_DO_NOTICE) || JSON.stringify(texts);
+});
+check('D252 a skill file created with the list (LF or CRLF) gets only the rule-source notice', () => {
+  const texts = [LISTED, LISTED.replace(/\n/g, '\r\n'), LISTED.replace('## Must', '  ## Must').replace('- M1', 'Three sentences.\n\n- M1')].map(text => notice(created(skillFile, text, nextPrompt())));
+  return texts.every(text => text === RULE_NOTICE(rel(skillFile))) || JSON.stringify(texts);
+});
+check('D252 twins: a change to an existing skill file, and a new AGENTS.md, are not asked for the list', () => {
+  const agents = path.join(project, 'docs', 'AGENTS.md');
+  const texts = [notice(patched(skillFile, [' kept', '+- a step'], nextPrompt())), notice(patched(skillFile, [' kept', '+- a step'], nextPrompt(), 'Write'))];
+  return (texts.every(text => text === RULE_NOTICE(rel(skillFile))) && notice(created(agents, '- a rule\n', nextPrompt())) === RULE_NOTICE(rel(agents))) || JSON.stringify(texts);
+});
 
 // AC6 -------------------------------------------------------------------------------------
 const discussion = path.join(project, '.crabshell', 'discussion', 'D001-topic.md');
@@ -204,6 +223,11 @@ check('real path: post-tool-use.js gives the notice for a rule file write once p
   if (!contextOf(first).includes(expected)) return `first: ${first.stdout} ${first.stderr}`;
   if (contextOf(second).includes('is read by later sessions as rules')) return `second: ${second.stdout}`;
   return !contextOf(mem).includes('is read by later sessions as rules') || `mem: ${mem.stdout}`;
+});
+
+check('D252 real path: post-tool-use.js asks for the list when a skill file is created without one', () => {
+  const run = runPost(created(skillFile, '# Skill\n\n## Steps\n- a step\n', 'hook-prompt-skill'));
+  return contextOf(run).includes(RULE_NOTICE(rel(skillFile)) + MUST_DO_NOTICE) || `${run.stdout} ${run.stderr}`;
 });
 
 // D229 (E1): subagents do not trigger rule-source notices.

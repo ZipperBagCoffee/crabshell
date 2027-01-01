@@ -5,6 +5,14 @@ description: "Create or update discussion documents for decisions and plans (/di
 
 # Discussion Document Skill
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Before writing the Plan, open the files, the git history and the earlier documents this work touches, and the project's own constraints. Write on the **Analysis:** line what each showed. Leaves: `## Constraints`, and the **Analysis:** line with its paths
+- M2: Put everything the user asked for about this work in one list and hold it against the Intent Anchor and the ticket criteria: each has its place in both, and one is left out or shrunk only with the user's answer. Leaves: `## IA Source Mapping` and the criteria under **Tickets:**
+- M3: Give only the Plan and its files to a reviewer of the same or a higher model tier who did not write it, and change the Plan where a finding holds. Leaves: the **Design review:** line with findings → fixes, or the `none:` reason
+- M4: Show the user the whole Plan before any ticket is made, and write down their own answer. Leaves: the **User confirmation:** line with the decision and its date
+- M5: When a decision comes up later, first change every line of the body and every ticket it affects, with the old value struck through. Then add the log entry that names what changed. Leaves: the changed lines and the log entry
+
 ## Modes
 
 - **Create mode:** `/discussing "title"` creates a new discussion.
@@ -14,7 +22,7 @@ description: "Create or update discussion documents for decisions and plans (/di
 
 ## Pipeline
 
-Read `references/pipeline.md` (next to this file) once per session, and again after compaction: one table of what each stage — writing the discussion, a decision, a ticket, an unplanned file, a ticket done and verified, closing — needs before the next. The ticketing and hotfix skills follow it, and the guards check the same things.
+Read `references/pipeline.md` (next to this file) once per session, and again after compaction: one table of what each stage needs before the next, from writing the discussion to closing it. The ticketing and hotfix skills follow it, and the guards check the same things.
 
 ---
 
@@ -44,9 +52,7 @@ Infer these from the user's request when clear; ask only for what is missing:
 3. **Intent Anchor:** What are the specific, measurable outcomes? (IA items)
 4. **Out of Scope:** What did the user exclude? (an exclusion of your own is a proposal to ask about, not an entry)
 
-**Interview:** look in files, git history and earlier documents first; never ask what they answer. Unless the user explicitly asks for an interview, skip it when user, goal/why, success condition, binding constraint and out of scope are already clear enough that two readings would not build different things. When nobody can answer (CI, loop, worker), list missing slots as blockers and stop.
-- Ask one concrete question per round about an open slot (state your reading in one line; frame trade-offs as two balanced options with costs, neither recommended; unpack buzzwords into two concrete cases). At round 8 ask whether to continue or summarize; stop after 3 rounds with no decision.
-- Once all five slots are concrete, show a 6-line summary (Outcome / User / Why now / Success / Constraint / Out of scope) plus one untested trade-off; only an explicit yes (not silence) confirms it before writing the D document.
+**Interview:** look in files, git history and earlier documents first; never ask what they answer. Unless the user explicitly asks for an interview, skip it when user, goal/why, success condition, binding constraint and out of scope are already clear enough that two readings would not build different things. When nobody can answer (CI, loop, worker), list missing slots as blockers and stop. How to ask: `references/pipeline.md`, Interview.
 
 **Convergence Criteria:** Use the observable conditions in the request. If they are missing, ask the user how to tell when the goal is met.
 
@@ -175,7 +181,7 @@ Glob and read `.crabshell/discussion/D{NNN}-*.md`. If it is missing, tell the us
 
 ### Step 2: Change the body, then append the log entry
 
-When the entry records a decision (stage 2: a new request, a scope or plan change, something dropped), change the body first: add or edit the Intent Anchor, Out of Scope, Constraints, Convergence Criteria or Plan lines it affects, keeping each replaced value as ~~strike-through~~ with the reason and date, and add an IA Source Mapping row for a new IA item. Then append the entry, naming what changed ("→ IA-5 added; Plan Changes: X"). Dropping an item or moving it out of scope needs the user's answer first.
+When the entry records a decision (stage 2: a new request, a scope or plan change, something dropped), change the body first: add or edit the Intent, Intent Anchor, Out of Scope, Constraints, Convergence Criteria or Plan lines it affects, keeping each replaced value as ~~strike-through~~ with the reason and date, and add an IA Source Mapping row for a new IA item. Then append the entry, naming what changed ("→ IA-5 added; Plan Changes: X"). Dropping or shrinking an item, or moving it out of scope, needs the user's answer first.
 
 Append to the end of the document:
 
@@ -196,7 +202,7 @@ Before `concluded` or `abandoned`, fill `## Closing Check` (Pipeline, stage 6): 
 
 ### Step 3: Update INDEX.md if status changed
 
-On a status change, update this ID's status column in `.crabshell/discussion/INDEX.md`.
+Update this ID's status column in `.crabshell/discussion/INDEX.md`.
 
 ### Status Transitions
 
@@ -207,11 +213,10 @@ On a status change, update this ID's status column in `.crabshell/discussion/IND
 
 ## Rules
 
-1. **The body is the current state, the log is its history.** Context stays as written. Intent, Intent Anchor, Out of Scope, Constraints, Convergence Criteria, IA Source Mapping, Plan and Closing Check are changed whenever a decision changes them, before or after tickets exist; a replaced value stays as ~~strike-through~~ with the reason and date, and the log entry says what changed. A plan change after tickets exist also changes the tickets it affects.
+1. **The body is the current state, the log is its history.** Context stays as written; every other section changes with a decision as Update Mode Step 2 says, before or after tickets exist. A plan change after tickets exist also changes the tickets it affects.
 2. **Timestamps** use local time: `[YYYY-MM-DD HH:MM]`
-3. **The discussion carries the plan.** The user confirms the `## Plan` before any ticket. The docs guard blocks a new ticket while a design line is empty. Each ticket's `## Implementation Details` carries the plan's specifics for its part, and its `## Intent Fidelity` compares the result with this discussion. Tickets name this discussion as parent (`D{NNN}_T{NNN}`, created with `/ticketing D{NNN} "title"`) and are listed in INDEX.md's Related column. A discussion linked to an existing plan keeps its "→ See [[P{NNN}-{slug}|P{NNN}]]" entries.
-4. **Closing needs the Closing Check:** a D becomes `concluded` or `abandoned` only after its `## Closing Check` (Pipeline, stage 6) accounts for every IA item, carried-over item, log entry and ticket; a row left undone (unfinished item, ticket not `verified`, carried-over item not taken) says why and how to do it next time. A related existing plan must be `done`.
-5. **Concluding:** A discussion that is its tickets' parent is never concluded by the ticketing cascade; it concludes with an explicit status change entry. Only a discussion linked to an existing plan auto-concludes when that plan becomes `done`.
-6. **Intent Anchor reference:** The parent works from the current Intent Anchor and Plan when writing tickets and while executing them. IA items change only by the user's request or answer: a new request becomes a new IA item at once (stage 2); an item is dropped or moved out of scope only with the user's answer, never on the parent's or a worker's own judgment.
-7. **Items that conflict:** when two items of the discussion conflict during the work, first look for a way that keeps both; only when none works, weigh which matters more. Dropping or shrinking an item still needs the user's answer (Rule 6).
-8. **One at a time, one round:** one discussion is open at a time. After one round it is closed, finished or not; what is left starts in a new discussion that carries it over.
+3. **The discussion carries the plan.** The docs guard blocks a new ticket while a design line is empty. Each ticket's `## Implementation Details` carries the plan's specifics for its part, and its `## Intent Fidelity` compares the result with this discussion. Tickets name this discussion as parent (`D{NNN}_T{NNN}`) and are listed in INDEX.md's Related column. A discussion linked to an existing plan keeps its "→ See [[P{NNN}-{slug}|P{NNN}]]" entries.
+4. **Closing needs the Closing Check** (Step 2b). A related existing plan must be `done`.
+5. **Concluding:** A discussion that is its tickets' parent concludes only with an explicit status change entry, never by the ticketing cascade. Only one linked to an existing plan auto-concludes when that plan becomes `done`.
+6. **Intent Anchor reference:** The parent works from the current Intent Anchor and Plan when writing tickets and while executing them. IA items change only by the user's request or answer: a new request becomes a new IA item at once; an item is dropped, shrunk or moved out of scope only with the user's answer, never on the parent's or a worker's own judgment.
+7. **Items that conflict:** when two items of the discussion conflict during the work, first look for a way that keeps both; only when none works, weigh which matters more. Rule 6 still holds.

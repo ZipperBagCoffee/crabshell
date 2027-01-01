@@ -11,6 +11,12 @@ description: "BM25 full-text search across all D/P/T/I/H/W/K documents in .crabs
 
 # Search Documents
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Run the search and report the ranked documents with their paths, or the message it printed instead. When nothing matches, say that only documents with frontmatter were searched. Leaves: the ranked list or the message in the reply
+- M2: Open a ranked document before you say what it decided or found; its rank only says that the words match. Leaves: the path and the passage you used, in the reply
+
+## Use
 Usage: `/crabshell:search-docs [query]`
 
 ```bash

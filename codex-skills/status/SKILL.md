@@ -5,6 +5,11 @@ description: Diagnose live Claude Code CLI and Codex CLI Crabshell installation,
 
 # Crabshell Codex Status
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Run the doctor and report every check with its status and every host row with its states, the Codex app exactly as observed. Count the checks and host rows in the JSON and in your report: the numbers are the same. Leaves: the full report in the reply
+
+## Use
 `{SKILL_DIR}` is the folder holding this `SKILL.md`; `{PROJECT_ROOT}` is the active project root.
 Run the bundled doctor by its absolute path:
 

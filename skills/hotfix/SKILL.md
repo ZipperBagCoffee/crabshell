@@ -5,6 +5,11 @@ description: "Write a hotfix (H) document for a small change (a few lines in 1-2
 
 # Hotfix Skill (a small change → one H document)
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Before the edit, name the assumption that broke, search the project for every other place it holds, and put them all in the fix. After the edit search again: none is left. Leaves: the **Kind:** line with the places, or with the search that found none
+- M2: After the fix, use the finished result the way its user would and hold what you see against the expected result written in the hotfix. Write what you did, what you saw and what you did not check before you set the INDEX row to `done` and report. Leaves: `## Check`, the new Log entry and the INDEX row
+
 ## Purpose
 
 A small change (a few lines in 1–2 files, no hook/guard/gate code) or unplanned work gets one hotfix document right before editing — stating problem, fix, skills, and check — and starts immediately without waiting for confirmation. Fixes from one Verify list share one hotfix; defects found *after* Verify review are recorded as work waiting for the user's decision, not hotfixed in the same run; notes stay in the report. Work-gate file-path matching follows `skills/discussing/references/pipeline.md` (stage 3c); if a file belongs to an active ticket, add it to that discussion's Plan and ticket instead.

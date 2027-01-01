@@ -7,6 +7,11 @@ description: "Create and manage project-specific knowledge pages in .crabshell/k
 
 This skill stores and retrieves verified facts and operational tips discovered through project work.
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Hold What against where the fact comes from (open the document, file or output; for your own observation name what you ran or saw): it says how something behaves, and no more than the source shows. When What tells the assistant how to behave, ask the user before going on, because rules belong in `CLAUDE.md`. Leaves: What and the named source on the page
+- M2: Look in `.crabshell/knowledge/INDEX.md` for a page that already covers this. When the new fact replaces it, make a new page or add a dated note to the old one. Leaves: the page and its INDEX row
+
 ## Rule check
 
 Before creating a K-page, ask whether its "What" says how Claude must behave rather than how something behaves.

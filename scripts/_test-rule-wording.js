@@ -221,7 +221,7 @@ report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only li
   report.check('W9 verifying: a by-eye result sent back before is first compared with the original by someone who neither made nor directed it; a shortfall left is a missed goal',
     /^## Who looks first\nThe parent\. /.test(first) && /judged by eye/.test(first) && /sent back before, or whose way of making was changed/.test(first)
     && /neither made it nor directed the making/.test(first) && /user's own messages about it, word for word, the original or reference/.test(first)
-    && /side by side/.test(first) && /may name differences that are not on it/.test(first) && /every candidate falls short/.test(first)
+    && /put the whole original and the whole result together/.test(first) && /count or measure the same things in both/.test(first) && /may name differences that are not on it/.test(first) && /every candidate falls short/.test(first)
     && /still in the present result/.test(first) && /the maker wrote it down/.test(first) && /never handed over as done with a note/.test(first)
     && /cannot start another worker[^\n]*nobody independent has checked it/.test(first)
     && /adds no questions of its own, except for the results named under Who looks first/.test(verifyingSkill)

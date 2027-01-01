@@ -5,6 +5,14 @@ description: "Create or update execution tickets under a discussion or plan (/ti
 
 # Ticket Document Skill
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Put every item of the current Intent Anchor, every result the Plan promises and everything the user fixed in one list beside the criteria of all the tickets: each has a criterion, or the user's decision that puts it out of scope. Beside each criterion write what its user does and what they should end up seeing. Leaves: the numbered criteria and `## Verification` of each ticket
+- M2: Open every worker's brief with the user's own messages about the work, word for word, then the reviews, skill clauses and rules as their text or exact file and lines; your reading comes last, marked as yours. Before sending, hold each ban, exclusion and count about the work against those originals, and take out the ones they do not state or mark them as a suggestion. Leaves: the brief as it was sent
+- M3: For every criterion use the finished result the way its user would, in the real setting (exported build, real folder, real host session), and copy what you ran and what you saw into its line; a worker's run counts only after you opened its output or capture. A criterion nobody ran is `left`, never `pass`. Leaves: `## Verification Results`, one line for each criterion, with the output or capture it speaks of
+- M4: Read the deleted lines of `git diff` (`git diff HEAD` when staged) and hold each removed function, class or export against the criteria. Then open the files that call, import or share state with the changed ones, and the project rules, and look for a contradiction. Leaves: the deletion check in `## Verification Results`, and the files you opened under Coherence
+- M5: Open each skill on the **Skills:** line and each result it produced again, not from memory, and look in the result for every step the work needed. A missing step is a mismatch and joins the list to fix. Leaves: the `Result:` and `Check:` lines in `## Skill Use`, naming what you opened
+
 ## Modes
 
 - **Create mode:** `/ticketing D001 "title"` creates a ticket under discussion D001. `/ticketing P001 "title"` creates one under an existing plan P001.

@@ -5,6 +5,12 @@ description: Sync Crabshell across Codex and Antigravity CLI (agy), and enable o
 
 # Sync Hosts
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Run the command and read every line it printed: each host with its status, a failed, skipped or untouched one included. Report them as printed. Leaves: the printed lines in the reply
+- M2: When Codex was updated, tell the user to start a new Codex session and review the hooks in `/hooks`: Codex does not run the hooks of the new version until they are approved. Leaves: that sentence in the reply
+
+## Use
 `{SKILL_DIR}` is the folder holding this `SKILL.md`. Run the bundled script by its absolute path.
 
 Check auto-sync setting, active version, and last sync result:

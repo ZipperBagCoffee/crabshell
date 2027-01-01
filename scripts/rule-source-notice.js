@@ -20,6 +20,9 @@
 //       Claude's own in parentheses is noticed. The discussing and investigating skills' line
 //       for a project with no constraints (NONE_DECLARED) has no source to be in and is not
 //       noticed.
+// D252: a skill file (SKILL_FILE) created without a MUST_DO list gets one more sentence
+// pointing to the making-skills skill. A change to an existing skill file gets none: adding the
+// list there is work nobody asked for.
 // Added lines: the '+' lines of tool_response.structuredPatch; without a patch, the lines
 // only in an Edit's new text, or a Write's content (a create, whose patch is empty). Blank
 // lines do not count, so a write that only removes lines is silent. Paths compare with
@@ -48,7 +51,12 @@ function documentPath(filePath) {
 const { squeeze } = require('./core/user-words');
 
 // Instruction, skill and rule files the hosts load as rules.
-const RULE_FILE_NAMES = ['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', 'GEMINI.md', 'SKILL.md'];
+const SKILL_FILE = 'SKILL.md';
+const RULE_FILE_NAMES = ['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', 'GEMINI.md', SKILL_FILE];
+// The list of steps that must not be skipped (the making-skills skill): its heading, and a list
+// line before the next heading. An example inside a code block is no list.
+const CODE_BLOCK = /^ {0,3}(`{3,}|~{3,})[\s\S]*?^ {0,3}\1/gm;
+const MUST_DO = /^ {0,3}##[ \t]+Must Do[ \t]*\n(?:(?! {0,3}#{1,2}[ \t]).*\n)*?[ \t]*(?:[-*+]|\d+[.)])[ \t]+\S/m;
 // Rule folders: under a project's .claude folder, and under the configuration folder itself.
 const CLAUDE_FOLDER = '.claude';
 const RULE_SUBDIRS = ['rules', 'agents', 'commands'];
@@ -78,6 +86,7 @@ const linesOf = text => String(text == null ? '' : text).replace(/\r\n?/g, '\n')
 const readText = file => { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } };
 
 const RULE_NOTICE = file => `[CRABSHELL] ${file} is read by later sessions as rules. Each rule you added there must come from the user's words or a decision they confirmed; a standard of your own is written as yours ("Claude's judgment, not the user's") or left out.`;
+const MUST_DO_NOTICE = ' This new skill has no "## Must Do" list. Unless it is only looked up or the user gave its exact text, open the crabshell:making-skills skill and add the steps that must not be skipped, each saying what to count, measure, run or open, what to hold it against, and what it leaves.';
 // D220: a line copied from Crabshell's managed rules block is in the file, but it is Crabshell's
 // rule, not the project's; saying it is "not in the file" sent sessions looking for a typo.
 const MANAGED_NOTICE = file => `[CRABSHELL] The new [Project] line in ${file} comes from Crabshell's managed rules block (headed "${MARKER_START}", "${CONVERTED_HEADING}" or, up to v21.241.0, "${LEGACY_MARKER_START}"), which every session already loads; it is not a project constraint. Leave it out, or put the project's own rule there.`;
@@ -188,6 +197,14 @@ function projectLineNotice(lines, projectRoot, shownPath) {
   return PROJECT_NOTICE(shownPath, projectFileLabel(projectRoot));
 }
 
+// True for a skill file this write created without a Must Do list.
+function lacksMustDo(file, payload, write) {
+  if (comparable(path.basename(file)) !== comparable(SKILL_FILE)) return false;
+  const response = payload.tool_response;
+  return Boolean(response) && response.type === 'create' && typeof write.content === 'string'
+    && !MUST_DO.test(linesOf(write.content).join('\n').replace(CODE_BLOCK, ''));
+}
+
 function displayPath(file, projectDir) {
   const relative = path.relative(projectDir, file);
   return relative && !relative.startsWith('..') && !path.isAbsolute(relative) ? forward(relative) : forward(file);
@@ -217,7 +234,7 @@ function ruleSourceNotice(payload, projectDir, options = {}) {
       if (noticed.has(key)) continue;
       let notice = null;
       if (kind.kind === 'rule') {
-        notice = RULE_NOTICE(displayPath(file, projectDir));
+        notice = RULE_NOTICE(displayPath(file, projectDir)) + (lacksMustDo(file, payload, write) ? MUST_DO_NOTICE : '');
       } else {
         notice = projectLineNotice(lines, path.dirname(kind.storageRoot), displayPath(file, projectDir));
       }
@@ -237,6 +254,7 @@ module.exports = {
   NONE_DECLARED,
   PROJECT_INSTRUCTION_FILES,
   MANAGED_NOTICE,
+  MUST_DO_NOTICE,
   OLDER_COPY_NOTICE,
   PROJECT_NOTICE,
   RULE_DIRS,

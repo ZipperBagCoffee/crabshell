@@ -5,6 +5,15 @@ description: Create or update a Crabshell discussion (D) for design decisions, i
 
 # Discussing
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Before writing the Plan, open the files, the git history and the earlier documents this work touches, and `## Constraints` in `.crabshell/project.md`. Copy each project rule word for word, and write among the Plan's evidence what you opened and what it showed. Leaves: `## Constraints`, and the inspected evidence in `## Plan` with its paths
+- M2: Put everything the user asked for about this work in one list and hold it against the Intent Anchor and the ticket criteria: each has its place in both, and one is left out or shrunk only with the user's answer. For work that must match a reference, the criteria name what must match it and what must be kept. Leaves: the Intent Anchor and the criteria under **Tickets:**
+- M3: Give only the Plan and its files to a reviewer of the same or a higher model tier who did not write it, and change the Plan where a finding holds. A low-risk change that is easy to undo takes `none: reversible internal structure` instead. Leaves: the **Design review:** line with findings → fixes, or the `none:` reason
+- M4: Show the user the whole Plan before any ticket is made, and write down their own answer. Leaves: the **User confirmation:** line with the decision and its date
+- M5: When a decision comes up later (a new request, a changed scope or plan, something dropped), first change every line of the body and every ticket it affects, with the old value struck through. Then add the log entry that names what changed. Leaves: the changed lines and the log entry
+
+## Use
 For a new work plan, use the current discussion's `## Plan` section. If the discussion already exists, update it in place and append a dated entry to its Discussion Log. Use the creation command only for a new discussion.
 
 Keep backticks and `$` out of quoted arguments. Use Edit after creation to insert them. If a `[Project]` rule contains `;`, omit it from `--constraints` and use Edit after creation to insert the entire rule on one line.
@@ -53,7 +62,7 @@ The command assigns the ID and creates the document and INDEX row. Without `--ho
 
 Show the Plan to the user. Edit **User confirmation:** to record their decision and date. After confirmation use ticketing’s `tickets --parent=D001` command once for the discussion. It creates the missing tickets and links them in Related. Use edits for status, results and logs.
 
-**The body is the current state, the log is its history.** When a decision comes up (a new request, a scope or plan change, something dropped), edit the body at once: Intent, Intent Anchor, Out of Scope, Constraints, Convergence Criteria or Plan, keeping a replaced value as ~~strike-through~~ with the reason and date; then append a log entry saying what changed ("→ IA-5 added"). Dropping an item or moving it out of scope needs the user's answer. A plan change after tickets exist also changes the tickets it affects.
+**The body is the current state, the log is its history.** When a decision comes up (a new request, a scope or plan change, something dropped), edit the body at once: Intent, Intent Anchor, Out of Scope, Constraints, Convergence Criteria or Plan, keeping a replaced value as ~~strike-through~~ with the reason and date; then append a log entry saying what changed ("→ IA-5 added"). Dropping or shrinking an item, or moving it out of scope, needs the user's answer. A plan change after tickets exist also changes the tickets it affects.
 
 **Items that conflict:** when two items of the discussion conflict during the work, first look for a way that keeps both; only when none works, weigh which matters more. Dropping or shrinking an item still needs the user's answer.
 

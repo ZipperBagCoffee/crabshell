@@ -10,6 +10,13 @@ description: "Run multi-source evidence investigations with risk-based cross-rev
 
 ---
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Open every source you cite and read its own text in full. A search snippet or a tool's summary of a page only tells you where to look, also when a worker brings it. Leaves: the `### Findings:` sections, each finding with its URL, its file and line, or its command
+- M2: When conclusions are contested or high-impact, give a separate reviewer only the Topic, the Questions and its focus area, then put all its findings and all of yours in one list and write down each one that only one side has or that disagrees. Otherwise check your own findings against their sources again. Leaves: `## Cross-Review`: the level used, why, and each difference
+- M3: Go through `## Questions` one by one: each has its own answer in `## Conclusions` with its evidence and how sure it is, or is named under Gaps/unknowns. As many are answered or named as there are questions. Leaves: `## Conclusions`, written before the chat summary
+- M4: Search the document for `TBD` and other template text: nothing is left. Then set the same status in the document and in its INDEX row, `concluded` when every question is answered and `open` while one is not. Leaves: the document and its INDEX row
+
 ## Create Mode
 
 Use this when the argument is a title, not an I-prefixed ID.

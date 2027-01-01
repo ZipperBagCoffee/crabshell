@@ -5,6 +5,12 @@ description: "Guidelines for delegating tasks from Claude Code to Codex via /cod
 
 # Codex Delegation
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Open the prompt with the user's own messages about this work, word for word, then the files and reviews it relies on by exact path and lines; your reading comes last, marked as yours. Before sending, hold every ban and exclusion about the work against those originals and take out the ones they do not state; what Codex may not touch (commit, push, installs, files outside the write scope) is stated plainly. Leaves: the prompt as it was sent
+- M2: Wait with `status --wait` and read `result`; when it changed files, read the diff and check the change yourself. "Task started" and the worker's own report are not the result. Leaves: the worker's result, and for a change the diff and what you saw, in the reply
+
+## Use
 Use this guidance when delegating from Claude Code to Codex (`/codex:rescue`):
 
 - **When to use:** stuck investigation, second opinion, or large bounded handoff. Use `status`, `result`, and `cancel` for background jobs.

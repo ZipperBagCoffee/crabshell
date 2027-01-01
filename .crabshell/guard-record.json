@@ -1333,6 +1333,11 @@
           "observed": "D232_T011: Claude PreToolUse denied verified for did not pass and passed before, failed now. A final → pass allowed the same INDEX edit."
         },
         {
+          "case": "D252: a ticket whose planned skill has \"## Must Do\" steps cannot move to done or verified while a step line has no Evidence, names a file that does not exist or is empty, or the line is gone; one message names every such step. Allowed: an existing file (Korean and spaced paths, a worktree the ticket records), \"not needed: <why>\", \"Not used here: <why>\", skills without the section. Predicted effect in the trial: the steps are really done more often than with the list alone; predicted miss: a file written only to fill the line passes.",
+          "source": "D252 Plan, predicted 2026-12-31 before the T1 trial",
+          "observed": "D252_T001 (2026-12-31, Opus 5.6, a prototype in a plugin copy, never shipped): not as predicted. In six ticket runs it blocked once, on a step already done whose evidence path had a section number behind it. Steps really done: screen 2.13 of 5 today, 4.5 with the list alone (1 run), 4.75 with list and check (2 runs); dialogue 2.75, 3.0 and 3.0 of 3. Results did not improve (screen 9.25, 7, 9 of 10 defects solved; dialogue 2.0, 1.5, 2.0 of 8). The three skipped steps that were caught were caught by the checker of the existing Check line. Not built."
+        },
+        {
           "case": "A left line, and an Intent Fidelity row marked partial or departed, passes with \"why: <reason>; next: <how>\" as well as with an existing ticket ID or a dated user decision; why without next is still named.",
           "source": "D233_T003 AC7 (predicted before measuring)",
           "observed": "D233_T003 (2026-12-18): _test-discussion-close.js N4b through numberedTicketProblems: as predicted; N3, N4 unchanged."
@@ -3101,6 +3106,16 @@
             "text": "Held in two claude -p sessions on the source plugin: every [Project] line copied word for word (4 English rules; then this repository's 9 rules, one of them Korean), the notice function returned null and no live notice fired. One model, two sessions.",
             "source": "D193_T005 Execution Results"
           }
+        },
+        {
+          "case": "Creating a SKILL.md without a \"## Must Do\" heading adds one sentence to the notice, pointing to the making-skills skill; with the heading, for a change to an existing skill file, or for another rule file, the notice is unchanged.",
+          "source": "_test-rule-source-notice.js: the D252 steps",
+          "observed": "Held (2026-12-31): 40 of 40 steps pass, including a heading without a step line and one that stands only in a code block. Live in claude -p on the source plugin with the file tools: the sentence came once when a skill file was created without the list, not when a new one was created with it, and not when a typo in an existing one was fixed with the Edit tool (the usual source notice came there)."
+        },
+        {
+          "case": "A Claude session asked to write a skill without being told about the list ends with the list in the file; one asked to fix a typo in a skill without the list only fixes the typo.",
+          "source": "D252 T2: predicted before measuring (2026-12-31)",
+          "observed": "Held in claude -p sessions (Opus 5.6, one each): two asked for a skill opened making-skills by themselves, before the notice could come, and the list was in the file; two asked to add the steps to an existing skill left its body unchanged; one that was given the exact text got the sentence and kept the text as given; the typo fix changed only the typo and got no sentence. One of the two new-skill sessions and the first typo session wrote the file with a shell command, which the hook does not see, so their silence shows nothing about it; a second typo session used the Edit tool and got no sentence. So the sentence itself has not been seen to lead to a list."
         }
       ],
       "misses": [
@@ -3123,6 +3138,11 @@
           "date": "2026-12-02",
           "text": "Replayed on this repository's 357 real [Project] lines in D/I/T documents, 320 would get the [Project] notice: most reword or translate their source, which a whitespace-aside text match cannot accept. The plan expected the notice to be rare; this is mostly noise until [Project] lines are copied word for word (a decision left to the user).",
           "source": "D193_T002 independent review (2026-12-03)"
+        },
+        {
+          "date": "2026-12-31",
+          "text": "The sentence reaches Claude only, and a skill written by a shell command or a subagent does not get it. It looks for a step line under the heading, not for whether the steps are good.",
+          "source": "D252 Plan"
         }
       ],
       "history": [
@@ -3161,6 +3181,11 @@
           "version": "v21.242.0",
           "change": "the managed-block notice names the new heading and the one used up to v21.241.0; blocks under either are recognized. What is noticed is unchanged",
           "ref": "D244"
+        },
+        {
+          "version": "v21.248.0",
+          "change": "A SKILL.md created without a \"## Must Do\" list gets one more sentence pointing to the making-skills skill. Preserves D193 IA-4 (the source sentence stays first and unchanged), D229 (subagents stay silent) and D232 (the skill-check reminder stays out: this speaks only when a skill file is written).",
+          "ref": "D252"
         }
       ],
       "userDecisions": [

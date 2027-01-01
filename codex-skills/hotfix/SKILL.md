@@ -5,6 +5,12 @@ description: "Writes a hotfix (H) document for a small change (a few lines in on
 
 # Hotfix
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Before the edit, name the assumption that broke, search the project for every other place it holds, and put them all in the fix. After the edit search again: none is left. Leaves: the **Kind:** line with the places, or with the search that found none
+- M2: After the fix, use the finished result the way its user would and hold what you see against the expected result written in the hotfix. Write what you did, what you saw and what you did not check before you set the INDEX row to `done` and report. Leaves: `## Check`, the new Log entry and the INDEX row
+
+## Use
 A small change (a few lines in one or two files touching no hook, guard or gate code) gets one hotfix document written right before the edit: problem, fix, the skills it uses, and how it is checked. The fixes of one Verify list share one hotfix. Defects the Verify flow finds after its review are recorded as work waiting for the user's decision, not taken into a hotfix in the same run; notes stay in the report. So does unplanned work that comes up during a ticket: a file the active ticket's Implementation Details does not name is blocked by the work gate; when it is part of the ticket's work, add it to the discussion's Plan and the ticket instead. Work starts as soon as the hotfix is written; the user does not confirm it first. Crabshell's work gate allows a project file edit only while this session has an active ticket or hotfix that names the file (its path, its file name, or a folder entry ending in "/" at least two levels deep, which covers every file under it; a file in a worktree inside the project by its path inside that worktree; files git ignores are not checked) under Implementation Details or `## Fix`.
 
 Resolve `{SKILL_DIR}` to the directory containing this `SKILL.md` and

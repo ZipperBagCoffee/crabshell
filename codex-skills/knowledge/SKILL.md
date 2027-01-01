@@ -5,6 +5,12 @@ description: Create a Crabshell K knowledge page from Codex. Use for verified fa
 
 # Knowledge
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Hold What against where the fact comes from (open the document, file or output; for your own observation name what you ran or saw): it says how something behaves, and no more than the source shows. When What tells the assistant how to behave, ask the user before going on, because rules belong in `AGENTS.md`. Leaves: What and the named source on the page
+- M2: Look in `.crabshell/knowledge/INDEX.md` for a page that already covers this. When the new fact replaces it, make a new page or add a dated note to the old one. Leaves: the page and its INDEX row
+
+## Use
 `{SKILL_DIR}` is the folder holding this `SKILL.md`; `{PROJECT_ROOT}` is the absolute active project root.
 Run the bundled script by its absolute path, with that project as the explicit target:
 

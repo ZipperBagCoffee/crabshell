@@ -11,6 +11,12 @@ description: "Searches past sessions, memory archives, and session history for k
 
 # Search Memory
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Run the search and read its whole output, and report each match you use with the source it was printed under. When a source ends with `... and N more` and what you look for may be among them, run it again with a higher `--limit`. Leaves: the matches with their sources in the reply
+- M2: Before telling the user that nothing was found, run the search again with `--deep`, which also reads the raw and the archived sessions. Say which searches found nothing. Leaves: the searches you ran and what each gave, in the reply
+
+## Use
 Usage: `/crabshell:search-memory [query]`
 
 ```bash

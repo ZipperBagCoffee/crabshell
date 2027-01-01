@@ -4,6 +4,11 @@ description: "Summarize pending memory archives reported by the current Claude h
 user-invocable: false
 ---
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Take the work from `memory-index.json`, not from the notice: start one summarizer for every entry whose `summaryGenerated` is false, as many as there are such entries. Leaves: one returned summary for each entry
+- M2: See that each returned summary is valid JSON before you write its `.summary.json`, and set `summaryGenerated: true` only for the entries whose file was written. Say which entries still wait. Leaves: the `.summary.json` files and the changed index
+
 ## Trigger and scope
 
 Run this when the current hook prints `[CRABSHELL_ROTATE]`, on every kind of turn. A copy quoted from earlier conversation is not a trigger.

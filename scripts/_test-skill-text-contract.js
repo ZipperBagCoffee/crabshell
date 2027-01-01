@@ -111,5 +111,23 @@ test('all skills and codex-skills SKILL.md frontmatter descriptions avoid unquot
   assert.deepStrictEqual(problems, []);
 });
 
+test('every shipped skill opens with its must-do steps, and both making-skills texts are one text (D252)', () => {
+  const problems = [];
+  for (const dir of ['skills', 'codex-skills']) {
+    for (const entry of fs.readdirSync(path.join(REPO, dir), { withFileTypes: true })) {
+      const file = path.join(REPO, dir, entry.name, 'SKILL.md');
+      if (!entry.isDirectory() || !fs.existsSync(file)) continue;
+      const section = fs.readFileSync(file, 'utf8').match(/^## Must Do\r?\n([\s\S]*?)(?=^## )/m);
+      const steps = section ? section[1].split(/\r?\n/).filter(line => line.startsWith('- ')) : [];
+      if (!steps.length || steps.length > 5) problems.push(`${rel(file)}: ${steps.length} must-do steps`);
+      steps.forEach((line, i) => {
+        if (!line.startsWith(`- M${i + 1}: `) || !/ Leaves: \S/.test(line)) problems.push(`${rel(file)}: ${line.slice(0, 60)}`);
+      });
+    }
+  }
+  assert.deepStrictEqual(problems, []);
+  assert.strictEqual(read('codex-skills/making-skills/SKILL.md'), read('skills/making-skills/SKILL.md'));
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

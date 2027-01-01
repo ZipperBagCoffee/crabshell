@@ -10,6 +10,12 @@ A special case is a fix for the one input that showed the problem, while the ass
 - Special case: "the 'price' column changed type, so 'price' is converted before reading."
 - General fix: "a column's type can change in any update, so every column is read by its declared type."
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Run the script and read its whole output. Then read the diff yourself, and new files with `--all <path>`, for patches of a shape it does not list, such as a copied block or a function made for one input. Leaves: the candidate list: the script's lines and the ones you added
+- M2: For every candidate, name the assumption that broke and search the project for the same names, the same list or the same pattern. Write down every place that assumes it and how many there are. Leaves: for each candidate the assumption, the search and the places as file:line
+- M3: Fix all of those places in one change, or say why the literal is the domain's own. Search again, so that the only places left are the ones you decided to keep, and use the changed thing the way its user would. Leaves: the places before and after the fix, and what you saw in the run
+
 ## 1. List the candidates
 Resolve `{SKILL_DIR}` to the directory containing this `SKILL.md`, then run from the project root:
 ```bash

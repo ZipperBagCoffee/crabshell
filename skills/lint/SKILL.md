@@ -18,6 +18,11 @@ Run `{SCRIPTS_PATH}/lint-obsidian.js` on the project's `.crabshell/` documents, 
 
 ---
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Run the lint script, read the whole report and show the violations in the table. The total for each type in your table is the count the script printed for it. Leaves: the report (`.crabshell/lint-report.md`, or the printed output when the script wrote no file) and the table in the reply
+- M2: After `/lint fix`, run the same lint again and work out before, after and remaining for each type from the two outputs. Leaves: the Before, After, Fixed and Remaining lines in the reply
+
 ## Check Mode
 
 When invoked without arguments:

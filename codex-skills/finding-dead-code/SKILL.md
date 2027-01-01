@@ -7,6 +7,13 @@ description: "Find unused or orphaned code, exports, fields, config keys, tests,
 
 Dead code is anything nothing reaches from the ways the project is actually started, run, built, tested or read.
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Before calling anything dead, open the files section 1 names (package and build files, registrations, CI, scripts, docs) and list every entry point they declare, the commands a person runs by hand included. Leaves: the list of entry points, each with the file it was read from
+- M2: Go through every kind in section 3, not only unused functions, and write for each how you searched it and how many candidates it gave, also when it gave none. Leaves: one line for each kind, with its search and its count
+- M3: For every candidate, search the whole project, strings, configs and docs too, and write the number of uses outside the item itself (a dead one has none, or only its own tests) and the commit where its last caller went. Mark it "dynamic use possible" when a string or a registry could still reach it. Leaves: the report list: path:line, the search with its hits, the commit
+- M4: After a removal the user asked for, search the removed names again, in imports, tests, fixtures, registrations and docs too: nothing is left. Then use what the removal touched the way its user would. Leaves: the second search and what you saw in the run
+
 ## 1. Collect the entry points the project declares
 Read them from the project, never assume a layout:
 - package and build files (package.json main/bin/scripts/exports, pyproject, Cargo.toml, go.mod, Makefile, Gradle, .csproj, project.godot and the like)

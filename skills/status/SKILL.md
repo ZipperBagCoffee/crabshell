@@ -9,6 +9,10 @@ description: "Runs a healthcheck of the Crabshell plugin state. Reports memory, 
 
 Read the files below and check the `.crabshell/` directories in one batch (parallel Read calls or one script), then report health in one pass. Use ✓ (healthy), ! (attention) or ✗ (error or missing).
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Read the files and folders of steps 1 to 4 now, not from earlier output, and take every value from what you read; a missing one gets its own line. Count the ✓, ! and ✗ marks in your report and write the Summary from that count. Leaves: the report in the reply, with a Summary that matches its marks
+
 ## Step 1: Plugin Version
 
 Read `{PLUGIN_ROOT}/.claude-plugin/plugin.json` (the installed plugin, not the project). Report: `✓ Plugin: crabshell v{version}`

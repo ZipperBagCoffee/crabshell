@@ -14,6 +14,11 @@ disable-model-invocation: true
 
 This skill finds, in this project's `.crabshell/memory/` folder, the files current Crabshell scripts no longer use, `.bak` backup copies and finished save jobs (`delta-jobs/`), and moves them to `.crabshell/backup/<YYYYMMDD_HHMMSS>/memory/`. Nothing is deleted. After confirmation it also moves session logs nothing wrote for 30 days to `.crabshell/memory/sessions/archive/`, where the deep memory search still reads them.
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Run the listing and show the user all of it: what would move, what stays and how many session logs would be archived. Run `--confirm` only after their explicit yes. Leaves: the listing and the user's answer
+- M2: Hold the numbers printed after the move against the listing: as many items moved and session logs archived as were listed. Name each one that did not move. Leaves: the backup folder path and both pairs of numbers in the reply
+
 ## Step 1: List what would be cleaned (read-only)
 
 Run it without arguments to show what would move, what stays and how many session logs unused for 30 days would be archived:

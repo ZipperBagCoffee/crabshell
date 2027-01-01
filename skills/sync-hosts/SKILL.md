@@ -14,6 +14,11 @@ Keeps installed **agy** and **Codex** copies of Crabshell (hooks and skills) mat
 
 When enabled (`autoSyncHosts: true` in `~/.crabshell/config.json`), the first `SessionStart` of a newly installed version spawns `sync-hosts.js` in the background, once per installed copy and version; a host that failed for another copy does not count as synced (only from the folder where a host keeps its installed plugins; a copy elsewhere never installs itself) and shows a one-line result on the next startup.
 
+## Must Do
+The steps of this skill that are skipped most easily. Each leaves something that can be opened. A step this job does not need is skipped with its reason.
+- M1: Run the command and read every line it printed: each host with its status, a failed, skipped or untouched one included. Report them as printed. Leaves: the printed lines in the reply
+- M2: When Codex was updated, tell the user to start a new Codex session and review the hooks in `/hooks`: Codex does not run the hooks of the new version until they are approved. Leaves: that sentence in the reply
+
 ## Commands
 
 Check current setting and last sync result:
