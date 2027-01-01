@@ -1,5 +1,27 @@
 # Changelog
 
+## [21.249.0] - 2027-01-01
+
+### Skills are read to the end, and a mistake comes with a cause you can test (D253)
+
+- **What went wrong.** Codex opened a skill and read only part of it, and skipped steps that stood in the rest. Two reasons were found in its session records. The skill said "open the document that fits the problem", so the agent took few of them. And Codex shows the model only about 12,000 tokens of one result: when several files were opened together, the middle of them was cut out, and the agent went on without reading it again.
+- **The rule says how to read.** The agent reads a skill, and every file the skill sends it to for the work ahead, to the last line, one file per tool call. Where a result says it was cut, it reads the missing part before it acts. Subagents get the same rule.
+- **`making-skills` writes skills that are read whole.** A file every job needs is named by its path in the first step, and the step says where the work starts. What is fixed and what is free stand on separate lines. A short form of a check says that it is not the full check. The skill is tried on the model that will use it, and how much it read is counted from the session record.
+- **When you point out a mistake, you get a cause and not only an apology.** One sentence of apology. Then, for each failure on its own: what happened, from the record; the condition that led to it and can be changed, or "cause unknown" where the record does not show it; and the one change that would stop it, with the run that would show whether it does.
+- **After a conversation is shortened, more skills are named.** On Claude the reminder to open skills again missed a skill kept outside a `skills/` folder and one read with a shell command such as `cat`. Both are named now.
+
+### What to do
+
+- Update the plugin on every host and start a new session. In Codex, approve the hooks in `/hooks`.
+- If you use long skills in Codex, you can raise how much of one result it shows the model. See "Codex Reads Only Part of a Long File" under Troubleshooting in the [user manual](USER-MANUAL.md). The plugin does not change this setting for you.
+
+### Limits
+
+- **Reading, as tried.** GPT-6.3 Astra did the first step of one 3D job. With the skill as it was it read 32 to 79% of the three part documents, in three runs. With the files named in the skill it read 100%, in three runs. With the new rule and the old skill it was shown all 13 documents whole, in three runs; an earlier wording that said "one file per command" still lost parts in all three, because the agent bundled the commands into one call. Other jobs and models were not tried.
+- **Reading is not doing.** These runs show that the text reached the model, not that the finished work got better.
+- **The cause, as tried.** In a made-up job with two planted omissions, Claude gave all of it in both runs, one of them with an earlier wording. Codex gave a short apology, the facts from the record and "the record does not show why" in two runs out of two, but named no run that would test its change. Ask "how would we test that?" when it is missing.
+- On Claude the reminder names a skill only when the command printed the file. A skill searched with `grep` is not counted as read.
+
 ## [21.248.0] - 2026-12-31
 
 ### Skills start with the steps that must not be skipped, and a new skill gets them too (D252)

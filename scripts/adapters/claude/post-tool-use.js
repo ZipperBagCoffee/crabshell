@@ -5,10 +5,12 @@
 // (core/tool-shape), not by the tool's name.
 if (process.env.CRABSHELL_BACKGROUND === '1') process.exit(0);
 
+const fs = require('fs');
+const path = require('path');
 const { readStdin } = require('../../transcript-utils');
 const { emit } = require('./dispatch');
 const { runChecks } = require('../../core/dispatch');
-const { isFileWrite, isShellCall } = require('../../core/tool-shape');
+const { isFileWrite, isShellCall, isToolFailure, shellCommand } = require('../../core/tool-shape');
 
 const shellOrWrite = payload => isShellCall(payload) || isFileWrite(payload);
 
@@ -74,13 +76,21 @@ const POST_CHECKS = [
     // Note loaded skills for this session (memory notices, work gate). A subagent may
     // have no Skill tool, so its read of a skill's SKILL.md opens the skill for it (D214_T005).
     name: 'skills-loaded-record',
-    // Claude Code does not put back a skill the main agent only read as a file (D248).
-    accepts: payload => payload.tool_name === 'Skill' || ((Boolean(payload.agent_id) || payload.tool_name === 'Read')
+    // Claude Code does not put back a skill the main agent only read as a file (D248) or printed in a shell (D253).
+    accepts: payload => payload.tool_name === 'Skill' || isShellCall(payload) || ((Boolean(payload.agent_id) || payload.tool_name === 'Read')
       && /SKILL\.md$/i.test(String((payload.tool_input || {}).file_path || ''))),
     run: (payload, projectDir) => {
       const flag = require('../../core/skill-flag');
       if (payload.tool_name === 'Skill') flag.noteSkillLoaded(projectDir, payload);
-      else {
+      else if (isShellCall(payload)) {
+        if (isToolFailure(payload.tool_response)) return null;
+        for (const { name, file, written } of require('../../core/work-gate').skillsPrintedBy(shellCommand(payload))) {
+          // A relative path counts when it exists from the folder the command started in.
+          const from = file || path.resolve(payload.cwd || projectDir, written);
+          const place = file || (fs.existsSync(from) ? from : null);
+          flag.noteSkillName(projectDir, payload.session_id, name, payload.agent_id, place, { onlyRead: !payload.agent_id });
+        }
+      } else {
         const file = payload.tool_input.file_path;
         const name = require('../../core/work-gate').skillReadIn(file);
         if (name) flag.noteSkillName(projectDir, payload.session_id, name, payload.agent_id, file, { onlyRead: !payload.agent_id });

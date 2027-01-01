@@ -3236,6 +3236,11 @@
           "version": "v21.213.2",
           "ref": "D214_T005",
           "text": "A subagent's Skill call (agent_id) is now recorded for that subagent in its own state file (skills-loaded-agent-<id>), and a subagent's Read of a SKILL.md opens that skill: after the main agent's compaction cleared its list, a blocked subagent could not reopen the skill and the main agent had to take the work over (user report; seen in a worker transcript of another project: six Skill calls, then the same block). Compaction clears only the main agent's list."
+        },
+        {
+          "version": "v21.249.0",
+          "ref": "D253_T002, I139",
+          "text": "After a compaction the notice named two skills a session had opened but not the one it was working from: that one lay in guide/<name>/SKILL.md, not under a skills/ folder, and was printed with cat in a shell. The record knew only the Skill tool and a Read below skills/."
         }
       ],
       "predicts": [
@@ -3247,6 +3252,11 @@
           "case": "Subagent skills stay separate. On compaction, memory notices can request a fresh invocation while the work gate retains this session’s skill history.",
           "source": "D232_T011, _test-memory-notice-timing.js, _test-work-gate.js W9",
           "observed": "D232_T011: Claude SessionStart(compact) kept work-gate history and reset the memory-delta notice. Subagent and other session records stayed separate."
+        },
+        {
+          "case": "On Claude a SKILL.md printed by a shell command, in any folder, is named with its place after a compaction; a command that only names, lists, compares or writes the file is not, and the work gate still does not count it as opened by the main agent.",
+          "source": "D253 Plan (2027-01-01): predicted before measuring; _test-compaction-skills.js \"D253\"",
+          "observed": "D253_T002: in a real Claude session with this checkout as the plugin, a skill printed with cat from guide/<name>/ was named with its place after /compact; its state file held it under files only, so the work gate did not count it as opened. Commands that list, compare, count or write the file named nothing."
         }
       ],
       "misses": [],
@@ -3260,6 +3270,11 @@
           "version": "v21.213.0",
           "change": "renamed from skills-loaded: the check name no longer repeats the session state name core/skill-flag owns",
           "ref": "D215_T003"
+        },
+        {
+          "version": "v21.249.0",
+          "change": "changed: a skill file is known by <name>/SKILL.md in any folder (all hosts); Claude also records the ones a shell command prints",
+          "ref": "D253_T002"
         }
       ]
     },

@@ -1,10 +1,9 @@
 'use strict';
 
-// Agy PostToolUse adapter: tracks agy skill reads (read_file on skills/*/SKILL.md),
+// Agy PostToolUse adapter: tracks agy skill reads (read_file on <name>/SKILL.md),
 // records document changes and advances the shared tool-call counter.
 // Fail-open: prints {} and exits 0 on error.
 
-const SKILL_READ_PATTERN = /(?:^|[\\/])(?:codex-)?skills[\\/]([^\\/]+)[\\/]SKILL\.md$/i;
 function failOpen(error) {
   if (error) {
     try { process.stderr.write(`[AGY POST TOOL USE HOOK ERROR] ${error.message}\n`); } catch {}
@@ -17,8 +16,7 @@ function detectReadSkill(hookData) {
   if (name !== 'read_file' && name !== 'view_file') return null;
   const filePath = hookData.tool_input && (hookData.tool_input.file_path || hookData.tool_input.path);
   if (typeof filePath !== 'string' || !filePath) return null;
-  const match = SKILL_READ_PATTERN.exec(filePath);
-  return match ? match[1] : null;
+  return /[\\/]SKILL\.md$/i.test(filePath) ? require('../../core/work-gate').skillReadIn(filePath) : null;
 }
 
 async function main() {

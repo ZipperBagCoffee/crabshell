@@ -130,6 +130,23 @@ function missingReferences(root) {
   report.check('D248 two files joined by a comma, and a skill in a grouping folder, are each found with their own file',
     skillsReadIn('Get-Content C:\\a\\skills\\x\\SKILL.md,C:\\b\\skills\\.system\\y\\SKILL.md').map(s => `${s.name}=${s.file}`).join(' ') === 'x=C:\\a\\skills\\x\\SKILL.md y=C:\\b\\skills\\.system\\y\\SKILL.md',
     JSON.stringify(skillsReadIn('Get-Content C:\\a\\skills\\x\\SKILL.md,C:\\b\\skills\\.system\\y\\SKILL.md')));
+  {
+    // D253: a skill outside a skills/ folder, printed in a shell, is named too; a command that only names the file is not.
+    const sh = h.makeProject(root, 'claude-shell');
+    const shell = (command, extra = {}) => hook(sh, 'reopen-shell', 'adapters/claude/post-tool-use.js', { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command }, tool_response: { stdout: 'x' }, ...extra });
+    for (const name of ['near', 'far']) { fs.mkdirSync(path.join(sh, 'guide', name), { recursive: true }); fs.writeFileSync(path.join(sh, 'guide', name, 'SKILL.md'), '# x\n'); }
+    shell('cd Z:/work && cat Z:/work/guide/sculpt/SKILL.md');
+    shell('cat guide/near/SKILL.md | head -40');
+    for (const command of ['ls -la /opt/listed/SKILL.md', 'git diff HEAD -- /opt/compared/SKILL.md', 'wc -c /opt/counted/SKILL.md', "sed -i 's/a/b/' /opt/changed/SKILL.md", 'cat notes.md > /opt/written/SKILL.md', 'cat missing/SKILL.md']) shell(command);
+    shell('cat /opt/failed/SKILL.md', { tool_response: { exitCode: 1 } });
+    const text = compacted(sh, 'reopen-shell', 'claude');
+    const place = sh.replace(/\\/g, '/');
+    report.check('D253 Claude: a skill in any folder that a shell command printed is named with its place after a compaction',
+      text.includes('- sculpt (Z:/work/guide/<name>/SKILL.md)') && text.includes(`- near (${place}/guide/<name>/SKILL.md)`), text.slice(0, 900));
+    report.check('D253 Claude: a command that lists, compares, counts, changes or writes the file, a missing file and a failed read name nothing',
+      !/listed|compared|counted|changed|written|missing|failed/.test(text.slice(text.indexOf(HEADING)).split('\nTheir text')[0]), text.slice(0, 900));
+    report.check('D253 Claude: a skill the main agent printed in a shell does not count as opened for the work gate', openedSkills(sh, 'reopen-shell').length === 0, openedSkills(sh, 'reopen-shell').join());
+  }
   report.check('D248 a relative path is not given as a place', skillsReadIn('cat skills/x/SKILL.md').map(s => s.name + s.file).join() === 'xnull');
 }
 

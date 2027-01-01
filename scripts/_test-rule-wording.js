@@ -61,20 +61,33 @@ const consecutive = (text, labels) => {
 // v21.244.0: + net 49c for opening skills again after a shortened conversation.
 // D250_T003: + net 435c for starting over when the user sends a result back as a whole or rejects the way it was made.
 // D251_T001: + net 1,103c for working against a reference while making, not only opening it first.
-const RULES_MAX_CHARS = 8800 + 1101 + 705 + 883 + 251 + 452 + 49 + 435 + 1103;
+// D253_T001: + net 831c for reading a skill's files whole and a cause that can be tested (I139).
+const RULES_MAX_CHARS = 8800 + 1101 + 705 + 883 + 251 + 452 + 49 + 435 + 1103 + 831;
 report.check(`W2 the core principles open with Simple Communication, User's words, Own it plainly, Anti-Deception and stay compact (<= ${RULES_MAX_CHARS}c)`,
   consecutive(RULES, ['- **Simple Communication**:', "- **User's words**:", '- **Own it plainly**:', '- **Anti-Deception**:']) && RULES.length <= RULES_MAX_CHARS,
   `len=${RULES.length}`);
 // D232: cap = previous 2200 + 792 chars of the restored No sabotage line, which workers get again;
 // D237_T004: + 393 chars of the Other agents line; D239_T001: + 237 chars of the Rare errors line;
-// D246: + 452 chars of the User's words and Scope lines; D251_T001: + 1,146 chars of the reference line.
-report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only lines and stays compact (<= 5220c)',
+// D246: + 452 chars of the User's words and Scope lines; D251_T001: + 1,146 chars of the reference line;
+// D253_T001: + 260 chars of the Skills line.
+report.check('W3 SUBAGENT_CHECKLIST is derived from RULES without parent-only lines and stays compact (<= 5480c)',
   SUBAGENT_CHECKLIST.includes('## Worker Rules') &&
-  SUBAGENT_CHECKLIST.length <= 5220 &&
+  SUBAGENT_CHECKLIST.length <= 5480 &&
   !SUBAGENT_CHECKLIST.includes('Simple Communication') &&
   !SUBAGENT_CHECKLIST.includes('Before every answer') &&
   !SUBAGENT_CHECKLIST.includes('Common Sense') &&
   !SUBAGENT_CHECKLIST.includes('Own it plainly'));
+
+{
+  // D253: a skill's files are read whole, one per tool call (coordinator and workers); a criticized mistake gets one
+  // sentence of apology and a cause that can be tested, never an invented one.
+  const skills = lineStarting(RULES, '- **Skills**:');
+  const ownIt = lineStarting(RULES, '- **Own it plainly**:');
+  report.check('W11 skill files are read to the last line, one per tool call, what was cut before acting; criticism gets one apology and a testable cause',
+    /to the last line, one file per tool call/.test(skills) && /read the missing part before you act/.test(skills) && SUBAGENT_CHECKLIST.includes(skills) &&
+    /in one sentence with an apology and no excuses/.test(ownIt) && /from the record/.test(ownIt) && /for each failure on its own/.test(ownIt) && /"cause unknown" where the record does not show why, never an invented motive/.test(ownIt) && /the run that would show whether it does/.test(ownIt),
+    skills + ownIt);
+}
 
 {
   const retired = [

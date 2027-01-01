@@ -370,7 +370,8 @@ test("Long goal and parent task keep the full User's words rule uncut in worker 
     // D246: + 674 chars, handed-out work carries the user's own messages (User's words, Scope, contract).
     // D251_T001: + 1,146 chars, workers get the reference rule; it stays uncut like the other fixed rules.
     // and 11 chars more: looking once per batch of changes.
-    const tightCap = 4392 + 80 + 674 + 1146 + 11;
+    // D253_T001: + 260 chars, skill files are read to the last line, one per tool call.
+    const tightCap = 4392 + 80 + 674 + 1146 + 11 + 260;
     const referenceLine = WORKER_RULE_LINES.find(line => line.startsWith('- **Working against a reference**:'));
     assert(referenceLine && fullContext.includes(referenceLine), 'the whole reference line reaches a worker with a long goal and parent task');
     assert(fullContext.length > tightCap, `fixture must exceed tightCap (got ${fullContext.length})`);

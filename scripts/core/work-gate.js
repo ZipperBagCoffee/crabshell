@@ -326,20 +326,27 @@ function skillFolders(dirs) {
   return { installed: name => Boolean(skillFile(name)), skillFile };
 }
 
-// The skill a shell command or file read opens: ".../skills/<name>/SKILL.md" (D214, hosts
-// that open a skill by reading its file).
-// A folder may group several (~/.codex/skills/.system/<name>); a comma joins two files in PowerShell.
-const SKILL_FILE = /(?:^|[\s"'=,/\\])(?:[^\s"',]*[\\/])?(?:codex-)?skills[\\/](?:[\w.-]+[\\/])?([\w.-]+)[\\/]SKILL\.md\b/i;
+// The skill a shell command or file read opens: ".../<name>/SKILL.md" (D214, hosts that open a
+// skill by reading its file), in any folder: a project may hand its copy over as guide/<name>/ (D253).
+// A comma joins two files in PowerShell.
+const SKILL_FILE = /(?:^|[\s"'=,/\\])(?:[^\s"',]*[\\/])?([\w.-]+)[\\/]SKILL\.md\b/i;
 // One command can read several.
 function skillsReadIn(text) {
   return Array.from(String(text || '').matchAll(new RegExp(SKILL_FILE.source, 'gi')), match => {
     const file = match[0].replace(/^[\s"'=,]/, '');
-    return { name: match[1], file: /^(?:[a-z]:|~)?[\\/]/i.test(file) ? file : null };
+    return { name: match[1], file: /^(?:[a-z]:|~)?[\\/]/i.test(file) ? file : null, written: file };
   });
+}
+// The ones a shell command prints, not those it only names, lists, compares or writes (D253).
+const PRINTS_FILE = /^\s*(?:cat|type|head|tail|less|more|bat|nl|sed(?!.*\s-i)|gc|Get-Content)\s/i;
+function skillsPrintedBy(command) {
+  return String(command || '').split(/[;\n]|&&|\|\|/)
+    .filter(part => PRINTS_FILE.test(part))
+    .flatMap(part => skillsReadIn(part.replace(/>>?\s*(?:"[^"]*"|'[^']*'|\S+)/g, '')));
 }
 function skillReadIn(text) {
   const [first] = skillsReadIn(text);
   return first ? first.name : null;
 }
 
-module.exports = { activeDocument, activeDocuments, namesFile, namesExactly, planEntries, workTree, targetView, ignoredOutputs, claudeSkillDirs, documentSkills, evaluateWorkGate, missingForEdit, projectTargets, skillFileIn, skillFolders, skillReadIn, skillsReadIn };
+module.exports = { activeDocument, activeDocuments, namesFile, namesExactly, planEntries, workTree, targetView, ignoredOutputs, claudeSkillDirs, documentSkills, evaluateWorkGate, missingForEdit, projectTargets, skillFileIn, skillFolders, skillReadIn, skillsPrintedBy, skillsReadIn };
