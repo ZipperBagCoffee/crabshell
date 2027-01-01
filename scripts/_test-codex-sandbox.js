@@ -46,6 +46,7 @@ test('C7 install-codex.js writes the key and a backup in a scratch home', () => 
     execFileSync(process.execPath, [path.join(__dirname, 'install-codex.js'), '--home=' + home, '--plugin-root=' + path.join(__dirname, '..')], { stdio: 'pipe' });
     const text = fs.readFileSync(path.join(home, '.codex', 'config.toml'), 'utf8');
     assert.ok(/^sandbox_mode = "workspace-write"$/m.test(text));
+    assert.ok(/^tool_output_token_limit = 40000 #/.test(text), 'the output limit is set too (H044)');
     assert.ok(fs.readdirSync(path.join(home, '.codex')).some(f => /^config\.toml\..*\.bak$/.test(f)));
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });

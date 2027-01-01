@@ -44,5 +44,6 @@ Preview or run a manual sync right now (hosts already on this version are left a
 
 - Only hosts where Crabshell is already installed are upgraded by default; add `--install-missing` to install into a detected host that does not have Crabshell yet.
 - For Codex native marketplace installs (`crabshell@crabshell-repo`), `codex plugin marketplace upgrade` must succeed before removing and re-adding the plugin; if offline, the existing install stays intact and the failure is recorded.
+- Where Codex has Crabshell, the sync adds `tool_output_token_limit = 40000` to `~/.codex/config.toml` (with a backup) when the file does not name that setting, so that Codex shows the model long results whole. Its line starts with "codex setting". A value the user set, or a line they commented out, stays.
 - A sync cut off after it took Crabshell out of a host is finished by the next sync; a host the user took it out of stays without it.
 - Codex runs the hooks of a new Crabshell version only after the user approves them: tell the user to start a new Codex session and review them in `/hooks`. Until then a plain `codex exec` prints `hook: SessionStart Failed` and runs without Crabshell.

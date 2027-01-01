@@ -34,5 +34,6 @@ node "{SKILL_DIR}/scripts/sync-hosts.js"
 
 - Automatic SessionStart sync runs once per new installed version, only from the folder where a host keeps its installed plugins (a copy elsewhere never installs itself), and never edits `~/.claude/plugins/cache/`.
 - For Codex native marketplace installs, `codex plugin marketplace upgrade` must succeed before `remove`/`add`; on failure the existing install stays intact.
+- Where Codex has Crabshell, the sync adds `tool_output_token_limit = 40000` to `~/.codex/config.toml` (with a backup) when the file does not name that setting, so that Codex shows the model long results whole. Its line starts with "codex setting". A value the user set, or a line they commented out, stays.
 - A sync cut off after it took Crabshell out of a host is finished by the next sync; a host the user took it out of stays without it.
 - Codex runs the hooks of a new Crabshell version only after the user approves them: tell the user to start a new Codex session and review them in `/hooks`.

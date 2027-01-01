@@ -1922,4 +1922,52 @@ fs.readFileSync = function(p, ...rest) {
     JSON.stringify({ isExtras, isForeign, isCorrupt, isWrongParent, extrasPreserved, foreignPreserved, corruptPreserved, wrongParentPreserved, legitUpdated }));
 }
 
+// H044: the sync gives Codex's config.toml an output limit when the file names none.
+{
+  const { withOutputLimit, ensureOutputLimit } = require('./core/codex-output-limit');
+  const added = withOutputLimit('\u{FEFF}model = "x"\r\nlist = [\r\n[1],\r\n]\r\n[a]\r\nb = 1\r\n');
+  const kept = ['tool_output_token_limit = 12000\n[a]\n', '# tool_output_token_limit = 40000\n', '[profiles.x]\ntool_output_token_limit = 9000\n'];
+  report.check('H044 the key goes on the first line, after the byte order mark, with the file\'s line ending; a file that names it stays',
+    /^\u{FEFF}tool_output_token_limit = 40000 #[^\r\n]*\r\nmodel = "x"\r\nlist = \[/u.test(added.text) && kept.every(text => { const r = withOutputLimit(text); return !r.added && r.text === text; }),
+    JSON.stringify(added));
+
+  const run = (name, { config, sourceHost = '', background = false, dryRun = false, installed = true }) => {
+    const home = path.join(root, `h044-${name}`);
+    const plugin = makeFakePlugin(`h044-${name}`, '21.225.0', background ? { home } : {});
+    const file = path.join(home, '.codex', 'config.toml');
+    if (config !== undefined) write(file, config);
+    if (background) write(path.join(home, '.crabshell', 'config.json'), JSON.stringify({ autoSyncHosts: true }));
+    const agyState = write(path.join(root, `h044-${name}-agy.json`), JSON.stringify({ installed: null, calls: [] }));
+    const codexState = write(path.join(root, `h044-${name}-codex.json`), JSON.stringify({
+      installed: installed ? { id: 'crabshell@crabshell-repo', version: '21.225.0' } : null, latestVersion: '21.225.0', marketplaces: ['crabshell-repo'], calls: [] }));
+    const go = () => hs.runHostSync({ pluginRoot: plugin, home, sourceHost, background, dryRun, agyBin: makeMockAgy(`h044-${name}`, agyState), codexBin: makeMockCodex(`h044-${name}`, codexState) });
+    const text = () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
+    const backups = () => fs.readdirSync(path.dirname(file)).filter(entry => /^config\.toml\..*\.bak$/.test(entry));
+    return { home, go, text, backups, limit: go().codexOutputLimit };
+  };
+  const fresh = run('fresh', { config: 'model = "x"\n' });
+  const afterFirst = fresh.text();
+  const again = fresh.go().codexOutputLimit;
+  report.check('H044 a Codex that already has this version gets the key once, with a backup',
+    fresh.limit.status === 'added' && afterFirst.endsWith('\nmodel = "x"\n') && fresh.backups().length === 1
+      && again.status === 'kept' && fresh.text() === afterFirst, JSON.stringify([fresh.limit, again, afterFirst]));
+  const own = run('own', { config: 'tool_output_token_limit = 12000\n' });
+  const preview = run('preview', { config: 'model = "x"\n', dryRun: true });
+  const absent = run('absent', { config: 'model = "x"\n', installed: false });
+  const noFile = run('nofile', {});
+  report.check('H044 the user\'s value, a dry run, a Codex without Crabshell and a missing config.toml are left alone',
+    own.limit.status === 'kept' && own.text() === 'tool_output_token_limit = 12000\n' && preview.limit.status === 'would-add' && preview.text() === 'model = "x"\n'
+      && !absent.limit && absent.text() === 'model = "x"\n' && noFile.limit.status === 'no-config' && noFile.text() === null,
+    JSON.stringify([own.limit, preview.limit, absent.limit, noFile.limit]));
+  const fromCodex = run('fromcodex', { config: 'model = "x"\n', sourceHost: 'codex', background: true });
+  const notice = hs.consumeHostSyncNotice({ home: fromCodex.home, pluginRoot: fromCodex.home, allowDev: true, env: {} });
+  report.check('H044 a sync started from Codex sets it too, and the next start says so once',
+    fromCodex.limit.status === 'added' && /tool_output_token_limit: added 40000 to .*config\.toml \(backup: /.test(notice)
+      && hs.consumeHostSyncNotice({ home: fromCodex.home, pluginRoot: fromCodex.home, allowDev: true, env: {} }) === '', JSON.stringify([fromCodex.limit, notice]));
+  write(path.join(root, 'h044-cp949', 'config.toml'), '');
+  fs.writeFileSync(path.join(root, 'h044-cp949', 'config.toml'), Buffer.from([0x23, 0xb3, 0xbb, 0x0a]));
+  const bad = ensureOutputLimit(path.join(root, 'h044-cp949'));
+  report.check('H044 a config.toml that is not UTF-8 is never written', bad.status === 'error' && fs.readFileSync(path.join(root, 'h044-cp949', 'config.toml')).length === 4, JSON.stringify(bad));
+}
+
 report.finish();

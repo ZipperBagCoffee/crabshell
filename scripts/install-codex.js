@@ -46,6 +46,8 @@ native Codex marketplace copy (crabshell@crabshell-repo) so Codex hooks stay in 
 - ~/.codex/skills/<skill> -> <plugin-root>/codex-skills/<skill>
 - ~/.codex/config.toml sandbox_mode: set to workspace-write when missing, so codex exec
   started without --sandbox can write; --sandbox=<mode> sets it even when present
+- ~/.codex/config.toml tool_output_token_limit: added when the file does not name it, so a long
+  result reaches the model whole
 - native Codex plugin refresh (marketplace upgrade + remove/add) unless --bridge-only
 
 When automatic host sync is off, run this installer after each update to refresh skills and remove retired links.
@@ -413,6 +415,9 @@ function main() {
     upsertMarketplace(marketplaceFile, args.dryRun);
     installSkills(pluginRoot, args.home, args.dryRun, args.force);
     ensureCodexSandbox(args.home, args.sandbox, args.dryRun);
+    const { describeOutputLimit, ensureOutputLimit } = require('./core/codex-output-limit');
+    const limit = describeOutputLimit(ensureOutputLimit(path.join(args.home, '.codex'), { dryRun: args.dryRun }));
+    if (limit) console.log(limit);
 
     if (!deferLocalNative && !args.bridgeOnly && native && (native.status === 'not-installed' || native.status === 'cli-missing')) {
       console.log(formatNativeStatus(native));

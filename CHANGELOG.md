@@ -1,5 +1,24 @@
 # Changelog
 
+## [21.250.0] - 2027-01-01
+
+### The sync sets how much of a long result Codex shows the model (H044)
+
+- **What went wrong.** Codex shows the model about 12,000 tokens of one result and cuts the middle out. One line in Codex's own settings raises that, but it had to be put in by hand on every PC.
+- **The sync puts it in now.** When `/crabshell:sync-hosts` or the automatic sync runs and Codex has Crabshell, it adds `tool_output_token_limit = 40000` as the first line of `~/.codex/config.toml`. It keeps a backup beside the file and says what it did. The `install-codex` script does the same.
+- **Your own choice stays.** When the file names this setting anywhere, in a profile or commented out too, nothing is written.
+
+### What to do
+
+- Update the plugin and run `/crabshell:sync-hosts` once on each PC. With automatic sync on, the first session of the new version does it. New Codex sessions use the setting.
+- To have Codex's own limit back, put `#` in front of the line. Do not delete it: the next sync would add it again.
+
+### Limits
+
+- Long results fill the conversation faster.
+- On a PC where automatic sync is off and nobody runs the sync, the setting is not added.
+- Tried on Windows with Codex 0.180.0: an 83 KB file opened by one command reached the model whole.
+
 ## [21.249.0] - 2027-01-01
 
 ### Skills are read to the end, and a mistake comes with a cause you can test (D253)

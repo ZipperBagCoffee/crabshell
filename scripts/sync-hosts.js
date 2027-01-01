@@ -8,6 +8,7 @@
 const os = require('os');
 const path = require('path');
 const { normalizePath } = require('./transcript-utils');
+const { describeOutputLimit } = require('./core/codex-output-limit');
 const {
   CODEX_APPROVAL_NOTE,
   DEFAULT_PLUGIN_ROOT,
@@ -117,6 +118,8 @@ function printHumanRun(record) {
     const detail = r.reason ? ` — ${r.reason}` : r.to ? ` (${r.from ? `${r.from} -> ` : ''}${r.to})` : r.version ? ` (${r.version})` : '';
     console.log(`- ${host}: ${r.status}${detail}`);
   }
+  const limit = describeOutputLimit(record.codexOutputLimit);
+  if (limit) console.log(`- codex setting ${limit}`);
   if (record.results && record.results.codex && record.results.codex.status === 'updated') console.log(CODEX_APPROVAL_NOTE);
 }
 

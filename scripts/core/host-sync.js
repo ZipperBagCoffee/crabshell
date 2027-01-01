@@ -7,6 +7,7 @@
 // installed hosts (agy hooks + skills, Codex native marketplace hooks + skills and
 // any existing install-codex junctions) once per version, then shows a one-line
 // summary on the next startup. Never modifies ~/.claude/plugins/cache/.
+// Where Codex has this Crabshell it also gives Codex's config.toml a tool output limit when none is set (H044).
 
 const fs = require('fs');
 const os = require('os');
@@ -19,6 +20,7 @@ const { withStateLock } = require('./state-lock');
 const { HOST_SYNC_STALE_MS } = require('./limits');
 const { runCodex } = require('./codex-app-server');
 const { claudeConfigDir } = require('./claude-config-dir');
+const { describeOutputLimit, ensureOutputLimit } = require('./codex-output-limit');
 
 const PLUGIN_NAME = 'crabshell';
 const DEFAULT_PLUGIN_ROOT = path.resolve(__dirname, '..', '..');
@@ -401,12 +403,15 @@ function formatSyncNotice(state) {
     else if (r.status === 'up-to-date') parts.push(`${host}=up-to-date`);
     else if (r.status === 'error') parts.push(`${host}=failed(${oneLine(r.reason || 'error', 80)})`);
   }
-  if (parts.length === 0) return '';
+  const limit = state.codexOutputLimit && state.codexOutputLimit.status === 'added'
+    ? describeOutputLimit(state.codexOutputLimit)
+    : '';
+  if (parts.length === 0) return limit ? oneLine(`[CRABSHELL] ${limit}`) : '';
   // 'up-to-date' too: Codex upgrades the plugin by itself, and the approval is gone then as well.
   const trustHint = results.codex && ['updated', 'up-to-date'].includes(results.codex.status)
     ? ` ${CODEX_APPROVAL_NOTE}`
     : '';
-  return oneLine(`[CRABSHELL] Auto-synced hosts for v${state.lastAttemptVersion}: ${parts.join(', ')}.${trustHint}`);
+  return oneLine(`[CRABSHELL] Auto-synced hosts for v${state.lastAttemptVersion}: ${parts.join(', ')}.${trustHint}${limit ? ` ${limit}` : ''}`);
 }
 
 // Consumes any one-time completion/failure notice from the previous background sync.
@@ -1483,6 +1488,12 @@ function runHostSync(options = {}) {
       results.codex = syncCodex({ ...options, pluginRoot, version, home });
     }
 
+    // H044: wherever Codex has Crabshell, also when the sync started from Codex or its upgrade failed.
+    const inCodex = sourceHost === 'codex' || Boolean(results.codex.pluginId) || results.codex.mode === 'links-only';
+    let codexOutputLimit = inCodex
+      ? ensureOutputLimit(buildCodexOpts({ ...options, home }).codexHome, { dryRun: options.dryRun })
+      : null;
+
     if (options.dryRun) {
       return {
         lastAttemptVersion: version,
@@ -1493,6 +1504,7 @@ function runHostSync(options = {}) {
         status: 'dry-run',
         noticePending: false,
         results,
+        codexOutputLimit,
       };
     }
 
@@ -1530,8 +1542,13 @@ function runHostSync(options = {}) {
       const mergedHasUpdated = mergedStatuses.includes('updated');
       const overall = mergedHasError ? (mergedHasUpdated ? 'partial' : 'error') : 'ok';
 
-      const thisRunNotice = Boolean(options.background && (thisRunHasUpdated || thisRunHasError));
+      const limitAdded = Boolean(codexOutputLimit && codexOutputLimit.status === 'added');
+      const thisRunNotice = Boolean(options.background && (thisRunHasUpdated || thisRunHasError || limitAdded));
       const keepPrevNotice = Boolean(sameVer && options.background && prev.noticePending);
+      // Not shown yet: the next copy's run finds the key there and would replace "added" with "kept".
+      if (keepPrevNotice && !limitAdded && prev.codexOutputLimit && prev.codexOutputLimit.status === 'added') {
+        codexOutputLimit = prev.codexOutputLimit;
+      }
       const noticePending = thisRunNotice || keepPrevNotice;
 
       let noticeResults = null;
@@ -1564,6 +1581,7 @@ function runHostSync(options = {}) {
         noticePending,
         noticeResults,
         results: mergedResults,
+        codexOutputLimit,
       };
       writeJson(stateFile, record);
       return record;

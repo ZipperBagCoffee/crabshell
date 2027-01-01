@@ -1,4 +1,4 @@
-# Crabshell User Manual (v21.249.0)
+# Crabshell User Manual (v21.250.0)
 
 ## Why Do You Need This?
 
@@ -275,9 +275,9 @@ All available skills (slash commands):
 | `/crabshell:setup-project` | Write or update `.crabshell/project.md`: the 2-3 sentence concept and the optional user-confirmed `## Goal` section (4 paths: establish, crystallize, redefine, add derived goal, plus refusal recording and optional linking of open D/T/H/I documents, v21.224.0) |
 | `/crabshell:clean-claude` | User-only (`disable-model-invocation: true`, v21.203.0; hardened v21.205.0): inspects global `CLAUDE.md` and `rules/*.md` under `CLAUDE_CONFIG_DIR` (or `~/.claude`) and proposes a keep/remove split in a temporary file; after your confirmation (`--apply <path>`), backs up originals and `settings.json` to `<config>/crabshell-backup/<timestamp>/` on every run (creating `settings.json.bak` only once without overwriting it), writes the cleaned files, and merges `"autoMemoryEnabled": false` + deduplicated `permissions.deny` (`Edit(~/.claude/...)`, or `Edit(//.../...)` when `CLAUDE_CONFIG_DIR` is set) while preserving all other keys and leaving auto memory untouched |
 | `/crabshell:clear-claude-memory` | User-only (`disable-model-invocation: true`, v21.203.0): lists Claude Code's built-in auto memory folders (`<config>/projects/*/memory/`) and file counts without modifying anything; after your confirmation (`확인` / `--confirm`), moves only those folders into `<config>/crabshell-backup/<timestamp>/memory/<projectFolder>/` without deleting files and without touching `.crabshell/memory/`, `<config>/memory/`, or session `.jsonl` files |
-| `/crabshell:sync-hosts` | Check cross-host sync status (`--status`), toggle automatic `SessionStart` background upgrades (`--enable` / `--disable` in `~/.crabshell/config.json`), or preview (`--dry-run`) or run (no option) a manual upgrade across installed agy and Codex copies without touching `~/.claude/plugins/cache/` (v21.225.0); `--force` also reinstalls a host that already has this version. The automatic upgrade runs only from an installed plugin (v21.240.0) |
+| `/crabshell:sync-hosts` | Check cross-host sync status (`--status`), toggle automatic `SessionStart` background upgrades (`--enable` / `--disable` in `~/.crabshell/config.json`), or preview (`--dry-run`) or run (no option) a manual upgrade across installed agy and Codex copies without touching `~/.claude/plugins/cache/` (v21.225.0); `--force` also reinstalls a host that already has this version. The automatic upgrade runs only from an installed plugin (v21.240.0). Both also give Codex a [tool output limit](#codex-reads-only-part-of-a-long-file) when none is set (v21.250.0) |
 | `/crabshell:install-agy` | Install this Crabshell into Antigravity CLI (agy) with its memory, rules and document guard; validates manifest and `hooks.json`, refuses downgrades without `--force`, verifies installed version/hooks, and rolls back automatically on failure (v21.225.1) |
-| `/crabshell:install-codex` | Legacy/development bridge into Codex locations that locks and refreshes an installed `crabshell@crabshell-repo` native plugin first unless `--bridge-only` is passed, guarding against downgrades and third-party skill links (v21.225.1). Also sets `sandbox_mode = "workspace-write"` in `~/.codex/config.toml` when missing, so `codex exec` without `--sandbox` can write (v21.221.1) |
+| `/crabshell:install-codex` | Legacy/development bridge into Codex locations that locks and refreshes an installed `crabshell@crabshell-repo` native plugin first unless `--bridge-only` is passed, guarding against downgrades and third-party skill links (v21.225.1). Also sets `sandbox_mode = "workspace-write"` in `~/.codex/config.toml` when missing, so `codex exec` without `--sandbox` can write (v21.221.1), and the same [tool output limit](#codex-reads-only-part-of-a-long-file) as the sync (v21.250.0) |
 
 > **Tip:** For basic memory operations, you can also just ask Claude directly (e.g., "save memory now", "search memory for auth").
 
@@ -764,13 +764,14 @@ If you need the space, delete files in `sessions/archive/` yourself. `search-mem
 Codex shows the model about 12,000 tokens of one command's result. What is longer loses its middle: the model sees a mark such as `…5575 tokens truncated…` there, but Codex's own session record keeps the whole text, so the record does not show the cut. It happens when several files are opened at once, and with one very long file.
 
 - The rules tell the agent to open one file per tool call and to read again what was cut. Nothing in the settings has to change for that.
-- To let Codex show more at once, put this line in `~/.codex/config.toml`, above the first `[section]`, and start a new session:
+- To let Codex show more at once, run `/crabshell:sync-hosts` once on each PC and start a new Codex session (v21.250.0). With automatic sync on, the first session of a new version does it. It adds this line at the top of `~/.codex/config.toml` and keeps a backup beside the file:
 
   ```toml
   tool_output_token_limit = 40000
   ```
 
-  With it, five documents of 70,297 bytes opened by one command reached the model whole (tried with Codex 0.180.0). Long results then fill the conversation faster. The setting is described in the [Codex configuration reference](https://developers.openai.com/codex/config-reference). Crabshell does not change it for you.
+  With it, five documents of 70,297 bytes opened by one command reached the model whole (tried with Codex 0.180.0). Long results then fill the conversation faster. The setting is described in the [Codex configuration reference](https://developers.openai.com/codex/config-reference).
+- Your own choice stays: when the file names this setting anywhere, commented out too, nothing is written. For Codex's own limit put `#` in front of the line. Do not delete it: the next sync would add it again.
 
 ### Rules Not Being Injected
 1. Check the project root for `CLAUDE.md` or, if it is absent, `AGENTS.md`.
